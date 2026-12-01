@@ -164,6 +164,14 @@ new task; Kyvvu path history is not restored from model message history.
 ### Decisions that cannot be enforced and fallback behaviour
 
 Ordinary denials propagate `KyvvuBlockedError`; blocked bodies do not run.
+Final dispatch binds the tool name, definition name, call ID and final arguments.
+A changed tool identity, oversized tool arguments or a failed/unmatched preflight
+mapping stops dispatch with a `RuntimeError`, retained across recovery hooks.
+Model and lifecycle captures exceeding the template input budget are bounded
+before mapping and marked with `properties.input_truncated` or
+`properties.output_truncated`. Policies still see the mapped action kind.
+If completion mapping fails, recording preserves the authorized action identity
+and kind with an explicit `capture_failed` output and `output_truncated` marker.
 Warnings use the engine's Python warning, visible to the application, and allow
 the body to proceed. Applications must not suppress warnings if users need them.
 Tool blocks requiring only a passing human gate raise native `ApprovalRequired`.

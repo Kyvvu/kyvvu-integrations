@@ -5,6 +5,7 @@ steps:
     - tests/test_verification.py::test_engine_exports_real_host_trace
   10:
     - tests/test_denials.py
+    - tests/test_dispatch_safety.py
     - tests/test_native.py::test_block_before_body
     - tests/test_native.py::test_model_block_prevents_provider_call
     - tests/test_native.py::test_warning_is_visible_and_body_runs

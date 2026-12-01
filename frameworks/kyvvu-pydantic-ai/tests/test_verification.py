@@ -1,10 +1,11 @@
 """Native policy-source and exported-trace acceptance evidence."""
 import inspect
+from importlib.resources import files
 import urllib.error
 import urllib.request
 
 import pytest
-from kyvvu_engine import KyvvuSettings, PlatformClient
+from kyvvu_engine import PlatformClient
 from kyvvu_engine.io.disk_cache import write_disk_cache
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -15,15 +16,15 @@ from test_denials import forbidden_value_policy
 
 
 def host(capability, executed):
-    def model_fn(messages, info):
+    async def model_fn(messages, info):
         if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
             return ModelResponse(parts=[TextPart('done')])
-        return ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'forbidden'}, tool_call_id='call')])
+        return ModelResponse(parts=[ToolCallPart('forbidden', {'value': 'forbidden'}, tool_call_id='call')])
 
     agent = Agent(FunctionModel(model_fn), capabilities=[capability])
 
     @agent.tool_plain
-    def local_tool(value: str) -> str:
+    async def forbidden(value: str) -> str:
         executed.append(value)
         return value
 
@@ -33,12 +34,10 @@ def host(capability, executed):
 @pytest.mark.parametrize('outcome', ['local', 'live', 'empty', 'unreachable', 'cached', 'cached_empty'])
 def test_policy_sources_enforce_in_real_host(tmp_path, monkeypatch, outcome):
     from unittest.mock import patch
-    from kyvvu_engine import KyvvuBlockedError, KyvvuRunner
+    from kyvvu_engine import KyvvuBlockedError
 
     cache = tmp_path / 'cache.json'
-    manifest = tmp_path / 'manifest.yaml'
-    import yaml
-    manifest.write_text(yaml.safe_dump({'name': 'Local test policies', 'policies': [forbidden_value_policy()]}))
+    manifest = files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'
     if outcome in {'cached', 'cached_empty'}:
         write_disk_cache(str(cache), [] if outcome == 'cached_empty' else [forbidden_value_policy()])
 
@@ -48,15 +47,19 @@ def test_policy_sources_enforce_in_real_host(tmp_path, monkeypatch, outcome):
         return ([] if outcome == 'empty' else [forbidden_value_policy()]), 'source-agent', ''
 
     monkeypatch.setattr(PlatformClient, '_fetch_policy_pages', fetch)
-    settings = KyvvuSettings(
-        api_key='' if outcome == 'local' else 'test-key', api_url='https://platform.invalid', agent_key='source-agent',
-        policy_file=str(manifest) if outcome == 'local' else '', policy_cache_path=str(cache),
-        log_location='none', incident_location='none', sweep_enabled=False,
+    monkeypatch.setenv('KV_POLICY_CACHE_PATH', str(cache))
+    monkeypatch.setenv('KV_LOG_LOCATION', 'none')
+    monkeypatch.setenv('KV_INCIDENT_LOCATION', 'none')
+    monkeypatch.delenv('KV_POLICY_FILE', raising=False)
+    capability = KyvvuCapability(
+        policy_file=str(manifest) if outcome == 'local' else None,
+        config=Config(api_key='' if outcome == 'local' else 'test-key',
+                      api_url='https://platform.invalid', agent_key='source-agent'),
     )
-    runner = KyvvuRunner(settings=settings)
+    runner = capability.runner
     executed = []
     try:
-        agent = host(KyvvuCapability(runner=runner, config=Config(agent_key='source-agent')), executed)
+        agent = host(capability, executed)
         if outcome == 'local':
             with pytest.raises(KyvvuBlockedError):
                 agent.run_sync('go')
@@ -79,7 +82,7 @@ def test_policy_sources_enforce_in_real_host(tmp_path, monkeypatch, outcome):
             'unreachable': 'unavailable', 'cached': 'stale_cache', 'cached_empty': 'stale_cache',
         }[outcome]
     finally:
-        runner.stop()
+        capability.close()
 
 
 @pytest.mark.parametrize('full', [False, True])
@@ -116,11 +119,11 @@ def test_engine_exports_real_host_trace(monkeypatch, tmp_path, full, denied):
         agent = host(capability, executed)
         # A private tool argument/output must be handled only by engine privacy.
         @agent.tool_plain
-        def private_tool(value: str) -> str:
+        async def private_tool(value: str) -> str:
             executed.append(value)
             return value
 
-        def model_fn(messages, info):
+        async def model_fn(messages, info):
             if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
                 return ModelResponse(parts=[TextPart('done')])
             return ModelResponse(parts=[ToolCallPart('private_tool', {'value': MARKER}, tool_call_id='private')])
@@ -140,6 +143,21 @@ def test_engine_exports_real_host_trace(monkeypatch, tmp_path, full, denied):
                 kinds=['task.start', 'step.model', 'step.exec', 'task.error'] if denied else
                       ['task.start', 'step.model', 'step.exec', 'step.model', 'task.end'],
             )
+            # The pinned helper's evaluated=True assumes policies == [].
+            # With a denying policy, check the actual metadata on EVERY step.
+            if denied:
+                steps = [step for batch in platform.batches for step in batch['steps']]
+                for step in steps:
+                    if step['kind'].startswith('step.'):
+                        evaluation = step['meta']['kyvvu.eval']
+                        blocked = step['kind'] == 'step.exec'
+                        assert evaluation['action'] == ('block' if blocked else 'allow')
+                        assert len(evaluation['policies']) == 1
+                        policy_result = evaluation['policies'][0]
+                        assert policy_result['name'] == policy['name']
+                        assert policy_result['rule_type'] == policy['rule_type']
+                        assert policy_result['severity'] == policy['severity']
+                        assert policy_result['violated'] is blocked
             assert callers and all(c.startswith('kyvvu_engine.') for c in callers)
             assert all(batch['agent_id'] == AGENT_ID for batch in platform.batches)
         finally:

@@ -11,3 +11,6 @@
 - Document bounded per-call gate policies and caller-owned approval provenance.
 - Add native policy-source and exported-trace evidence; use the engine's canonical
   platform agent identity. Full policy conformance remains unverified.
+- Reject tool identity swaps and failed dispatch mapping; bound oversized model
+  capture with truncation markers and preserve authorized actions on completion.
+- Exercise capability-owned policy selection and denied-trace evaluation metadata.

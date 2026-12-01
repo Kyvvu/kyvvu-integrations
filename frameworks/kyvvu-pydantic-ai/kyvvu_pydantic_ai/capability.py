@@ -4,12 +4,13 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 from uuid import uuid4
 
 from kyvvu_engine import (
-    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision,
+    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision, to_ijson_capture,
 )
+from kyvvu_templates.limits import BudgetError, MAX_INPUT, data_size
 from pydantic_ai import RunContext, ToolDefinition
 from pydantic_ai.capabilities import (
     AbstractCapability, CapabilityOrdering, CombinedCapability, ValidatedToolArgs,
@@ -45,7 +46,7 @@ class KyvvuCapability(AbstractCapability[Any]):
         )
         self.task_id = ''
         self.agent_id = self.config.agent_key
-        self._denial: KyvvuBlockedError | None = None
+        self._denial: KyvvuBlockedError | RuntimeError | None = None
         self._tool_context: ContextVar[dict[str, Any]] = ContextVar('kyvvu_tool_context')
 
     def close(self) -> None:
@@ -62,14 +63,45 @@ class KyvvuCapability(AbstractCapability[Any]):
         return CombinedCapability([bound, DispatchBoundary(bound)])
 
     def _capture(self, context: dict[str, Any], action_id: str | None = None) -> Behavior:
-        return self.mapper.capture(
+        truncated = False
+        try:
+            data_size(context, MAX_INPUT)
+        except BudgetError:
+            # Tool arguments must reach authorization intact. Model/lifecycle
+            # capture can omit detail, but must still map through the template.
+            if context['event'] == 'wrap_tool_execute' and 'result' not in context and 'error' not in context:
+                self._fail_closed('tool input exceeds capture budget')
+            context = to_ijson_capture(
+                context, truncate=True, max_collection_items=8, max_dict_items=16,
+                max_recursion_depth=6, max_string_length=2000,
+            )
+            truncated = True
+        action = self.mapper.capture(
             context, agent_id=self.agent_id, task_id=self.task_id,
             action_id=action_id or str(uuid4()),
         )
+        if truncated:
+            marker = 'output_truncated' if 'result' in context or 'error' in context else 'input_truncated'
+            action = action.model_copy(update={'properties': {**action.properties, marker: True}})
+        return action
+
+    def _fail_closed(self, reason: str) -> NoReturn:
+        self._denial = RuntimeError(f'Kyvvu dispatch blocked: {reason}')
+        raise self._denial
 
     def _evaluate(self, context: dict[str, Any], *, can_defer: bool = False) -> Behavior:
         self._raise_denial()
-        action = self._capture(context)
+        try:
+            action = self._capture(context)
+            # An explicitly mapped unknown kind is a supported template choice;
+            # the template's unmatched/budget fallback is not authorization.
+            mapped = action.kind.value != 'step.unknown' or (
+                self.mapper.template.match(context) or {}
+            ).get('kind') == 'step.unknown'
+        except Exception as error:
+            self._fail_closed(f'capture failed ({type(error).__name__})')
+        if not mapped:
+            self._fail_closed('template did not map the action')
         try:
             self.runner.evaluate(action, EvalContext(agent_id=action.agent_id, task_id=action.task_id))
         except KyvvuBlockedError as error:
@@ -82,7 +114,19 @@ class KyvvuCapability(AbstractCapability[Any]):
         return action
 
     def _settle(self, action: Behavior, context: dict[str, Any], **completion: Any) -> None:
-        completed = self._capture({**context, **completion}, action.action_id)
+        try:
+            captured = self._capture({**context, **completion}, action.action_id)
+            output = captured.output
+            properties = {**action.properties, **captured.properties}
+        except Exception:
+            output = None
+            properties = dict(action.properties)
+        if output is None:
+            # Completion mapping must never erase the authorized kind/identity
+            # or send an output-less step to record after the body has run.
+            output = {'capture_failed': True}
+            properties['output_truncated'] = True
+        completed = action.model_copy(update={'output': output, 'properties': properties})
         self.runner.record(completed)
 
     async def wrap_run(self, ctx: RunContext[Any], *, handler: WrapRunHandler) -> AgentRunResult[Any]:

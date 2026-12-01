@@ -41,9 +41,13 @@ class GovernedToolset(WrapperToolset[Any]):
         self, name: str, tool_args: dict[str, Any], ctx: RunContext[Any], tool: ToolsetTool[Any],
     ) -> Any:
         context = deepcopy({**self.owner._tool_context.get(), 'args': tool_args})
+        call = context['call']
+        if (name != call['tool_name'] or tool.tool_def.name != name
+                or context['tool_def']['name'] != name or ctx.tool_call_id != call['tool_call_id']):
+            self.owner._fail_closed('tool identity changed before dispatch')
         action = self.owner._authorize_tool(ctx, context)
         try:
-            result = await self.wrapped.call_tool(name, tool_args, ctx, tool)
+            result = await self.wrapped.call_tool(name, context['args'], ctx, tool)
         except BaseException as error:
             self.owner._settle(action, context, error=str(error))
             raise
