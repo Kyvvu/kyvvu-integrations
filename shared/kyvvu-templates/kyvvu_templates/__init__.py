@@ -140,13 +140,13 @@ class BehaviorTemplate:
                 result = {**(matched or {}), **expressions.render(self._data.get("finalize", {}), scope)}
                 limits.data_size(result)
                 return result
-        except (limits.BudgetError, TimeoutError) as exc:
+        except limits.BudgetError as exc:
             self._warn_budget(exc)
             return None
 
     def _warn_budget(self, exc: Exception) -> None:
         logging.getLogger("kyvvu.templates").warning(
-            "Template %s evaluation budget exceeded (%s); event unmatched", self.name, type(exc).__name__,
+            "Template %s evaluation budget exceeded (%s); event unmatched", self.name, str(exc),
         )
 
     def prepare_context(self, context: dict[str, Any]) -> dict[str, Any]:
@@ -154,7 +154,7 @@ class BehaviorTemplate:
         try:
             with limits.event_budget():
                 return self._prepare_context(context)
-        except (limits.BudgetError, TimeoutError) as exc:
+        except limits.BudgetError as exc:
             self._warn_budget(exc)
             return dict.fromkeys(self._data.get("context", {}))
 

@@ -2,7 +2,7 @@
 
 ## [1.3.0] - Unreleased
 
-- Bound template loading, expression complexity, event iterations, allocations and output; reject cycles. Regex execution uses hard timeouts, with separate compilation limits. Exhausted events warn and map to an unmatched step.
+- Bound template loading, expression complexity, event iterations, allocations and output; reject cycles. Regex execution counts interpreter work, with separate compilation limits and a documented Python regex subset. Event mapping has no wall-clock limit. Exhausted events warn and map to an unmatched step.
 - Preserve legacy rule semantics and colliding user rules when overlaying format 2 templates; render nested behavior lists only in format 2.
 
 - Add opt-in format 2 typed expressions, ordered context derivation and finalization, with no arbitrary code execution. Format 1 user templates remain compatible.

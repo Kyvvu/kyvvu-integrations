@@ -28,12 +28,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import regex
-
 from kyvvu_templates import limits
+from kyvvu_templates.bounded_regex import compile_pattern
 
-# Finds every {{ ... }} block (non-greedy so adjacent blocks work).
-_EXPR = regex.compile(r"\{\{(.+?)\}\}")
+# Compile at use time so importing the package needs no private regex API.
+# Non-greedy matching keeps adjacent {{ ... }} blocks separate.
+_EXPR = r"\{\{(.+?)\}\}"
 
 _DEFAULT_SEP = " | default("
 _OMIT_SUFFIX = "| omit_empty"
@@ -49,11 +49,14 @@ def interpolate(template_str: str, context: dict[str, Any]) -> str:
     Returns:
         Fully interpolated string.
     """
+    if "{{" not in template_str:
+        limits.check_size(len(template_str))
+        return template_str
     parts: list[str] = []
     start = size = 0
-    for match in _EXPR.finditer(template_str, timeout=limits.REGEX_TIMEOUT):
+    for match in compile_pattern(_EXPR).finditer(template_str):
         literal = template_str[start:match.start()]
-        replacement = _resolve(match.group(1).strip(), context)
+        replacement = _resolve((match.group(1) or "").strip(), context)
         size += len(literal) + len(replacement)
         limits.check_size(size)
         parts.extend((literal, replacement))
@@ -114,8 +117,8 @@ def _interpolate_item(value: Any, context: dict[str, Any]) -> Any:
 
 def _is_omit_empty(value: str) -> bool:
     """True when *value* is exactly one ``{{ path | omit_empty }}`` expression."""
-    m = _EXPR.fullmatch(value.strip(), timeout=limits.REGEX_TIMEOUT)
-    return m is not None and m.group(1).strip().endswith(_OMIT_SUFFIX)
+    m = compile_pattern(_EXPR).fullmatch(value.strip())
+    return m is not None and (m.group(1) or "").strip().endswith(_OMIT_SUFFIX)
 
 
 def _resolve(expr: str, context: dict[str, Any]) -> str:

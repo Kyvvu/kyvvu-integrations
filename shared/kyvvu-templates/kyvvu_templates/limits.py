@@ -9,7 +9,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from time import monotonic
 from typing import Any
 
 MAX_TEMPLATE = 1_048_576
@@ -26,8 +25,7 @@ MAX_COLLECTION = 1000
 MAX_OPERATIONS = 50_000
 MAX_PATTERN = 4096
 MAX_REPEAT_EXPANSION = 10_000
-REGEX_TIMEOUT = 0.02
-EVENT_TIMEOUT = 0.2
+MAX_REGEX_STEPS = 4_194_304
 
 
 class BudgetError(ValueError):
@@ -68,13 +66,18 @@ class Budget:
     operations: int = 0
     iterations: int = 0
     allocations: int = 0
-    deadline: float = 0
+    regex_steps: int = 0
 
     def tick(self, *, iteration: bool = False) -> None:
         self.operations += 1
         self.iterations += int(iteration)
-        if self.operations > MAX_OPERATIONS or self.iterations > MAX_ITERATIONS or monotonic() > self.deadline:
+        if self.operations > MAX_OPERATIONS or self.iterations > MAX_ITERATIONS:
             raise BudgetError('Template event evaluation budget exceeded')
+
+    def regex_tick(self, steps: int = 1) -> None:
+        self.regex_steps += steps
+        if self.regex_steps > MAX_REGEX_STEPS:
+            raise BudgetError('Template regex step budget exceeded')
 
     def result(self, value: Any) -> Any:
         self.allocations += data_size(value)
@@ -98,7 +101,7 @@ def event_budget() -> Iterator[Budget]:
     if existing is not None:
         yield existing
         return
-    budget = Budget(deadline=monotonic() + EVENT_TIMEOUT)
+    budget = Budget()
     token = _CURRENT.set(budget)
     try:
         yield budget

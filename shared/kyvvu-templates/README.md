@@ -116,6 +116,46 @@ that registry by `capture()`; an unknown claim becomes empty. Null leaves the
 engine's normal naming behavior intact. `casefold_names: true` enables the
 ACS registry's existing case-insensitive lookup.
 
+## Deterministic resource budgets
+
+Each event has independent counters, shared by context derivation, rule matching,
+interpolation and finalization. Mapping never reads the clock. Exhaustion logs a
+warning and leaves the event unmatched; `capture()` returns the unknown-action
+fallback. A later event gets fresh counters.
+
+Limits count characters and expanded container entries: template and input size
+1,048,576 each, output size 262,144, cumulative expression allocations 8,388,608,
+and data nesting depth 128. Expressions are limited to 16,384 characters, 1,024
+AST nodes and depth 48 at load time. An event permits 50,000 evaluated operations
+and 10,000 iterations, with 1,000 iterations per comprehension or native
+collection call.
+
+Regular expressions use a counted interpreter with a shared allowance of 4,194,304
+work units per event. Each visited state charges one unit plus the number of
+pending instructions and capture slots, bounding state copying as well as
+backtracking. Queued continuations are charged before copying, including
+paths a successful first alternative never visits. Instruction keys use identities
+and scalar repeat state, so memoization never traverses unvisited instruction trees.
+Fixed-width character and anchor sequences use Python's regular-expression
+primitives, charging each character class by its worst-case number of entries
+and charging the total sequence cost for worst-case prefix scans; all branches, repetition and assertions
+run in the counted interpreter. There is no regex timeout or wall-clock fallback.
+
+The supported Python regex subset includes literals, character classes,
+categories, anchors, alternation, capturing/noncapturing and named groups,
+scoped flags, greedy/lazy/bounded repetition, lookahead and fixed-width lookbehind.
+Pattern backreferences, capture-dependent conditionals, atomic groups and
+possessive repetition are rejected. Replacement backreferences remain supported.
+Rule selectors and literal patterns passed to expression regex functions are
+checked at load time. Patterns derived from context values are checked at runtime
+before matching; unsupported patterns leave that event unmatched with a warning. Patterns are
+limited to 4,096 characters and nesting depth 48; the conservative product of
+numeric repeat bounds cannot exceed 10,000. These compilation limits apply even to cached patterns.
+The interpreter isolates Python's private regex parser/compiler in `regex_vm.py`;
+compatibility with supported Python versions is covered by matching tests.
+Missing private modules or incompatible parser/compiler shapes fail closed with
+`TemplateError`, without falling back to unrestricted regex matching.
+
 ## Licence
 
 Apache License 2.0. See

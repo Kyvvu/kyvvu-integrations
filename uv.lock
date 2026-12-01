@@ -1615,8 +1615,6 @@ source = { editable = "shared/kyvvu-templates" }
 dependencies = [
     { name = "kyvvu-engine" },
     { name = "pyyaml" },
-    { name = "regex" },
-    { name = "types-regex" },
 ]
 
 [package.optional-dependencies]
@@ -1624,6 +1622,7 @@ dev = [
     { name = "fastapi" },
     { name = "mypy" },
     { name = "pytest" },
+    { name = "pytest-timeout" },
     { name = "types-pyyaml" },
 ]
 
@@ -1633,10 +1632,9 @@ requires-dist = [
     { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=1a09c731004140abdc1168fa85016af8d17722c3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4.0" },
+    { name = "pytest-timeout", marker = "extra == 'dev'", specifier = ">=2.4.0" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "regex", specifier = ">=2024.11.6" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
-    { name = "types-regex", specifier = ">=2024.11.6" },
 ]
 provides-extras = ["dev"]
 

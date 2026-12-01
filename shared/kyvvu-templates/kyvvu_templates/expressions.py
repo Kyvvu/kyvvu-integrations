@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import ast
 import operator
+import re
 import shlex
 from collections.abc import Callable, Iterator
 from functools import lru_cache
+from inspect import signature
 from ipaddress import ip_address
 from typing import Any
 from urllib.parse import urlparse
@@ -20,8 +22,8 @@ from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.schema import TemplateError
 
 
-def _search(pattern: str, text: str, group: int = 0, flags: int = 0) -> str:
-    match = compile_pattern(pattern, flags).search(text, timeout=limits.REGEX_TIMEOUT)
+def _search(pattern: str, text: str, group: int | str = 0, flags: int = 0) -> str:
+    match = compile_pattern(pattern, flags).search(text)
     return (match.group(group) or "") if match else ""
 
 
@@ -31,7 +33,7 @@ def _split(pattern: str, text: str, maxsplit: int = 0, flags: int = 0) -> list[A
     result: list[Any] = []
     start = 0
     size = 0
-    for match in compile_pattern(pattern, flags).finditer(text, timeout=limits.REGEX_TIMEOUT):
+    for match in compile_pattern(pattern, flags).finditer(text):
         limits.current().tick(iteration=True)
         parts = [text[start:match.start()], *match.groups()]
         size += sum(len(part) + 1 if isinstance(part, str) else 1 for part in parts)
@@ -48,7 +50,7 @@ def _sub(pattern: str, replacement: str, text: str, count: int = 0, flags: int =
     # Backreferences may copy the whole input at every matching position.
     expansion = len(replacement) * (len(text) if "\\" in replacement else 1)
     limits.check_size(len(text) + (len(text) + 1) * expansion)
-    return compile_pattern(pattern, flags).sub(replacement, text, count, timeout=limits.REGEX_TIMEOUT)
+    return compile_pattern(pattern, flags).sub(replacement, text, count)
 
 
 def _host(value: str) -> str:
@@ -87,13 +89,17 @@ def truncate_dict(value: dict[str, Any], max_length: int = 2000) -> dict[str, An
             for k, v in value.items()}
 
 
+_REGEX_FUNCTIONS: dict[str, Callable[..., Any]] = {
+    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s)),
+    "split": _split, "sub": _sub,
+}
+_REGEX_SIGNATURES = {name: signature(function) for name, function in _REGEX_FUNCTIONS.items()}
 _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "str": str, "int": int, "bool": bool, "dict": dict, "list": list,
     "len": len, "min": min, "max": max, "sorted": sorted, "set": set,
     "any": any, "all": all, "isinstance": isinstance, "enumerate": enumerate,
     "first": lambda values, default=None: next(iter(values), default),
-    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s, timeout=limits.REGEX_TIMEOUT)),
-    "split": _split, "sub": _sub, "host": _host, "shell_words": _words,
+    **_REGEX_FUNCTIONS, "host": _host, "shell_words": _words,
     "loopback": _loopback, "truncate": truncate,
 }
 _METHODS: dict[type[Any], frozenset[str]] = {
@@ -112,6 +118,29 @@ _NODES = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Store, ast.Dict,
           ast.Tuple, ast.Set, ast.Subscript, ast.Slice, ast.IfExp, ast.BoolOp, ast.And, ast.Or,
           ast.UnaryOp, ast.Not, ast.USub, ast.BinOp, ast.Add, ast.Compare, *_COMPARE,
           ast.Call, ast.keyword, ast.Attribute, ast.ListComp, ast.DictComp, ast.comprehension)
+
+
+def _validate_regex_call(node: ast.Call) -> None:
+    if not isinstance(node.func, ast.Name) or node.func.id not in _REGEX_SIGNATURES:
+        return
+    parameters = _REGEX_SIGNATURES[node.func.id]
+    try:
+        bound = parameters.bind_partial(*node.args, **{kw.arg: kw.value for kw in node.keywords if kw.arg is not None})
+    except TypeError:
+        return  # Invalid argument bindings are reported by the runtime callable.
+    pattern = bound.arguments.get(next(iter(parameters.parameters)))
+    flags_node = bound.arguments.get('flags', ast.Constant(value=0))
+    try:
+        flags = ast.literal_eval(flags_node)
+    except (ValueError, TypeError):
+        return  # Context-dependent flags must be validated with their runtime value.
+    if not isinstance(flags, int):
+        return
+    if isinstance(pattern, ast.Constant) and isinstance(pattern.value, str):
+        try:
+            compile_pattern(pattern.value, flags)
+        except (re.error, limits.BudgetError) as exc:
+            raise TemplateError(f'Invalid expression regex: {exc}') from exc
 
 
 @lru_cache(maxsize=2048)
@@ -141,6 +170,7 @@ def parse(expression: str) -> ast.expr:
             raise TemplateError("Use dictionary unpacking inside a literal, not keyword unpacking")
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _FUNCTIONS:
+                _validate_regex_call(node)
                 continue
             if isinstance(node.func, ast.Attribute):
                 continue

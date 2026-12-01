@@ -16,9 +16,6 @@ dependencies = [
     # engine's vocabulary. The engine does not depend on this package.
     "kyvvu-engine>=2.0.0,<3.0.0",
     "PyYAML>=6.0",
-    "regex>=2024.11.6",
-    # This py.typed package exposes the regex boundary to type-checking consumers.
-    "types-regex>=2024.11.6",
 ]
 
 [project.urls]
@@ -28,7 +25,7 @@ Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.4.0", "mypy>=1.0.0", "types-PyYAML>=6.0",
+    "pytest>=7.4.0", "pytest-timeout>=2.4.0", "mypy>=1.0.0", "types-PyYAML>=6.0",
     # Strict typing follows the engine's optional serve API.
     "fastapi>=0.100.0",
 ]

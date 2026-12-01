@@ -27,7 +27,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kyvvu_templates import limits
 from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.helpers import _dotget
 
@@ -71,6 +70,6 @@ def _check_one(context: dict[str, Any], key: str, expected: Any) -> bool:
 
 def _regex_match(pattern: str, value: str) -> bool:
     try:
-        return bool(compile_pattern(pattern, re.IGNORECASE).search(value, timeout=limits.REGEX_TIMEOUT))
+        return bool(compile_pattern(pattern, re.IGNORECASE).search(value))
     except re.error:
         return False
