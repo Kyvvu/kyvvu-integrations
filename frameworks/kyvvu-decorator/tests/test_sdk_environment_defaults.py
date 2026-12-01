@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
 """Keep SDK-only environment names and defaults aligned with the guide."""
