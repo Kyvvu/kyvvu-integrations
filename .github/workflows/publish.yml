@@ -68,6 +68,13 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.12.5'
+      # Real PyPI stays closed until the release (G5) sets the repository variable
+      # PYPI_PUBLISH_ENABLED to true; a tag pushed earlier fails here, uploading nothing.
+      - name: Require release approval for PyPI
+        if: (inputs.target || 'pypi') == 'pypi' && vars.PYPI_PUBLISH_ENABLED != 'true'
+        run: |
+          echo "::error::PyPI publication is closed. Set the repository variable PYPI_PUBLISH_ENABLED to true at release, or dispatch with target testpypi."
+          exit 1
       # Account-scoped API tokens until trusted publishers are configured on PyPI
       # (planned after go-live); the token never reaches the build job.
       - name: Publish to TestPyPI
@@ -76,7 +83,7 @@ jobs:
           UV_PUBLISH_TOKEN: ${{ secrets.TEST_PYPI_TOKEN }}
         run: uv publish --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple dist/*
       - name: Publish to PyPI
-        if: (inputs.target || 'pypi') == 'pypi'
+        if: (inputs.target || 'pypi') == 'pypi' && vars.PYPI_PUBLISH_ENABLED == 'true'
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
         run: uv publish --check-url https://pypi.org/simple dist/*
