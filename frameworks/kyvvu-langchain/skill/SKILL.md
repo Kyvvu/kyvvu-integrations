@@ -168,7 +168,14 @@ actions in the same task. The gate's `properties.approved_run_id` identifies the
 next captured action's action ID; that property is audit evidence, while the history
 bound enforces per-call scope. The completed gate is recorded immediately before
 the approved action. Invoke the protected action directly after approval;
-request a fresh approval for each subsequent call.
+request a fresh approval for each subsequent call. This binding relies on the approval being the step directly before its call
+in the task's history, so it holds only when approvals and their calls run one
+after another. With parallel branches (parallel nodes, `Send` or subgraphs),
+another branch's steps can come between them: a correctly approved call may then
+be blocked, and an answer to one approval is accepted by another approval with
+the same name, question and call. Until the engine can bind a gate to a specific
+action, keep approval-protected calls out of parallel branches and give each
+approval a distinct name.
 
 LangGraph checkpoints approval answers, so resumption also works with a fresh
 handler. Resuming a node replays its code from the beginning, including calls
