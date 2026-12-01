@@ -1,3 +1,0 @@
-# Each entry is exercised by test_aag_conformance.py. Remove an entry when its
-# issue lands; the test fails if an entry no longer describes emitted steps.
-[]

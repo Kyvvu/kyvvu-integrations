@@ -77,7 +77,6 @@ dev = [
     "ruff>=0.16.9",
     "mypy>=1.0.0",
     # Strict mypy follows the engine sources, including its optional serve modules.
-    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
     "types-PyYAML>=6.0",
 ]
 

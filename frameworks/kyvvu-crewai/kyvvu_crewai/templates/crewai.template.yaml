@@ -53,7 +53,7 @@ rules:
   - id: crew_kickoff_failed
     description: Crew kickoff failed — task error
     match:
-      event: "crew_kickoff_failed"
+      kind: "task.error"
     behavior:
       kind: "task.error"
       step_name: "{{ name | default('crew') }}"

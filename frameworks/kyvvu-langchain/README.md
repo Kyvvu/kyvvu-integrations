@@ -1,5 +1,9 @@
 # kyvvu-langchain
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 The offline example in `examples/` runs with the packaged manifest and
 shows an allowed step and a blocked step. `integration.yaml` declares supported
 versions. `docs/index.md` documents the integration and its generated event
@@ -26,3 +30,12 @@ handler = KyvvuLangChainHandler(kv)
 
 For LangGraph, install [kyvvu-langgraph](https://docs.kyvvu.com/integrations/langgraph/)
 and use `from kyvvu_langgraph import KyvvuLangGraphHandler`.
+
+
+For checkpointed human approval, call `handler.approval("Perform this operation?")`
+inside an agent node before its protected operation. The host interrupts first;
+resume with `Command(resume=True)` or `Command(resume=False)` from
+`langgraph.types`. Only that boolean answer records a completed human gate.
+Other answers are refused. A denied gate cannot satisfy a policy that requires
+approval, so the protected tool raises before its body runs.
+Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.

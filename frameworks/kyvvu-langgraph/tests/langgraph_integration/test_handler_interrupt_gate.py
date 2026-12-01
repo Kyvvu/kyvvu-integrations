@@ -87,7 +87,7 @@ def test_non_interrupt_error_still_emits_task_error(handler) -> None:  # type: i
 
 
 def test_interrupt_records_step(handler) -> None:  # type: ignore[no-untyped-def]
-    """GraphInterrupt gate step is recorded (not just evaluated)."""
+    """GraphInterrupt records intent through evaluation without inventing an answer."""
     from langgraph.errors import GraphInterrupt  # type: ignore[import-untyped]  # stub
 
     root = run_id()
@@ -107,10 +107,8 @@ def test_interrupt_records_step(handler) -> None:  # type: ignore[no-untyped-def
         parent_run_id=None,
     )
 
-    # Both evaluate (pre) and record (post) should be called
     handler.kv.runner.evaluate.assert_called_once()
-    handler.kv.runner.record.assert_called_once()
-    recorded = handler.kv.runner.record.call_args[0][0]
-    assert recorded.output["status"] == "interrupted"
-    assert recorded.output["decision"] == "deny"
-    assert recorded.properties["kind"] == "human"
+    handler.kv.runner.record.assert_not_called()
+    intended = handler.kv.runner.evaluate.call_args[0][0]
+    assert intended.output is None
+    assert intended.properties["kind"] == "human"

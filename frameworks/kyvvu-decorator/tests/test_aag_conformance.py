@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from kyvvu_integration_tests.engine_source import engine_source
+
 import hashlib
 import json
 import re
@@ -18,7 +20,7 @@ from pydantic import ValidationError
 from kyvvu import Kyvvu
 from kyvvu.schemas import ActionKind, Behavior, Verb
 
-AAG = Path(__file__).resolve().parents[3] / "conformance/aag"
+AAG = engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag"
 SCHEMA = AAG / "action.schema.json"
 VOCABULARY = AAG / "vocabulary.yaml"
 OTLP_MAPPING = AAG / "otlp-mapping.md"

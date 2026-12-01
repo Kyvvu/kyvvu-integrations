@@ -1,0 +1,12 @@
+# Native acceptance evidence; missing entries remain contributed.
+steps:
+  5:
+  - tests/test_policy_modes.py
+  8:
+  - tests/test_trace_privacy.py
+  10:
+  - tests/test_gate_result.py
+  - tests/test_gate_aag_shape.py
+  11:
+  - tests/test_task_context_isolation.py
+  - tests/test_task_boundary_lifecycle.py

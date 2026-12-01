@@ -1,5 +1,9 @@
 # LangChain / LangGraph
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 **What you'll learn:** How to instrument LangChain and LangGraph agents using the `KyvvuLangChainHandler` callback handler.
 
 ---
@@ -822,4 +826,13 @@ Work performed outside callbacks, direct I/O inside tools, and model internals h
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-A block raises KyvvuBlockedError from the callback before a model or tool runs. Warnings are logged. There is no native approval pause; use an explicit application approval flow.
+A block raises KyvvuBlockedError from the callback before a model or tool runs. Warnings are emitted through Python warnings. Core callbacks alone provide no approval pause; the optional checkpoint runtime below provides one.
+
+
+For checkpointed human approval, call `handler.approval("Perform this operation?")`
+inside an agent node before its protected operation. The host interrupts first;
+resume with `Command(resume=True)` or `Command(resume=False)` from
+`langgraph.types`. Only that boolean answer records a completed human gate.
+Other answers are refused. A denied gate cannot satisfy a policy that requires
+approval, so the protected tool raises before its body runs.
+Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.

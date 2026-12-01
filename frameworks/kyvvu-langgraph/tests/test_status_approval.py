@@ -1,0 +1,101 @@
+"""Approval comes from a real checkpointed host interrupt and resume."""
+import pytest
+from kyvvu_integration_tests.approval import check_framework_approval
+
+
+@pytest.mark.parametrize('approved', [False, True])
+def test_native_approval(approved):
+    check_framework_approval(graph=True, approved=approved)
+
+
+def test_interrupt_records_a_pending_gate_before_the_answer():
+    from kyvvu import Kyvvu
+    from kyvvu_langgraph import KyvvuLangGraphHandler
+    from langgraph.graph import StateGraph, START, END
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.types import Command
+
+    client = Kyvvu(agent_id='pending', api_key='', policies=[], log_location='none')
+    client.start_task('pending-task')
+    handler = KyvvuLangGraphHandler(client)
+    recorded = []
+    original = client.runner.record
+    evaluate = client.runner.evaluate
+
+    def observe(action, context=None):
+        recorded.append(action)
+        return evaluate(action, context)
+
+    client.runner.evaluate = observe
+
+    def record(action, context=None):
+        recorded.append(action)
+        return original(action, context)
+
+    client.runner.record = record
+
+    def approve(state):
+        handler.approval('Proceed?')
+        return state
+
+    builder = StateGraph(dict)
+    builder.add_node('approval', approve)
+    builder.add_edge(START, 'approval')
+    builder.add_edge('approval', END)
+    app = builder.compile(checkpointer=InMemorySaver())
+    config = {'configurable': {'thread_id': 'pending-thread'}}
+    try:
+        assert app.invoke({}, config).get('__interrupt__')
+        gates = [action for action in recorded if action.kind.value == 'step.gate']
+        assert len(gates) == 1
+        assert gates[0].output is None
+        app.invoke(Command(resume=True), config)
+        gates = [action for action in recorded if action.kind.value == 'step.gate']
+        assert gates[-1].output['decision'] == 'pass'
+        assert gates[-1].action_id == gates[0].action_id
+    finally:
+        client.runner.stop()
+
+
+def test_native_interrupt_callbacks_do_not_record_a_human_denial():
+    from kyvvu import Kyvvu
+    from kyvvu_langgraph import KyvvuLangGraphHandler
+    from langgraph.graph import StateGraph, START, END
+    from langgraph.types import interrupt
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    client = Kyvvu(agent_id='pending-callback', api_key='', policies=[], log_location='none')
+    handler = KyvvuLangGraphHandler(client)
+    observed = []
+    record = client.runner.record
+    evaluate = client.runner.evaluate
+
+    def observe_intent(action, context=None):
+        observed.append(action)
+        return evaluate(action, context)
+
+    client.runner.evaluate = observe_intent
+
+    def observe(action, context=None):
+        observed.append(action)
+        return record(action, context)
+
+    client.runner.record = observe
+
+    def ask(state):
+        interrupt('Proceed?')
+        return state
+
+    graph = StateGraph(dict)
+    graph.add_node('ask', ask)
+    graph.add_edge(START, 'ask')
+    graph.add_edge('ask', END)
+    application = graph.compile(checkpointer=InMemorySaver())
+    try:
+        result = application.invoke({}, {'configurable': {'thread_id': 'native-pending'}, 'callbacks': [handler]})
+        assert result.get('__interrupt__')
+        gates = [action for action in observed if action.kind.value == 'step.gate']
+        assert gates
+        assert not any((gate.output or {}).get('decision') for gate in gates)
+    finally:
+        client.runner.stop()

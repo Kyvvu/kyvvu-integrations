@@ -7,7 +7,7 @@ name = "kyvvu-integration-tests"
 version = "0.1.0"
 requires-python = ">=3.11"
 description = "Shared integration contract tests and coverage generator"
-dependencies = ["pytest>=7.4", "pytest-timeout==2.4.0", "pyyaml>=6", "kyvvu-templates>=1.3,<2", "kyvvu-engine>=2,<3"]
+dependencies = ["packaging>=24", "pytest>=7.4", "pytest-timeout==2.4.0", "pyyaml>=6", "kyvvu-templates>=1.3,<2", "kyvvu-engine>=2,<3"]
 
 [project.optional-dependencies]
 dev = ["fastapi>=0.100", "mypy>=1", "types-PyYAML>=6", "ruff>=0.16.9"]
@@ -16,7 +16,7 @@ dev = ["fastapi>=0.100", "mypy>=1", "types-PyYAML>=6", "ruff>=0.16.9"]
 kyvvu-integration-coverage = "kyvvu_integration_tests.coverage:main"
 
 [tool.setuptools.package-data]
-kyvvu_integration_tests = ["py.typed"]
+kyvvu_integration_tests = ["py.typed", "host_contracts.md"]
 
 [tool.ruff]
 line-length = 120
@@ -26,6 +26,12 @@ select = ["E", "F", "W", "S"]
 
 [tool.ruff.lint.per-file-ignores]
 "kyvvu_integration_tests/suite.py" = ["S101"]
+"kyvvu_integration_tests/architecture.py" = ["S101"]
+"kyvvu_integration_tests/conformance.py" = ["S101"]
+"kyvvu_integration_tests/verification.py" = ["S101"]
+"kyvvu_integration_tests/policy_modes.py" = ["S101"]
+"kyvvu_integration_tests/lifecycle.py" = ["S101"]
+"kyvvu_integration_tests/approval.py" = ["S101"]
 "tests/**" = ["S101"]
 
 [tool.uv.sources]

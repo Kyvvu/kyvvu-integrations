@@ -1,5 +1,6 @@
 """CrewAI kickoff batches declare the pinned AAG version on task.start."""
 
+from kyvvu_integration_tests.engine_source import engine_source
 import json
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -11,7 +12,7 @@ from kyvvu_crewai import KyvvuCrewAIListener
 from kyvvu_engine import KyvvuSettings
 
 
-PIN = Path(__file__).resolve().parents[3] / "conformance/aag/pin.json"
+PIN = engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag/pin.json"
 
 
 def test_crew_kickoff_batch_declares_the_pinned_aag_version(event_bus) -> None:

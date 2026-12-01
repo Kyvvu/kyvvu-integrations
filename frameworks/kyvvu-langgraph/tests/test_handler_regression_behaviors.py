@@ -165,7 +165,7 @@ def test_langgraph_interrupt_records_a_gate_without_turning_it_into_task_error()
     evaluated = [call.args[0] for call in runner.evaluate.call_args_list]
     recorded = [call.args[0] for call in runner.record.call_args_list]
     assert [step.kind.value for step in evaluated] == ["step.gate"]
-    assert [step.kind.value for step in recorded] == ["step.gate"]
-    assert recorded[0].properties["kind"] == "human"
-    assert recorded[0].output["decision"] == "deny"
+    assert recorded == []
+    assert evaluated[0].properties["kind"] == "human"
+    assert evaluated[0].output is None
     runner.end_task.assert_not_called()

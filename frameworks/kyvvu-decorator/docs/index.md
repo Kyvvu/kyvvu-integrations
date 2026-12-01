@@ -1,5 +1,9 @@
 # Decorator
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 ## What it is
 
 Decorates Python functions with explicit action annotations. The function body runs only after the engine allows the intended action.

@@ -94,7 +94,7 @@ def test_a_blocked_tool_raises_without_crewai_error_or_pairing_warnings(
     crew, executed = _tool_crew()
     listener = listener_factory(_kv("crew-quiet-block-agent", [_BLOCK_RESOURCE_WRITES]))
 
-    with caplog.at_level(logging.INFO), pytest.raises(KyvvuBlockedError) as raised:
+    with caplog.at_level(logging.INFO), pytest.raises(HookAborted) as raised:
         listener.kickoff(crew, inputs={"record": "important"})
     assert crewai_event_bus.flush(timeout=10)
 
@@ -174,7 +174,7 @@ def test_kickoff_restores_the_callers_event_context_config(
     listener = listener_factory(_kv("crew-config-restore-agent", [_BLOCK_RESOURCE_WRITES]))
     before = event_context._event_context_config.get()
 
-    with pytest.raises(KyvvuBlockedError):
+    with pytest.raises(HookAborted):
         listener.kickoff(crew, inputs={"record": "important"})
     assert crewai_event_bus.flush(timeout=10)
 

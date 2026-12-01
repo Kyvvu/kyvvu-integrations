@@ -1,0 +1,161 @@
+## Host contracts and evidence limits
+
+Capability references were checked on 2026-12-01. Exclusions describe the
+host's event surface, never the integration's current capture output. A
+capture change, missing gate or failed replay is a required failure.
+
+- Python calls can have zero arguments, long strings and collections. These
+  are required decorator cases ([Python call semantics](https://docs.python.org/3/reference/expressions.html#calls)).
+  Capture must preserve policy-visible inputs; its own truncation cannot justify exclusion.
+- LangGraph can suspend before an answer and resume with `Command(resume=...)`.
+  Pending and completed gates are required, including through LangChain's
+  LangGraph approval runtime ([interrupt contract](https://docs.langchain.com/oss/python/langgraph/interrupts)).
+  Only an explicit boolean resume supplies a pass or deny. A callback root may
+  finish its suspended invocation; its resumed invocation then owns a new task.
+- LangChain callback arguments have host-defined envelopes (`prompts`, tool
+  `input_str`/`inputs`, chain `inputs`/`outputs`), and root chains emit their
+  inbound and outbound messages. Cases requiring a different callback envelope,
+  or another framework's identity, cannot be replayed as that host's callbacks
+  ([callback API](https://reference.langchain.com/python/langchain_core/callbacks/)).
+- CrewAI conformance uses a real Crew, Agent and Task, a local BaseLLM and real
+  tools. The public governed kickoff must raise CrewAI's `HookAborted`, with
+  the engine policy error as its cause; unrelated host errors fail the case.
+  Tool and provider bodies mark execution; inbound callback completion and
+  the governed call's return establish message receipt and delivery. Extra host model
+  and lifecycle events still reach the engine and may change sequence policies.
+  A terminal aborted kickoff cannot continue actions in that same task. Host
+  callbacks carry tool arguments and model messages, rather than arbitrary AAG
+  input keys ([execution hooks](https://docs.crewai.com/en/learn/execution-hooks),
+  [event listeners](https://docs.crewai.com/en/concepts/event-listener)).
+  Gates use the hook context's native `request_human_input()`; only the
+  explicit answer `approve` passes. Empty input and other feedback deny.
+  A pending prompt never records a pass. Warnings remain visible Python
+  warnings and allow execution ([tool approval hooks](https://docs.crewai.com/en/learn/tool-hooks)).
+- Claude Code's `PreToolUse` answer controls the tool: `deny` stops it, `ask`
+  requests permission, and `allow` permits it subject to host permissions.
+  The hook catalogue has no synchronous pre-inference model event or platform
+  registration event. A tool completion alone does not attest a human gate answer
+  ([hook catalogue and decision contract](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)).
+- ACS's documented tool request decision is enforced by its host shim. The
+  protocol has no pre-inference model hook; an independent AAG gate without its
+  preceding request/answer cannot be supplied by a tool hook. Registration is
+  outside its hook protocol
+  ([ACS specification and reference hosts](https://github.com/GenAI-Security-Project/agent-control-standard)).
+
+For agent integrations, **verified** means the installed hook contract is exercised,
+combined with the cited host contract that the hook answer is honoured.
+Agent verification runs the installed hook command as a subprocess against a
+separate resident sidecar or Guardian, crossing its real socket and wire parser.
+A local executor follows the documented host contract and runs a tool subprocess
+only after allow; file side effects establish whether its body ran. Clocks and
+generated identities are fixed for the case. Policy evaluation, recording,
+exports, hook transport and decisions are real. This verifies the integration's
+hook contract; it does not claim that a live agent was exercised.
+
+For agent integrations, **certified** additionally requires a live run with the real
+agent demonstrating enforcement. Certification of Claude Code or ACS requires a successful manual
+`certification-live.yml` run at the current commit, with the live enforcement
+step actually executed, plus current-head owner approval. That workflow uses
+`ANTHROPIC_API_KEY` when configured. An absent secret or skipped live step cannot
+grant certification. Ordinary verification requires no hosted-model credential.
+
+`STATUS.md` and package badges use the newest stable PyPI engine satisfying
+each integration's declared engine requirement. If no compatible release exists,
+they use the source pin and say "checked against engine <sha> (unreleased)".
+Index or installation failures fail the run rather than falling back. Scheduled candidate runs
+write `STATUS-PRERELEASE.md` and `CONFORMANCE-PRERELEASE.md` separately and open
+regression issues. They never overwrite the authoritative badges.
+
+
+### Hosts that stop on block
+
+A driver can declare `stops_on_block: true` in its `ConformanceEvidence`, with
+`block_reference` citing the framework's documented or observed abort behaviour.
+For such a host, the suite checks execution up to and including the first
+expected engine block. Every matched prefix decision must equal the fixture
+expectation, including allow and warn. An unexpected block fails. The blocked
+action's body must not run, its engine export must
+exist, and the host must raise its native exception. A missing block, swallowed
+exception, missing export or omitted reachable fixture action still fails.
+
+The host's extra lifecycle, message and model actions remain governed and
+checked. An extra host action that blocks fails the case; it cannot grant a
+passing unreachable suffix. Only a block expected by the fixture determines the
+end of the reachable prefix. Each later fixture action is
+listed as **unreachable after block**, including actions in later tasks of the
+case; those actions contribute no execution evidence. Terminal `task.error`
+cleanup may still be exported and is checked, but cannot execute an action body
+or resume the case.
+
+CrewAI declares this capability in its replay driver. Its
+[hook dispatcher](https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py)
+propagates `HookAborted`; the real governed kickoff must surface it with the
+engine block as its cause. Kickoff boundaries, inbound messages and model calls
+needed to select tools can therefore block before a fixture action. Such an
+unexpected block fails conformance even when governance is preserved. Only an
+expected block grants a passing prefix with an unreachable suffix. CrewAI's
+[execution flow](https://docs.crewai.com/en/learn/execution-hooks) and
+[event listener contract](https://docs.crewai.com/en/concepts/event-listener)
+describe these native surfaces. The explicit gate helper uses CrewAI's console
+approval mechanism; it cannot resume an aborted kickoff.
+
+The other current drivers continue by invoking independent calls or hook
+requests after a denied action; they do not declare `stops_on_block` and must
+supply evidence for their complete applicable case sequences.
+
+### CrewAI sequence applicability review (2026-12-01)
+
+The engine fixtures are AAG sequences, not necessarily complete Crew executions.
+Crew kickoff emits `task.start` and an inbound `step.message GET`; its executor
+calls a model before selecting a tool. These are real governed operations, not
+duplicate integration actions. The shipped template correctly maps kickoff,
+message receipt and inference. CrewAI Task/Agent events only enrich metadata;
+they do not add AAG task starts. No integration/template defect or universally
+incorrect engine case was found in the nine unexpected-block failures.
+
+Eight fixtures cannot retain their expected decisions inside that native
+sequence (category **b**). `crew_contracts.py` records the reviewed reasons and
+SHA-256 of each complete engine fixture. Applicability is decided before replay,
+never inferred from a failed decision. A changed fixture fails for review; a new
+fixture is replayed normally. No policy, threshold, action meaning, expected
+verdict or engine case is rewritten. These cases are **not applicable**, not
+passed and not unreachable-prefix successes.
+
+`tests/test_conformance_replay.py`, required by native verification step 10,
+still executes every excluded fixture through `run_native`. It checks the exact
+native prefix, decisions, body execution, `HookAborted` and exporter records,
+and proves the unchanged strict checker rejects that sequence against the
+original fixture. Thus a capture/enforcement regression cannot gain verification
+by invoking an exclusion. This evidence verifies the host's earlier veto; it
+does not claim execution of the fixture's unreachable intended operations.
+
+| Original failing case | Cause and category | Resolution |
+| --- | --- | --- |
+| `any_of/decisions.yaml` | **b**: allows only models/gates; native `task.start crew` is blocked first. | Reviewed sequence exclusion; assert kickoff veto. |
+| `current_is/decisions.yaml` | **b**: allows only models; native `task.start crew` is blocked first. | Reviewed sequence exclusion; assert kickoff veto. |
+| `current_is/source-unavailable-closed.yaml` | **b**: fail-closed permits the boundary but blocks `user_input` before the fixture's model. | Reviewed sequence exclusion; assert inbound veto and terminal cleanup. |
+| `execution_max_steps/scenario-03-bulk-email.yaml` | **b**: the policy counts all messages, including inbound GET. After receipt and two sends, send three (`action-3`) exceeds three messages. The fixture expects send four to block. | Reviewed sequence exclusion; assert the entire prefix and third-send veto. |
+| `field_in_list/decisions.yaml` | **b**: every action must be named `lookup`; kickoff is named `crew`. | Reviewed sequence exclusion; assert kickoff veto. |
+| `field_matches_regex/decisions.yaml` | **b**: every action name must match `^lookup$`; kickoff is named `crew`. | Reviewed sequence exclusion; assert kickoff veto. |
+| `history_contains/decisions.yaml` | Replay defect, outside the proposed integration/native/case trichotomy: selecting the first model before kickoff leaked its per-action high-risk context onto `task.start`. | Remove early selection; the native before-model hook already selects it. Kickoff uses the ordinary context; the intended high-risk model blocks. The fixture now passes with its expected terminal suffix. No integration mapping change. |
+| `not/decisions.yaml` | **b**: models are forbidden, but CrewAI must call one before selecting the fixture's allowed exec tool. | Reviewed sequence exclusion; assert provider veto before tool execution. |
+| `step_name_in_allowlist/decisions.yaml` | **b**: allowlist contains only `lookup`; native kickoff is named `crew`. | Reviewed sequence exclusion; assert kickoff veto. |
+
+Investigation log: synchronized all workspace packages/extras; read the factory,
+mapper/template, driver, checker and pinned cases; recorded real native traces
+for all nine; reproduced the context leak with a failing test before removing
+early selection; reproduced missing applicability handling and fixture-change
+protection with failing tests before adding the reviewed contracts; retained
+strict rejection tests and added exact native-prefix/export assertions; made
+those replay tests mandatory native evidence. Engine source cases and the
+strict conformance checker remain unchanged. The requested crapper, dryer and
+mutator tools were not available in the tool catalogue or executable search.
+
+Validation: CrewAI package tests **96 passed**, stub tests **104 passed**, shared
+integration-suite tests **56 passed**; Ruff and strict mypy passed for both
+packages. The complete status command exercised all six integrations. Its first
+run verified CrewAI but encountered a Claude Code sidecar startup failure;
+the isolated failing test passed with a dedicated writable `XDG_RUNTIME_DIR`.
+The status command was rerun with that runtime directory. Test/runtime data used
+`/tmp`; no engine fixtures or integration implementation files were changed,
+and all worktree changes were left uncommitted for the operator.

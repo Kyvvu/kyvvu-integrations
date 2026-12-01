@@ -62,6 +62,8 @@ class IntegrationTests:
         metadata = read_yaml(self.package / "integration.yaml")
         assert set(metadata) == {"name", "kind", "supported_versions", "certified"}
         assert metadata["kind"] in {"framework", "agent"}
+        from kyvvu_integration_tests.status import check_folder
+        check_folder(self.package, metadata["kind"])
         assert isinstance(metadata["certified"], bool)
         assert metadata["supported_versions"]
         module = module_path(self.package)
@@ -204,7 +206,7 @@ class IntegrationTests:
         for part in page.split("### ")[1:]:
             assert part.split("\n", 1)[1].strip(), part
 
-    def test_credentials_and_registration(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def test_step_5_credentials_and_registration(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         for key in list(os.environ):
             if key.startswith("KV_"):
                 monkeypatch.delenv(key)

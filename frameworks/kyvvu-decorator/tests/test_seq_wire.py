@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from kyvvu_integration_tests.engine_source import engine_source
+
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +42,9 @@ def test_decorated_and_manual_steps_export_seq_without_step() -> None:
 
 
 def test_aag_conformance_needs_no_sequence_field_exception() -> None:
-    differences_path = Path(__file__).resolve().parents[3] / "conformance/aag" / "allowed_differences.yaml"
+    differences_path = (
+        engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag/allowed_differences.yaml"
+    )
     differences = yaml.safe_load(differences_path.read_text(encoding="utf-8"))
 
     assert "step_sequence_field" not in {entry["id"] for entry in differences}

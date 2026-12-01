@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from kyvvu_integration_tests.engine_source import engine_source
+
 import json
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-SCHEMA = Path(__file__).resolve().parents[3] / "conformance" / "aag" / "action.schema.json"
+SCHEMA = engine_source(Path(__file__).resolve().parents[3]) / "conformance" / "aag" / "action.schema.json"
 
 
 def _action(timestamp: str) -> dict[str, object]:

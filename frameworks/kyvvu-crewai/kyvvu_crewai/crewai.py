@@ -38,7 +38,7 @@ from threading import Event, RLock
 from typing import Any, ClassVar, Dict, Iterator, List, Mapping, Optional, Sequence
 
 from kyvvu import (
-    ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError,
+    ActionKind, FrameworkAdapter, GateDenied, Kyvvu, KyvvuBlockedError,
     KyvvuConfigError, default_template,
 )
 
@@ -114,7 +114,7 @@ class _QuietUnwindConfig:
     the task and crew scopes without the agent's own closing event, printing
     ``[CrewAIEventsBus] Warning: Event pairing mismatch`` twice (#815). Those
     lines follow from the block, which the caller already receives as
-    ``KyvvuBlockedError``. Before a block, and for any setting other than
+    CrewAI's ``HookAborted``, with the engine error as its cause. Before a block, and for any setting other than
     CrewAI's default ``WARN`` (``RAISE`` included), this answers exactly what
     the config it wraps answers.
     """
@@ -231,7 +231,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
     boundary_contexts: ClassVar[Mapping[ActionKind, Sequence[Dict[str, Any]]]] = {
         ActionKind.task_start: ({"event": "crew_kickoff_started"},),
         ActionKind.task_end: ({"event": "crew_kickoff_completed"},),
-        ActionKind.task_error: ({"event": "crew_kickoff_failed"},),
+        ActionKind.task_error: ({"event": "crew_kickoff_failed", "kind": "task.error"},),
     }
 
     def __init__(
@@ -319,17 +319,17 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             scope.governed = True
             try:
                 result = crew.kickoff(inputs=inputs)
+            except self._hook_aborted:
+                # Keep CrewAI's native veto and the original policy cause.
+                raise
             except Exception:
-                # A blocked tool or model call aborts the crew through CrewAI's
-                # HookAborted. Callers were promised KyvvuBlockedError (#789);
-                # the hook kept it on the scope, so raise that instead.
                 if scope.blocked_exception is not None:
-                    raise scope.blocked_exception from None
+                    raise self._abort(scope.blocked_exception) from scope.blocked_exception
                 raise
             if not scope.finished.wait(timeout=5):
                 raise TimeoutError("CrewAI kickoff callback did not finish")
             if scope.blocked_exception is not None:
-                raise scope.blocked_exception
+                raise self._abort(scope.blocked_exception) from scope.blocked_exception
             run = scope.completed_run
             if run is None:
                 raise KyvvuConfigError("CrewAI kickoff did not report a completed run")
@@ -352,6 +352,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                     task_id,
                     lambda: self.emit_task_error(blocked_context, error, task_id=task_id),
                 )
+                if isinstance(exc, KyvvuBlockedError):
+                    raise self._abort(exc) from exc
                 raise
             else:
                 context = {"event": "crew_kickoff_completed", "name": scope.crew_name}
@@ -481,6 +483,9 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
     def _run_for_hook(self, call: Any) -> _CrewRun:
         """CrewAI keeps the event scope on the hook's calling thread."""
         run = self._run_in_caller(flush=getattr(call, "crew", None) is not None)
+        scope = self._scope.get()
+        if scope is not None and scope.blocked_exception is not None:
+            raise self._abort(scope.blocked_exception) from scope.blocked_exception
         if run is None:
             logger.warning("CrewAI call has no live kickoff: %s", getattr(call, "tool_name", "llm"))
             raise self._hook_aborted("CrewAI call has no attributable kickoff")
@@ -535,8 +540,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 caller's context, or its task is no longer open.
             ValueError: If *kind* or *decision* is not one of the values
                 above (the Python client's gate validation, ``kv.add_step``).
-            KyvvuBlockedError: If a policy blocks the gate step itself. The
-                block is kept for the kickoff as any other block is.
+            HookAborted: If a policy blocks the gate step itself. The native
+                CrewAI veto carries the policy error as its cause.
         """
         run = self._run_in_caller(flush=True)
         if run is None or not self.task_is_open(run.task_id):
@@ -561,7 +566,38 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             )
         except KyvvuBlockedError as exc:
             self.on_block(run.task_id, exc)
-            raise
+            self._abort_call(run.task_id, exc)
+            raise self._abort(exc) from exc
+
+    def approval(self, call: Any, question: str, *, name: str = "human_approval") -> None:
+        """Ask through a CrewAI call hook and record the human's gate decision.
+
+        Install the calling before-tool or before-model hook before constructing
+        this listener, so approval finishes before the governed action is
+        evaluated. Only the literal answer ``approve`` passes; empty input and
+        other feedback deny and raise CrewAI's ``HookAborted``. While CrewAI
+        waits for input, the gate remains a pending intent, never a pass.
+        """
+        run = self._run_for_hook(call)
+
+        @self.kv.step(ActionKind.step_gate, step_name=name, properties={"kind": "human"})
+        def ask() -> None:
+            answer = call.request_human_input(
+                prompt=question, default_message="Type 'approve' to continue; any other answer denies:",
+            )
+            if answer != "approve":
+                raise GateDenied("Human approval denied")
+
+        token = self.kv.push_task_context(run.task_id)
+        try:
+            ask()
+        except Exception as exc:
+            if isinstance(exc, KyvvuBlockedError):
+                self.on_block(run.task_id, exc)
+            self._abort_call(run.task_id, exc)
+            raise self._abort(exc) from exc
+        finally:
+            self.kv.pop_task_context(token)
 
     def _finish_run(self, run: _CrewRun) -> None:
         with self._run_lock:
@@ -869,8 +905,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         ERROR (``crewai.flow.runtime ERROR Error executing listener
         call_llm_and_parse: ...``) unless the exception says it has been
         logged already. A policy block has been: the engine logs the
-        ``policy violation`` line and the caller receives the
-        ``KyvvuBlockedError``. Only a block is marked, so any other
+        ``policy violation`` line and the caller receives CrewAI's
+        ``HookAborted`` with the engine error as its cause. Only a block is marked, so any other
         failure behind a hook -- a step that could not be recorded, an
         unattributable call -- keeps CrewAI's ERROR line.
         """
@@ -938,7 +974,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         run_id = str(uuid.uuid4())
         context = self._hook_context("llm_call_started", name, task_id, call)
         messages = getattr(call, "messages", None)
-        input_data = {"messages": str(messages)[:2000]} if messages else {}
+        input_data = {"messages": str(messages)} if messages else {}
         try:
             self.emit_step(context, input_data=input_data, step_run_id=run_id)
         except Exception as exc:

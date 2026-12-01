@@ -25,16 +25,11 @@ FIXTURE_NAMES = (
 
 def fixture_paths(root: Path) -> dict[str, Path]:
     """Find each repo-level fixture once, including layouts with subdirectories."""
-    locations: dict[str, Path] = {}
-    for name in FIXTURE_NAMES:
-        matches = [
-            path
-            for top in root.iterdir()
-            if top.is_dir() and top.name not in PACKAGE_DIRS and not top.name.startswith(".")
-            for path in top.rglob(name)
-        ]
-        assert len(matches) == 1, f"Expected one repo-level {name}, found {matches}"
-        locations[name] = matches[0]
+    from kyvvu_integration_tests.engine_source import engine_source
+
+    directory = engine_source(root) / "conformance/aag"
+    locations = {name: directory / name for name in FIXTURE_NAMES}
+    assert all(path.is_file() for path in locations.values()), "Missing pinned engine conformance evidence"
     return locations
 
 

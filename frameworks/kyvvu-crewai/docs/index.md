@@ -1,5 +1,9 @@
 # CrewAI
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 ## What it is
 
 Connects CrewAI crews to Kyvvu with synchronous tool/model hooks and crew lifecycle listeners. Use listener.kickoff(crew) to govern final response delivery.
@@ -129,7 +133,7 @@ These are the declared supported ranges. The event catalogue pins the reference 
 
 ### AAG action kinds and verbs never emitted
 
-The default template never emits step.exec, step.credential, step.self or step.gate. Tools default to resource POST; GET/PATCH/DELETE require declarations or a custom template. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default event template never emits step.exec, step.credential, step.self or step.gate. Explicit listener.gate() and listener.approval() calls emit step.gate through the Python client. Tools default to resource POST; GET/PATCH/DELETE require declarations or a custom template. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 
@@ -141,4 +145,4 @@ Direct work inside tools and unsupported event families (including independent f
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-Synchronous hooks abort blocked tool/model calls. Warnings are logged. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. No native human gate pause is provided.
+Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.

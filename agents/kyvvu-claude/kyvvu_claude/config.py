@@ -18,7 +18,7 @@ from typing import Any, ClassVar
 
 from kyvvu_claude.secure_storage import secure_dir, secure_write
 
-CONFIG_DIR = Path.home() / ".kyvvu" / "integrations" / "claude-code"
+CONFIG_DIR = Path(os.environ.get("KYVVU_CLAUDE_CONFIG_DIR", Path.home() / ".kyvvu" / "integrations" / "claude-code"))
 
 #: The resident sidecar's socket, bound inside :data:`CONFIG_DIR`. It is the one
 #: non-regular file that directory is meant to hold (see ``secure_tree``), and

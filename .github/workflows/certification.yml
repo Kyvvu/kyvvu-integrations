@@ -1,0 +1,41 @@
+name: Certification approval
+on:
+  pull_request:
+  pull_request_review:
+    types: [submitted, dismissed]
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    steps:
+      # Execute the base branch's checker, never untrusted PR code with a token.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find changed integration metadata
+        id: metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          changed_paths=$(gh api "repos/$REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | select(.filename | endswith("/integration.yaml")) | .filename')
+          if test -n "$changed_paths"
+          then
+            printf 'changed=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: astral-sh/setup-uv@v10.3.3
+        if: steps.metadata.outputs.changed == 'true'
+        with:
+          version: '0.12.5'
+      - if: steps.metadata.outputs.changed == 'true'
+        run: uv run --no-project --with pyyaml python scripts/check-certification.py --repo "$REPOSITORY" --pr "$PR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
