@@ -1,0 +1,5 @@
+format_version: 2
+rules:
+- id: existing_read
+  match: {event: on_file_read}
+  behavior: {kind: step.resource, verb: GET}

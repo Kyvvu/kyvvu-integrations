@@ -1,0 +1,18 @@
+version: 1
+sources:
+- url: https://example.com/events
+  version: '2.0'
+events:
+- name: on_file_read
+  rules: [existing_read]
+- name: on_file_write
+  description: Called before a file is written.
+  payload_fields: [path, content]
+  rules: []
+- name: on_command_start
+  payload_fields: [command]
+  rules: []
+- name: on_custom_signal
+  rules: []
+- name: on_heartbeat
+  rules: []

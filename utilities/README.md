@@ -1,6 +1,8 @@
 # Integration factory
 
-The guide for writing an integration. Copy `skeletons/framework/` or
+The guide for writing an integration. Coding agents should follow
+[AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) from documentation research through
+the verified package. Copy `skeletons/framework/` or
 `skeletons/agent/`, replace the `__tokens__`, and implement the placeholders.
 The skeleton is a required minimum: packages may add files. `__module__` is the
 Python import package, `__name__` the integration identity, `__distribution__`
@@ -202,8 +204,7 @@ The command replaces only the single BEGIN/END GENERATED COVERAGE marker pair in
 template and ignore list. Copy that generated statement and limitations to the
 existing docs guide and its docs-site pair until the site reads package pages.
 `coverage-generator/README.md` documents the entry point; no second generator
-implementation exists. The rule-proposal tool and coding-agent instructions are
-future factory work. These tests do not claim verification or certification.
+implementation exists. These tests do not claim verification or certification.
 
 ## Complete behaviour templates
 
@@ -236,3 +237,75 @@ and this factory's shared test package in `utilities/integration-tests`.
 Test agents live in `utilities/zoo`. Run coverage commands with the package path
 from the repository root. New packages join the matching workspace folder and
 use workspace sources for sibling integrations; the root owns the engine pin.
+
+## Build a catalogue from documentation
+
+Read the upstream versioned event reference and inherited callbacks/hooks, then
+transcribe every documented event, including unsupported ones. Follow payload
+schema links, preserve exact names, and record nested fields as dotted paths.
+Compare the finished list with the public callback API; the helper does not
+fetch pages or discover missing events. Record the event timing and any synthetic
+contexts in descriptions and explain the capture procedure in `events/README.md`.
+Use a pinned documentation version or dated snapshot for every URL.
+
+Create `documented-events.yaml` with this input shape:
+
+```yaml
+events:
+  - url: https://example.com/framework/2.0/events
+    version: "2.0"
+    name: before_file_read
+    description: Fires before opening a file; path is relative to the workspace.
+    payload_fields: [path, options.encoding]
+```
+
+With the integration test extra installed (or after workspace sync), run:
+
+```bash
+uv run --no-sync python -m kyvvu_integration_tests.import_catalogue documented-events.yaml --output catalogue.draft.yaml
+```
+
+The helper validates names, HTTPS URLs, versions and field lists, preserves order,
+deduplicates sources and retains each event's source and payload fields. It writes
+only the new output file and refuses to overwrite an existing one. Review it
+against the documentation before moving it to `<package>/events/catalogue.yaml`.
+Rules start empty; create `ignored.yaml` and `captured.yaml` using the evidence
+format above. Pending catalogues are expected to fail the finished shared suite.
+An optional `payload_fields` list and per-event `source` in the catalogue retain
+documentation evidence; existing catalogues without them remain supported.
+
+## Propose rules for review
+
+After capturing deterministic cases, run from the repository root:
+
+```bash
+uv run --no-sync python -m kyvvu_integration_tests.propose frameworks/kyvvu-example --output example.rules.review.yaml
+```
+
+The command lists every catalogue event with neither rule IDs nor an ignore entry
+and writes a new format-2 template draft. The output must be outside the integration
+and must not already exist. It never writes the integration template or evidence.
+The implementation lives beside the coverage generator in `integration-tests/`;
+no network access, model service or account is required.
+
+Each proposal includes an exact event selector, inferred AAG kind/verb and a typed
+`input` expression preserving the captured context. Names take priority over
+payload-field hints; unknown names/shapes produce `step.unknown`. If captures use
+another event discriminator, the proposer selects a field holding the event name
+in all its captured cases. Missing/ambiguous evidence is flagged for review.
+Completion events may settle existing actions rather than warrant another action.
+
+The draft's `review` list retains the catalogue entry, case IDs, inference reason,
+warnings and up to three closest existing rules. Similarity uses event/rule name
+tokens and captured field paths with deterministic ordering; scores are Jaccard
+overlap, not confidence. Neighbour rules are references, never copied mapping or
+trust decisions. Captured payload values are not copied into proposed behaviours.
+The draft loads with `BehaviorTemplate.from_path()` for experiments, but it does
+not inherit the existing template's context/finalization and may need adaptation.
+
+Review selectors, AAG meaning, properties, timing and conditional variants against
+the docs and real captures. Then manually merge only accepted rules into the
+integration's format-2 template, update catalogue rule IDs, or record ignore
+reasons instead. Remove draft review metadata, add complete reviewed expectations,
+run the shared suite and regenerate coverage. Never treat a proposal as verified
+coverage. See [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) for the full workflow.
