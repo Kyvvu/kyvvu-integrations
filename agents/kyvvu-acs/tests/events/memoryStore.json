@@ -1,0 +1,19 @@
+{
+  "id": "c45e382d-8330-45e1-8fc9-3842d2052046",
+  "jsonrpc": "2.0",
+  "method": "steps/memoryStore",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "content": {
+        "value": "remember this"
+      }
+    },
+    "request_id": "2dce3c48-0cde-4b06-be6b-1362d7479e6b",
+    "timestamp": "2026-11-05T10:25:57.497405+00:00"
+  }
+}

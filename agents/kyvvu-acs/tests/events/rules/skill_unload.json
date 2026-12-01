@@ -1,0 +1,18 @@
+{
+  "id": "b7d4e82c-90b6-58c9-956e-366a2f787c88",
+  "jsonrpc": "2.0",
+  "method": "steps/skillUnload",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "skill_id": "sk-pdf",
+      "reason": "session_end"
+    },
+    "request_id": "9918b48d-ace0-5947-8970-0d81dfe3d7f6",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

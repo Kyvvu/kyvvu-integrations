@@ -1,0 +1,17 @@
+{
+  "id": "11314df0-7267-4b73-8bcb-38300438b82c",
+  "jsonrpc": "2.0",
+  "method": "system/ping",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "echo": "hi"
+    },
+    "request_id": "e6939608-09da-419e-a609-ec056661193d",
+    "timestamp": "2026-11-05T10:25:57.497451+00:00"
+  }
+}

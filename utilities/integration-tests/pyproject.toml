@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=84", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kyvvu-integration-tests"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Shared integration contract tests and coverage generator"
+dependencies = ["pytest>=7.4", "pytest-timeout==2.4.0", "pyyaml>=6", "kyvvu-templates>=1.2,<2", "kyvvu-engine>=2,<3"]
+
+[project.optional-dependencies]
+dev = ["fastapi>=0.100", "mypy>=1", "types-PyYAML>=6", "ruff>=0.16.9"]
+
+[project.scripts]
+kyvvu-integration-coverage = "kyvvu_integration_tests.coverage:main"
+
+[tool.setuptools.package-data]
+kyvvu_integration_tests = ["py.typed"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"kyvvu_integration_tests/suite.py" = ["S101"]
+"tests/**" = ["S101"]
+
+[tool.uv.sources]
+kyvvu-templates = { workspace = true }
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "re2"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+timeout = 120
+testpaths = ["tests"]

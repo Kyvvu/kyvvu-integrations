@@ -1,0 +1,24 @@
+{
+  "id": "6fdf90ef-d8ff-595f-9ceb-0605b2ceda7e",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "Inspector"
+      },
+      "arguments": {
+        "path": {
+          "value": "/workspace/data.csv"
+        }
+      }
+    },
+    "request_id": "b5c73720-45c3-5801-9ec0-819616467e6f",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

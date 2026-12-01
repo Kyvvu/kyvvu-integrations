@@ -1,0 +1,20 @@
+{
+  "id": "a999ae45-01c1-5c92-a1a9-57db2c214cbe",
+  "jsonrpc": "2.0",
+  "method": "protocols/MCP/prompts/get",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "server": "prompts",
+      "params": {
+        "name": "summarise"
+      }
+    },
+    "request_id": "58a17a06-18b3-596a-af8f-746930598ea5",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

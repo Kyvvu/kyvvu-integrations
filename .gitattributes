@@ -1,0 +1,2 @@
+# Changelogs: parallel branches each add lines under the same heading; keep both.
+**/CHANGELOG.md merge=union

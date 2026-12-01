@@ -1,0 +1,157 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu"
+dynamic = ["version"]
+description = "Kyvvu Python client: instrument an agent and evaluate its actions with the Kyvvu engine"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    {name = "Kyvvu B.V.", email = "info@kyvvu.com"},
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+keywords = ["ai", "compliance", "eu-ai-act", "monitoring", "logging", "policy-enforcement"]
+dependencies = [
+    # Requires `TASK_BOUNDARY_STEP_TYPES` from `kyvvu_engine.schemas`, and
+    # the `task.*` boundary members (`StepType.task_start`, ...). 0.9.0
+    # spelled those `step.task_*`, so an older engine breaks at import. (kept
+    # verbatim: it names the OLD spelling on purpose)
+    #
+    # Raised to 0.11.0 for the release that carries #441/#427/#426: this
+    # package imports `PolicyLoadState`, `PolicySourceKind`, `announce_once`,
+    # `AUTO_LOG_LOCATION`, `load_manifest_policies`, `ManifestError`,
+    # `PATH_LIST_SEPARATOR` and `split_path_list`, none of which exist in
+    # 0.10.0. The floor was left at 0.10.0 while those imports were added, so
+    # a resolver that had 0.10.0 pinned would install a broken pair and fail
+    # at import rather than at resolution.
+    #
+    # 1.0.0: the release. The engine's logger computes the per-step `hash`
+    # (#860), and 1.0 is where the rule contract is frozen (#630); <2.0.0 is the
+    # semver promise that contract carries.
+    "kyvvu-engine>=2.0.0,<3.0.0",
+    # The template system: `BehaviorTemplate`, `deep_merge` and template
+    # discovery left the engine for this package (#940).
+    "kyvvu-templates>=1.0.0,<2.0.0",
+    "pyyaml>=6.0",
+    "typer>=0.15",
+    "rich>=13",
+]
+
+[project.urls]
+Documentation = "https://docs.kyvvu.com/"
+Changelog = "https://docs.kyvvu.com/reference/changelog"
+Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
+
+[project.entry-points."kyvvu.templates"]
+decorator = "kyvvu.templates:_decorator_template"
+
+[project.entry-points."kyvvu.cli_plugins"]
+try = "kyvvu.cli_plugin"
+
+[project.optional-dependencies]
+test = ["kyvvu-langgraph>=2,<3", "kyvvu-integration-tests>=0.1,<0.2", "pytest-cov>=4.1", "pytest-asyncio>=0.21"]
+dev = [
+    # Strict mypy follows the engine's serve types in this package's environment.
+    "fastapi>=0.100.0",
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.21.0",
+    "jsonschema>=4.23,<5",
+    # Without it jsonschema skips `format: date-time`, so the AAG
+    # conformance check would accept any string as a timestamp.
+    "rfc3339-validator>=0.1.4",
+    "ruff>=0.16.9",
+    "mypy>=1.0.0",
+    # Strict mypy follows the engine sources, including its optional serve modules.
+    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
+    "types-PyYAML>=6.0",
+]
+
+[tool.uv.sources]
+kyvvu-langgraph = { workspace = true }
+kyvvu-integration-tests = { workspace = true }
+# Development only. The PyPI range in [project.dependencies] above is what
+# ships in the wheel -- uv does not write this table into published metadata.
+kyvvu-templates = { workspace = true }
+
+[tool.uv]
+# The version is read from __version__.py, which uv does not watch by default:
+# without this an editable install keeps its old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "kyvvu/__version__.py" }, { file = "kyvvu/manifests/*.yaml" }]
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu.__version__.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["kyvvu", "kyvvu.*"]
+
+[tool.setuptools.package-data]
+# Every non-Python file that has to reach the wheel. Globs are per-package and
+# do NOT recurse; reference patterns live under docs/templates/.
+# `tests/test_package_data_globs.py` fails on a data file no glob matches, and
+# on a glob that matches nothing.
+kyvvu = [
+    "py.typed",
+    "_build_info.json",
+    "templates/*.yaml",
+    "manifests/*.yaml",
+]
+
+[tool.pytest.ini_options]
+# A hanging test fails at 120 s instead of holding the run (#1018).
+timeout = 120
+testpaths = ["tests"]
+pythonpath = ["."]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --strict-markers --tb=short --cov=kyvvu --cov-report=term-missing"
+markers = [
+    "integration: marks tests as integration tests (may require running API)",
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+]
+asyncio_mode = "auto"
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "re2"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "tomli_w"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "uvicorn"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "crewai.*"
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

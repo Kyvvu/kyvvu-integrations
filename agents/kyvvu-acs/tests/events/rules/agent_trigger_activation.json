@@ -1,0 +1,17 @@
+{
+  "id": "38147cd5-d033-5221-b70d-1e2b12e940fe",
+  "jsonrpc": "2.0",
+  "method": "steps/agentTrigger",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "trigger_type": "scheduled"
+    },
+    "request_id": "6b6a49f1-785b-5b9f-9e7e-a9730f46439b",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

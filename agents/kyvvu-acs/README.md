@@ -1,0 +1,58 @@
+# kyvvu-acs
+
+The offline example in `examples/` runs with the packaged manifest and
+shows an allowed step and a blocked step. `integration.yaml` declares supported
+versions; `docs/index.md`, `events/` and `skill/` reserve the standard factory paths.
+
+
+A Kyvvu **Guardian** for the [OWASP Agent Control Standard (ACS)](https://github.com/GenAI-Security-Project/agent-control-standard):
+a local HTTP service that governs an ACS-emitting agent harness against your
+Kyvvu policies. The harness posts its lifecycle hooks as JSON-RPC to
+`POST /acs`; the Guardian maps each hook to an AAG behaviour, evaluates it
+in-process, and answers with an ACS decision before the action runs. Apache-2.0.
+
+## Install
+
+```bash
+uv tool install kyvvu-acs
+```
+
+Installing `kyvvu-acs` provides `kyvvu-acs serve` without the platform CLI.
+When installed together in one environment it also adds `kyvvu acs` and a line
+in `kyvvu doctor` through entry-point metadata. Python 3.11+.
+
+## Quick start
+
+Start a Guardian on a manifest, then drive it with the mock harness. The
+`kyvvu-acs serve` command comes with the installed package, but the mock harness
+is **not** shipped in the wheel — it runs from a checkout of the repository:
+
+```bash
+git clone https://github.com/Kyvvu/kyvvu-integrations
+cd kyvvu-integrations
+kyvvu-acs serve --policy-file agents/kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml --allow-unsigned
+python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
+```
+
+The harness replays a whole session and exits 0; `rm -rf /` is denied and a
+benign file read is allowed. The Guardian binds `127.0.0.1:8787` and also serves
+a `GET /health` probe.
+
+[`examples/claude-code/`](examples/claude-code/) shows this Guardian governing
+Claude Code **over ACS** — a stdlib-only hook that forwards each tool call and
+enforces the decision (deny, or an approval prompt under `--ask`). It is an
+ACS-interop example. To govern Claude Code in production, prefer the first-class
+`kyvvu-claude` integration
+([docs](https://docs.kyvvu.com/integrations/claude-code/)), which covers more of
+Claude Code's surface than a lifecycle-hook shim can.
+
+## Documentation
+
+Full documentation — the three-layer architecture, signing and rotation, the
+per-rule mapping table, `ask` → `step.gate`, the example manifest and the known
+limitations — is at
+[docs.kyvvu.com → Integrations → ACS Guardian](https://docs.kyvvu.com/integrations/acs/).
+The wire protocol a harness must speak is in
+[`kyvvu_acs/acs/README.md`](kyvvu_acs/acs/README.md).
+
+The bundled behaviour template is `kyvvu_acs/templates/acs.template.yaml`.

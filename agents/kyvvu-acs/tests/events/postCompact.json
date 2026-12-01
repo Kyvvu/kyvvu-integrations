@@ -1,0 +1,28 @@
+{
+  "id": "2596ac30-f7fa-4169-a930-fb12c82e26f4",
+  "jsonrpc": "2.0",
+  "method": "steps/postCompact",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "entries_compacted": [
+        "e1"
+      ],
+      "post_compact_chain_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "pre_compact_chain_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "summary": {
+        "provenance": {
+          "origin": "user_input",
+          "provenance_id": "p1"
+        },
+        "value": "summary"
+      }
+    },
+    "request_id": "93476d33-86c5-4097-b7f0-01a9b044e76c",
+    "timestamp": "2026-11-05T10:25:57.497421+00:00"
+  }
+}

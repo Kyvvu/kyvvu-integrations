@@ -1,0 +1,358 @@
+name: decorator
+version: "1.0"
+description: |
+  Maps Python decorator annotations to Kyvvu atomic behaviors.
+
+  This template drives the @kv.step decorator in the Kyvvu SDK.  When a
+  decorated function is called, the SDK builds a context dict and calls
+  template.match() to resolve the canonical Behavior fields and property
+  extraction paths.
+
+  Decorator usage:
+
+    @kv.step(kind="step.model")
+    def call_llm(prompt: str, model: str = "gpt-4o") -> str:
+        ...
+
+    @kv.step(kind="step.resource", verb="GET")
+    def fetch_customer(customer_id: str, url: str = "https://api.example.com") -> dict:
+        ...
+
+  Context keys:
+    kind       — kind string declared in the decorator
+    verb            — verb string declared in the decorator (may be None)
+    name            — decorated function's __name__ (the same key the callback
+                      integrations use for matching tool properties)
+    kwargs          — the wrapped function's ARGUMENTS BY PARAMETER NAME for
+                      the current call (inspect.signature bound and defaults
+                      applied). It is NOT the keyword arguments of the call
+                      site: ``{{ kwargs.url }}`` only resolves if the function
+                      has a parameter called ``url``, and a keyword swallowed
+                      by ``**kw`` appears under ``kw``, not at the top level.
+
+  Rules are first-match-wins; order matters.
+
+rules:
+
+  # ── Task lifecycle ──────────────────────────────────────────────────────────
+
+  - id: task_start
+    description: |
+      Begin a compliance task.  The decorator integration passes the wrapped
+      function's name and captured kwargs for template matching.
+    match:
+      kind: "task.start"
+    behavior:
+      kind: "task.start"
+      step_name: "{{ name | default('task.start') }}"
+
+  - id: task_end
+    description: |
+      End a compliance task successfully.
+    match:
+      kind: "task.end"
+    behavior:
+      kind: "task.end"
+      step_name: "{{ name | default('task.end') }}"
+
+  - id: task_error
+    description: |
+      End a compliance task with an error.
+    match:
+      kind: "task.error"
+    behavior:
+      kind: "task.error"
+      step_name: "{{ name | default('task.error') }}"
+
+  - id: task_idle
+    description: |
+      Pause a compliance task (e.g. awaiting input).  The task stays open and
+      its memory is assumed to persist across the idle period; there is no
+      explicit resume marker, the next action on the task signals resumption.
+    match:
+      kind: "task.idle"
+    behavior:
+      kind: "task.idle"
+      step_name: "{{ name | default('task.idle') }}"
+
+  # ── LLM / model inference ──────────────────────────────────────────────────
+
+  - id: model_call
+    description: |
+      AI model inference: LLM completion, chat, embedding, vision, etc.
+      Model calls carry no verb because data flows both ways.
+      Declare: @kv.step(kind="step.model")
+    match:
+      kind: "step.model"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ name }}"
+      properties:
+        model: "{{ kwargs.model | default('unknown') }}"
+        provider: "{{ kwargs.provider | omit_empty }}"
+        model_params:
+          temperature: "{{ kwargs.temperature | omit_empty }}"
+
+  # ── Resource access ────────────────────────────────────────────────────────
+
+  - id: resource_read
+    description: |
+      Read from an external resource: REST API GET, DB query, file read,
+      vector-store lookup, etc.
+      Declare: @kv.step(kind="step.resource", verb="GET")
+    match:
+      kind: "step.resource"
+      verb: "GET"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          host: "{{ kwargs.url | omit_empty }}"
+          resource_type: "{{ kwargs.resource_type | default('unknown') }}"
+
+  - id: resource_create
+    description: |
+      Create a new resource: REST API POST, DB insert, file write.
+      Declare: @kv.step(kind="step.resource", verb="POST")
+    match:
+      kind: "step.resource"
+      verb: "POST"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          host: "{{ kwargs.url | omit_empty }}"
+          resource_type: "{{ kwargs.resource_type | default('unknown') }}"
+
+  - id: resource_patch
+    description: |
+      Partially update an existing resource: REST API PATCH.
+      Declare: @kv.step(kind="step.resource", verb="PATCH")
+    match:
+      kind: "step.resource"
+      verb: "PATCH"
+    behavior:
+      kind: "step.resource"
+      verb: "PATCH"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          host: "{{ kwargs.url | omit_empty }}"
+          resource_type: "{{ kwargs.resource_type | default('unknown') }}"
+
+  - id: resource_delete
+    description: |
+      Delete a resource: REST API DELETE, DB row removal.
+      Declare: @kv.step(kind="step.resource", verb="DELETE")
+    match:
+      kind: "step.resource"
+      verb: "DELETE"
+    behavior:
+      kind: "step.resource"
+      verb: "DELETE"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          host: "{{ kwargs.url | omit_empty }}"
+          resource_type: "{{ kwargs.resource_type | default('unknown') }}"
+
+  # ── Messaging ──────────────────────────────────────────────────────────────
+
+  - id: message_send
+    description: |
+      Send a message to a user, team, or external system
+      (email, Slack, SMS, webhook, push notification, etc.).
+      Declare: @kv.step(kind="step.message", verb="POST")
+    match:
+      kind: "step.message"
+      verb: "POST"
+    behavior:
+      kind: "step.message"
+      verb: "POST"
+      step_name: "{{ name }}"
+      properties:
+        message:
+          channel: "{{ kwargs.channel | default('unknown') }}"
+          recipient: "{{ kwargs.recipient | default('') }}"
+
+  - id: message_read
+    description: |
+      Read messages from a channel, inbox, or feed.
+      Declare: @kv.step(kind="step.message", verb="GET")
+    match:
+      kind: "step.message"
+      verb: "GET"
+    behavior:
+      kind: "step.message"
+      verb: "GET"
+      step_name: "{{ name }}"
+      properties:
+        message:
+          channel: "{{ kwargs.channel | default('unknown') }}"
+
+  # ── Credentials ────────────────────────────────────────────────────────────
+
+  - id: credential_read
+    description: |
+      Read a credential, secret, token, or API key from a secrets store
+      (AWS Secrets Manager, Vault, environment, etc.).
+      Declare: @kv.step(kind="step.credential", verb="GET")
+    match:
+      kind: "step.credential"
+      verb: "GET"
+    behavior:
+      kind: "step.credential"
+      verb: "GET"
+      step_name: "{{ name }}"
+      properties:
+        auth:
+          credential_name: "{{ kwargs.name | default('unknown') }}"
+          provider: "{{ kwargs.provider | default('unknown') }}"
+
+  - id: credential_issue
+    description: |
+      Issue or create a credential, secret, token, or API key.
+      Declare: @kv.step(kind="step.credential", verb="POST")
+    match:
+      kind: "step.credential"
+      verb: "POST"
+    behavior:
+      kind: "step.credential"
+      verb: "POST"
+      step_name: "{{ name }}"
+      properties:
+        auth:
+          credential_name: "{{ kwargs.name | default('unknown') }}"
+          provider: "{{ kwargs.provider | default('unknown') }}"
+
+  - id: credential_rotate
+    description: |
+      Rotate or update a credential, secret, token, or API key.
+      Declare: @kv.step(kind="step.credential", verb="PATCH")
+    match:
+      kind: "step.credential"
+      verb: "PATCH"
+    behavior:
+      kind: "step.credential"
+      verb: "PATCH"
+      step_name: "{{ name }}"
+      properties:
+        auth:
+          credential_name: "{{ kwargs.name | default('unknown') }}"
+          provider: "{{ kwargs.provider | default('unknown') }}"
+
+  - id: credential_revoke
+    description: |
+      Revoke or delete a credential, secret, token, or API key.
+      Declare: @kv.step(kind="step.credential", verb="DELETE")
+    match:
+      kind: "step.credential"
+      verb: "DELETE"
+    behavior:
+      kind: "step.credential"
+      verb: "DELETE"
+      step_name: "{{ name }}"
+      properties:
+        auth:
+          credential_name: "{{ kwargs.name | default('unknown') }}"
+          provider: "{{ kwargs.provider | default('unknown') }}"
+
+  # ── Gate / approval ────────────────────────────────────────────────────────
+
+  - id: gate_check
+    description: |
+      Human approval, automated compliance gate, or PII / safety check.
+      A passing gate (output.decision == "pass") is a prerequisite for write
+      operations when policies enforce step_requires_gate.
+      Declare: @kv.step(kind="step.gate")
+
+      A gate passes when it returns normally. The template deliberately
+      carries NO decision: the decorator records it in output after the function
+      finishes ("pass" on a normal return, "deny" on GateDenied or any other
+      exception). Do not add a decision default here; a default is an approval
+      nobody gave. The default kind is human; set guardrail for an automated
+      check with ``@kv.step(kind="step.gate", properties={"kind": "guardrail"})``.
+    match:
+      kind: "step.gate"
+    behavior:
+      kind: "step.gate"
+      step_name: "{{ name }}"
+      properties:
+        kind: human
+
+  # ── Self-inspection ────────────────────────────────────────────────────────
+
+  - id: self_read
+    description: |
+      Agent reads its own state, memory, configuration, or context.
+      Declare: @kv.step(kind="step.self", verb="GET")
+    match:
+      kind: "step.self"
+      verb: "GET"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "{{ name }}"
+
+  - id: self_write
+    description: |
+      Agent updates its own state, memory, or configuration.
+      Declare: @kv.step(kind="step.self", verb="POST")
+    match:
+      kind: "step.self"
+      verb: "POST"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "{{ name }}"
+
+  - id: self_patch
+    description: Partially update the agent's own state or configuration.
+    match:
+      kind: "step.self"
+      verb: "PATCH"
+    behavior:
+      kind: "step.self"
+      verb: "PATCH"
+      step_name: "{{ name }}"
+
+  - id: self_delete
+    description: Delete the agent's own state or memory.
+    match:
+      kind: "step.self"
+      verb: "DELETE"
+    behavior:
+      kind: "step.self"
+      verb: "DELETE"
+      step_name: "{{ name }}"
+
+  # ── Code execution ─────────────────────────────────────────────────────────
+
+  - id: exec_run
+    description: |
+      Execute code, a script, a subprocess, or a shell command.
+      This atom carries the highest inherent risk — ensure tainted_path_block
+      and step_requires_gate policies are in place for production agents.
+      Declare: @kv.step(kind="step.exec")
+    match:
+      kind: "step.exec"
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+
+  # ── Unknown ────────────────────────────────────────────────────────────────
+
+  - id: unknown
+    description: |
+      Unclassified step — logged as step.unknown for later triage.
+      Prefer assigning a concrete kind over using this.
+      Declare: @kv.step(kind="step.unknown")
+    match:
+      kind: "step.unknown"
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ name }}"

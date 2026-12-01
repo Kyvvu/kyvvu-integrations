@@ -1,0 +1,691 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Kyvvu B.V.
+
+"""LangChain callback integration for Kyvvu.
+
+Maps LangChain / LangGraph callback events to the v0.05 atomic behavior
+vocabulary via :class:`FrameworkAdapter`.  Each callback method is a thin
+adapter that builds a context dict and delegates to the base class.
+
+Typical usage::
+
+    from kyvvu import Kyvvu
+    from kyvvu_langchain import KyvvuLangChainHandler
+
+    kv = Kyvvu(api_url="http://...", api_key="KvKey-...", agent_key="bot")
+    kv.register_agent(name="Math Agent")
+
+    handler = KyvvuLangChainHandler(kv)
+    chain = LLMChain(llm=llm, prompt=prompt, callbacks=[handler])
+    result = chain.run("Solve 2+2")
+
+Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence
+from uuid import UUID, uuid4
+
+from kyvvu import (
+    ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError,
+    default_template,
+)
+from kyvvu_engine import MAX_COLLECTION_ITEMS
+
+try:
+    from langchain_core.agents import AgentFinish
+    from langchain_core.callbacks import BaseCallbackHandler
+    from langchain_core.outputs import LLMResult
+except ImportError as exc:
+    raise ImportError(
+        "langchain-core is required for KyvvuLangChainHandler. "
+        "Install with: pip install kyvvu-langchain"
+    ) from exc
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+__all__ = ["KyvvuLangChainHandler"]
+
+
+class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
+    """LangChain callback handler for Kyvvu compliance monitoring.
+
+    Pure adapter: accepts an already-constructed :class:`~kyvvu.core.Kyvvu`
+    instance and binds LangChain's callback stream to it via
+    :class:`FrameworkAdapter`.
+
+    ``raise_error = True`` causes LangChain to propagate exceptions raised
+    inside callback methods (required for ``KyvvuBlockedError`` to abort
+    the chain).
+
+    Args:
+        kyvvu: A configured :class:`~kyvvu.core.Kyvvu` instance.
+        template: A :class:`BehaviorTemplate` (replaces the built-in and governs
+            both steps and task boundaries), or the default
+            :data:`kyvvu.default_template`. ``None`` is refused.
+
+    Example::
+
+        kv = Kyvvu(api_url="...", api_key="KvKey-...", agent_key="bot")
+        kv.register_agent(name="Math Agent")
+        handler = KyvvuLangChainHandler(kv)
+        agent.invoke({"input": "2+2"}, config={"callbacks": [handler]})
+    """
+
+    template_name: str = "langchain"
+    template_package: str = "kyvvu_langchain.templates"
+    raise_error: bool = True
+    # Async tool callbacks must share the task context with the tool body.
+    run_inline: bool = True
+
+    #: The boundaries this handler opens. The template must match each of
+    #: them, checked at construction.
+    boundary_contexts: ClassVar[Mapping[ActionKind, Sequence[Dict[str, Any]]]] = {
+        ActionKind.task_start: ({"event": "on_chain_start"},),
+        ActionKind.task_end: ({"event": "on_chain_end"},),
+        ActionKind.task_error: ({"event": "on_chain_error"},),
+    }
+
+    #: Every ``event`` value this handler puts in a template context, and so
+    #: the only events a template rule for this handler can ever match. The
+    #: single source: each context is built through :meth:`_event`, which
+    #: refuses an event missing from this set, and a contract test refuses a
+    #: built-in template rule that names one outside it. ``on_agent_finish``
+    #: is deliberately absent: the root ``on_chain_end`` closes the task.
+    emitted_events: ClassVar[frozenset[str]] = frozenset({
+        "on_chain_start", "on_chain_end", "on_chain_error",
+        "on_message_in", "on_message_out",
+        "on_llm_start", "on_chat_model_start", "on_retriever_start",
+        "on_tool_start", "on_custom_event",
+    })
+
+    def __init__(
+        self,
+        kyvvu: "Kyvvu",
+        template: object = default_template,
+    ) -> None:
+        """Bind LangChain callbacks to the client and behavior template."""
+        FrameworkAdapter.__init__(self, kyvvu, template)
+        BaseCallbackHandler.__init__(self)
+        # Chain nesting depth tracker — only top-level chains open tasks.
+        self._chain_depth: Dict[str, int] = {}
+        # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
+        self._warned_conflicts: set[tuple[Optional[str], str]] = set()
+
+    # ------------------------------------------------------------------
+    # Property enrichment — forward framework tags + tool self-declaration
+    # ------------------------------------------------------------------
+
+    #: Internal LangChain/LangGraph tag prefixes filtered out of forwarded tags.
+    _INTERNAL_TAG_PREFIXES = ("seq:", "graph:", "langsmith:")
+    _MODEL_PARAM_KEYS = frozenset({
+        "temperature", "max_tokens", "max_output_tokens", "top_p", "top_k",
+        "frequency_penalty", "presence_penalty", "seed", "n", "stop", "logprobs",
+    })
+
+    @classmethod
+    def _event(cls, event: str) -> str:
+        """Return ``event`` after checking that it is in :attr:`emitted_events`.
+
+        Raises:
+            ValueError: If the handler would emit an event it does not declare.
+        """
+        if event not in cls.emitted_events:
+            raise ValueError(
+                f"{cls.__name__} emits {event!r}, which is not in its "
+                f"emitted_events; declare it there"
+            )
+        return event
+
+    @classmethod
+    def _context(
+        cls, event: str, name: str, task_id: str, *, metadata: Any = None,
+        tags: Any = None, **fields: Any,
+    ) -> Dict[str, Any]:
+        action_kind = {
+            "on_llm_start": "step.model",
+            "on_chat_model_start": "step.model",
+            "on_retriever_start": "step.resource",
+            "on_tool_start": "step.resource",
+            "on_custom_event": "step.unknown",
+        }.get(event)
+        return {
+            "event": cls._event(event), "name": name, "task_id": task_id,
+            **({"kind": action_kind} if action_kind else {}),
+            "metadata": metadata, "tags": tags, **fields,
+        }
+
+    def build_properties(
+        self,
+        matched: Dict[str, Any],
+        context: Dict[str, Any],
+        step_run_id: str,
+    ) -> Dict[str, Any]:
+        """Enrich template properties with framework tags and tool metadata.
+
+        Run metadata overlays template properties and framework tags at leaves.
+        A model's invoked name and framework provider remain authoritative.
+
+        Args:
+            matched: The template-matched behavior field dict.
+            context: The original event context for this step (carries the
+                LangChain ``metadata`` and ``tags`` forwarded by the callback).
+            step_run_id: The pairing run identifier for this step.
+
+        Returns:
+            Properties dict to attach to the emitted Behavior.
+        """
+        props = dict(matched.get("properties", {}))
+
+        if matched.get("kind") == "step.model":
+            serialized = context.get("serialized")
+            if isinstance(serialized, dict):
+                kwargs = serialized.get("kwargs")
+                if isinstance(kwargs, dict):
+                    model_params = {
+                        key: value for key, value in kwargs.items()
+                        if key in self._MODEL_PARAM_KEYS and value is not None
+                    }
+                    if model_params:
+                        props["model_params"] = model_params
+            metadata = context.get("metadata")
+            if isinstance(metadata, dict):
+                provider = metadata.get("ls_provider")
+                if isinstance(provider, str) and provider:
+                    props["provider"] = provider
+
+        # Framework tags — drop internal LangChain/LangGraph bookkeeping tags.
+        tags = context.get("tags")
+        if isinstance(tags, (list, tuple)):
+            filtered = [
+                t
+                for t in tags
+                if not (
+                    isinstance(t, str)
+                    and t.startswith(self._INTERNAL_TAG_PREFIXES)
+                )
+            ]
+            if filtered:
+                props["tags"] = filtered
+
+        # Run self-declaration overlays template attributes at each leaf.
+        meta = context.get("metadata")
+        if isinstance(meta, dict) and isinstance(meta.get("kyvvu"), dict):
+            declared = dict(meta["kyvvu"])
+            # Model identity comes from the invocation and the framework.
+            if matched.get("kind") == "step.model":
+                protected = {
+                    key: declared.pop(key) for key in ("model", "provider")
+                    if key in declared
+                }
+                self._warn_property_conflicts(
+                    context.get("name"), props, protected, ignored=True
+                )
+            self._warn_property_conflicts(context.get("name"), props, declared)
+            props = self.kv.merge_properties(props, declared)
+
+        return props
+
+    def _warn_property_conflicts(
+        self,
+        tool_name: Optional[str],
+        base: Dict[str, Any],
+        overlay: Dict[str, Any],
+        _path: str = "",
+        *,
+        ignored: bool = False,
+    ) -> None:
+        """Log a deduped runtime warning for each attempted override.
+
+        Walks *overlay* against *base*. Where their values differ at the
+        same dotted path, a warning is emitted once per
+        ``(tool_name, dotted_path)`` (tracked in :attr:`_warned_conflicts`).
+        Dict/dict pairs recurse. Keys present only in *overlay* add new
+        properties and are not treated as conflicts.
+
+        Args:
+            tool_name: Name of the run declaring the conflicting metadata.
+            base: The current (template-derived) properties dict.
+            overlay: The run's ``metadata["kyvvu"]`` overlay.
+            _path: Internal accumulator for the dotted property path.
+            ignored: Whether the conflicting self-declaration is discarded.
+        """
+        for key, over_val in overlay.items():
+            if key not in base:
+                continue
+            base_val = base[key]
+            path = f"{_path}.{key}" if _path else key
+            if isinstance(base_val, dict) and isinstance(over_val, dict):
+                self._warn_property_conflicts(
+                    tool_name, base_val, over_val, path, ignored=ignored
+                )
+                continue
+            if base_val == over_val:
+                continue
+            dedupe_key = (tool_name, path)
+            if dedupe_key in self._warned_conflicts:
+                continue
+            self._warned_conflicts.add(dedupe_key)
+            logger.warning(
+                "kyvvu: run %r overrides template property %s (%r -> %r); %s",
+                tool_name, path, base_val, over_val,
+                "ignored" if ignored else "applied",
+            )
+
+    # ------------------------------------------------------------------
+    # Chain callbacks — task lifecycle
+    # ------------------------------------------------------------------
+
+    def on_chain_start(
+        self,
+        serialized: Dict[str, Any],
+        inputs: Dict[str, Any],
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Top-level chain start opens a task; sub-chains are tracked for depth.
+
+        Raises:
+            KyvvuBlockedError: If the task.start is blocked by policy.
+        """
+        is_top = parent_run_id is None
+        depth = 0 if is_top else (self._chain_depth.get(str(parent_run_id), 0) + 1)
+        # Register root for nested callback resolution
+        self.resolve_root(
+            str(run_id),
+            str(parent_run_id) if parent_run_id else None,
+            opening_root=is_top,
+        )
+        self._chain_depth[str(run_id)] = depth
+
+        if not is_top:
+            return
+
+        serialized = serialized or {}
+        step_name = (
+            serialized.get("name")
+            or (serialized.get("id") or ["chain"])[-1]
+        )
+        context: Dict[str, Any] = {
+            "event": self._event("on_chain_start"),
+            "name": str(step_name),
+            "serialized": serialized,
+            "inputs": inputs,
+        }
+        try:
+            task_id = self.emit_task_start(context, task_id=str(run_id))
+        except Exception:
+            # Nothing was opened: forget the run so its end callback, if the
+            # framework still sends one, finds nothing to close.
+            self._chain_depth.pop(str(run_id), None)
+            self.forget_root(str(run_id))
+            raise
+
+        # Emit step.message GET — record user input as first behavior
+        msg_run_id = f"{run_id}__message_in"
+        msg_context: Dict[str, Any] = {
+            "event": self._event("on_message_in"),
+            "kind": "step.message",
+            "name": "user_input",
+            "task_id": task_id,
+        }
+        try:
+            self.emit_step(msg_context, input_data={"inputs": inputs}, step_run_id=msg_run_id)
+            self.record_step(msg_run_id, output={"status": "success"})
+        except KyvvuBlockedError as exc:
+            # Raised out of on_chain_start, so LangChain never starts the run
+            # and never calls on_chain_error: close the task here.
+            self._chain_depth.pop(str(run_id), None)
+            self.close_after_block(task_id, exc)
+            raise
+
+    def on_chain_end(
+        self,
+        outputs: Dict[str, Any],
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Top-level chain end closes the task."""
+        is_top = self._chain_depth.pop(str(run_id), 0) == 0
+
+        if not is_top:
+            return
+
+        root_task_id = str(run_id)
+
+        # The root chain end is the single outbound response path.
+        if root_task_id not in self.ended_tasks and self.task_is_open(root_task_id):
+            msg_run_id = f"{run_id}__message_out"
+            msg_context: Dict[str, Any] = {
+                "event": self._event("on_message_out"),
+                "kind": "step.message",
+                "name": "agent_response",
+                "task_id": root_task_id,
+            }
+            try:
+                self.emit_step(msg_context, input_data={"outputs": outputs}, step_run_id=msg_run_id)
+                self.record_step(msg_run_id, output={"status": "success"})
+            except KyvvuBlockedError as exc:
+                # The root has finished, so on_chain_error will not follow.
+                self.close_after_block(root_task_id, exc)
+                raise
+
+        context: Dict[str, Any] = {
+            "event": self._event("on_chain_end"),
+            "name": kwargs.get("name", "chain"),
+            "outputs": outputs,
+        }
+        self.safe_end_task(root_task_id, lambda: self.emit_task_end(context, task_id=root_task_id))
+
+    def on_chain_error(
+        self,
+        error: BaseException,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Top-level chain error emits task.error and flushes."""
+        is_top = self._chain_depth.pop(str(run_id), 0) == 0
+
+        if not is_top:
+            return
+
+        exc = error if isinstance(error, Exception) else Exception(str(error))
+        root_task_id = str(run_id)
+        context: Dict[str, Any] = {"event": self._event("on_chain_error"), "name": "chain"}
+        self.safe_end_task(root_task_id, lambda: self.emit_task_error(context, exc, task_id=root_task_id))
+
+    # ------------------------------------------------------------------
+    # LLM callbacks — step.model
+    # ------------------------------------------------------------------
+
+    def on_llm_start(
+        self,
+        serialized: Dict[str, Any],
+        prompts: List[str],
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Evaluate step.model before LLM execution.
+
+        Raises:
+            KyvvuBlockedError: If the policy engine blocks this LLM call.
+        """
+        self._on_model_start("on_llm_start", serialized, prompts, run_id, parent_run_id, **kwargs)
+
+    def _on_model_start(
+        self, event: str, serialized: Dict[str, Any], prompts: List[str],
+        run_id: UUID, parent_run_id: Optional[UUID], **kwargs: Any,
+    ) -> None:
+        root_task_id = self.resolve_root(
+            str(run_id),
+            str(parent_run_id) if parent_run_id else None,
+        )
+        serialized = serialized or {}
+        kw = serialized.get("kwargs", {})
+        model_name = (
+            kw.get("model_name")
+            or kw.get("model")
+            or kwargs.get("invocation_params", {}).get("model_name")
+            or serialized.get("name")
+            or "llm"
+        )
+        context = self._context(
+            event, str(model_name), root_task_id,
+            serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+        )
+        self.emit_step(
+            context,
+            input_data={"prompts": prompts[:MAX_COLLECTION_ITEMS]},
+            step_run_id=str(run_id),
+        )
+
+    def on_chat_model_start(
+        self,
+        serialized: Dict[str, Any],
+        messages: List[List[Any]],
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Evaluate step.model before chat model execution.
+
+        Raises:
+            KyvvuBlockedError: If the policy engine blocks this model call.
+        """
+        flat_prompts = [str(msg) for batch in messages for msg in batch]
+        self._on_model_start(
+            event="on_chat_model_start",
+            serialized=serialized,
+            prompts=flat_prompts,
+            run_id=run_id,
+            parent_run_id=parent_run_id,
+            **kwargs,
+        )
+
+    def on_llm_end(
+        self,
+        response: LLMResult,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record completed step.model."""
+        output_text: Optional[str] = None
+        if response.generations:
+            gen = response.generations[0]
+            if gen:
+                first = gen[0]
+                output_text = getattr(first, "text", None) or str(first)
+        self.record_step(str(run_id), output={"status": "success", "result": output_text})
+
+    def on_llm_error(
+        self,
+        error: BaseException,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record failed step.model."""
+        exc = error if isinstance(error, Exception) else Exception(str(error))
+        self.record_step(str(run_id), output={
+            "status": "failed",
+            "error": str(exc),
+            "error_type": type(exc).__name__,
+        })
+
+    # ------------------------------------------------------------------
+    # Retriever callbacks — step.resource GET
+    # ------------------------------------------------------------------
+
+    def on_retriever_start(
+        self,
+        serialized: Dict[str, Any],
+        query: str,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Evaluate step.resource GET before retriever execution.
+
+        Raises:
+            KyvvuBlockedError: If the policy engine blocks this retrieval.
+        """
+        root_task_id = self.resolve_root(
+            str(run_id),
+            str(parent_run_id) if parent_run_id else None,
+        )
+        serialized = serialized or {}
+        retriever_name = serialized.get("name") or "retriever"
+        context = self._context(
+            "on_retriever_start", str(retriever_name), root_task_id,
+            serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+        )
+        self.emit_step(context, input_data={"query": query}, step_run_id=str(run_id))
+
+    def on_retriever_end(
+        self,
+        documents: Any,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record completed retriever step."""
+        doc_count = len(documents) if hasattr(documents, "__len__") else None
+        self.record_step(str(run_id), output={
+            "status": "success",
+            "result": {"documents_retrieved": doc_count},
+        })
+
+    def on_retriever_error(
+        self,
+        error: BaseException,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record failed retriever step."""
+        exc = error if isinstance(error, Exception) else Exception(str(error))
+        self.record_step(str(run_id), output={
+            "status": "failed",
+            "error": str(exc),
+            "error_type": type(exc).__name__,
+        })
+
+    # ------------------------------------------------------------------
+    # Tool callbacks — step.resource
+    # ------------------------------------------------------------------
+
+    def on_tool_start(
+        self,
+        serialized: Dict[str, Any],
+        input_str: str,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Evaluate step.resource before tool execution.
+
+        Raises:
+            KyvvuBlockedError: If the policy engine blocks this tool call.
+        """
+        root_task_id = self.resolve_root(
+            str(run_id),
+            str(parent_run_id) if parent_run_id else None,
+        )
+        serialized = serialized or {}
+        tool_name = serialized.get("name") or "tool"
+        context = self._context(
+            "on_tool_start", str(tool_name), root_task_id,
+            serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+        )
+        self.enter_tool(str(tool_name), str(run_id))
+        try:
+            self.emit_step(context, input_data={"input": input_str}, step_run_id=str(run_id))
+        except Exception:
+            # The tool will not run, so it is not "current".
+            self.exit_tool(str(run_id))
+            raise
+
+    def on_tool_end(
+        self,
+        output: str,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record completed tool step."""
+        self.exit_tool(str(run_id))
+        self.record_step(str(run_id), output={"status": "success", "result": output})
+
+    def on_tool_error(
+        self,
+        error: BaseException,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record failed tool step."""
+        self.exit_tool(str(run_id))
+        exc = error if isinstance(error, Exception) else Exception(str(error))
+        self.record_step(str(run_id), output={
+            "status": "failed",
+            "error": str(exc),
+            "error_type": type(exc).__name__,
+        })
+
+    # ------------------------------------------------------------------
+    # Agent callbacks
+    # ------------------------------------------------------------------
+
+    def on_agent_finish(
+        self,
+        finish: AgentFinish,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Leave response evaluation and task closure to the root chain end."""
+
+    # ------------------------------------------------------------------
+    # Custom event callback
+    # ------------------------------------------------------------------
+
+    def on_custom_event(
+        self,
+        name: str,
+        data: Any,
+        *,
+        run_id: UUID,
+        parent_run_id: Optional[UUID] = None,
+        tags: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Handle application-defined custom events (``adispatch_custom_event``).
+
+        Maps to the template ``on_custom_event`` rule. Default behavior is
+        ``step.unknown`` unless the template overrides by name pattern.
+
+        Args:
+            name: Event name chosen by the application.
+            data: Arbitrary event payload.
+            run_id: LangChain run identifier.
+            parent_run_id: Parent run identifier.
+            tags: Optional tags from the run context.
+            metadata: Optional metadata from the run context.
+            **kwargs: Additional callback fields supplied by LangChain.
+        """
+        root_task_id = self.resolve_root(
+            str(run_id),
+            str(parent_run_id) if parent_run_id else None,
+        )
+        context = self._context(
+            "on_custom_event", str(name), root_task_id,
+            data=data, metadata=metadata, tags=tags,
+        )
+        # One runnable may dispatch the same event name any number of times,
+        # and the name is unbounded: neither may reach the action_id, which
+        # must be unique within the task and fit the API's 255 characters.
+        # The name is the step_name (from the template).
+        step_run_id = f"{run_id}__custom_{uuid4().hex}"
+        self.emit_step(context, input_data={"data": data}, step_run_id=step_run_id)
+        self.record_step(step_run_id, output={"status": "success"})

@@ -1,0 +1,20 @@
+{
+  "id": "c162b474-c233-43c2-ac2e-c47586f49645",
+  "jsonrpc": "2.0",
+  "method": "steps/subagentStart",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "intent_derivation": "inherit_full",
+      "parent_session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36",
+      "parent_step_id": "step-1",
+      "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30"
+    },
+    "request_id": "b00aead5-ba35-4a72-9356-96784fbaf134",
+    "timestamp": "2026-11-05T10:25:57.497426+00:00"
+  }
+}

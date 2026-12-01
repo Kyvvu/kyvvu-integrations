@@ -1,0 +1,3 @@
+# Runtime Guardian logs (envelopes.jsonl, session-context.jsonl).
+# Written under whatever log_root the Guardian runs with; never committed.
+.acs/

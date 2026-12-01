@@ -1,0 +1,22 @@
+{
+  "id": "b5472b0e-1b9a-58af-831a-42fd060a236f",
+  "jsonrpc": "2.0",
+  "method": "steps/agentResponse",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "content": [
+        {
+          "type": "text",
+          "value": "The report covers Q3."
+        }
+      ]
+    },
+    "request_id": "042eb301-8674-5a99-a171-eb6e2f882287",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

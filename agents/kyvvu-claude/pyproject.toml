@@ -1,0 +1,123 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu-claude"
+dynamic = ["version"]
+description = "Kyvvu compliance integration for Claude Code — policy enforcement via hooks"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    {name = "Kyvvu B.V.", email = "info@kyvvu.com"},
+]
+dependencies = [
+    # The mapper imports the engine's task-boundary members, including
+    # `StepType.task_start` and `StepType.task_end`. 0.9.0 spelled those
+    # `step_task_*`, so an older engine breaks at import.
+    #
+    # 0.11.0 is the floor because `Exporter.export_task` reports delivery from
+    # that release on. Against an older engine every export looks successful,
+    # and the hook then deletes the only copy of a task the API never received
+    # -- silently, and exactly when the API is down.
+    #
+    # 1.0.0: the hook reads `ChainHead` from the engine (#860), which 0.x does
+    # not have, and 1.0 is where the rule contract is frozen (#630).
+    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
+    # the only copy of (#1004).
+    # The mapper loads and matches the claude-code template (#940).
+    "kyvvu-templates>=1.3.0,<2.0.0",
+    "httpx>=0.27",
+    "typer>=0.12",
+    "rich>=13",
+]
+
+[project.scripts]
+kyvvu-claude = "kyvvu_claude.cli:app"
+kyvvu-claude-hook = "kyvvu_claude.hook_entry:main"
+
+[project.entry-points."kyvvu.templates"]
+claude-code = "kyvvu_claude:_claude_code_template"
+
+[project.entry-points."kyvvu.cli_plugins"]
+claude = "kyvvu_claude.plugin"
+
+[project.urls]
+Documentation = "https://docs.kyvvu.com/"
+Changelog = "https://docs.kyvvu.com/reference/changelog"
+Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
+
+[project.optional-dependencies]
+test = ["kyvvu-integration-tests>=0.1,<0.2", "pytest-cov>=4.1", "pytest-asyncio>=0.21"]
+dev = [
+    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
+    "pytest>=7.4.0",
+    "jsonschema>=4.23,<5",
+    # Without it jsonschema skips `format: date-time`, so the AAG
+    # conformance check would accept any string as a timestamp.
+    "rfc3339-validator>=0.1.4",
+    "pyyaml>=6.0",
+    "types-PyYAML>=6.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.16.9",
+    "mypy>=1.0.0",
+]
+
+[tool.uv.sources]
+kyvvu-integration-tests = { workspace = true }
+# Development only. The PyPI range in [project.dependencies] above is what
+# ships in the wheel -- uv does not write this table into published metadata.
+kyvvu-templates = { workspace = true }
+
+[tool.uv]
+# The version is read from __version__.py, which uv does not watch by default:
+# without this an editable install keeps its old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "kyvvu_claude/__version__.py" }, { file = "kyvvu_claude/manifests/*.yaml" }]
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_claude.__version__.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["kyvvu_claude", "kyvvu_claude.*"]
+
+[tool.setuptools.package-data]
+kyvvu_claude = ["py.typed", "_build_info.json", "templates/*.template.yaml", "manifests/*.yaml"]
+
+[tool.pytest.ini_options]
+# A hanging test fails at 120 s instead of holding the run (#1018).
+timeout = 120
+testpaths = ["tests"]
+pythonpath = ["."]
+# Timing-sensitive latency tests are excluded by default (like the engine's);
+# run them with `pytest tests/ -m latency`.
+addopts = "-v --strict-markers --tb=short -m 'not latency'"
+markers = [
+    "latency: timing-sensitive hook round-trip performance tests",
+    "real_policy_fetch: opt out of the autouse stub of KyvvuRunner.fetch_policies",
+]
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
+# Follow workspace source types; setuptools editable import hooks are opaque to mypy.
+
+[[tool.mypy.overrides]]
+module = "typer.*"
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+# The engine uses google-re2, which ships no typing marker or stubs.
+[[tool.mypy.overrides]]
+module = "re2"
+ignore_missing_imports = true

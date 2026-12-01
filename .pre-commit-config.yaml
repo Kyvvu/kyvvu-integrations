@@ -1,0 +1,17 @@
+# Secret-scanning pre-commit hooks.
+#
+# One-time setup per clone:
+#   pip install pre-commit   (or: brew install pre-commit)
+#   pre-commit install
+#
+# Scan everything on demand:
+#   pre-commit run --all-files
+#
+# The gitleaks hook scans STAGED changes before each commit and blocks
+# the commit if a secret is detected. It honours .gitleaks.toml at the
+# repo root (same allowlist as CI).
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.4
+    hooks:
+      - id: gitleaks

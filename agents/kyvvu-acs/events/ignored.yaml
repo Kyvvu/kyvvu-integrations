@@ -1,0 +1,13 @@
+ignored:
+  steps/postCompact: "AAG records the path outside the model's context (\xA75.4 Compaction), so compacting that\
+    \ context does not change the path."
+  steps/preCompact: "AAG records the path outside the model's context (\xA75.4 Compaction), so compacting that context\
+    \ does not change the path. ACS needs compaction hooks only to carry content provenance over a rewrite."
+  steps/toolCallResult: Settles the pending toolCallRequest action with outputs and exit status; it creates no separate
+    governed action.
+  steps/turnEnd: "No AAG turn level (\xA75.4 Turns). AAG carries taint across the whole task, so 'deny consequential\
+    \ actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does\
+    \ not group steps into turns."
+  steps/turnStart: "AAG has no turn level between task and step (\xA75.4 Turns): a turn is one cycle of agent work\
+    \ inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message\
+    \ GET that received it; a per-turn boundary has no AAG type."

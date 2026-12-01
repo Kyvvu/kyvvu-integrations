@@ -1,0 +1,17 @@
+{
+  "id": "847ad3fd-0f82-5a9c-9af5-bf9890c12089",
+  "jsonrpc": "2.0",
+  "method": "steps/agentTrigger",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "trigger_type": "user_message"
+    },
+    "request_id": "a5194c69-759a-5cbf-be03-fa962eb8affb",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

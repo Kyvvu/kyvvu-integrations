@@ -1,0 +1,24 @@
+{
+  "id": "894059c8-899a-4b44-91f6-78b1a852645a",
+  "jsonrpc": "2.0",
+  "method": "steps/knowledgeRetrieval",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "query": {
+        "value": "q"
+      },
+      "results": [
+        {
+          "value": "r"
+        }
+      ]
+    },
+    "request_id": "285c5ac7-b1cb-4f80-a91f-bfb8551b7fdc",
+    "timestamp": "2026-11-05T10:25:57.497396+00:00"
+  }
+}

@@ -1,0 +1,5 @@
+crewai
+langchain-openai
+python-dotenv
+kyvvu
+kyvvu-crewai

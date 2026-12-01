@@ -1,0 +1,17 @@
+{
+  "id": "a78c0d49-f857-4db1-82a4-493d22bab37c",
+  "jsonrpc": "2.0",
+  "method": "protocols/MCP/resources/read",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "server": "docs"
+    },
+    "request_id": "886860d2-6aa9-4f92-9a15-1479058f3e88",
+    "timestamp": "2026-11-05T10:25:57.497459+00:00"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "f7177613-10f3-4c03-9f49-b2e1bcb4d4b3",
+  "jsonrpc": "2.0",
+  "method": "steps/userMessage",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "content": [
+        {
+          "type": "text",
+          "value": "hello"
+        }
+      ]
+    },
+    "request_id": "06342637-e1e3-4af1-a4ba-71df5993523d",
+    "timestamp": "2026-11-05T10:25:57.497387+00:00"
+  }
+}

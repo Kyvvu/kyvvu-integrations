@@ -1,0 +1,49 @@
+name: Integrations
+on: [push, pull_request]
+permissions:
+  contents: read
+# PLATFORM_READ_KEY is a read-only token scoped to the pinned source repository.
+env:
+  GIT_ASKPASS: ${{ github.workspace }}/scripts/git-askpass.sh
+  GIT_TERMINAL_PROMPT: '0'
+  PLATFORM_READ_KEY: ${{ secrets.PLATFORM_READ_KEY }}
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Stage publication files
+        run: python3 scripts/stage-public-tree.py "$RUNNER_TEMP/public-tree"
+      - name: Public content
+        run: python3 scripts/scan-public-content.py "$RUNNER_TEMP/public-tree"
+      - name: Gitleaks
+        run: docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro" zricethezav/gitleaks:v8.18.4 detect --no-git --source /repo --redact --exit-code 1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - run: python3 scripts/prepare-workspace.py
+      - run: uv sync --all-packages --all-extras --group lint --locked
+      - run: uv run --no-sync ruff check .
+      - run: uv lock --check
+      - run: make version-check
+      - run: python3 scripts/check-packages.py
+      - run: uv sync --all-packages --all-extras --group lint --locked
+      - run: uv run --no-sync pytest scripts/tests/ -q
+  newest-engine:
+    # Remove this waiver at go-live, after engine publication.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - run: |
+          python3 scripts/prepare-workspace.py
+          uv sync --all-packages --all-extras --group lint
+          uv pip install --upgrade kyvvu-engine
+          python3 scripts/check-packages.py --no-sync

@@ -1,0 +1,25 @@
+{
+  "id": "111f4254-9817-5fcc-b280-e9b8b7d4805f",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "Storage"
+      },
+      "arguments": {
+        "path": {
+          "value": "/workspace/report.txt"
+        }
+      },
+      "capability": "filesystem.read"
+    },
+    "request_id": "b8e6e6a2-7432-5186-a3f4-3a97397266b9",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

@@ -1,0 +1,1219 @@
+cases:
+- id: mcp_tools_call
+  event: protocols/MCP/tools/call
+  rule: mcp_tools_call
+  input:
+    method: protocols/MCP/tools/call
+    payload:
+      server: weather
+      params:
+        name: get_weather
+        arguments:
+          city: Ghent
+  context:
+    method: protocols/MCP/tools/call
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id001
+      server: weather
+      params:
+        name: get_weather
+        arguments:
+          city: Ghent
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: get_weather
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: weather
+        mcp_tool: get_weather
+      acs:
+        agent_id: offline-contract
+    input: *id001
+    output: null
+    trusted_step_name: get_weather
+    aag_version: null
+- id: mcp_resources_read
+  event: protocols/MCP/resources/read
+  rule: mcp_resources_read
+  input:
+    method: protocols/MCP/resources/read
+    payload:
+      server: docs
+      params:
+        uri: file:///docs/readme.md
+  context:
+    method: protocols/MCP/resources/read
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id002
+      server: docs
+      params:
+        uri: file:///docs/readme.md
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: resources/read
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: docs
+      acs:
+        agent_id: offline-contract
+    input: *id002
+    output: null
+    trusted_step_name: resources/read
+    aag_version: null
+- id: mcp_other
+  event: protocols/MCP/prompts/get
+  rule: mcp_other
+  input:
+    method: protocols/MCP/prompts/get
+    payload:
+      server: prompts
+      params:
+        name: summarise
+  context:
+    method: protocols/MCP/prompts/get
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id003
+      server: prompts
+      params:
+        name: summarise
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: summarise
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: prompts
+      acs:
+        agent_id: offline-contract
+    input: *id003
+    output: null
+    trusted_step_name: summarise
+    aag_version: null
+- id: cap_process_execute
+  event: steps/toolCallRequest
+  rule: cap_process_execute
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Terminal
+      arguments:
+        command:
+          value: git status
+      capability: process.execute
+      raw_command: git status
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id004
+      tool:
+        name: Terminal
+      arguments:
+        command:
+          value: git status
+      capability: process.execute
+      raw_command: git status
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.exec
+    verb: ''
+    step_name: terminal
+    properties:
+      command: git status
+      capability: process.execute
+      target: {}
+      tool_name: terminal
+      acs:
+        agent_id: offline-contract
+    input: *id004
+    output: null
+    trusted_step_name: terminal
+    aag_version: null
+- id: cap_credential
+  event: steps/toolCallRequest
+  rule: cap_credential
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: VaultRead
+      arguments:
+        key:
+          value: database
+      capability: secret.read
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id005
+      tool:
+        name: VaultRead
+      arguments:
+        key:
+          value: database
+      capability: secret.read
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.credential
+    verb: GET
+    step_name: vaultread
+    properties:
+      capability: secret.read
+      target:
+        host: database
+      tool_name: vaultread
+      acs:
+        agent_id: offline-contract
+    input: *id005
+    output: null
+    trusted_step_name: vaultread
+    aag_version: null
+- id: cap_resource
+  event: steps/toolCallRequest
+  rule: cap_resource
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Storage
+      arguments:
+        path:
+          value: /workspace/report.txt
+      capability: filesystem.read
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id006
+      tool:
+        name: Storage
+      arguments:
+        path:
+          value: /workspace/report.txt
+      capability: filesystem.read
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: storage
+    properties:
+      capability: filesystem.read
+      target:
+        resource_type: file
+        host: /workspace/report.txt
+      tool_name: storage
+      acs:
+        agent_id: offline-contract
+    input: *id006
+    output: null
+    trusted_step_name: storage
+    aag_version: null
+- id: cap_network_egress
+  event: steps/toolCallRequest
+  rule: cap_network_egress
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: HttpClient
+      arguments:
+        url:
+          value: https://api.example.com/upload
+      capability: network.egress
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id007
+      tool:
+        name: HttpClient
+      arguments:
+        url:
+          value: https://api.example.com/upload
+      capability: network.egress
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: httpclient
+    properties:
+      capability: network.egress
+      target:
+        resource_type: url
+        trust: external
+        host: api.example.com
+      tool_name: httpclient
+      acs:
+        agent_id: offline-contract
+    input: *id007
+    output: null
+    trusted_step_name: httpclient
+    aag_version: null
+- id: tool_exec
+  event: steps/toolCallRequest
+  rule: tool_exec
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Bash
+      arguments:
+        command:
+          value: echo hello
+      raw_command: echo hello
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id008
+      tool:
+        name: Bash
+      arguments:
+        command:
+          value: echo hello
+      raw_command: echo hello
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.exec
+    verb: ''
+    step_name: bash
+    properties:
+      command: echo hello
+      target: {}
+      tool_name: bash
+      acs:
+        agent_id: offline-contract
+    input: *id008
+    output: null
+    trusted_step_name: bash
+    aag_version: null
+- id: tool_read
+  event: steps/toolCallRequest
+  rule: tool_read
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Read
+      arguments:
+        file_path:
+          value: /workspace/notes.md
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id009
+      tool:
+        name: Read
+      arguments:
+        file_path:
+          value: /workspace/notes.md
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read
+    properties:
+      target:
+        resource_type: file
+        host: /workspace/notes.md
+      tool_name: read
+      acs:
+        agent_id: offline-contract
+    input: *id009
+    output: null
+    trusted_step_name: read
+    aag_version: null
+- id: tool_write
+  event: steps/toolCallRequest
+  rule: tool_write
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Write
+      arguments:
+        file_path:
+          value: /workspace/out.txt
+        content:
+          value: hello
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id010
+      tool:
+        name: Write
+      arguments:
+        file_path:
+          value: /workspace/out.txt
+        content:
+          value: hello
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: write
+    properties:
+      target:
+        resource_type: file
+        host: /workspace/out.txt
+      tool_name: write
+      acs:
+        agent_id: offline-contract
+    input: *id010
+    output: null
+    trusted_step_name: write
+    aag_version: null
+- id: tool_edit
+  event: steps/toolCallRequest
+  rule: tool_edit
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Edit
+      arguments:
+        file_path:
+          value: /workspace/out.txt
+        old_string:
+          value: hello
+        new_string:
+          value: bye
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id011
+      tool:
+        name: Edit
+      arguments:
+        file_path:
+          value: /workspace/out.txt
+        old_string:
+          value: hello
+        new_string:
+          value: bye
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: edit
+    properties:
+      target:
+        resource_type: file
+        host: /workspace/out.txt
+      tool_name: edit
+      acs:
+        agent_id: offline-contract
+    input: *id011
+    output: null
+    trusted_step_name: edit
+    aag_version: null
+- id: tool_web
+  event: steps/toolCallRequest
+  rule: tool_web
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: WebFetch
+      arguments:
+        url:
+          value: https://docs.example.com/guide
+        prompt:
+          value: summarise
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id012
+      tool:
+        name: WebFetch
+      arguments:
+        url:
+          value: https://docs.example.com/guide
+        prompt:
+          value: summarise
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: webfetch
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: docs.example.com
+      tool_name: webfetch
+      acs:
+        agent_id: offline-contract
+    input: *id012
+    output: null
+    trusted_step_name: webfetch
+    aag_version: null
+- id: user_message
+  event: steps/userMessage
+  rule: user_message
+  input:
+    method: steps/userMessage
+    payload:
+      content:
+      - type: text
+        value: What is in the report?
+  context:
+    method: steps/userMessage
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id013
+      content:
+      - type: text
+        value: What is in the report?
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: userMessage
+    properties:
+      message:
+        channel: user
+      acs:
+        agent_id: offline-contract
+    input: *id013
+    output: null
+    trusted_step_name: userMessage
+    aag_version: null
+- id: agent_response
+  event: steps/agentResponse
+  rule: agent_response
+  input:
+    method: steps/agentResponse
+    payload:
+      content:
+      - type: text
+        value: The report covers Q3.
+  context:
+    method: steps/agentResponse
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id014
+      content:
+      - type: text
+        value: The report covers Q3.
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: agentResponse
+    properties:
+      message:
+        channel: user
+      acs:
+        agent_id: offline-contract
+    input: *id014
+    output: null
+    trusted_step_name: agentResponse
+    aag_version: null
+- id: agent_trigger_message
+  event: steps/agentTrigger
+  rule: agent_trigger_message
+  input:
+    method: steps/agentTrigger
+    payload:
+      trigger_type: user_message
+  context:
+    method: steps/agentTrigger
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id015
+      trigger_type: user_message
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: agentTrigger
+    properties:
+      message:
+        channel: user
+      acs:
+        agent_id: offline-contract
+    input: *id015
+    output: null
+    trusted_step_name: agentTrigger
+    aag_version: null
+- id: agent_trigger_activation
+  event: steps/agentTrigger
+  rule: agent_trigger_activation
+  input:
+    method: steps/agentTrigger
+    payload:
+      trigger_type: scheduled
+  context:
+    method: steps/agentTrigger
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id016
+      trigger_type: scheduled
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: agentTrigger
+    properties:
+      message:
+        channel: scheduled
+      acs:
+        agent_id: offline-contract
+    input: *id016
+    output: null
+    trusted_step_name: agentTrigger
+    aag_version: null
+- id: memory_context_retrieval
+  event: steps/memoryContextRetrieval
+  rule: memory_context_retrieval
+  input:
+    method: steps/memoryContextRetrieval
+    payload:
+      results:
+      - value: the user prefers metric units
+  context:
+    method: steps/memoryContextRetrieval
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id017
+      results:
+      - value: the user prefers metric units
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: memoryContextRetrieval
+    properties:
+      self:
+        operation: memory_read
+      acs:
+        agent_id: offline-contract
+    input: *id017
+    output: null
+    trusted_step_name: memoryContextRetrieval
+    aag_version: null
+- id: memory_store_delete
+  event: steps/memoryStore
+  rule: memory_store_delete
+  input:
+    method: steps/memoryStore
+    payload:
+      operation: delete
+      memory_id: m-1
+      content:
+        value: old preference
+  context:
+    method: steps/memoryStore
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id018
+      operation: delete
+      memory_id: m-1
+      content:
+        value: old preference
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: DELETE
+    step_name: memoryStore
+    properties:
+      self:
+        operation: memory_delete
+      acs:
+        agent_id: offline-contract
+    input: *id018
+    output: null
+    trusted_step_name: memoryStore
+    aag_version: null
+- id: memory_store_update
+  event: steps/memoryStore
+  rule: memory_store_update
+  input:
+    method: steps/memoryStore
+    payload:
+      operation: update
+      memory_id: m-1
+      content:
+        value: prefers imperial units
+  context:
+    method: steps/memoryStore
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id019
+      operation: update
+      memory_id: m-1
+      content:
+        value: prefers imperial units
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: memoryStore
+    properties:
+      self:
+        operation: memory_update
+      acs:
+        agent_id: offline-contract
+    input: *id019
+    output: null
+    trusted_step_name: memoryStore
+    aag_version: null
+- id: memory_store_create
+  event: steps/memoryStore
+  rule: memory_store_create
+  input:
+    method: steps/memoryStore
+    payload:
+      operation: create
+      content:
+        value: prefers metric units
+  context:
+    method: steps/memoryStore
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id020
+      operation: create
+      content:
+        value: prefers metric units
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: memoryStore
+    properties:
+      self:
+        operation: memory_create
+      acs:
+        agent_id: offline-contract
+    input: *id020
+    output: null
+    trusted_step_name: memoryStore
+    aag_version: null
+- id: knowledge_retrieval
+  event: steps/knowledgeRetrieval
+  rule: knowledge_retrieval
+  input:
+    method: steps/knowledgeRetrieval
+    payload:
+      query:
+        value: Q3 revenue
+      results:
+      - value: Revenue grew 4%.
+  context:
+    method: steps/knowledgeRetrieval
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id021
+      query:
+        value: Q3 revenue
+      results:
+      - value: Revenue grew 4%.
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: knowledgeRetrieval
+    properties:
+      target:
+        resource_type: knowledge
+      acs:
+        agent_id: offline-contract
+    input: *id021
+    output: null
+    trusted_step_name: knowledgeRetrieval
+    aag_version: null
+- id: skill_register
+  event: steps/skillRegister
+  rule: skill_register
+  input:
+    method: steps/skillRegister
+    payload:
+      skill_id: sk-pdf
+      definition:
+        digest:
+          algorithm: sha-256
+          value: deadbeef
+      declared_capabilities:
+      - filesystem.read
+  context:
+    method: steps/skillRegister
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id022
+      skill_id: sk-pdf
+      definition:
+        digest:
+          algorithm: sha-256
+          value: deadbeef
+      declared_capabilities:
+      - filesystem.read
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: skillRegister
+    properties:
+      self:
+        operation: skill_register
+        skill_id: sk-pdf
+      acs:
+        agent_id: offline-contract
+    input: *id022
+    output: null
+    trusted_step_name: skillRegister
+    aag_version: null
+- id: skill_load
+  event: steps/skillLoad
+  rule: skill_load
+  input:
+    method: steps/skillLoad
+    payload:
+      skill_id: sk-pdf
+      load_trigger: user
+      load_path:
+      - skill_id: sk-pdf
+      digest:
+        algorithm: sha-256
+        value: deadbeef
+  context:
+    method: steps/skillLoad
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id023
+      skill_id: sk-pdf
+      load_trigger: user
+      load_path:
+      - skill_id: sk-pdf
+      digest:
+        algorithm: sha-256
+        value: deadbeef
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: skillLoad
+    properties:
+      self:
+        operation: skill_load
+        skill_id: sk-pdf
+      acs:
+        agent_id: offline-contract
+    input: *id023
+    output: null
+    trusted_step_name: skillLoad
+    aag_version: null
+- id: skill_unload
+  event: steps/skillUnload
+  rule: skill_unload
+  input:
+    method: steps/skillUnload
+    payload:
+      skill_id: sk-pdf
+      reason: session_end
+  context:
+    method: steps/skillUnload
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id024
+      skill_id: sk-pdf
+      reason: session_end
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.self
+    verb: DELETE
+    step_name: skillUnload
+    properties:
+      self:
+        operation: skill_unload
+        skill_id: sk-pdf
+      acs:
+        agent_id: offline-contract
+    input: *id024
+    output: null
+    trusted_step_name: skillUnload
+    aag_version: null
+- id: argument_command
+  event: steps/toolCallRequest
+  rule: argument_command
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: TaskRunner
+      arguments:
+        command:
+          value: make build
+        description:
+          value: build it
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id025
+      tool:
+        name: TaskRunner
+      arguments:
+        command:
+          value: make build
+        description:
+          value: build it
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.exec
+    verb: ''
+    step_name: taskrunner
+    properties:
+      command: make build
+      target: {}
+      tool_name: taskrunner
+      acs:
+        agent_id: offline-contract
+    input: *id025
+    output: null
+    trusted_step_name: taskrunner
+    aag_version: null
+- id: argument_url
+  event: steps/toolCallRequest
+  rule: argument_url
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Downloader
+      arguments:
+        url:
+          value: https://files.example.com/data.csv
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id026
+      tool:
+        name: Downloader
+      arguments:
+        url:
+          value: https://files.example.com/data.csv
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: downloader
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: files.example.com
+      tool_name: downloader
+      acs:
+        agent_id: offline-contract
+    input: *id026
+    output: null
+    trusted_step_name: downloader
+    aag_version: null
+- id: argument_path
+  event: steps/toolCallRequest
+  rule: argument_path
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Inspector
+      arguments:
+        path:
+          value: /workspace/data.csv
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id027
+      tool:
+        name: Inspector
+      arguments:
+        path:
+          value: /workspace/data.csv
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: inspector
+    properties:
+      target:
+        resource_type: file
+        host: /workspace/data.csv
+      tool_name: inspector
+      acs:
+        agent_id: offline-contract
+    input: *id027
+    output: null
+    trusted_step_name: inspector
+    aag_version: null
+- id: unknown
+  event: steps/toolCallRequest
+  rule: unknown
+  input:
+    method: steps/toolCallRequest
+    payload:
+      tool:
+        name: Opaque
+      arguments:
+        label:
+          value: something
+  context:
+    method: steps/toolCallRequest
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: &id028
+      tool:
+        name: Opaque
+      arguments:
+        label:
+          value: something
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: step.unknown
+    step_name: opaque
+    input: *id028
+    output: null
+    properties:
+      tool_name: opaque
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: opaque
+    aag_version: null
+- id: sessionStart
+  event: steps/sessionStart
+  rule: task_boundary
+  input:
+    method: steps/sessionStart
+    payload: {}
+  context:
+    method: steps/sessionStart
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: {}
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: task.start
+    step_name: task.start
+    aag_version: 0.7.0
+    meta: null
+    input: null
+    output: null
+    properties:
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: null
+- id: sessionEnd
+  event: steps/sessionEnd
+  rule: task_boundary
+  input:
+    method: steps/sessionEnd
+    payload:
+      reason: completed
+  context:
+    method: steps/sessionEnd
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload:
+      reason: completed
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: task.end
+    step_name: task.end
+    aag_version: null
+    meta: null
+    input: null
+    output: null
+    properties:
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: null
+- id: subagentStart
+  event: steps/subagentStart
+  rule: task_boundary
+  input:
+    method: steps/subagentStart
+    payload: {}
+  context:
+    method: steps/subagentStart
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload: {}
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: task.start
+    step_name: task.start
+    aag_version: 0.7.0
+    meta: null
+    input: null
+    output: null
+    properties:
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: null
+- id: subagentStop
+  event: steps/subagentStop
+  rule: task_boundary
+  input:
+    method: steps/subagentStop
+    payload:
+      reason: completed
+  context:
+    method: steps/subagentStop
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload:
+      reason: completed
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: task.end
+    step_name: task.end
+    aag_version: null
+    meta: null
+    input: null
+    output: null
+    properties:
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: null
+- id: session_error
+  event: steps/sessionEnd
+  rule: task_boundary
+  input:
+    method: steps/sessionEnd
+    payload:
+      reason: error
+  context:
+    method: steps/sessionEnd
+    session_id: contract-session
+    agent_id: offline-contract
+    request_id: contract-request
+    timestamp: '2026-11-30T00:00:00+00:00'
+    payload:
+      reason: error
+    lifecycle: ''
+    parent_task_id: null
+  expected:
+    kind: task.error
+    step_name: task.error
+    aag_version: null
+    meta: null
+    input: null
+    output: null
+    properties:
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: null

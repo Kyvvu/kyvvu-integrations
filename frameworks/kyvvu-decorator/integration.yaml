@@ -1,0 +1,5 @@
+name: decorator
+kind: framework
+supported_versions:
+  python: ">=3.11"
+certified: false

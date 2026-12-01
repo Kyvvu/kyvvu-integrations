@@ -1,0 +1,27 @@
+{
+  "id": "e31aef8d-00ff-5bc5-b013-bdd31ac2c81a",
+  "jsonrpc": "2.0",
+  "method": "steps/skillLoad",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "skill_id": "sk-pdf",
+      "load_trigger": "user",
+      "load_path": [
+        {
+          "skill_id": "sk-pdf"
+        }
+      ],
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "deadbeef"
+      }
+    },
+    "request_id": "995e2ecb-64a0-5b59-8833-ec0c22745fa3",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

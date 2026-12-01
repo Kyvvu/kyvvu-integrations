@@ -1,0 +1,24 @@
+{
+  "id": "c642b6fe-dd5d-55ec-a29e-358cf56b81de",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "Downloader"
+      },
+      "arguments": {
+        "url": {
+          "value": "https://files.example.com/data.csv"
+        }
+      }
+    },
+    "request_id": "678fc089-e953-5c83-9aa7-3fde385f10a2",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

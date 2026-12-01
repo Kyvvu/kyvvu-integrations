@@ -1,0 +1,199 @@
+# Sanitized deterministic captures, replayed through the real integration entry points.
+cases:
+- id: interrupt_gate
+  event: on_interrupt
+  rule: interrupt_gate
+  input:
+    callback: on_interrupt
+    args: []
+  context:
+    event: on_interrupt
+    kind: step.gate
+    name: interrupt
+  expected:
+    kind: step.gate
+    step_name: interrupt
+    properties:
+      kind: human
+- id: chain_start
+  event: on_chain_start
+  rule: chain_start
+  input:
+    callback: on_chain_start
+    args: []
+  context:
+    kind: task.start
+    event: on_chain_start
+    name: workflow
+    serialized:
+      name: workflow
+    inputs:
+      input: local
+  expected:
+    kind: task.start
+    step_name: workflow
+- id: chain_end
+  event: on_chain_end
+  rule: chain_end
+  input:
+    callback: on_chain_end
+    args:
+    - output: local
+  context:
+    kind: task.end
+    event: on_chain_end
+    name: chain
+    outputs:
+      output: local
+  expected:
+    kind: task.end
+    step_name: chain
+- id: chain_error
+  event: on_chain_error
+  rule: chain_error
+  input:
+    callback: on_chain_error
+    args: []
+  context:
+    kind: task.error
+    event: on_chain_error
+    name: chain
+  expected:
+    kind: task.error
+    step_name: chain
+- id: message_in
+  event: on_message_in
+  rule: message_in
+  input:
+    callback: on_chain_start
+    args: []
+  context:
+    event: on_message_in
+    kind: step.message
+    name: user_input
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_input
+- id: message_out
+  event: on_message_out
+  rule: message_out
+  input:
+    callback: on_chain_end
+    args:
+    - output: local
+  context:
+    event: on_message_out
+    kind: step.message
+    name: agent_response
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: agent_response
+- id: llm_start
+  event: on_llm_start
+  rule: llm_start
+  input:
+    callback: on_llm_start
+    args:
+    - name: local-model
+    - - local
+  context:
+    event: on_llm_start
+    name: local-model
+    kind: step.model
+    metadata: null
+    tags: null
+    serialized:
+      name: local-model
+  expected:
+    kind: step.model
+    step_name: local-model
+    properties:
+      model: local-model
+- id: chat_model_start
+  event: on_chat_model_start
+  rule: chat_model_start
+  input:
+    callback: on_chat_model_start
+    args:
+    - name: local-model
+    - - - local
+  context:
+    event: on_chat_model_start
+    name: local-model
+    kind: step.model
+    metadata: null
+    tags: null
+    serialized:
+      name: local-model
+  expected:
+    kind: step.model
+    step_name: local-model
+    properties:
+      model: local-model
+- id: retriever_start
+  event: on_retriever_start
+  rule: retriever_start
+  input:
+    callback: on_retriever_start
+    args:
+    - name: retriever
+    - local
+  context:
+    event: on_retriever_start
+    name: retriever
+    kind: step.resource
+    metadata: null
+    tags: null
+    serialized:
+      name: retriever
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: retriever
+    properties:
+      target:
+        resource_type: retriever
+- id: tool_default
+  event: on_tool_start
+  rule: tool_default
+  input:
+    callback: on_tool_start
+    args:
+    - name: operation
+    - local
+  context:
+    event: on_tool_start
+    name: operation
+    kind: step.resource
+    metadata: null
+    tags: null
+    serialized:
+      name: operation
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: operation
+    properties:
+      target:
+        resource_type: tool
+- id: custom_event
+  event: on_custom_event
+  rule: custom_event
+  input:
+    callback: on_custom_event
+    args:
+    - local-event
+    - value: local
+  context:
+    event: on_custom_event
+    name: local-event
+    kind: step.unknown
+    metadata: null
+    tags: null
+    data:
+      value: local
+  expected:
+    kind: step.unknown
+    step_name: local-event

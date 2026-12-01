@@ -1,0 +1,29 @@
+ignored:
+  on_agent_action: on_agent_action is not forwarded as an independent action by this callback handler.
+  on_agent_finish: on_agent_finish is not forwarded as an independent action by this callback handler.
+  on_llm_end: on_llm_end completes or enriches an existing pending action; it has no separate template context.
+  on_llm_error: on_llm_error completes or enriches an existing pending action; it has no separate template context.
+  on_llm_new_token: on_llm_new_token is not forwarded as an independent action by this callback handler.
+  on_retriever_end: on_retriever_end completes or enriches an existing pending action; it has no separate template
+    context.
+  on_retriever_error: on_retriever_error completes or enriches an existing pending action; it has no separate template
+    context.
+  on_retry: on_retry is not forwarded as an independent action by this callback handler.
+  on_stream_event: on_stream_event is not forwarded as an independent action by this callback handler.
+  on_text: on_text is not forwarded as an independent action by this callback handler.
+  on_tool_end: on_tool_end completes or enriches an existing pending action; it has no separate template context.
+  on_tool_error: on_tool_error completes or enriches an existing pending action; it has no separate template context.
+  stream/values: The values stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+  stream/updates: The updates stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+  stream/checkpoints: The checkpoints stream is not subscribed to by the callback integration; use callbacks for
+    governed tools and models.
+  stream/tasks: The tasks stream is not subscribed to by the callback integration; use callbacks for governed tools
+    and models.
+  stream/debug: The debug stream is not subscribed to by the callback integration; use callbacks for governed tools
+    and models.
+  stream/messages: The messages stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+  stream/custom: The custom stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.

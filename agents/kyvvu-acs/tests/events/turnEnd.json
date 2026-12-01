@@ -1,0 +1,18 @@
+{
+  "id": "20698a9f-410d-4948-bffb-046fdc076620",
+  "jsonrpc": "2.0",
+  "method": "steps/turnEnd",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "outcome": "completed",
+      "turn_id": "t1"
+    },
+    "request_id": "474bfbb2-602e-43a8-9e60-9a2cfa981b6d",
+    "timestamp": "2026-11-05T10:25:57.497382+00:00"
+  }
+}

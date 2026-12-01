@@ -1,0 +1,64 @@
+# Changelog
+
+## [2.0.0] - Unreleased
+
+- Move the complete event mapping into the behaviour template using template format 2. Capture and decisions retain their existing behavior; legacy user templates retain their derived context.
+
+- Define the stable command exit codes 0–5 locally and use named constants for existing command errors.
+- Add integration metadata, the standard documentation and skill placeholders, and an offline example using the packaged manifest.
+- Move the bundled behaviour template into `templates/`, preserving template discovery names.
+- Use the shared engine decision rule. Warnings continue with ACS warning details; gate-only blocks request native approval when the harness supports it.
+
+- Integrations install and run independently of the CLI. Use `kyvvu-claude` or `kyvvu-acs`; the CLI plugins remain available when installed together (#1062).
+
+## [1.0.1] - 2026-11-30
+
+- Package the Guardian example in manifests/; platform mode never loads it and requires a live or cached policy set (#991).
+
+- Allow CLI 2.0 after the engine launcher moves to `kyvvu-serve` (#1059).
+
+All notable changes to `kyvvu-acs` are documented in this file.
+
+---
+
+## [1.0.0] - 2026-11-04
+
+Initial release. A Kyvvu Guardian for the OWASP Agent Control Standard (ACS),
+released alongside `kyvvu-engine` 1.0.0.
+
+- **Added:** the ACS Guardian, started with `kyvvu acs serve`. It runs a local
+  FastAPI app serving one JSON-RPC endpoint (`POST /acs`) and a `GET /health`
+  probe, registered through the `kyvvu.cli_plugins` protocol. One Guardian
+  governs one agent out of process: the harness emits ACS hooks and the Guardian
+  decides each action before it runs.
+- **Added:** support for ACS spec version 0.1.0, pinned to ACS release 0.1.4.
+  The vendored JSON schemas are validated against their recorded SHA-256 pins
+  (`schema_data/pin.json`).
+- **Added:** a three-layer architecture — the engine-free ACS wire layer
+  (`kyvvu_acs/acs/`), the pure mapping layer (`kyvvu_acs/mapping/`) and the
+  Guardian (`kyvvu_acs/guardian.py`) — with the boundary a parsed `Hook` and an
+  `AcsDecision` so each layer is tested without the others.
+- **Added:** the hook mapper and bundled `acs.template.yaml`, registered through
+  the `kyvvu.templates` entry point. It maps 15 of the 19 ACS lifecycle hook
+  methods to an AAG behaviour and deliberately ignores 4 (`turnStart`/`turnEnd`,
+  `preCompact`/`postCompact`); an unrecognised tool call maps to `step.unknown`,
+  and a `--template` overlay reclassifies it without a release.
+- **Added:** envelope security — HMAC signature verification over JCS
+  (RFC 8785) canonicalisation with key rotation (`KV_ACS_HMAC_SECRETS`), replay
+  rejection, and a per-session ACS SessionContext hash chain (spec §8.2), kept
+  independent of the Kyvvu engine → platform hash chain.
+- **Added:** the example `acs-guardian.yaml` policy set, enforced by `allow` /
+  `warn` / `block`, with a human-approval gate surfaced as ACS `ask` under
+  `--ask` (and substituted with `deny` / `approver_unavailable` without it, §9.2).
+  The Guardian never returns `modify` or `defer`, and fails closed
+  (`--on-decision-failure deny`) by default.
+- **Added:** three policy sources mirroring `kyvvu serve` — a local manifest
+  (`--policy-file`), the bundled baseline (`--baseline`), or the platform
+  (`--api-url` / `--api-key` / `--agent-key`). With no source named the command
+  exits with a three-option message.
+- **Added:** a stdlib mock harness (`harness/mock_harness.py`) and a Claude Code
+  shim example (`examples/claude-code/`).
+
+- **Added:** requires `kyvvu-engine>=1.0.0,<2.0.0`,
+  `kyvvu-templates>=1.0.0,<2.0.0`, `kyvvu-cli>=1.0.0,<2.0.0`, and Python 3.11 or
+  newer.

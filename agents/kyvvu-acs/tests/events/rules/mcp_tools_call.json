@@ -1,0 +1,23 @@
+{
+  "id": "a0b842ac-9233-54d7-b0b8-a27dee20b265",
+  "jsonrpc": "2.0",
+  "method": "protocols/MCP/tools/call",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "server": "weather",
+      "params": {
+        "name": "get_weather",
+        "arguments": {
+          "city": "Ghent"
+        }
+      }
+    },
+    "request_id": "601c40e4-075f-5914-8116-d7b3c498535b",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

@@ -1,0 +1,144 @@
+"""Typed template expressions operate on captured data without executing code."""
+import pytest
+
+from kyvvu_templates import BehaviorTemplate, TemplateError
+
+
+def template(**extra):
+    return BehaviorTemplate({"name": "example", "format_version": 2, "rules": [{
+        "id": "read", "match": {"event": "read"},
+        "behavior": {"kind": "step.resource", "verb": "GET", "properties": {
+            "target": {"host": {"$expr": "path"}},
+        }},
+    }], **extra})
+
+
+def test_prepare_and_finalize_preserve_types_and_raw_input():
+    tpl = template(context={"event": {"$expr": "raw['event']"},
+                            "path": {"$expr": "raw['arguments'].get('path', '')"}},
+                   finalize={"input": {"$expr": "raw['arguments']"},
+                             "properties": {"$expr": "dict(matched['properties'], count=len(raw['arguments']))"}})
+    raw = {"event": "read", "arguments": {"path": ".env", "nested": [1, False]}}
+    assert tpl.match(raw) == {"kind": "step.resource", "verb": "GET",
+                              "input": raw["arguments"],
+                              "properties": {"target": {"host": ".env"}, "count": 2}}
+    assert "path" not in raw
+
+
+@pytest.mark.parametrize("expression", ["__import__('os')", "raw.__class__", "open('/tmp/x')", "raw.clear()"])
+def test_unsafe_expressions_rejected_at_load(expression):
+    with pytest.raises(TemplateError):
+        template(context={"bad": {"$expr": expression}})
+
+
+def test_expression_fields_require_explicit_supported_format():
+    with pytest.raises(TemplateError, match="format_version"):
+        BehaviorTemplate({"format_version": 3, "rules": []})
+    with pytest.raises(TemplateError, match="format_version"):
+        BehaviorTemplate({"context": {"x": {"$expr": "1"}}, "rules": []})
+
+
+def test_comprehensions_and_regex_keep_data_as_data():
+    tpl = template(context={"event": "read", "path": {"$expr": "first([x['value'] for x in raw['values'] if isinstance(x, dict)], '')"}})
+    assert tpl.match({"values": [{"value": "{{ raw }}"}]})["properties"]["target"]["host"] == "{{ raw }}"
+
+
+def test_legacy_replacement_keeps_capture_defaults_even_without_a_match():
+    base = template(context={"event": {"$expr": "raw.get('event')"}, "path": "unused"},
+                    finalize={"input": {"$expr": "raw['payload']"}})
+    replacement = base.overlay({"format_version": 1, "rules": []})
+    raw = {"event": "unknown", "payload": {"whole": [1, 2]}}
+    assert replacement.match(raw) is None
+    captured = replacement.capture(raw, agent_id="a", task_id="t", seq=1)
+    assert captured.kind.value == "step.unknown"
+    assert captured.input == raw["payload"]
+
+
+def test_overlay_preserves_context_dependency_order():
+    base = template(context={"first_value": 4, "second_value": {"$expr": "first_value + 1"},
+                             "event": "read", "path": {"$expr": "str(second_value)"}})
+    overlaid = base.overlay({"rules": [], "context": {"first_value": 4}})
+    assert list(overlaid._data["context"]) == list(base._data["context"])
+    assert overlaid.prepare_context({})["path"] == "5"
+
+
+def test_legacy_overlay_does_not_intercept_previously_untemplated_events():
+    base = BehaviorTemplate({"format_version": 2, "legacy_protected_rules": ["boundary"], "rules": [
+        {"id": "boundary", "match": {"event": "start"}, "behavior": {"kind": "task.start"}},
+    ]})
+    overlay = {"rules": [{"id": "custom", "match": {}, "behavior": {"kind": "step.model"}}]}
+    assert base.overlay(overlay, extend=True).match({"event": "start"})["kind"] == "task.start"
+    assert base.overlay({**overlay, "format_version": 2}, extend=True).match({"event": "start"})["kind"] == "step.model"
+
+
+def test_capture_trusts_only_names_declared_in_rules():
+    tpl = BehaviorTemplate({"format_version": 2, "rules": [
+        {"id": "known", "match": {"tool_name": "Read"}, "behavior": {"kind": "step.resource", "verb": "GET"}},
+        {"id": "dynamic", "match": {}, "behavior": {"kind": "step.unknown"}},
+    ], "finalize": {"step_name": {"$expr": "raw['tool_name']"},
+                    "trusted_step_name": {"$expr": "raw['tool_name']"}}})
+    known = tpl.capture({"tool_name": "Read"}, agent_id="a", task_id="t", seq=1)
+    untrusted = tpl.capture({"tool_name": "customer_secret"}, agent_id="a", task_id="t", seq=2)
+    assert known._trusted_step_name == "Read"
+    assert untrusted._trusted_step_name == ""
+    assert "trusted_step_name" not in known.model_dump()
+
+
+def test_format_one_dictionary_values_are_not_executable():
+    tpl = BehaviorTemplate({"rules": [{"id": "literal", "match": {}, "behavior": {
+        "kind": "step.unknown", "properties": {"literal": {"$expr": "missing_name"}},
+    }}]})
+    assert tpl.match({})["properties"]["literal"] == {"$expr": "missing_name"}
+
+
+@pytest.mark.parametrize(("expression", "expected"), [
+    ("raw['values'][1:]", [2, 3]),
+    ("{'a': 1, **{'b': 2}}", {"a": 1, "b": 2}),
+    ("[(a, b) for a, b in [[1, 2]] if a < b]", [(1, 2)]),
+    ("{str(x): x + 1 for x in raw['values']}", {"1": 2, "2": 3, "3": 4}),
+    ("sorted(set([3, 1, 3]))", [1, 3]),
+    ("1 < 2 <= 3 != 4", True),
+    ("1 > 2 > missing", False),
+    ("1 in [1] and 2 not in [1]", True),
+    ("None is None and False is not None", True),
+    ("not False", True),
+    ("-3", -3),
+    ("0 and missing", 0),
+    ("'present' or missing", "present"),
+    ("'yes' if True else missing", "yes"),
+    ("search('(a)(b)?', 'a', 2)", ""),
+    ("search('no', 'yes')", ""),
+    ("fullmatch('[a-z]+', 'abc')", True),
+    ("split('[^a-z]+', 'a_b-c')", ["a", "b", "c"]),
+    ("sub('x', 'y', 'xx')", "yy"),
+    ("host('https://example.com:443/x')", "example.com"),
+    ("host('relative/path')", ""),
+    ("host('http://[')", ""),
+    ("shell_words('curl \"https://example.com/x y\"')", ["curl", "https://example.com/x y"]),
+    ("shell_words('unterminated\"')", []),
+    ("loopback('::1')", True),
+    ("loopback('invalid')", False),
+    ("truncate('abcdef', 3)", "abc... [truncated, 6 chars total]"),
+    ("truncate(3, 1)", 3),
+])
+def test_documented_expression_values(expression, expected):
+    tpl = template(context={"event": "read", "path": "unused"},
+                   finalize={"properties": {"value": {"$expr": expression}}})
+    assert tpl.match({"values": [1, 2, 3]})["properties"]["value"] == expected
+
+
+@pytest.mark.parametrize("expression", ["lambda: 1", "1 * 2", "dict(**raw)", "raw.append(1)", "["])
+def test_unsupported_syntax_is_a_template_error(expression):
+    with pytest.raises(TemplateError):
+        template(context={"value": {"$expr": expression}})
+
+
+def test_read_only_methods_are_type_checked():
+    tpl = template(context={"event": "read", "path": {"$expr": "raw['values'].get('x')"}})
+    with pytest.raises(TemplateError, match="not available on list"):
+        tpl.match({"values": []})
+
+
+def test_malformed_expression_node_is_rejected_at_load():
+    with pytest.raises(TemplateError, match="exactly"):
+        template(context={"value": {"$expr": "1", "extra": 2}})

@@ -1,0 +1,75 @@
+# =============================================================================
+# RAG (Retrieval-Augmented Generation) Pattern
+# =============================================================================
+#
+# Pattern: retrieve context from a knowledge base, then generate a response
+# using an LLM grounded in the retrieved documents.
+#
+# Flow:
+#   1. User query arrives
+#   2. Retriever fetches relevant documents (step.resource GET)
+#   3. LLM generates a response using the documents as context (step.model, no verb)
+#   4. Response is delivered to the user (step.message POST)
+#
+# Relevant policies:
+#   - domain_allowlist: restrict which retriever endpoints the agent can query
+#   - execution_max_steps: limit the number of model calls per task
+#   - step_name_in_allowlist: restrict which retriever tools can be used
+#
+# Adapt these rules for your framework by changing the match conditions
+# to match your framework's event types and context keys.
+# =============================================================================
+
+name: rag-pattern
+version: "1.0"
+description: |
+  Reference pattern for Retrieval-Augmented Generation agents.
+
+rules:
+
+  - id: retriever_call
+    description: |
+      Fetch documents from a vector store, search index, or knowledge base.
+      Maps to step.resource GET -- read-only access to an external data source.
+    match:
+      event: "retrieve"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ tool_name | default('retriever') }}"
+      properties:
+        target:
+          host: "{{ retriever_url | default('') }}"           # e.g. https://pinecone.io
+          resource_type: "retriever"
+
+  - id: model_call
+    description: |
+      Send the retrieved context + user query to the LLM for generation.
+      Maps to step.model without a verb; the call sends context and receives output.
+    match:
+      event: "generate"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ model_name | default('llm') }}"
+      properties:
+        model: "{{ model_name | default('unknown') }}"
+
+  - id: response_delivery
+    description: |
+      Deliver the generated response to the user.
+      Maps to step.message POST -- sending a message out.
+    match:
+      event: "respond"
+    behavior:
+      kind: "step.message"
+      verb: "POST"
+      step_name: "{{ channel | default('response') }}"
+      properties:
+        message:
+          channel: "{{ channel | default('unknown') }}"
+
+  - id: fallback
+    match: {}
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ event | default('unknown') }}"

@@ -1,0 +1,24 @@
+{
+  "id": "5da82383-8625-59b3-8952-8b28e332be4a",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "Opaque"
+      },
+      "arguments": {
+        "label": {
+          "value": "something"
+        }
+      }
+    },
+    "request_id": "6477632b-181c-5437-b350-9f6c1cd79831",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "a9022049-10a6-5bb1-9dc7-2e44f1359938",
+  "jsonrpc": "2.0",
+  "method": "steps/userMessage",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "content": [
+        {
+          "type": "text",
+          "value": "What is in the report?"
+        }
+      ]
+    },
+    "request_id": "8c5daf26-6d7c-544d-a2f2-417d658d2901",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

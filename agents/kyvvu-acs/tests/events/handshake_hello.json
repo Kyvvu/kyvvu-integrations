@@ -1,0 +1,26 @@
+{
+  "id": "49d440f1-a759-4b8f-bace-c45b71217dd9",
+  "jsonrpc": "2.0",
+  "method": "handshake/hello",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "acs_versions_supported": [
+        "0.1.0"
+      ],
+      "methods_implemented": [
+        "steps/toolCallRequest"
+      ],
+      "transports_supported": [
+        "http"
+      ],
+      "provenance_producer": "none"
+    },
+    "request_id": "fd26af21-9d9f-464a-b34a-431445f2db12",
+    "timestamp": "2026-11-05T10:25:57.497447+00:00"
+  }
+}

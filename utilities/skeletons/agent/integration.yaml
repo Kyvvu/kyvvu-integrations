@@ -1,0 +1,5 @@
+name: __name__
+kind: agent
+supported_versions:
+  __host__: "__version_range__"
+certified: false

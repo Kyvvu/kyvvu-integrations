@@ -1,0 +1,28 @@
+{
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "id": "bb76fe77-ffc0-4cb6-be2a-20e084459c5e",
+  "params": {
+    "acs_version": "0.1.0",
+    "request_id": "bb76fe77-ffc0-4cb6-be2a-20e084459c5e",
+    "timestamp": "2026-11-07T21:52:36.851Z",
+    "metadata": {
+      "agent_id": "claude-code",
+      "session_id": "3f0e8c52-6a1b-4d7e-9c2f-8b5a1d4e7c90"
+    },
+    "payload": {
+      "tool": {
+        "name": "Bash"
+      },
+      "arguments": {
+        "command": {
+          "value": "rm -rf /"
+        },
+        "description": {
+          "value": "Remove everything from the filesystem root"
+        }
+      },
+      "raw_command": "rm -rf /"
+    }
+  }
+}

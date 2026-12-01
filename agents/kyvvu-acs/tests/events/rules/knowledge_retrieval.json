@@ -1,0 +1,24 @@
+{
+  "id": "af360f6a-3a1c-5dd5-b83a-e7b7ffd762ca",
+  "jsonrpc": "2.0",
+  "method": "steps/knowledgeRetrieval",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "query": {
+        "value": "Q3 revenue"
+      },
+      "results": [
+        {
+          "value": "Revenue grew 4%."
+        }
+      ]
+    },
+    "request_id": "67d57042-ab60-5578-b8e6-66a661f2ce7e",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

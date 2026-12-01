@@ -1,0 +1,25 @@
+{
+  "id": "a5613047-2f8a-4885-8c76-fe34346326b4",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallResult",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "exit_status": "success",
+      "outputs": [
+        {
+          "value": "ok"
+        }
+      ],
+      "tool": {
+        "name": "Bash"
+      }
+    },
+    "request_id": "ec32ced4-9a15-40e3-a946-dccbdbeaf51a",
+    "timestamp": "2026-11-05T10:25:57.497413+00:00"
+  }
+}

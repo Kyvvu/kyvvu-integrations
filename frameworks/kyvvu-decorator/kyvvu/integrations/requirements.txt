@@ -1,0 +1,18 @@
+# Requirements for Kyvvu LangChain Integration
+
+# Core dependencies (already in SDK)
+requests>=2.31.0
+python-dateutil>=2.8.2
+
+# LangChain dependencies
+langchain>=0.1.0
+langchain-openai>=0.0.5
+langchain-community>=0.0.20
+
+# For math agent example
+numexpr>=2.8.4
+
+# For development/testing
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-mock>=3.11.1

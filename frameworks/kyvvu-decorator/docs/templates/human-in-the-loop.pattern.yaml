@@ -1,0 +1,77 @@
+# =============================================================================
+# Human-in-the-Loop (Gate) Pattern
+# =============================================================================
+#
+# Pattern: the agent proposes an action, waits for human approval, then
+# executes the approved action. This ensures a human reviews high-risk
+# operations before they happen.
+#
+# Flow:
+#   1. Propose: the LLM decides on an action (step.model, no verb)
+#   2. Approve: a human reviews and approves/rejects (step.gate)
+#   3. Execute: if approved, the agent performs the action (step.resource POST)
+#
+# Relevant policies:
+#   - step_requires_gate: enforces that write operations must be preceded
+#     by a passing gate step
+#   - step_preceded_by_without_intervening: ensures no LLM call happens
+#     between the approval gate and the action execution (prevents the
+#     agent from re-reasoning after approval)
+#
+# Adapt these rules for your framework by changing the match conditions
+# to match your framework's event types and context keys.
+# =============================================================================
+
+name: human-in-the-loop-pattern
+version: "1.0"
+description: |
+  Reference pattern for propose -> approve -> execute gate workflows.
+
+rules:
+
+  - id: proposed_action
+    description: |
+      The LLM proposes an action for human review.
+      Maps to step.model without a verb; the agent generates a proposal.
+    match:
+      event: "propose"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ action_name | default('proposal') }}"
+      properties:
+        model: "{{ model_name | default('unknown') }}"
+
+  - id: human_approval
+    description: |
+      A human reviews the proposed action and approves or rejects it.
+      Maps to a human step.gate with its decision in output.
+    match:
+      event: "approve"
+    behavior:
+      kind: "step.gate"
+      step_name: "{{ approver | default('human_approval') }}"
+      properties:
+        kind: human
+      output:
+        decision: "{{ decision }}"                            # "pass" or "deny"
+
+  - id: approved_action
+    description: |
+      The approved action is executed (e.g. send email, update record).
+      Maps to step.resource POST -- a write operation that was gated.
+    match:
+      event: "execute"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "{{ action_name | default('execute') }}"
+      properties:
+        target:
+          host: "{{ target_url | default('') }}"
+          resource_type: "{{ resource_type | default('unknown') }}"
+
+  - id: fallback
+    match: {}
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ event | default('unknown') }}"

@@ -1,0 +1,74 @@
+# =============================================================================
+# ReAct (Reasoning + Acting) Pattern
+# =============================================================================
+#
+# Pattern: the agent loops through Thought -> Action -> Observation cycles
+# until it has enough information to produce a final answer.
+#
+# Flow:
+#   1. Thought: the LLM reasons about what to do next (step.model, no verb)
+#   2. Action: the agent calls a tool (step.resource, verb depends on tool)
+#   3. Observation: the agent receives the tool result (step.resource GET)
+#   4. Repeat until the LLM decides to stop
+#
+# Relevant policies:
+#   - execution_max_steps: prevents infinite Thought/Action/Observation loops
+#   - step_name_in_allowlist: restricts which tools the agent can call
+#   - domain_allowlist: restricts which external domains tools can access
+#
+# Adapt these rules for your framework by changing the match conditions
+# to match your framework's event types and context keys.
+# =============================================================================
+
+name: react-pattern
+version: "1.0"
+description: |
+  Reference pattern for ReAct (Reasoning + Acting) loop agents.
+
+rules:
+
+  - id: thought
+    description: |
+      LLM reasoning step -- the agent thinks about what to do next.
+      Maps to step.model without a verb.
+    match:
+      event: "thought"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ model_name | default('reasoning') }}"
+      properties:
+        model: "{{ model_name | default('unknown') }}"
+
+  - id: action
+    description: |
+      Tool call -- the agent executes an action (e.g. search, API call).
+      Maps to step.resource with verb from context (GET for reads, POST for writes).
+    match:
+      event: "action"
+    behavior:
+      kind: "step.resource"
+      verb: "{{ verb | default('POST') }}"
+      step_name: "{{ tool_name | default('action') }}"
+      properties:
+        target:
+          resource_type: "tool"
+
+  - id: observation
+    description: |
+      Tool result -- the agent receives the output of a tool call.
+      Maps to step.resource GET (reading the result back).
+    match:
+      event: "observation"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ tool_name | default('observation') }}"
+      properties:
+        target:
+          resource_type: "tool"
+
+  - id: fallback
+    match: {}
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ event | default('unknown') }}"

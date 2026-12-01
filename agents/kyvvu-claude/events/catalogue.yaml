@@ -1,0 +1,150 @@
+version: 1
+sources:
+- url: https://code.claude.com/docs/en/hooks
+  version: Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads
+events:
+- name: PreToolUse
+  rules:
+  - bash_write_secret
+  - bash_write
+  - bash_secret
+  - bash
+  - skill
+  - read_secret
+  - read
+  - glob_secret
+  - glob
+  - grep_secret
+  - grep
+  - write_secret
+  - write
+  - edit_secret
+  - edit
+  - notebook_edit
+  - web_fetch
+  - web_search
+  - agent
+  - send_message
+  - tool_search
+  - ask_user_question
+  - task_create
+  - task_get
+  - task_list
+  - task_output
+  - task_stop
+  - task_update
+  - enter_plan_mode
+  - exit_plan_mode
+  - enter_worktree
+  - exit_worktree
+  - cron_create
+  - cron_delete
+  - cron_list
+  - list_mcp_resources
+  - read_mcp_resource
+  - mcp_dynamic
+  - unknown
+  description: Every rule case is a sanitized PreToolUse tool payload; tool names are not hook events.
+- name: SessionStart
+  rules:
+  - task_boundary
+- name: Setup
+  rules: []
+  not_capturable: The installed hooks do not subscribe to Setup; it produces no governed action.
+- name: InstructionsLoaded
+  rules: []
+  not_capturable: The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action.
+- name: UserPromptSubmit
+  rules: []
+  not_capturable: The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action.
+- name: UserPromptExpansion
+  rules: []
+  not_capturable: The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action.
+- name: PreSkillShellCommand
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action.
+- name: MessageDisplay
+  rules: []
+  not_capturable: The installed hooks do not subscribe to MessageDisplay; it produces no governed action.
+- name: PermissionRequest
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PermissionRequest; it produces no governed action.
+- name: PostToolUse
+  rules: []
+  not_capturable: Settles the pending PreToolUse action with its result; it creates no separate template context.
+- name: PostToolUseFailure
+  rules: []
+  not_capturable: Settles the pending PreToolUse action with its failure; it creates no separate template context.
+- name: PostToolBatch
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PostToolBatch; it produces no governed action.
+- name: PermissionDenied
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PermissionDenied; it produces no governed action.
+- name: Notification
+  rules: []
+  not_capturable: The installed hooks do not subscribe to Notification; it produces no governed action.
+- name: SubagentStart
+  rules: []
+  not_capturable: Links the child to its parent spawn; it creates no separate template action.
+- name: SubagentStop
+  rules: []
+  not_capturable: Records session diagnostics only; it creates no separate template action.
+- name: TaskCreated
+  rules: []
+  not_capturable: The installed hooks do not subscribe to TaskCreated; it produces no governed action.
+- name: TaskCompleted
+  rules: []
+  not_capturable: The installed hooks do not subscribe to TaskCompleted; it produces no governed action.
+- name: Stop
+  rules: []
+  not_capturable: The installed hooks do not subscribe to Stop; SessionEnd closes the task.
+- name: StopFailure
+  rules: []
+  not_capturable: The installed hooks do not subscribe to StopFailure; it produces no governed action.
+- name: TeammateIdle
+  rules: []
+  not_capturable: The installed hooks do not subscribe to TeammateIdle; it produces no governed action.
+- name: ConfigChange
+  rules: []
+  not_capturable: The installed hooks do not subscribe to ConfigChange; it produces no governed action.
+- name: CwdChanged
+  rules: []
+  not_capturable: The installed hooks do not subscribe to CwdChanged; it produces no governed action.
+- name: DirectoryAdded
+  rules: []
+  not_capturable: The installed hooks do not subscribe to DirectoryAdded; it produces no governed action.
+- name: FileChanged
+  rules: []
+  not_capturable: The installed hooks do not subscribe to FileChanged; it produces no governed action.
+- name: WorktreeCreate
+  rules: []
+  not_capturable: The installed hooks do not subscribe to WorktreeCreate; it produces no governed action.
+- name: WorktreeRemove
+  rules: []
+  not_capturable: The installed hooks do not subscribe to WorktreeRemove; it produces no governed action.
+- name: PreCompact
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PreCompact; it produces no governed action.
+- name: PostCompact
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PostCompact; it produces no governed action.
+- name: PreModelSwitch
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PreModelSwitch; it produces no governed action.
+- name: PostModelSwitch
+  rules: []
+  not_capturable: The installed hooks do not subscribe to PostModelSwitch; it produces no governed action.
+- name: SessionEnd
+  rules:
+  - task_boundary
+- name: Elicitation
+  rules: []
+  not_capturable: The installed hooks do not subscribe to Elicitation; it produces no governed action.
+- name: ElicitationResult
+  rules: []
+  not_capturable: The installed hooks do not subscribe to ElicitationResult; it produces no governed action.
+- name: transcript/llm_call
+  rules:
+  - llm_call
+  description: Synthetic context extracted from assistant transcript entries; not a Claude Code hook.

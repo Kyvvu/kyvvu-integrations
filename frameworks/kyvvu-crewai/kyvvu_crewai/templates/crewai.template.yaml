@@ -1,0 +1,107 @@
+name: crewai
+version: "1.0"
+description: |
+  Maps CrewAI event bus events to Kyvvu atomic behaviors.
+
+  Context keys passed by the integration layer:
+    event     — event type name (crew_kickoff_started, llm_call_started, ...)
+    name      — descriptive name (crew name, tool name, model name)
+  Rules are first-match-wins; order matters.
+
+  Coverage: the listener subscribes to the complete set of behaviorally
+  meaningful events emitted during a default ``crew.kickoff()`` — crew
+  lifecycle, agent/task metadata, LLM calls, and tool usage. CrewAI's event
+  bus does not emit several signals that other frameworks do; these are
+  INTENTIONAL OMISSIONS (verified against crewai 1.14.6), not gaps:
+
+    - Retriever / knowledge / memory steps (would be step.resource GET):
+      KnowledgeRetrieval*/KnowledgeQuery*/Memory* events are OPT-IN (require
+      configured knowledge sources or memory=True, which default off). In the
+      default path, agent retrieval surfaces as ToolUsage and is already
+      captured as step.resource. No separate retrieval event fires.
+    - Human-in-the-loop / interrupt gate (would be step.gate):
+      HumanFeedbackRequested/Received are emitted only by the Flow API
+      (flow/flow.py), never on the crew bus during crew.kickoff().
+    - Custom / streaming events: LLMStreamChunk is per-token streaming noise;
+      the completed call is already captured by llm_call_completed.
+    - LLM guardrail / agent reasoning: opt-in features (Task(guardrail=...),
+      Agent(reasoning=True)); not emitted in the default kickoff path.
+    - Tool selection/validation errors: pre-execution failures with no
+      external side-effect; the executed-tool error is captured via
+      tool_usage_error.
+
+rules:
+
+  # -- Task lifecycle --------------------------------------------------------
+
+  - id: crew_kickoff_started
+    description: Crew kickoff begins — opens a new task
+    match:
+      event: "crew_kickoff_started"
+    behavior:
+      kind: "task.start"
+      step_name: "{{ name | default('crew') }}"
+
+  - id: crew_kickoff_completed
+    description: Crew kickoff completes — closes the task
+    match:
+      event: "crew_kickoff_completed"
+    behavior:
+      kind: "task.end"
+      step_name: "{{ name | default('crew') }}"
+
+  - id: crew_kickoff_failed
+    description: Crew kickoff failed — task error
+    match:
+      event: "crew_kickoff_failed"
+    behavior:
+      kind: "task.error"
+      step_name: "{{ name | default('crew') }}"
+
+  # -- User message I/O ------------------------------------------------------
+
+  - id: message_in
+    description: User input received at crew kickoff
+    match:
+      event: "on_message_in"
+    behavior:
+      kind: "step.message"
+      verb: "GET"
+      step_name: "{{ name | default('user_input') }}"
+
+  - id: message_out
+    description: Crew output returned to user
+    match:
+      event: "on_message_out"
+    behavior:
+      kind: "step.message"
+      verb: "POST"
+      step_name: "{{ name | default('crew_output') }}"
+
+  # -- LLM calls -------------------------------------------------------------
+
+  - id: llm_call_started
+    description: LLM inference call within crew execution
+    match:
+      event: "llm_call_started"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ name | default('llm') }}"
+      properties:
+        # Sourced from the real LLMCallStartedEvent.model attribute
+        # (verified against crewai 1.14.6), passed through as context `name`.
+        model: "{{ name | default('unknown') }}"
+
+  # -- Tool calls -----------------------------------------------------------
+
+  - id: tool_default
+    description: Tool call — treated as a write unless declared read-only
+    match:
+      event: "tool_usage_started"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "{{ name | default('tool') }}"
+      properties:
+        target:
+          resource_type: "tool"

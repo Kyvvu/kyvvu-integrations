@@ -1,0 +1,26 @@
+{
+  "id": "9e147fb5-208a-554e-b08b-d9ff3c4b19bf",
+  "jsonrpc": "2.0",
+  "method": "steps/skillRegister",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "skill_id": "sk-pdf",
+      "definition": {
+        "digest": {
+          "algorithm": "sha-256",
+          "value": "deadbeef"
+        }
+      },
+      "declared_capabilities": [
+        "filesystem.read"
+      ]
+    },
+    "request_id": "b8c9845e-483d-50c9-b84c-fc8d6bcec387",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

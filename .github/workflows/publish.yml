@@ -1,0 +1,79 @@
+name: Publish integration
+run-name: "Publish ${{ inputs.target || 'pypi' }} ${{ inputs.package || github.ref_name }} ${{ inputs.commit || github.sha }} ${{ inputs.tag || github.ref_name }}"
+on:
+  push:
+    tags: ['*-v*']
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [testpypi, pypi]
+        default: testpypi
+      package:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - name: Validate candidate identity
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          PACKAGE: ${{ inputs.package }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: python3 scripts/build-release.py --validate-only
+      - name: Build a new tag or TestPyPI candidate
+        if: github.event_name == 'push' || inputs.target == 'testpypi'
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          PACKAGE: ${{ inputs.package }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: python3 scripts/build-release.py
+      - name: Reuse the tag publication for a platform dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'pypi'
+        env:
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 scripts/reuse-publication.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distribution
+          path: dist/*
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target || 'pypi' }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: distribution
+          path: dist
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - name: Publish with PyPI trusted publishing
+        env:
+          TARGET: ${{ inputs.target || 'pypi' }}
+        run: |
+          if [[ "$TARGET" == testpypi ]]; then
+            uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple dist/*
+          else
+            uv publish --trusted-publishing always --check-url https://pypi.org/simple dist/*
+          fi

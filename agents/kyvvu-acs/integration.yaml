@@ -1,0 +1,5 @@
+name: acs
+kind: agent
+supported_versions:
+  acs: "0.1.0"
+certified: false

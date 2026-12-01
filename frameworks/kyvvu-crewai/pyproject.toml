@@ -1,0 +1,97 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu-crewai"
+dynamic = ["version"]
+description = "Kyvvu listener for CrewAI"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11,<3.14"
+authors = [{ name = "Kyvvu B.V.", email = "info@kyvvu.com" }]
+dependencies = [
+    "kyvvu>=2.0.0,<3.0.0",
+    "kyvvu-templates>=1.0.0,<2.0.0",
+    "crewai>=1.15.21,<2",
+]
+
+[project.urls]
+Documentation = "https://docs.kyvvu.com/"
+Changelog = "https://docs.kyvvu.com/reference/changelog"
+Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
+
+[project.entry-points."kyvvu.templates"]
+crewai = "kyvvu_crewai.templates:_crewai_template"
+
+[project.optional-dependencies]
+test = ["kyvvu-integration-tests>=0.1,<0.2", "pytest-cov>=4.1", "pytest-asyncio>=0.21"]
+dev = [
+    # Strict typing follows the engine's optional serve API.
+    "fastapi>=0.100.0",
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    # The test group of the root workspace pins the same (#1018).
+    "pytest-timeout==2.4.0",
+    "jsonschema>=4.23,<5",
+    # Without it jsonschema skips `format: date-time`, so the AAG
+    # conformance check would accept any string as a timestamp.
+    "rfc3339-validator>=0.1.4",
+    "PyYAML>=6.0",
+    "packaging>=24.0",
+    "mypy>=1.0.0",
+    "ruff>=0.16.9",
+    "types-PyYAML>=6.0",
+]
+
+[tool.uv]
+# filelock < 4.2.1 has CVE-2026-112907, -112913, -112914 and -112937. Lock
+# only, so it does not narrow what installers of kyvvu-crewai may resolve.
+constraint-dependencies = ["filelock>=4.2.1"]
+
+[tool.uv.sources]
+kyvvu-integration-tests = { workspace = true }
+kyvvu = { workspace = true }
+# Editable, like kyvvu: the client's workspace source names it editable too,
+# and one lock cannot hold both forms of the same path.
+kyvvu-templates = { workspace = true }
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_crewai.__version__.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["kyvvu_crewai", "kyvvu_crewai.*"]
+
+[tool.setuptools.package-data]
+kyvvu_crewai = ["py.typed", "_build_info.json", "manifests/*.yaml"]
+"kyvvu_crewai.templates" = ["*.yaml"]
+
+[tool.pytest.ini_options]
+# A hanging test fails at 120 s instead of holding the run (#1018).
+timeout = 120
+testpaths = ["tests"]
+addopts = "-v --strict-markers --tb=short"
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates", "../../frameworks/kyvvu-decorator"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "re2"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "crewai.*"
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"stub_tests/**" = ["S101"]

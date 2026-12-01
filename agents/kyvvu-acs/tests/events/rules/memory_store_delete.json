@@ -1,0 +1,21 @@
+{
+  "id": "000d6586-0325-555e-83ea-36b14e7eb776",
+  "jsonrpc": "2.0",
+  "method": "steps/memoryStore",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "operation": "delete",
+      "memory_id": "m-1",
+      "content": {
+        "value": "old preference"
+      }
+    },
+    "request_id": "1edbb324-b2a6-52c8-a124-7aa1a873a8f5",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

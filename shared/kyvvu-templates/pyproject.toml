@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu-templates"
+dynamic = ["version"]
+description = "Kyvvu behaviour templates: map framework events to governed agent steps"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "Kyvvu B.V.", email = "info@kyvvu.com" }]
+dependencies = [
+    # ActionKind, Verb and KyvvuConfigError: a template is checked against the
+    # engine's vocabulary. The engine does not depend on this package.
+    "kyvvu-engine>=2.0.0,<3.0.0",
+    "PyYAML>=6.0",
+    "regex>=2024.11.6",
+    # This py.typed package exposes the regex boundary to type-checking consumers.
+    "types-regex>=2024.11.6",
+]
+
+[project.urls]
+Documentation = "https://docs.kyvvu.com/"
+Changelog = "https://docs.kyvvu.com/reference/changelog"
+Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0", "mypy>=1.0.0", "types-PyYAML>=6.0",
+    # Strict typing follows the engine's optional serve API.
+    "fastapi>=0.100.0",
+]
+
+[tool.uv.sources]
+# Development only. The PyPI range in [project.dependencies] above is what
+# ships in the wheel -- uv does not write this table into published metadata.
+
+[tool.uv]
+# The version is read from __version__.py, which uv does not watch by default:
+# without this an editable install keeps its old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "kyvvu_templates/__version__.py" }]
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_templates.__version__.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["kyvvu_templates", "kyvvu_templates.*"]
+
+[tool.setuptools.package-data]
+kyvvu_templates = ["py.typed", "_build_info.json"]
+
+[tool.pytest.ini_options]
+# A hanging test fails at 120 s instead of holding the run (#1018).
+timeout = 120
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+# Editable installs are import hooks mypy cannot follow, so it reads the
+# engine's source, as the other members do.
+
+[[tool.mypy.overrides]]
+module = "re2"
+ignore_missing_imports = true
+
+# The rule set is kyvvu-engine's, where this code lived until #940.
+[tool.ruff]
+target-version = "py311"
+line-length = 160
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

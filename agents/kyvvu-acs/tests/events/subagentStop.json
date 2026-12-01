@@ -1,0 +1,18 @@
+{
+  "id": "9aea7dd2-0d05-4fa8-9b2e-8fca58775a2a",
+  "jsonrpc": "2.0",
+  "method": "steps/subagentStop",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "outcome": "completed",
+      "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30"
+    },
+    "request_id": "c6584469-a349-49c7-a533-4db45c715242",
+    "timestamp": "2026-11-05T10:25:57.497430+00:00"
+  }
+}

@@ -1,0 +1,28 @@
+# Replace all __tokens__ before installing. Add host and test dependencies.
+[build-system]
+requires = ["setuptools>=84", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "__distribution__"
+version = "0.1.0"
+requires-python = ">=3.11"
+readme = "README.md"
+license = {file = "LICENSE"}
+dependencies = ["kyvvu-engine>=2.0.0,<3.0.0", "kyvvu-templates>=1.0.0,<2.0.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+test = ["kyvvu-integration-tests>=0.1,<0.2"]
+
+[project.entry-points."kyvvu.templates"]
+__name__ = "__module__.templates:template"
+
+[tool.setuptools.packages.find]
+include = ["__module__", "__module__.*"]
+
+[tool.setuptools.package-data]
+__module__ = ["templates/*.yaml", "manifests/*.yaml"]
+
+[project.scripts]
+__distribution__ = "__module__.cli:main"

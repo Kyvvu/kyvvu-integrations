@@ -1,0 +1,93 @@
+cases:
+- id: crew_kickoff_started
+  event: CrewKickoffStartedEvent
+  rule: crew_kickoff_started
+  input:
+    callback: crew_kickoff_started
+  context:
+    kind: task.start
+    event: crew_kickoff_started
+    name: workflow
+  expected:
+    kind: task.start
+    step_name: workflow
+- id: crew_kickoff_completed
+  event: CrewKickoffCompletedEvent
+  rule: crew_kickoff_completed
+  input:
+    callback: crew_kickoff_completed
+  context:
+    kind: task.end
+    event: crew_kickoff_completed
+    name: workflow
+  expected:
+    kind: task.end
+    step_name: workflow
+- id: crew_kickoff_failed
+  event: CrewKickoffFailedEvent
+  rule: crew_kickoff_failed
+  input:
+    callback: crew_kickoff_failed
+  context:
+    kind: task.error
+    event: crew_kickoff_failed
+    name: workflow
+  expected:
+    kind: task.error
+    step_name: workflow
+- id: message_in
+  event: on_message_in
+  rule: message_in
+  input:
+    callback: on_message_in
+  context:
+    event: on_message_in
+    kind: step.message
+    name: user_input
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_input
+- id: message_out
+  event: on_message_out
+  rule: message_out
+  input:
+    callback: on_message_out
+  context:
+    event: on_message_out
+    kind: step.message
+    name: crew_output
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: crew_output
+- id: llm_call_started
+  event: LLMCallStartedEvent
+  rule: llm_call_started
+  input:
+    callback: llm_call_started
+  context:
+    event: llm_call_started
+    kind: step.model
+    name: local-model
+  expected:
+    kind: step.model
+    step_name: local-model
+    properties:
+      model: local-model
+- id: tool_default
+  event: ToolUsageStartedEvent
+  rule: tool_default
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    kind: step.resource
+    name: operation
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: operation
+    properties:
+      target:
+        resource_type: tool

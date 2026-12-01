@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+name: LangGraph read-only example
+version: 1.0.0
+policies:
+  - name: Only read tools may run
+    description: Prevent write tools from executing in this example.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.resource
+          verb: POST
+    severity: critical
+    enforcement_point: step_execution

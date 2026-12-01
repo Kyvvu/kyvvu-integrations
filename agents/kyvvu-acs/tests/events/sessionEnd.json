@@ -1,0 +1,17 @@
+{
+  "id": "61e9aaeb-1c3f-43c9-8f39-66a5772da8fb",
+  "jsonrpc": "2.0",
+  "method": "steps/sessionEnd",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "reason": "completed"
+    },
+    "request_id": "2795d951-6234-40d5-a0e8-698376d9461c",
+    "timestamp": "2026-11-05T10:25:57.497366+00:00"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "f3c628b1-5d4b-4300-bb6d-1c528e25b11c",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "arguments": {
+        "command": {
+          "value": "ls -la"
+        }
+      },
+      "tool": {
+        "name": "Bash"
+      }
+    },
+    "request_id": "654b1cdf-22c2-4e0c-a3a5-1eafabd778a6",
+    "timestamp": "2026-11-05T10:25:57.497409+00:00"
+  }
+}

@@ -1,0 +1,5 @@
+name: langchain
+kind: framework
+supported_versions:
+  langchain-core: ">=0.1.0"
+certified: false

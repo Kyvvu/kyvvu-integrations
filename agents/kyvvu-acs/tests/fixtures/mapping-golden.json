@@ -1,0 +1,3885 @@
+[
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/postCompact",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "entries_compacted": [
+            "e1"
+          ],
+          "post_compact_chain_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "pre_compact_chain_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "summary": {
+            "provenance": {
+              "origin": "user_input",
+              "provenance_id": "p1"
+            },
+            "value": "summary"
+          }
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.unknown",
+      "verb": null,
+      "step_name": "postCompact",
+      "input": {
+        "entries_compacted": [
+          "e1"
+        ],
+        "post_compact_chain_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "pre_compact_chain_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "summary": {
+          "provenance": {
+            "origin": "user_input",
+            "provenance_id": "p1"
+          },
+          "value": "summary"
+        }
+      },
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "get_weather"
+          },
+          "server": "weather"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "get_weather",
+      "input": {
+        "params": {
+          "name": "get_weather"
+        },
+        "server": "weather"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "weather",
+          "mcp_tool": "get_weather"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStart",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "intent_derivation": "inherit_full",
+          "parent_session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36",
+          "parent_step_id": "step-1",
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": "0.7.0",
+      "seq": 1,
+      "kind": "task.start",
+      "verb": null,
+      "step_name": "task.start",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": {
+        "parent_task_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+      }
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/skillRegister",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "declared_capabilities": [
+            "filesystem.read"
+          ],
+          "definition": {
+            "digest": {
+              "algorithm": "sha-256",
+              "value": "deadbeef"
+            }
+          },
+          "skill_id": "sk-1"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.self",
+      "verb": "POST",
+      "step_name": "skillRegister",
+      "input": {
+        "declared_capabilities": [
+          "filesystem.read"
+        ],
+        "definition": {
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "deadbeef"
+          }
+        },
+        "skill_id": "sk-1"
+      },
+      "output": null,
+      "properties": {
+        "self": {
+          "operation": "skill_register",
+          "skill_id": "sk-1"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "handshake/hello",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "acs_versions_supported": [
+            "0.1.0"
+          ],
+          "methods_implemented": [
+            "steps/toolCallRequest"
+          ],
+          "transports_supported": [
+            "http"
+          ],
+          "provenance_producer": "none"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.unknown",
+      "verb": null,
+      "step_name": "handshake/hello",
+      "input": {
+        "acs_versions_supported": [
+          "0.1.0"
+        ],
+        "methods_implemented": [
+          "steps/toolCallRequest"
+        ],
+        "transports_supported": [
+          "http"
+        ],
+        "provenance_producer": "none"
+      },
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "arguments": {
+            "command": {
+              "value": "ls -la"
+            }
+          },
+          "tool": {
+            "name": "Bash"
+          }
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "bash",
+      "input": {
+        "arguments": {
+          "command": {
+            "value": "ls -la"
+          }
+        },
+        "tool": {
+          "name": "Bash"
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "ls -la",
+        "target": {},
+        "tool_name": "bash",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "bash"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/userMessage",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "content": [
+            {
+              "type": "text",
+              "value": "hello"
+            }
+          ]
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "userMessage",
+      "input": {
+        "content": [
+          {
+            "type": "text",
+            "value": "hello"
+          }
+        ]
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "user"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentResponse",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "content": [
+            {
+              "type": "text",
+              "value": "hi there"
+            }
+          ]
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.message",
+      "verb": "POST",
+      "step_name": "agentResponse",
+      "input": {
+        "content": [
+          {
+            "type": "text",
+            "value": "hi there"
+          }
+        ]
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "user"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/memoryContextRetrieval",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "results": [
+            {
+              "value": "m"
+            }
+          ]
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.self",
+      "verb": "GET",
+      "step_name": "memoryContextRetrieval",
+      "input": {
+        "results": [
+          {
+            "value": "m"
+          }
+        ]
+      },
+      "output": null,
+      "properties": {
+        "self": {
+          "operation": "memory_read"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "arguments": {
+            "command": {
+              "value": "ls -la"
+            }
+          },
+          "capability": "process.execute",
+          "tool": {
+            "name": "Bash"
+          }
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "bash",
+      "input": {
+        "arguments": {
+          "command": {
+            "value": "ls -la"
+          }
+        },
+        "capability": "process.execute",
+        "tool": {
+          "name": "Bash"
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "ls -la",
+        "capability": "process.execute",
+        "target": {},
+        "tool_name": "bash",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "bash"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/skillUnload",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "session_end",
+          "skill_id": "sk-1"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.self",
+      "verb": "DELETE",
+      "step_name": "skillUnload",
+      "input": {
+        "reason": "session_end",
+        "skill_id": "sk-1"
+      },
+      "output": null,
+      "properties": {
+        "self": {
+          "operation": "skill_unload",
+          "skill_id": "sk-1"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionStart",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {}
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": "0.7.0",
+      "seq": 1,
+      "kind": "task.start",
+      "verb": null,
+      "step_name": "task.start",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallResult",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "exit_status": "success",
+          "outputs": [
+            {
+              "value": "ok"
+            }
+          ],
+          "tool": {
+            "name": "Bash"
+          }
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "bash",
+      "input": {
+        "exit_status": "success",
+        "outputs": [
+          {
+            "value": "ok"
+          }
+        ],
+        "tool": {
+          "name": "Bash"
+        }
+      },
+      "output": {
+        "raw": "ok",
+        "exit_status": "success"
+      },
+      "properties": {
+        "command": "",
+        "target": {},
+        "tool_name": "bash",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "bash"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/preCompact",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "entries_to_compact": [
+            "e1"
+          ],
+          "triggered_by": "size_threshold"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.unknown",
+      "verb": null,
+      "step_name": "preCompact",
+      "input": {
+        "entries_to_compact": [
+          "e1"
+        ],
+        "triggered_by": "size_threshold"
+      },
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/resources/read",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "server": "docs"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "resources/read",
+      "input": {
+        "server": "docs"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "docs"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/skillLoad",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "deadbeef"
+          },
+          "load_path": [
+            {
+              "skill_id": "sk-1"
+            }
+          ],
+          "load_trigger": "user",
+          "skill_id": "sk-1"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.self",
+      "verb": "POST",
+      "step_name": "skillLoad",
+      "input": {
+        "digest": {
+          "algorithm": "sha-256",
+          "value": "deadbeef"
+        },
+        "load_path": [
+          {
+            "skill_id": "sk-1"
+          }
+        ],
+        "load_trigger": "user",
+        "skill_id": "sk-1"
+      },
+      "output": null,
+      "properties": {
+        "self": {
+          "operation": "skill_load",
+          "skill_id": "sk-1"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentTrigger",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "trigger_type": "user_message"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "agentTrigger",
+      "input": {
+        "trigger_type": "user_message"
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "user"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "system/ping",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "echo": "hi"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.unknown",
+      "verb": null,
+      "step_name": "system/ping",
+      "input": {
+        "echo": "hi"
+      },
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/memoryStore",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "content": {
+            "value": "remember this"
+          }
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.self",
+      "verb": "POST",
+      "step_name": "memoryStore",
+      "input": {
+        "content": {
+          "value": "remember this"
+        }
+      },
+      "output": null,
+      "properties": {
+        "self": {
+          "operation": "memory_create"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStop",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "outcome": "completed",
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/turnEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "outcome": "completed",
+          "turn_id": "t1"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.unknown",
+      "verb": null,
+      "step_name": "turnEnd",
+      "input": {
+        "outcome": "completed",
+        "turn_id": "t1"
+      },
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/turnStart",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "triggered_by": "user_message",
+          "turn_id": "t1"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.unknown",
+      "verb": null,
+      "step_name": "turnStart",
+      "input": {
+        "triggered_by": "user_message",
+        "turn_id": "t1"
+      },
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/knowledgeRetrieval",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "query": {
+            "value": "q"
+          },
+          "results": [
+            {
+              "value": "r"
+            }
+          ]
+        }
+      },
+      "task_id": "task",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "task",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "knowledgeRetrieval",
+      "input": {
+        "query": {
+          "value": "q"
+        },
+        "results": [
+          {
+            "value": "r"
+          }
+        ]
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "knowledge"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Bash"
+          },
+          "arguments": {
+            "command": {
+              "value": "rm -rf /"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "bash",
+      "input": {
+        "tool": {
+          "name": "Bash"
+        },
+        "arguments": {
+          "command": {
+            "value": "rm -rf /"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "rm -rf /",
+        "target": {},
+        "tool_name": "bash",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "bash"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "run"
+          },
+          "capability": "process.execute",
+          "arguments": {
+            "cmd": {
+              "value": "rm -rf /"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "run",
+      "input": {
+        "tool": {
+          "name": "run"
+        },
+        "capability": "process.execute",
+        "arguments": {
+          "cmd": {
+            "value": "rm -rf /"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "rm -rf /",
+        "capability": "process.execute",
+        "target": {},
+        "tool_name": "run",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "run"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentTrigger",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "trigger_type": "user_message"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "agentTrigger",
+      "input": {
+        "trigger_type": "user_message"
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "user"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "06dd2359-e05a-43b1-a8b5-fc81b337ff18",
+        "agent_id": "agent-1",
+        "request_id": "31e8ab48-7f7d-4343-8778-a2ff31699ab3",
+        "timestamp": "2026-12-01T01:06:56.504132+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "06dd2359-e05a-43b1-a8b5-fc81b337ff18",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "06dd2359-e05a-43b1-a8b5-fc81b337ff18",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentTrigger",
+        "session_id": "bf6f4770-8582-48d8-9d65-2559bdec71e2",
+        "agent_id": "agent-1",
+        "request_id": "8f455b88-1585-4258-9375-833c57fef314",
+        "timestamp": "2026-12-01T01:06:56.528680+00:00",
+        "payload": {
+          "trigger_type": "scheduled"
+        }
+      },
+      "task_id": "bf6f4770-8582-48d8-9d65-2559bdec71e2",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "bf6f4770-8582-48d8-9d65-2559bdec71e2",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "agentTrigger",
+      "input": {
+        "trigger_type": "scheduled"
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "scheduled"
+        },
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "bf6f4770-8582-48d8-9d65-2559bdec71e2",
+        "agent_id": "agent-1",
+        "request_id": "0f5463ba-fdfb-4c46-964d-70a818a17598",
+        "timestamp": "2026-12-01T01:06:56.531565+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "bf6f4770-8582-48d8-9d65-2559bdec71e2",
+      "seq": 4,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "bf6f4770-8582-48d8-9d65-2559bdec71e2",
+      "aag_version": null,
+      "seq": 4,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "e2eab653-858c-4ef9-a743-b1fb359d9ff2",
+        "agent_id": "agent-1",
+        "request_id": "63cac2f0-1b1b-4eb2-8b26-bf0d548f3151",
+        "timestamp": "2026-12-01T01:06:56.551741+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "e2eab653-858c-4ef9-a743-b1fb359d9ff2",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "e2eab653-858c-4ef9-a743-b1fb359d9ff2",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentTrigger",
+        "session_id": "21b2abfc-cee7-4c57-9b39-f88ba7500273",
+        "agent_id": "agent-1",
+        "request_id": "41cc72c4-3b52-4253-9c78-550d04de29f2",
+        "timestamp": "2026-12-01T01:06:56.566596+00:00",
+        "payload": {
+          "trigger_type": "external_event"
+        }
+      },
+      "task_id": "21b2abfc-cee7-4c57-9b39-f88ba7500273",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "21b2abfc-cee7-4c57-9b39-f88ba7500273",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "agentTrigger",
+      "input": {
+        "trigger_type": "external_event"
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "external_event"
+        },
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "21b2abfc-cee7-4c57-9b39-f88ba7500273",
+        "agent_id": "agent-1",
+        "request_id": "0a089018-b263-4858-b17e-f174bdf3fece",
+        "timestamp": "2026-12-01T01:06:56.568964+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "21b2abfc-cee7-4c57-9b39-f88ba7500273",
+      "seq": 4,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "21b2abfc-cee7-4c57-9b39-f88ba7500273",
+      "aag_version": null,
+      "seq": 4,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "9d963165-1c43-409b-a573-4499e7914843",
+        "agent_id": "agent-1",
+        "request_id": "8dea80be-89d6-4032-bd93-df6e1f9fecc1",
+        "timestamp": "2026-12-01T01:06:56.585597+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "9d963165-1c43-409b-a573-4499e7914843",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "9d963165-1c43-409b-a573-4499e7914843",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentTrigger",
+        "session_id": "06c7a3e0-dee5-4583-af3e-b65c1a3d53c1",
+        "agent_id": "agent-1",
+        "request_id": "8dff6300-3b06-47ff-a1f9-b5ce51b88e79",
+        "timestamp": "2026-12-01T01:06:56.600132+00:00",
+        "payload": {
+          "trigger_type": "a2a_inbound"
+        }
+      },
+      "task_id": "06c7a3e0-dee5-4583-af3e-b65c1a3d53c1",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "06c7a3e0-dee5-4583-af3e-b65c1a3d53c1",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "agentTrigger",
+      "input": {
+        "trigger_type": "a2a_inbound"
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "a2a_inbound"
+        },
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "06c7a3e0-dee5-4583-af3e-b65c1a3d53c1",
+        "agent_id": "agent-1",
+        "request_id": "310c601a-6d18-4c86-9893-556c6b0fa634",
+        "timestamp": "2026-12-01T01:06:56.602497+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "06c7a3e0-dee5-4583-af3e-b65c1a3d53c1",
+      "seq": 4,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "06c7a3e0-dee5-4583-af3e-b65c1a3d53c1",
+      "aag_version": null,
+      "seq": 4,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "d6229eb0-0881-4708-a177-09463d299dc6",
+        "agent_id": "agent-1",
+        "request_id": "c041a796-f1d5-472c-910a-0b2ac3d125ba",
+        "timestamp": "2026-12-01T01:06:56.618538+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "d6229eb0-0881-4708-a177-09463d299dc6",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "d6229eb0-0881-4708-a177-09463d299dc6",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/agentTrigger",
+        "session_id": "e5c4a724-b54f-4724-93de-46680ca1c717",
+        "agent_id": "agent-1",
+        "request_id": "5c8f7235-4c95-445e-afb8-fb039d0da412",
+        "timestamp": "2026-12-01T01:06:56.634738+00:00",
+        "payload": {
+          "trigger_type": "system"
+        }
+      },
+      "task_id": "e5c4a724-b54f-4724-93de-46680ca1c717",
+      "seq": 3,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "e5c4a724-b54f-4724-93de-46680ca1c717",
+      "aag_version": null,
+      "seq": 3,
+      "kind": "step.message",
+      "verb": "GET",
+      "step_name": "agentTrigger",
+      "input": {
+        "trigger_type": "system"
+      },
+      "output": null,
+      "properties": {
+        "message": {
+          "channel": "system"
+        },
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "e5c4a724-b54f-4724-93de-46680ca1c717",
+        "agent_id": "agent-1",
+        "request_id": "92c0fd58-807b-4a68-949e-028904a8b4aa",
+        "timestamp": "2026-12-01T01:06:56.638013+00:00",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "e5c4a724-b54f-4724-93de-46680ca1c717",
+      "seq": 4,
+      "agent_id": "agent-1"
+    },
+    "expected": {
+      "agent_id": "agent-1",
+      "task_id": "e5c4a724-b54f-4724-93de-46680ca1c717",
+      "aag_version": null,
+      "seq": 4,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "agent-1"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "error"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.error",
+      "verb": null,
+      "step_name": "task.error",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "timeout"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.error",
+      "verb": null,
+      "step_name": "task.error",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "completed"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "cancelled"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/sessionEnd",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "reason": "abandoned"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStop",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30",
+          "outcome": "failed"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.error",
+      "verb": null,
+      "step_name": "task.error",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStop",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30",
+          "outcome": "timeout"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.error",
+      "verb": null,
+      "step_name": "task.error",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStop",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30",
+          "outcome": "completed"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStop",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30",
+          "outcome": "cancelled"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/subagentStop",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "subagent_session_id": "0f6e2b8c-3a1d-4c5e-9b7f-2d8a4e6c1b30",
+          "outcome": "denied_at_spawn"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "task.end",
+      "verb": null,
+      "step_name": "task.end",
+      "input": null,
+      "output": null,
+      "properties": {
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": null
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Read"
+          },
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read",
+      "input": {
+        "tool": {
+          "name": "Read"
+        },
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "read",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "read_file"
+          },
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read_file",
+      "input": {
+        "tool": {
+          "name": "read_file"
+        },
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "read_file",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read_file"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Glob"
+          },
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "glob",
+      "input": {
+        "tool": {
+          "name": "Glob"
+        },
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "glob",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "glob"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Grep"
+          },
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "grep",
+      "input": {
+        "tool": {
+          "name": "Grep"
+        },
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "grep",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "grep"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "write_file"
+          },
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "write_file",
+      "input": {
+        "tool": {
+          "name": "write_file"
+        },
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "write_file",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "write_file"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Write"
+          },
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "write",
+      "input": {
+        "tool": {
+          "name": "Write"
+        },
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "write",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "write"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "run_shell"
+          },
+          "raw_command": "echo hi",
+          "arguments": {
+            "command": {
+              "value": "echo hi"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "run_shell",
+      "input": {
+        "tool": {
+          "name": "run_shell"
+        },
+        "raw_command": "echo hi",
+        "arguments": {
+          "command": {
+            "value": "echo hi"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "echo hi",
+        "target": {},
+        "tool_name": "run_shell",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "run_shell"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "shell"
+          },
+          "raw_command": "echo hi",
+          "arguments": {
+            "command": {
+              "value": "echo hi"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "shell",
+      "input": {
+        "tool": {
+          "name": "shell"
+        },
+        "raw_command": "echo hi",
+        "arguments": {
+          "command": {
+            "value": "echo hi"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "echo hi",
+        "target": {},
+        "tool_name": "shell",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "shell"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "bash"
+          },
+          "raw_command": "echo hi",
+          "arguments": {
+            "command": {
+              "value": "echo hi"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "bash",
+      "input": {
+        "tool": {
+          "name": "bash"
+        },
+        "raw_command": "echo hi",
+        "arguments": {
+          "command": {
+            "value": "echo hi"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "command": "echo hi",
+        "target": {},
+        "tool_name": "bash",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "bash"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "WebSearch"
+          },
+          "arguments": {
+            "url": {
+              "value": "https://x.test/"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "websearch",
+      "input": {
+        "tool": {
+          "name": "WebSearch"
+        },
+        "arguments": {
+          "url": {
+            "value": "https://x.test/"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "url",
+          "trust": "external",
+          "host": "x.test"
+        },
+        "tool_name": "websearch",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "websearch"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "WebFetch"
+          },
+          "arguments": {
+            "url": {
+              "value": "https://x.test/"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "webfetch",
+      "input": {
+        "tool": {
+          "name": "WebFetch"
+        },
+        "arguments": {
+          "url": {
+            "value": "https://x.test/"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "url",
+          "trust": "external",
+          "host": "x.test"
+        },
+        "tool_name": "webfetch",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "webfetch"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "fetch"
+          },
+          "arguments": {
+            "url": {
+              "value": "https://x.test/"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "fetch",
+      "input": {
+        "tool": {
+          "name": "fetch"
+        },
+        "arguments": {
+          "url": {
+            "value": "https://x.test/"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "url",
+          "trust": "external",
+          "host": "x.test"
+        },
+        "tool_name": "fetch",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "fetch"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "fs"
+          },
+          "capability": "filesystem.read",
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "fs",
+      "input": {
+        "tool": {
+          "name": "fs"
+        },
+        "capability": "filesystem.read",
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.read",
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "fs",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "fs"
+          },
+          "capability": "filesystem.write",
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "fs",
+      "input": {
+        "tool": {
+          "name": "fs"
+        },
+        "capability": "filesystem.write",
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.write",
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "fs",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "fs"
+          },
+          "capability": "filesystem.delete",
+          "arguments": {
+            "path": {
+              "value": "/x"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "DELETE",
+      "step_name": "fs",
+      "input": {
+        "tool": {
+          "name": "fs"
+        },
+        "capability": "filesystem.delete",
+        "arguments": {
+          "path": {
+            "value": "/x"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.delete",
+        "target": {
+          "resource_type": "file",
+          "host": "/x"
+        },
+        "tool_name": "fs",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "write_note"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "write_note",
+      "input": {
+        "params": {
+          "name": "write_note"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "write_note"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "add_comment"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "add_comment",
+      "input": {
+        "params": {
+          "name": "add_comment"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "add_comment"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "push_files"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "push_files",
+      "input": {
+        "params": {
+          "name": "push_files"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "push_files"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "post_message"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "post_message",
+      "input": {
+        "params": {
+          "name": "post_message"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "post_message"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "send_email"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "send_email",
+      "input": {
+        "params": {
+          "name": "send_email"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "send_email"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "github_add_comment"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "POST",
+      "step_name": "github_add_comment",
+      "input": {
+        "params": {
+          "name": "github_add_comment"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "github_add_comment"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "Update_Issue"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "PATCH",
+      "step_name": "Update_Issue",
+      "input": {
+        "params": {
+          "name": "Update_Issue"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "Update_Issue"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "delete_file"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "DELETE",
+      "step_name": "delete_file",
+      "input": {
+        "params": {
+          "name": "delete_file"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "delete_file"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/tools/call",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "params": {
+            "name": "get_forecast"
+          },
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "get_forecast",
+      "input": {
+        "params": {
+          "name": "get_forecast"
+        },
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s",
+          "mcp_tool": "get_forecast"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/resources/read",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "resources/read",
+      "input": {
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "protocols/MCP/prompts/list",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "server": "s"
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "prompts/list",
+      "input": {
+        "server": "s"
+      },
+      "output": null,
+      "properties": {
+        "target": {
+          "resource_type": "mcp",
+          "mcp_server": "s"
+        },
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": ""
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Read"
+          },
+          "capability": "filesystem.read",
+          "arguments": {
+            "path": {
+              "value": "/app/.env"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read",
+      "input": {
+        "tool": {
+          "name": "Read"
+        },
+        "capability": "filesystem.read",
+        "arguments": {
+          "path": {
+            "value": "/app/.env"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.read",
+        "target": {
+          "resource_type": "file",
+          "host": "/app/.env"
+        },
+        "data": {
+          "classification": "secret"
+        },
+        "tool_name": "read",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Read"
+          },
+          "capability": "filesystem.read",
+          "arguments": {
+            "path": {
+              "value": "/k/id.pem"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read",
+      "input": {
+        "tool": {
+          "name": "Read"
+        },
+        "capability": "filesystem.read",
+        "arguments": {
+          "path": {
+            "value": "/k/id.pem"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.read",
+        "target": {
+          "resource_type": "file",
+          "host": "/k/id.pem"
+        },
+        "data": {
+          "classification": "secret"
+        },
+        "tool_name": "read",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Read"
+          },
+          "capability": "filesystem.read",
+          "arguments": {
+            "path": {
+              "value": "/s/api.key"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read",
+      "input": {
+        "tool": {
+          "name": "Read"
+        },
+        "capability": "filesystem.read",
+        "arguments": {
+          "path": {
+            "value": "/s/api.key"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.read",
+        "target": {
+          "resource_type": "file",
+          "host": "/s/api.key"
+        },
+        "data": {
+          "classification": "secret"
+        },
+        "tool_name": "read",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Read"
+          },
+          "capability": "filesystem.read",
+          "arguments": {
+            "path": {
+              "value": "/x/.netrc"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read",
+      "input": {
+        "tool": {
+          "name": "Read"
+        },
+        "capability": "filesystem.read",
+        "arguments": {
+          "path": {
+            "value": "/x/.netrc"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.read",
+        "target": {
+          "resource_type": "file",
+          "host": "/x/.netrc"
+        },
+        "data": {
+          "classification": "secret"
+        },
+        "tool_name": "read",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallRequest",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Read"
+          },
+          "capability": "filesystem.read",
+          "arguments": {
+            "path": {
+              "value": "/x/README.md"
+            }
+          }
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.resource",
+      "verb": "GET",
+      "step_name": "read",
+      "input": {
+        "tool": {
+          "name": "Read"
+        },
+        "capability": "filesystem.read",
+        "arguments": {
+          "path": {
+            "value": "/x/README.md"
+          }
+        }
+      },
+      "output": null,
+      "properties": {
+        "capability": "filesystem.read",
+        "target": {
+          "resource_type": "file",
+          "host": "/x/README.md"
+        },
+        "tool_name": "read",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "read"
+  },
+  {
+    "function": "to_behavior",
+    "arguments": {
+      "hook": {
+        "method": "steps/toolCallResult",
+        "session_id": "s",
+        "agent_id": "a",
+        "request_id": "r1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "payload": {
+          "tool": {
+            "name": "Bash"
+          },
+          "exit_status": "success",
+          "outputs": [
+            {
+              "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          ]
+        }
+      },
+      "task_id": "t",
+      "seq": 1,
+      "agent_id": null
+    },
+    "expected": {
+      "agent_id": "a",
+      "task_id": "t",
+      "aag_version": null,
+      "seq": 1,
+      "kind": "step.exec",
+      "verb": null,
+      "step_name": "bash",
+      "input": {
+        "tool": {
+          "name": "Bash"
+        },
+        "exit_status": "success",
+        "outputs": [
+          {
+            "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      },
+      "output": {
+        "raw": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... [truncated, 3000 chars total]",
+        "exit_status": "success"
+      },
+      "properties": {
+        "command": "",
+        "target": {},
+        "tool_name": "bash",
+        "acs": {
+          "agent_id": "a"
+        }
+      },
+      "meta": null
+    },
+    "trusted_step_name": "bash"
+  }
+]

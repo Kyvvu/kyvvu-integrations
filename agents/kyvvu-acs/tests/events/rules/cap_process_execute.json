@@ -1,0 +1,26 @@
+{
+  "id": "84df3f80-4810-56bb-ac96-26ea84df040a",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "Terminal"
+      },
+      "arguments": {
+        "command": {
+          "value": "git status"
+        }
+      },
+      "capability": "process.execute",
+      "raw_command": "git status"
+    },
+    "request_id": "9e5300c4-b195-5abf-b1d9-19bf6106fb6a",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

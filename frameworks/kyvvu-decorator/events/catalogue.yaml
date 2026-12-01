@@ -1,0 +1,51 @@
+version: 1
+sources:
+- url: https://docs.kyvvu.com/integrations/decorator/
+  version: Kyvvu decorator 2.0; explicit annotations, not an external event bus
+events:
+- name: task.start
+  rules:
+  - task_start
+- name: task.end
+  rules:
+  - task_end
+- name: task.error
+  rules:
+  - task_error
+- name: task.idle
+  rules:
+  - task_idle
+- name: step.model
+  rules:
+  - model_call
+- name: step.resource
+  rules:
+  - resource_read
+  - resource_create
+  - resource_patch
+  - resource_delete
+- name: step.message
+  rules:
+  - message_send
+  - message_read
+- name: step.credential
+  rules:
+  - credential_read
+  - credential_issue
+  - credential_rotate
+  - credential_revoke
+- name: step.gate
+  rules:
+  - gate_check
+- name: step.self
+  rules:
+  - self_read
+  - self_write
+  - self_patch
+  - self_delete
+- name: step.exec
+  rules:
+  - exec_run
+- name: step.unknown
+  rules:
+  - unknown

@@ -1,0 +1,216 @@
+ignored:
+  AgentEvaluationCompletedEvent: AgentEvaluationCompletedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  AgentEvaluationFailedEvent: AgentEvaluationFailedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  AgentEvaluationStartedEvent: AgentEvaluationStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  AgentExecutionCompletedEvent: AgentExecutionCompletedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  AgentExecutionErrorEvent: AgentExecutionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  AgentExecutionStartedEvent: AgentExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  AgentReasoningCompletedEvent: AgentReasoningCompletedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  AgentReasoningFailedEvent: AgentReasoningFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  AgentReasoningStartedEvent: AgentReasoningStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  CrewTestCompletedEvent: CrewTestCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  CrewTestFailedEvent: CrewTestFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  CrewTestResultEvent: CrewTestResultEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  CrewTestStartedEvent: CrewTestStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  CrewTrainCompletedEvent: CrewTrainCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  CrewTrainFailedEvent: CrewTrainFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  CrewTrainStartedEvent: CrewTrainStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  FlowCreatedEvent: FlowCreatedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  FlowFailedEvent: FlowFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  FlowFinishedEvent: FlowFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  FlowInputReceivedEvent: FlowInputReceivedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  FlowInputRequestedEvent: FlowInputRequestedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  FlowPausedEvent: FlowPausedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  FlowPlotEvent: FlowPlotEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model
+    and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  FlowStartedEvent: FlowStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  GoalAchievedEarlyEvent: GoalAchievedEarlyEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  HumanFeedbackReceivedEvent: HumanFeedbackReceivedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  HumanFeedbackRequestedEvent: HumanFeedbackRequestedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  KnowledgeQueryCompletedEvent: KnowledgeQueryCompletedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  KnowledgeQueryFailedEvent: KnowledgeQueryFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  KnowledgeQueryStartedEvent: KnowledgeQueryStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  KnowledgeRetrievalCompletedEvent: KnowledgeRetrievalCompletedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  KnowledgeRetrievalStartedEvent: KnowledgeRetrievalStartedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  KnowledgeSearchQueryFailedEvent: KnowledgeSearchQueryFailedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  LLMCallCompletedEvent: LLMCallCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  LLMCallFailedEvent: LLMCallFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  LLMGuardrailCompletedEvent: LLMGuardrailCompletedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  LLMGuardrailFailedEvent: LLMGuardrailFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  LLMGuardrailStartedEvent: LLMGuardrailStartedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  LLMStreamChunkEvent: LLMStreamChunkEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  LLMThinkingChunkEvent: LLMThinkingChunkEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  LiteAgentExecutionCompletedEvent: LiteAgentExecutionCompletedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  LiteAgentExecutionErrorEvent: LiteAgentExecutionErrorEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  LiteAgentExecutionStartedEvent: LiteAgentExecutionStartedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  MCPConfigFetchFailedEvent: MCPConfigFetchFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MCPConnectionCompletedEvent: MCPConnectionCompletedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MCPConnectionFailedEvent: MCPConnectionFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MCPConnectionStartedEvent: MCPConnectionStartedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MCPToolExecutionCompletedEvent: MCPToolExecutionCompletedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  MCPToolExecutionFailedEvent: MCPToolExecutionFailedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MCPToolExecutionStartedEvent: MCPToolExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MemoryQueryCompletedEvent: MemoryQueryCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MemoryQueryFailedEvent: MemoryQueryFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MemoryQueryStartedEvent: MemoryQueryStartedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MemoryRetrievalCompletedEvent: MemoryRetrievalCompletedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  MemoryRetrievalFailedEvent: MemoryRetrievalFailedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MemoryRetrievalStartedEvent: MemoryRetrievalStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MemorySaveCompletedEvent: MemorySaveCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MemorySaveFailedEvent: MemorySaveFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MemorySaveStartedEvent: MemorySaveStartedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  MethodExecutionFailedEvent: MethodExecutionFailedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MethodExecutionFinishedEvent: MethodExecutionFinishedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MethodExecutionPausedEvent: MethodExecutionPausedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  MethodExecutionStartedEvent: MethodExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  PlanRefinementEvent: PlanRefinementEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  PlanReplanTriggeredEvent: PlanReplanTriggeredEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  StepObservationCompletedEvent: StepObservationCompletedEvent has no independent AAG mapping. Nested lifecycle
+    events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families
+    are not subscribed to.
+  StepObservationFailedEvent: StepObservationFailedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  StepObservationStartedEvent: StepObservationStartedEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.
+  TaskCompletedEvent: TaskCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  TaskEvaluationEvent: TaskEvaluationEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  TaskFailedEvent: TaskFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  TaskStartedEvent: TaskStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  ToolExecutionErrorEvent: ToolExecutionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  ToolSelectionErrorEvent: ToolSelectionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  ToolUsageErrorEvent: ToolUsageErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+  ToolUsageFinishedEvent: ToolUsageFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+  ToolValidateInputErrorEvent: ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events
+    enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not
+    subscribed to.

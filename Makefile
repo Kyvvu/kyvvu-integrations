@@ -1,0 +1,21 @@
+.PHONY: sync lock lock-check version-check check test test-crewai
+sync:
+	python3 scripts/prepare-workspace.py
+	uv sync --all-packages --all-extras --group lint --locked
+lock:
+	python3 scripts/prepare-workspace.py
+	uv lock
+lock-check:
+	uv lock --check
+version-check:
+	uv run --no-sync python scripts/check-versions.py
+check: sync lock-check version-check
+	uv run --no-sync ruff check .
+	python3 scripts/check-packages.py
+	uv sync --all-packages --all-extras --group lint --locked
+	uv run --no-sync pytest scripts/tests/ -q
+test: sync
+	uv run --no-sync python scripts/test-packages.py
+test-crewai: sync
+	uv run --no-sync --directory frameworks/kyvvu-crewai pytest tests/ -q
+	uv run --no-sync --directory frameworks/kyvvu-crewai pytest stub_tests/ -q

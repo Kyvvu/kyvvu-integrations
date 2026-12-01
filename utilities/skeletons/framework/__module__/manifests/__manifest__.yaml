@@ -1,0 +1,4 @@
+# TODO: include policies allowing one example step and blocking another.
+name: __name__ example
+version: 1.0.0
+policies: []

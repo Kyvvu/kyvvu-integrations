@@ -1,0 +1,94 @@
+# Claude Code
+
+## What it is
+
+Governs Claude Code hooks through a separate kyvvu-serve process. The hook captures tool inputs, maps them with the behaviour template, and returns the engine decision.
+
+## Install
+
+```bash
+pip install kyvvu-claude
+```
+
+For platform mode, pass only an API key to the integration configuration. The API URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden. Registration uses PlatformClient.register_agent with integration metadata and assigns no manifest.
+
+## Example
+
+From this integration's source directory after installing its test extras:
+
+```bash
+python examples/offline.py
+```
+
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `ls -la`, and blocks `rm -rf /` before its body runs. Only the allowed operation appears in the returned execution list.
+
+## What Kyvvu sees
+
+<!-- BEGIN GENERATED COVERAGE -->
+
+| Event | AAG mapping or reason ignored | Capture |
+| --- | --- | --- |
+| PreToolUse | `bash_write_secret` → step.exec; `bash_write` → step.exec; `bash_secret` → step.exec; `bash` → step.exec; `skill` → step.exec; `read_secret` → step.resource GET; `read` → step.resource GET; `glob_secret` → step.resource GET; `glob` → step.resource GET; `grep_secret` → step.resource GET; `grep` → step.resource GET; `write_secret` → step.resource POST; `write` → step.resource POST; `edit_secret` → step.resource PATCH; `edit` → step.resource PATCH; `notebook_edit` → step.resource PATCH; `web_fetch` → step.resource GET; `web_search` → step.resource GET; `agent` → step.self POST; `send_message` → step.message POST; `tool_search` → step.self GET; `ask_user_question` → step.gate; `task_create` → step.self POST; `task_get` → step.self GET; `task_list` → step.self GET; `task_output` → step.self GET; `task_stop` → step.self POST; `task_update` → step.self PATCH; `enter_plan_mode` → step.self POST; `exit_plan_mode` → step.self POST; `enter_worktree` → step.self POST; `exit_worktree` → step.self POST; `cron_create` → step.self POST; `cron_delete` → step.self DELETE; `cron_list` → step.self GET; `list_mcp_resources` → step.resource GET; `read_mcp_resource` → step.resource GET; `mcp_dynamic` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
+| SessionStart | `task_boundary` → {{ kind }} | Captured |
+| Setup | Ignored: The installed hooks do not subscribe to Setup; it produces no governed action. | The installed hooks do not subscribe to Setup; it produces no governed action. |
+| InstructionsLoaded | Ignored: The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action. | The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action. |
+| UserPromptSubmit | Ignored: The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action. | The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action. |
+| UserPromptExpansion | Ignored: The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action. | The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action. |
+| PreSkillShellCommand | Ignored: The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action. | The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action. |
+| MessageDisplay | Ignored: The installed hooks do not subscribe to MessageDisplay; it produces no governed action. | The installed hooks do not subscribe to MessageDisplay; it produces no governed action. |
+| PermissionRequest | Ignored: The installed hooks do not subscribe to PermissionRequest; it produces no governed action. | The installed hooks do not subscribe to PermissionRequest; it produces no governed action. |
+| PostToolUse | Ignored: Settles the pending PreToolUse action with its result; it creates no separate template context. | Settles the pending PreToolUse action with its result; it creates no separate template context. |
+| PostToolUseFailure | Ignored: Settles the pending PreToolUse action with its failure; it creates no separate template context. | Settles the pending PreToolUse action with its failure; it creates no separate template context. |
+| PostToolBatch | Ignored: The installed hooks do not subscribe to PostToolBatch; it produces no governed action. | The installed hooks do not subscribe to PostToolBatch; it produces no governed action. |
+| PermissionDenied | Ignored: The installed hooks do not subscribe to PermissionDenied; it produces no governed action. | The installed hooks do not subscribe to PermissionDenied; it produces no governed action. |
+| Notification | Ignored: The installed hooks do not subscribe to Notification; it produces no governed action. | The installed hooks do not subscribe to Notification; it produces no governed action. |
+| SubagentStart | Ignored: Links the child to its parent spawn; it creates no separate template action. | Links the child to its parent spawn; it creates no separate template action. |
+| SubagentStop | Ignored: Records session diagnostics only; it creates no separate template action. | Records session diagnostics only; it creates no separate template action. |
+| TaskCreated | Ignored: The installed hooks do not subscribe to TaskCreated; it produces no governed action. | The installed hooks do not subscribe to TaskCreated; it produces no governed action. |
+| TaskCompleted | Ignored: The installed hooks do not subscribe to TaskCompleted; it produces no governed action. | The installed hooks do not subscribe to TaskCompleted; it produces no governed action. |
+| Stop | Ignored: The installed hooks do not subscribe to Stop; SessionEnd closes the task. | The installed hooks do not subscribe to Stop; SessionEnd closes the task. |
+| StopFailure | Ignored: The installed hooks do not subscribe to StopFailure; it produces no governed action. | The installed hooks do not subscribe to StopFailure; it produces no governed action. |
+| TeammateIdle | Ignored: The installed hooks do not subscribe to TeammateIdle; it produces no governed action. | The installed hooks do not subscribe to TeammateIdle; it produces no governed action. |
+| ConfigChange | Ignored: The installed hooks do not subscribe to ConfigChange; it produces no governed action. | The installed hooks do not subscribe to ConfigChange; it produces no governed action. |
+| CwdChanged | Ignored: The installed hooks do not subscribe to CwdChanged; it produces no governed action. | The installed hooks do not subscribe to CwdChanged; it produces no governed action. |
+| DirectoryAdded | Ignored: The installed hooks do not subscribe to DirectoryAdded; it produces no governed action. | The installed hooks do not subscribe to DirectoryAdded; it produces no governed action. |
+| FileChanged | Ignored: The installed hooks do not subscribe to FileChanged; it produces no governed action. | The installed hooks do not subscribe to FileChanged; it produces no governed action. |
+| WorktreeCreate | Ignored: The installed hooks do not subscribe to WorktreeCreate; it produces no governed action. | The installed hooks do not subscribe to WorktreeCreate; it produces no governed action. |
+| WorktreeRemove | Ignored: The installed hooks do not subscribe to WorktreeRemove; it produces no governed action. | The installed hooks do not subscribe to WorktreeRemove; it produces no governed action. |
+| PreCompact | Ignored: The installed hooks do not subscribe to PreCompact; it produces no governed action. | The installed hooks do not subscribe to PreCompact; it produces no governed action. |
+| PostCompact | Ignored: The installed hooks do not subscribe to PostCompact; it produces no governed action. | The installed hooks do not subscribe to PostCompact; it produces no governed action. |
+| PreModelSwitch | Ignored: The installed hooks do not subscribe to PreModelSwitch; it produces no governed action. | The installed hooks do not subscribe to PreModelSwitch; it produces no governed action. |
+| PostModelSwitch | Ignored: The installed hooks do not subscribe to PostModelSwitch; it produces no governed action. | The installed hooks do not subscribe to PostModelSwitch; it produces no governed action. |
+| SessionEnd | `task_boundary` → {{ kind }} | Captured |
+| Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
+| ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
+| transcript/llm_call | `llm_call` → step.model | Captured |
+
+Catalogue sources:
+- [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)
+
+<!-- END GENERATED COVERAGE -->
+
+## Version support
+
+- claude-code: `>=2.0`.
+
+These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
+
+## Known limitations
+
+### AAG action kinds and verbs never emitted
+
+The default template never emits resource DELETE or credential POST/PATCH/DELETE. It records AskUserQuestion as a gate, but answering an arbitrary question does not pass a policy gate. Session boundaries and transcript model calls pass through the same behaviour template as tool calls. Policies on absent kinds or verbs never fire under the default mapping.
+
+### Captured but ignored events and reasons
+
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behaviour template as operation contexts.
+
+### Operations with no event
+
+Model internals and actions that do not trigger installed hooks cannot be inspected. Tool inputs are intent; they cannot prove every operation a shell command actually performs.
+
+### Decisions that cannot be enforced and fallback behaviour
+
+Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, enterprise managed settings and drop-ins, discoverable plugin hooks); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer. Post-action hooks cannot undo completed effects.

@@ -1,0 +1,706 @@
+# Sanitized deterministic captures, replayed through the real integration entry points.
+cases:
+- id: task_start
+  event: task.start
+  rule: task_start
+  input:
+    kind: task.start
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: task.start
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: task.start
+    step_name: operation
+- id: task_end
+  event: task.end
+  rule: task_end
+  input:
+    kind: task.end
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: task.end
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: task.end
+    step_name: operation
+- id: task_error
+  event: task.error
+  rule: task_error
+  input:
+    kind: task.error
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: task.error
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: task.error
+    step_name: operation
+- id: task_idle
+  event: task.idle
+  rule: task_idle
+  input:
+    kind: task.idle
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: task.idle
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: task.idle
+    step_name: operation
+- id: model_call
+  event: step.model
+  rule: model_call
+  input:
+    kind: step.model
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.model
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.model
+    step_name: operation
+    properties:
+      model: local-model
+      provider: local
+      model_params:
+        temperature: '0.25'
+- id: resource_read
+  event: step.resource
+  rule: resource_read
+  input:
+    kind: step.resource
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.resource
+    name: operation
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: operation
+    properties:
+      target:
+        host: https://example.test/record
+        resource_type: file
+- id: resource_create
+  event: step.resource
+  rule: resource_create
+  input:
+    kind: step.resource
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.resource
+    name: operation
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: operation
+    properties:
+      target:
+        host: https://example.test/record
+        resource_type: file
+- id: resource_patch
+  event: step.resource
+  rule: resource_patch
+  input:
+    kind: step.resource
+    verb: PATCH
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.resource
+    name: operation
+    verb: PATCH
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: operation
+    properties:
+      target:
+        host: https://example.test/record
+        resource_type: file
+- id: resource_delete
+  event: step.resource
+  rule: resource_delete
+  input:
+    kind: step.resource
+    verb: DELETE
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.resource
+    name: operation
+    verb: DELETE
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.resource
+    verb: DELETE
+    step_name: operation
+    properties:
+      target:
+        host: https://example.test/record
+        resource_type: file
+- id: message_send
+  event: step.message
+  rule: message_send
+  input:
+    kind: step.message
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.message
+    name: operation
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: operation
+    properties:
+      message:
+        channel: local
+        recipient: reader
+- id: message_read
+  event: step.message
+  rule: message_read
+  input:
+    kind: step.message
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.message
+    name: operation
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: operation
+    properties:
+      message:
+        channel: local
+- id: credential_read
+  event: step.credential
+  rule: credential_read
+  input:
+    kind: step.credential
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.credential
+    name: operation
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.credential
+    verb: GET
+    step_name: operation
+    properties:
+      auth:
+        credential_name: example-credential
+        provider: local
+- id: credential_issue
+  event: step.credential
+  rule: credential_issue
+  input:
+    kind: step.credential
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.credential
+    name: operation
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.credential
+    verb: POST
+    step_name: operation
+    properties:
+      auth:
+        credential_name: example-credential
+        provider: local
+- id: credential_rotate
+  event: step.credential
+  rule: credential_rotate
+  input:
+    kind: step.credential
+    verb: PATCH
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.credential
+    name: operation
+    verb: PATCH
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.credential
+    verb: PATCH
+    step_name: operation
+    properties:
+      auth:
+        credential_name: example-credential
+        provider: local
+- id: credential_revoke
+  event: step.credential
+  rule: credential_revoke
+  input:
+    kind: step.credential
+    verb: DELETE
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.credential
+    name: operation
+    verb: DELETE
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.credential
+    verb: DELETE
+    step_name: operation
+    properties:
+      auth:
+        credential_name: example-credential
+        provider: local
+- id: gate_check
+  event: step.gate
+  rule: gate_check
+  input:
+    kind: step.gate
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.gate
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.gate
+    step_name: operation
+    properties:
+      kind: human
+- id: self_read
+  event: step.self
+  rule: self_read
+  input:
+    kind: step.self
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.self
+    name: operation
+    verb: GET
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: operation
+- id: self_write
+  event: step.self
+  rule: self_write
+  input:
+    kind: step.self
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.self
+    name: operation
+    verb: POST
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: operation
+- id: self_patch
+  event: step.self
+  rule: self_patch
+  input:
+    kind: step.self
+    verb: PATCH
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.self
+    name: operation
+    verb: PATCH
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: operation
+- id: self_delete
+  event: step.self
+  rule: self_delete
+  input:
+    kind: step.self
+    verb: DELETE
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.self
+    name: operation
+    verb: DELETE
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.self
+    verb: DELETE
+    step_name: operation
+- id: exec_run
+  event: step.exec
+  rule: exec_run
+  input:
+    kind: step.exec
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.exec
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.exec
+    step_name: operation
+- id: unknown
+  event: step.unknown
+  rule: unknown
+  input:
+    kind: step.unknown
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+  context:
+    kind: step.unknown
+    name: operation
+    kwargs:
+      model: local-model
+      url: https://example.test/record
+      resource_type: file
+      channel: local
+      recipient: reader
+      name: example-credential
+      provider: local
+      temperature: 0.25
+  expected:
+    kind: step.unknown
+    step_name: operation

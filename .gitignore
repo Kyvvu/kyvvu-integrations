@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+**/_build_info.json
+.coverage
+.coverage.*
+htmlcov/
+*.pyc
+# Local credentials and runtime output (same patterns as the source repository).
+.env
+*.key
+*.pem
+*.log
+*.db
+*.sqlite
+venv/
+venv-*/
+.DS_Store

@@ -1,0 +1,280 @@
+"""The hook-to-``kyvvu-serve`` client, against the real server it talks to.
+
+Issues #1043/#1044 decided that ``kyvvu-serve`` owns the one long-lived
+engine runner for a Claude session, and that the Claude hooks are short-lived
+AAG emitters: each hook maps its event to a Behaviour client-side and calls
+``POST /evaluate``, ``/record`` and ``/end_task`` on ``kyvvu-serve`` over a
+mode-0600 Unix socket with a per-install token, keeping no journal of its
+own. The hooks need exactly one way to make those calls, and that client must
+stay cheap to import on the hook path: stdlib HTTP/1.1 over AF_UNIX, with no
+httpx or FastAPI import at hook time. That cost is asserted here too: a
+subprocess imports the module on its own and must not have paid for either.
+
+These tests run a real ``kyvvu-serve --policy-file <manifest> --uds
+<tmp>/s.sock --token-file <tmp>/t`` server in its own process — the very
+application the hooks will reach — and assert what a hook would see through
+``kyvvu_claude.serve_client``:
+
+- ``health()`` returns the server's status, token-authenticated;
+- after recording the ``task.start`` the mapper emits for a SessionStart,
+  evaluating the benign Bash behaviour a PreToolUse hook builds comes back
+  ``allow`` with the policies that judged it, and ending the task succeeds;
+- a wrong token is refused with ``ServeRejected`` carrying status 401;
+- a missing socket raises ``ServeUnreachable`` well inside the call's
+  timeout, leaving the mapping of that to the configured fail_mode to the
+  caller;
+- recording against an unopened task raises ``ServeRejected`` with status
+  409.
+
+The test policy source is a manifest, not ``--baseline``: the bundled
+baseline blocks every ``step.exec``, so the benign Bash call these tests
+evaluate could never come back ``allow``.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+import uvicorn
+from kyvvu_engine import AgentProfile, KyvvuRunner
+
+from kyvvu_claude.serve_client import (
+    RecordResult,
+    ServeClient,
+    ServeRejected,
+    ServeUnreachable,
+)
+
+_MANIFEST = """\
+name: Allow-exec client test set
+version: "1.0.0"
+policies:
+  - name: Allow tool executions
+    rule_type: current_is
+    params:
+      kind: step.exec
+    severity: low
+    enforcement_point: step_execution
+"""
+
+_AGENT_ID = "serve-client-tests"
+_TASK_ID = "serve-client-task"
+
+
+def _task_start() -> dict[str, object]:
+    """The record a SessionStart hook emits."""
+    return {
+        "agent_id": _AGENT_ID,
+        "task_id": _TASK_ID,
+        "kind": "task.start",
+        "step_name": "task.start",
+    }
+
+
+def _bash_intent() -> dict[str, object]:
+    """The intent a PreToolUse hook maps a benign Bash call to."""
+    return {
+        "agent_id": _AGENT_ID,
+        "task_id": _TASK_ID,
+        "kind": "step.exec",
+        "step_name": "Bash",
+        "input": {"command": "ls"},
+    }
+
+
+def _context() -> dict[str, object]:
+    return {
+        "agent_id": _AGENT_ID,
+        "task_id": _TASK_ID,
+        "agent_allowed_tools": ["Bash"],
+    }
+
+
+@pytest.fixture(autouse=True)
+def _no_ambient_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The server's policy source must be the manifest, nothing ambient."""
+    monkeypatch.delenv("KV_API_URL", raising=False)
+    monkeypatch.delenv("KV_API_KEY", raising=False)
+    monkeypatch.delenv("KV_AGENT_KEY", raising=False)
+    monkeypatch.delenv("KV_POLICY_FILE", raising=False)
+    monkeypatch.setenv("KV_LOG_LOCATION", "none")
+
+
+@pytest.fixture()
+def token_file(tmp_path: Path) -> Path:
+    """A per-install token file, private the way ``kyvvu-serve`` requires."""
+    path = tmp_path / "token"
+    path.write_text(secrets.token_hex(16) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+@pytest.fixture()
+def policy_file(tmp_path: Path) -> Path:
+    path = tmp_path / "allow-exec.yaml"
+    path.write_text(_MANIFEST, encoding="utf-8")
+    return path
+
+
+def _await_http(sock: Path, token: str, timeout: float = 10.0) -> None:
+    """Block until the server on *sock* answers HTTP, or give up."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                probe.settimeout(0.5)
+                probe.connect(str(sock))
+                request = (
+                    b"GET /health HTTP/1.1\r\nHost: localhost\r\n"
+                    b"Authorization: Bearer " + token.encode("ascii") + b"\r\n\r\n"
+                )
+                probe.sendall(request)
+                if probe.recv(64).startswith(b"HTTP/1."):
+                    return
+        except OSError:
+            pass
+        time.sleep(0.05)
+    pytest.fail(f"no HTTP answer from {sock} within {timeout}s")
+
+
+@pytest.fixture()
+def served(tmp_path: Path, policy_file: Path, token_file: Path) -> Iterator[Path]:
+    """The socket of a running ``kyvvu-serve --policy-file ... --uds ...``.
+
+    In-process uvicorn serving ``KyvvuRunner.create_app(...)`` — the same app
+    construction ``kyvvu-serve --policy-file ... --uds ... --token-file ...``
+    hands to uvicorn — bound to a socket this test pre-binds privately, as
+    the command does. The server's lifespan (which stops the runner) runs on
+    teardown.
+    """
+    sock = tmp_path / "kyvvu.sock"
+    token = token_file.read_text(encoding="utf-8").strip()
+    app = KyvvuRunner.create_app(
+        profile=AgentProfile(name="serve-client-tests"),
+        token=token,
+        policy_file=str(policy_file),
+        api_url="",
+        api_key="",
+        agent_key="",
+    )
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    previous_umask = os.umask(0o077)
+    try:
+        listener.bind(str(sock))
+        sock.chmod(0o600)
+        listener.listen(128)
+    finally:
+        os.umask(previous_umask)
+    config = uvicorn.Config(app, fd=listener.fileno(), log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    _await_http(sock, token)
+    try:
+        yield sock
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+        listener.close()
+
+
+@pytest.fixture()
+def client(served: Path, token_file: Path) -> ServeClient:
+    """The client the hooks would build for the running server."""
+    return ServeClient(served, token_file)
+
+
+class TestHookLifecycleOverTheSocket:
+    """The calls one Claude session's hooks make, in order."""
+
+    def test_health_returns_the_server_status(self, client: ServeClient) -> None:
+        status = client.health()
+        assert status is not None
+        assert getattr(status, "policy_count", 0) >= 1
+
+    def test_task_start_then_a_benign_bash_is_allowed(self, client: ServeClient) -> None:
+        opened = client.record(_task_start(), _context())
+        assert isinstance(opened, RecordResult)
+        assert opened.task_id == _TASK_ID
+
+        verdict = client.evaluate(_bash_intent(), _context())
+        assert verdict.action == "allow"
+        assert verdict.blocked is False
+        assert verdict.policies, "an evaluated verdict names the policies that judged it"
+
+        client.end_task(_TASK_ID, _AGENT_ID)
+
+    def test_end_task_succeeds_on_an_open_task(self, client: ServeClient) -> None:
+        client.record(_task_start(), _context())
+        client.end_task(_TASK_ID, _AGENT_ID)
+
+
+class TestRefusalsAreTyped:
+    """The caller maps outcomes to fail_mode; the client must name them."""
+
+    def test_a_wrong_token_is_serve_rejected_401(
+        self, served: Path, tmp_path: Path
+    ) -> None:
+        wrong = tmp_path / "wrong-token"
+        wrong.write_text("not-the-install-token\n", encoding="utf-8")
+        wrong.chmod(0o600)
+        intruder = ServeClient(served, wrong)
+        with pytest.raises(ServeRejected) as excinfo:
+            intruder.health()
+        assert excinfo.value.status == 401
+
+    def test_recording_against_an_unopened_task_is_serve_rejected_409(
+        self, client: ServeClient
+    ) -> None:
+        """The engine owns the task lifecycle: no task.start, no record."""
+        step = dict(_bash_intent())
+        step["task_id"] = "never-opened"
+        with pytest.raises(ServeRejected) as excinfo:
+            client.record(step, _context())
+        assert excinfo.value.status == 409
+
+
+class TestUnreachableIsNotARefusal:
+    """A dead server must not read as an answered request."""
+
+    def test_a_missing_socket_is_serve_unreachable_within_the_timeout(
+        self, tmp_path: Path, token_file: Path
+    ) -> None:
+        absent = tmp_path / "no-such.sock"
+        unreachable = ServeClient(absent, token_file)
+        started = time.monotonic()
+        with pytest.raises(ServeUnreachable):
+            unreachable.health(timeout=0.5)
+        elapsed = time.monotonic() - started
+        assert elapsed < 1.5, (
+            f"ServeUnreachable took {elapsed:.2f}s to surface; the hook waits "
+            "on a bounded call, not on the OS"
+        )
+
+
+class TestTheHookPathImportStaysCheap:
+    """The client must not price httpx/FastAPI into every hook invocation."""
+
+    def test_importing_the_client_loads_neither_httpx_nor_fastapi(self) -> None:
+        probe = (
+            "import sys\n"
+            "import kyvvu_claude.serve_client\n"
+            "heavy = sorted(m for m in ('httpx', 'fastapi') if m in sys.modules)\n"
+            "assert not heavy, f'importing the hook client pulled in {heavy}'\n"
+        )
+        result = subprocess.run(  # noqa: S603 - fixed interpreter and arguments; no shell
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stderr

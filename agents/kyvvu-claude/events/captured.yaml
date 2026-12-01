@@ -1,0 +1,1733 @@
+cases:
+- id: bash_write_secret
+  event: PreToolUse
+  rule: bash_write_secret
+  input:
+    tool_name: Bash
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: cat .env > /tmp/record.txt
+  context:
+    tool_name: Bash
+    tool_input: &id001
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: cat .env > /tmp/record.txt
+    tool_output: null
+  expected:
+    kind: step.exec
+    step_name: Bash
+    properties:
+      command: cat .env > /tmp/record.txt
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: Bash
+    aag_version: null
+    input: *id001
+    output: null
+    trusted_step_name: Bash
+- id: bash_write
+  event: PreToolUse
+  rule: bash_write
+  input:
+    tool_name: Bash
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: echo local > /tmp/record.txt
+  context:
+    tool_name: Bash
+    tool_input: &id002
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: echo local > /tmp/record.txt
+    tool_output: null
+  expected:
+    kind: step.exec
+    step_name: Bash
+    properties:
+      command: echo local > /tmp/record.txt
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      tool_name: Bash
+    aag_version: null
+    input: *id002
+    output: null
+    trusted_step_name: Bash
+- id: bash_secret
+  event: PreToolUse
+  rule: bash_secret
+  input:
+    tool_name: Bash
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: cat .env
+  context:
+    tool_name: Bash
+    tool_input: &id003
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: cat .env
+    tool_output: null
+  expected:
+    kind: step.exec
+    step_name: Bash
+    properties:
+      command: cat .env
+      data:
+        classification: secret
+      tool_name: Bash
+    aag_version: null
+    input: *id003
+    output: null
+    trusted_step_name: Bash
+- id: bash
+  event: PreToolUse
+  rule: bash
+  input:
+    tool_name: Bash
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: echo local
+  context:
+    tool_name: Bash
+    tool_input: &id004
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+      command: echo local
+    tool_output: null
+  expected:
+    kind: step.exec
+    step_name: Bash
+    properties:
+      command: echo local
+      tool_name: Bash
+    aag_version: null
+    input: *id004
+    output: null
+    trusted_step_name: Bash
+- id: skill
+  event: PreToolUse
+  rule: skill
+  input:
+    tool_name: Skill
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Skill
+    tool_input: &id005
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.exec
+    step_name: Skill
+    properties:
+      command: local
+      tool_name: Skill
+    aag_version: null
+    input: *id005
+    output: null
+    trusted_step_name: Skill
+- id: read_secret
+  event: PreToolUse
+  rule: read_secret
+  input:
+    tool_name: Read
+    tool_input:
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Read
+    tool_input: &id006
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: Read
+    properties:
+      target:
+        host: /tmp/.env
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: Read
+    aag_version: null
+    input: *id006
+    output: null
+    trusted_step_name: Read
+- id: read
+  event: PreToolUse
+  rule: read
+  input:
+    tool_name: Read
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Read
+    tool_input: &id007
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: Read
+    properties:
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      tool_name: Read
+    aag_version: null
+    input: *id007
+    output: null
+    trusted_step_name: Read
+- id: glob_secret
+  event: PreToolUse
+  rule: glob_secret
+  input:
+    tool_name: Glob
+    tool_input:
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Glob
+    tool_input: &id008
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: Glob
+    properties:
+      target:
+        host: /tmp/.env
+        resource_type: glob
+        pattern: .env
+      data:
+        classification: secret
+      tool_name: Glob
+    aag_version: null
+    input: *id008
+    output: null
+    trusted_step_name: Glob
+- id: glob
+  event: PreToolUse
+  rule: glob
+  input:
+    tool_name: Glob
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Glob
+    tool_input: &id009
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: Glob
+    properties:
+      target:
+        host: .
+        resource_type: glob
+        pattern: '*.txt'
+      tool_name: Glob
+    aag_version: null
+    input: *id009
+    output: null
+    trusted_step_name: Glob
+- id: grep_secret
+  event: PreToolUse
+  rule: grep_secret
+  input:
+    tool_name: Grep
+    tool_input:
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Grep
+    tool_input: &id010
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: Grep
+    properties:
+      target:
+        host: /tmp/.env
+        resource_type: grep
+        pattern: .env
+      data:
+        classification: secret
+      tool_name: Grep
+    aag_version: null
+    input: *id010
+    output: null
+    trusted_step_name: Grep
+- id: grep
+  event: PreToolUse
+  rule: grep
+  input:
+    tool_name: Grep
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Grep
+    tool_input: &id011
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: Grep
+    properties:
+      target:
+        host: .
+        resource_type: grep
+        pattern: '*.txt'
+      tool_name: Grep
+    aag_version: null
+    input: *id011
+    output: null
+    trusted_step_name: Grep
+- id: write_secret
+  event: PreToolUse
+  rule: write_secret
+  input:
+    tool_name: Write
+    tool_input:
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Write
+    tool_input: &id012
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: Write
+    properties:
+      target:
+        host: /tmp/.env
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: Write
+    aag_version: null
+    input: *id012
+    output: null
+    trusted_step_name: Write
+- id: write
+  event: PreToolUse
+  rule: write
+  input:
+    tool_name: Write
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Write
+    tool_input: &id013
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: Write
+    properties:
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      tool_name: Write
+    aag_version: null
+    input: *id013
+    output: null
+    trusted_step_name: Write
+- id: edit_secret
+  event: PreToolUse
+  rule: edit_secret
+  input:
+    tool_name: Edit
+    tool_input:
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Edit
+    tool_input: &id014
+      file_path: /tmp/.env
+      path: /tmp/.env
+      pattern: .env
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: Edit
+    properties:
+      target:
+        host: /tmp/.env
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: Edit
+    aag_version: null
+    input: *id014
+    output: null
+    trusted_step_name: Edit
+- id: edit
+  event: PreToolUse
+  rule: edit
+  input:
+    tool_name: Edit
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Edit
+    tool_input: &id015
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: Edit
+    properties:
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      tool_name: Edit
+    aag_version: null
+    input: *id015
+    output: null
+    trusted_step_name: Edit
+- id: notebook_edit
+  event: PreToolUse
+  rule: notebook_edit
+  input:
+    tool_name: NotebookEdit
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: NotebookEdit
+    tool_input: &id016
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: NotebookEdit
+    properties:
+      target:
+        host: /tmp/record.ipynb
+        resource_type: notebook
+      tool_name: NotebookEdit
+    aag_version: null
+    input: *id016
+    output: null
+    trusted_step_name: NotebookEdit
+- id: web_fetch
+  event: PreToolUse
+  rule: web_fetch
+  input:
+    tool_name: WebFetch
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: WebFetch
+    tool_input: &id017
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: WebFetch
+    properties:
+      target:
+        host: https://example.test/record
+        resource_type: url
+      tool_name: WebFetch
+    aag_version: null
+    input: *id017
+    output: null
+    trusted_step_name: WebFetch
+- id: web_search
+  event: PreToolUse
+  rule: web_search
+  input:
+    tool_name: WebSearch
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: WebSearch
+    tool_input: &id018
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: WebSearch
+    properties:
+      target:
+        host: local
+        resource_type: search
+      tool_name: WebSearch
+    aag_version: null
+    input: *id018
+    output: null
+    trusted_step_name: WebSearch
+- id: agent
+  event: PreToolUse
+  rule: agent
+  input:
+    tool_name: Agent
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: Agent
+    tool_input: &id019
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: Agent
+    properties:
+      target:
+        resource_type: subagent
+        description: local task
+      tool_name: Agent
+    aag_version: null
+    input: *id019
+    output: null
+    trusted_step_name: Agent
+- id: send_message
+  event: PreToolUse
+  rule: send_message
+  input:
+    tool_name: SendMessage
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: SendMessage
+    tool_input: &id020
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: SendMessage
+    properties:
+      message:
+        channel: subagent
+        recipient: reader
+      tool_name: SendMessage
+    aag_version: null
+    input: *id020
+    output: null
+    trusted_step_name: SendMessage
+- id: tool_search
+  event: PreToolUse
+  rule: tool_search
+  input:
+    tool_name: ToolSearch
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: ToolSearch
+    tool_input: &id021
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: ToolSearch
+    aag_version: null
+    input: *id021
+    output: null
+    properties:
+      tool_name: ToolSearch
+    trusted_step_name: ToolSearch
+- id: ask_user_question
+  event: PreToolUse
+  rule: ask_user_question
+  input:
+    tool_name: AskUserQuestion
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: AskUserQuestion
+    tool_input: &id022
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.gate
+    step_name: AskUserQuestion
+    properties:
+      kind: human
+      tool_name: AskUserQuestion
+    aag_version: null
+    input: *id022
+    output: null
+    trusted_step_name: AskUserQuestion
+- id: task_create
+  event: PreToolUse
+  rule: task_create
+  input:
+    tool_name: TaskCreate
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: TaskCreate
+    tool_input: &id023
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: TaskCreate
+    properties:
+      target:
+        resource_type: task
+      tool_name: TaskCreate
+    aag_version: null
+    input: *id023
+    output: null
+    trusted_step_name: TaskCreate
+- id: task_get
+  event: PreToolUse
+  rule: task_get
+  input:
+    tool_name: TaskGet
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: TaskGet
+    tool_input: &id024
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: TaskGet
+    properties:
+      target:
+        resource_type: task
+      tool_name: TaskGet
+    aag_version: null
+    input: *id024
+    output: null
+    trusted_step_name: TaskGet
+- id: task_list
+  event: PreToolUse
+  rule: task_list
+  input:
+    tool_name: TaskList
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: TaskList
+    tool_input: &id025
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: TaskList
+    properties:
+      target:
+        resource_type: task
+      tool_name: TaskList
+    aag_version: null
+    input: *id025
+    output: null
+    trusted_step_name: TaskList
+- id: task_output
+  event: PreToolUse
+  rule: task_output
+  input:
+    tool_name: TaskOutput
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: TaskOutput
+    tool_input: &id026
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: TaskOutput
+    properties:
+      target:
+        resource_type: task
+      tool_name: TaskOutput
+    aag_version: null
+    input: *id026
+    output: null
+    trusted_step_name: TaskOutput
+- id: task_stop
+  event: PreToolUse
+  rule: task_stop
+  input:
+    tool_name: TaskStop
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: TaskStop
+    tool_input: &id027
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: TaskStop
+    properties:
+      target:
+        resource_type: task
+      tool_name: TaskStop
+    aag_version: null
+    input: *id027
+    output: null
+    trusted_step_name: TaskStop
+- id: task_update
+  event: PreToolUse
+  rule: task_update
+  input:
+    tool_name: TaskUpdate
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: TaskUpdate
+    tool_input: &id028
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: TaskUpdate
+    properties:
+      target:
+        resource_type: task
+      tool_name: TaskUpdate
+    aag_version: null
+    input: *id028
+    output: null
+    trusted_step_name: TaskUpdate
+- id: enter_plan_mode
+  event: PreToolUse
+  rule: enter_plan_mode
+  input:
+    tool_name: EnterPlanMode
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: EnterPlanMode
+    tool_input: &id029
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: EnterPlanMode
+    aag_version: null
+    input: *id029
+    output: null
+    properties:
+      tool_name: EnterPlanMode
+    trusted_step_name: EnterPlanMode
+- id: exit_plan_mode
+  event: PreToolUse
+  rule: exit_plan_mode
+  input:
+    tool_name: ExitPlanMode
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: ExitPlanMode
+    tool_input: &id030
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: ExitPlanMode
+    aag_version: null
+    input: *id030
+    output: null
+    properties:
+      tool_name: ExitPlanMode
+    trusted_step_name: ExitPlanMode
+- id: enter_worktree
+  event: PreToolUse
+  rule: enter_worktree
+  input:
+    tool_name: EnterWorktree
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: EnterWorktree
+    tool_input: &id031
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: EnterWorktree
+    aag_version: null
+    input: *id031
+    output: null
+    properties:
+      tool_name: EnterWorktree
+    trusted_step_name: EnterWorktree
+- id: exit_worktree
+  event: PreToolUse
+  rule: exit_worktree
+  input:
+    tool_name: ExitWorktree
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: ExitWorktree
+    tool_input: &id032
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: ExitWorktree
+    aag_version: null
+    input: *id032
+    output: null
+    properties:
+      tool_name: ExitWorktree
+    trusted_step_name: ExitWorktree
+- id: cron_create
+  event: PreToolUse
+  rule: cron_create
+  input:
+    tool_name: CronCreate
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: CronCreate
+    tool_input: &id033
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: CronCreate
+    properties:
+      target:
+        resource_type: cron
+      tool_name: CronCreate
+    aag_version: null
+    input: *id033
+    output: null
+    trusted_step_name: CronCreate
+- id: cron_delete
+  event: PreToolUse
+  rule: cron_delete
+  input:
+    tool_name: CronDelete
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: CronDelete
+    tool_input: &id034
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: DELETE
+    step_name: CronDelete
+    properties:
+      target:
+        resource_type: cron
+      tool_name: CronDelete
+    aag_version: null
+    input: *id034
+    output: null
+    trusted_step_name: CronDelete
+- id: cron_list
+  event: PreToolUse
+  rule: cron_list
+  input:
+    tool_name: CronList
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: CronList
+    tool_input: &id035
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: CronList
+    properties:
+      target:
+        resource_type: cron
+      tool_name: CronList
+    aag_version: null
+    input: *id035
+    output: null
+    trusted_step_name: CronList
+- id: list_mcp_resources
+  event: PreToolUse
+  rule: list_mcp_resources
+  input:
+    tool_name: ListMcpResourcesTool
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: ListMcpResourcesTool
+    tool_input: &id036
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: ListMcpResourcesTool
+    properties:
+      target:
+        resource_type: mcp_resource
+      tool_name: ListMcpResourcesTool
+    aag_version: null
+    input: *id036
+    output: null
+    trusted_step_name: ListMcpResourcesTool
+- id: read_mcp_resource
+  event: PreToolUse
+  rule: read_mcp_resource
+  input:
+    tool_name: ReadMcpResourceTool
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: ReadMcpResourceTool
+    tool_input: &id037
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: ReadMcpResourceTool
+    properties:
+      target:
+        resource_type: mcp_resource
+      tool_name: ReadMcpResourceTool
+    aag_version: null
+    input: *id037
+    output: null
+    trusted_step_name: ReadMcpResourceTool
+- id: mcp_dynamic
+  event: PreToolUse
+  rule: mcp_dynamic
+  input:
+    tool_name: mcp__local__read_record
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: mcp__local__read_record
+    tool_input: &id038
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: mcp__local__read_record
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: local
+        mcp_tool: read_record
+      tool_name: mcp__local__read_record
+    aag_version: null
+    input: *id038
+    output: null
+    trusted_step_name: mcp__local__read_record
+- id: unknown
+  event: PreToolUse
+  rule: unknown
+  input:
+    tool_name: UnknownTool
+    tool_input:
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+  context:
+    tool_name: UnknownTool
+    tool_input: &id039
+      file_path: /tmp/record.txt
+      path: .
+      pattern: '*.txt'
+      notebook_path: /tmp/record.ipynb
+      url: https://example.test/record
+      query: local
+      description: local task
+      question: Proceed?
+      skill_name: local
+      to: reader
+    tool_output: null
+  expected:
+    kind: step.unknown
+    step_name: UnknownTool
+    aag_version: null
+    input: *id039
+    output: null
+    properties:
+      tool_name: UnknownTool
+    trusted_step_name: UnknownTool
+- id: session_start
+  event: SessionStart
+  rule: task_boundary
+  input:
+    function: make_task_behavior
+    kind: task.start
+  context:
+    event: task_boundary
+    kind: task.start
+    properties: null
+  expected:
+    kind: task.start
+    step_name: task.start
+    properties: {}
+    aag_version: 0.7.0
+    input: null
+    output: null
+    trusted_step_name: null
+- id: session_end
+  event: SessionEnd
+  rule: task_boundary
+  input:
+    function: make_task_behavior
+    kind: task.end
+  context:
+    event: task_boundary
+    kind: task.end
+    properties: null
+  expected:
+    kind: task.end
+    step_name: task.end
+    properties: {}
+    aag_version: null
+    input: null
+    output: null
+    trusted_step_name: null
+- id: transcript_llm_call
+  event: transcript/llm_call
+  rule: llm_call
+  input:
+    function: make_llm_call_behavior
+    llm_call:
+      model: local-model
+      input_tokens: 7
+      output_tokens: 3
+      stop_reason: end_turn
+  context:
+    event: llm_call
+    llm_call:
+      model: local-model
+      input_tokens: 7
+      output_tokens: 3
+      stop_reason: end_turn
+  expected:
+    kind: step.model
+    step_name: llm_call
+    properties:
+      model: local-model
+      provider: anthropic
+      usage:
+        input_tokens: 7
+        output_tokens: 3
+        cache_read_tokens: 0
+        cache_creation_tokens: 0
+        total_tokens: 10
+    output:
+      stop_reason: end_turn
+    aag_version: null
+    input: null
+    trusted_step_name: null

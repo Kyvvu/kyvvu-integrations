@@ -1,0 +1,44 @@
+{
+  "templates": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "templates-v{version}"
+  },
+  "sdk": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "sdk-v{version}"
+  },
+  "claude": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "claude-v{version}"
+  },
+  "acs": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "acs-v{version}"
+  },
+  "langchain": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "langchain-v{version}"
+  },
+  "langgraph": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "langgraph-v{version}"
+  },
+  "crewai": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "crewai-v{version}"
+  }
+}

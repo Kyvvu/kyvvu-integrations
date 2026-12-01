@@ -1,0 +1,20 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/acs_shim.py" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/acs_shim.py" }
+        ]
+      }
+    ]
+  }
+}

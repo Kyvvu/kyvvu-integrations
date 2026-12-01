@@ -1,0 +1,713 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Kyvvu B.V.
+#
+# Complete event-to-AAG mapping. Context derives facts from unchanged capture;
+# rules select meaning; finalize composes captured input/output and properties.
+# Format 2 expressions are interpreted by kyvvu-templates, never executed.
+
+name: claude-code
+version: "1.1"
+format_version: 2
+legacy_protected_rules: [task_boundary, llm_call]
+
+rules:
+  - id: task_boundary
+    match:
+      event: task_boundary
+    behavior:
+      kind: '{{ kind }}'
+      step_name:
+        $expr: raw['kind']
+      properties:
+        $expr: boundary_properties
+  - id: llm_call
+    match:
+      event: llm_call
+    behavior:
+      kind: step.model
+      step_name: llm_call
+      properties:
+        model:
+          $expr: str(llm.get('model') or 'unknown')
+        provider: anthropic
+        usage:
+          input_tokens:
+            $expr: input_tokens
+          output_tokens:
+            $expr: output_tokens
+          cache_read_tokens:
+            $expr: cache_read_tokens
+          cache_creation_tokens:
+            $expr: cache_creation_tokens
+          total_tokens:
+            $expr: min(input_tokens + output_tokens, max_safe_integer)
+      output:
+        $expr: 'dict({''stop_reason'': llm.get(''stop_reason'')}, proposed_tools=llm[''tool_names'']) if
+          isinstance(llm.get(''tool_names''), list) and llm.get(''tool_names'') else {''stop_reason'': llm.get(''stop_reason'')}'
+
+
+  # ── Code execution ─────────────────────────────────────────────────────────
+
+  # Bash sets target.host (so scope/containment policies arm on shell writes)
+  # only when the pre-pass derived a write target, and data.classification when
+  # the command reads a secret file. The four rules below cover both flags; the
+  # most specific comes first.
+
+  - id: bash_write_secret
+    description: Shell command that writes a target and reads a secret
+    match:
+      tool_name: "Bash"
+      is_bash_write: true
+      classification: "secret"
+    behavior:
+      kind: "step.exec"
+      step_name: "Bash"
+      properties:
+        command: "{{ command }}"
+        target:
+          host: "{{ write_target }}"
+          resource_type: "file"
+        data:
+          classification: "secret"
+
+  - id: bash_write
+    description: Shell command that writes a target
+    match:
+      tool_name: "Bash"
+      is_bash_write: true
+    behavior:
+      kind: "step.exec"
+      step_name: "Bash"
+      properties:
+        command: "{{ command }}"
+        target:
+          host: "{{ write_target }}"
+          resource_type: "file"
+
+  - id: bash_secret
+    description: Shell command that reads a secret
+    match:
+      tool_name: "Bash"
+      classification: "secret"
+    behavior:
+      kind: "step.exec"
+      step_name: "Bash"
+      properties:
+        command: "{{ command }}"
+        data:
+          classification: "secret"
+
+  - id: bash
+    description: Shell command execution
+    match:
+      tool_name: "Bash"
+    behavior:
+      kind: "step.exec"
+      step_name: "Bash"
+      properties:
+        command: "{{ command }}"
+
+  - id: skill
+    description: Skill invocation — treated as an exec
+    match:
+      tool_name: "Skill"
+    behavior:
+      kind: "step.exec"
+      step_name: "Skill"
+      properties:
+        command: "{{ skill_name }}"
+
+  # ── File reads ─────────────────────────────────────────────────────────────
+
+  - id: read_secret
+    description: File read of a secret file
+    match:
+      tool_name: "Read"
+      classification: "secret"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "Read"
+      properties:
+        target:
+          host: "{{ file_path }}"
+          resource_type: "file"
+        data:
+          classification: "secret"
+
+  - id: read
+    description: File read
+    match:
+      tool_name: "Read"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "Read"
+      properties:
+        target:
+          host: "{{ file_path }}"
+          resource_type: "file"
+
+  - id: glob_secret
+    description: Glob file search over a secret path
+    match:
+      tool_name: "Glob"
+      classification: "secret"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "Glob"
+      properties:
+        target:
+          host: "{{ glob_path | default('.') }}"
+          resource_type: "glob"
+          pattern: "{{ pattern }}"
+        data:
+          classification: "secret"
+
+  - id: glob
+    description: Glob file search
+    match:
+      tool_name: "Glob"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "Glob"
+      properties:
+        target:
+          host: "{{ glob_path | default('.') }}"
+          resource_type: "glob"
+          pattern: "{{ pattern }}"
+
+  - id: grep_secret
+    description: Grep content search over a secret path
+    match:
+      tool_name: "Grep"
+      classification: "secret"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "Grep"
+      properties:
+        target:
+          host: "{{ glob_path | default('.') }}"
+          resource_type: "grep"
+          pattern: "{{ pattern }}"
+        data:
+          classification: "secret"
+
+  - id: grep
+    description: Grep content search
+    match:
+      tool_name: "Grep"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "Grep"
+      properties:
+        target:
+          host: "{{ glob_path | default('.') }}"
+          resource_type: "grep"
+          pattern: "{{ pattern }}"
+
+  # ── File writes ────────────────────────────────────────────────────────────
+
+  - id: write_secret
+    description: File write (create/overwrite) of a secret file
+    match:
+      tool_name: "Write"
+      classification: "secret"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "Write"
+      properties:
+        target:
+          host: "{{ file_path }}"
+          resource_type: "file"
+        data:
+          classification: "secret"
+
+  - id: write
+    description: File write (create/overwrite)
+    match:
+      tool_name: "Write"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "Write"
+      properties:
+        target:
+          host: "{{ file_path }}"
+          resource_type: "file"
+
+  - id: edit_secret
+    description: File edit (patch) of a secret file
+    match:
+      tool_name: "Edit"
+      classification: "secret"
+    behavior:
+      kind: "step.resource"
+      verb: "PATCH"
+      step_name: "Edit"
+      properties:
+        target:
+          host: "{{ file_path }}"
+          resource_type: "file"
+        data:
+          classification: "secret"
+
+  - id: edit
+    description: File edit (patch)
+    match:
+      tool_name: "Edit"
+    behavior:
+      kind: "step.resource"
+      verb: "PATCH"
+      step_name: "Edit"
+      properties:
+        target:
+          host: "{{ file_path }}"
+          resource_type: "file"
+
+  - id: notebook_edit
+    description: Jupyter notebook edit
+    match:
+      tool_name: "NotebookEdit"
+    behavior:
+      kind: "step.resource"
+      verb: "PATCH"
+      step_name: "NotebookEdit"
+      properties:
+        target:
+          host: "{{ notebook_path }}"
+          resource_type: "notebook"
+
+  # ── Network ────────────────────────────────────────────────────────────────
+
+  - id: web_fetch
+    description: HTTP fetch
+    match:
+      tool_name: "WebFetch"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "WebFetch"
+      properties:
+        target:
+          host: "{{ url }}"
+          resource_type: "url"
+
+  - id: web_search
+    description: Web search query
+    match:
+      tool_name: "WebSearch"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "WebSearch"
+      properties:
+        target:
+          host: "{{ query }}"
+          resource_type: "search"
+
+  # ── Agent / subagent ───────────────────────────────────────────────────────
+
+  - id: agent
+    description: Spawn a subagent
+    match:
+      tool_name: "Agent"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "Agent"
+      properties:
+        target:
+          resource_type: "subagent"
+          description: "{{ description }}"
+
+  - id: send_message
+    description: Message to a subagent
+    match:
+      tool_name: "SendMessage"
+    behavior:
+      kind: "step.message"
+      verb: "POST"
+      step_name: "SendMessage"
+      properties:
+        message:
+          channel: "subagent"
+          recipient: "{{ recipient }}"
+
+  # ── Tool discovery ─────────────────────────────────────────────────────────
+
+  - id: tool_search
+    description: Deferred-tool discovery
+    match:
+      tool_name: "ToolSearch"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "ToolSearch"
+
+  # ── User interaction ───────────────────────────────────────────────────────
+
+  - id: ask_user_question
+    description: Ask the user a question — a gate
+    match:
+      tool_name: "AskUserQuestion"
+    behavior:
+      kind: "step.gate"
+      step_name: "AskUserQuestion"
+      properties:
+        kind: human
+
+  # ── Task management ────────────────────────────────────────────────────────
+
+  - id: task_create
+    match:
+      tool_name: "TaskCreate"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "TaskCreate"
+      properties:
+        target:
+          resource_type: "task"
+
+  - id: task_get
+    match:
+      tool_name: "TaskGet"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "TaskGet"
+      properties:
+        target:
+          resource_type: "task"
+
+  - id: task_list
+    match:
+      tool_name: "TaskList"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "TaskList"
+      properties:
+        target:
+          resource_type: "task"
+
+  - id: task_output
+    match:
+      tool_name: "TaskOutput"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "TaskOutput"
+      properties:
+        target:
+          resource_type: "task"
+
+  - id: task_stop
+    match:
+      tool_name: "TaskStop"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "TaskStop"
+      properties:
+        target:
+          resource_type: "task"
+
+  - id: task_update
+    match:
+      tool_name: "TaskUpdate"
+    behavior:
+      kind: "step.self"
+      verb: "PATCH"
+      step_name: "TaskUpdate"
+      properties:
+        target:
+          resource_type: "task"
+
+  # ── Plan / worktree mode (no special properties) ───────────────────────────
+
+  - id: enter_plan_mode
+    match:
+      tool_name: "EnterPlanMode"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "EnterPlanMode"
+
+  - id: exit_plan_mode
+    match:
+      tool_name: "ExitPlanMode"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "ExitPlanMode"
+
+  - id: enter_worktree
+    match:
+      tool_name: "EnterWorktree"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "EnterWorktree"
+
+  - id: exit_worktree
+    match:
+      tool_name: "ExitWorktree"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "ExitWorktree"
+
+  # ── Cron ───────────────────────────────────────────────────────────────────
+
+  - id: cron_create
+    match:
+      tool_name: "CronCreate"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "CronCreate"
+      properties:
+        target:
+          resource_type: "cron"
+
+  - id: cron_delete
+    match:
+      tool_name: "CronDelete"
+    behavior:
+      kind: "step.self"
+      verb: "DELETE"
+      step_name: "CronDelete"
+      properties:
+        target:
+          resource_type: "cron"
+
+  - id: cron_list
+    match:
+      tool_name: "CronList"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "CronList"
+      properties:
+        target:
+          resource_type: "cron"
+
+  # ── MCP resources (named, non-dynamic) ─────────────────────────────────────
+
+  - id: list_mcp_resources
+    match:
+      tool_name: "ListMcpResourcesTool"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "ListMcpResourcesTool"
+      properties:
+        target:
+          resource_type: "mcp_resource"
+
+  - id: read_mcp_resource
+    match:
+      tool_name: "ReadMcpResourceTool"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "ReadMcpResourceTool"
+      properties:
+        target:
+          resource_type: "mcp_resource"
+
+  # ── Dynamic MCP tools (mcp__server__tool) ──────────────────────────────────
+  # The verb is derived by the pre-pass (write-ish name -> POST, else GET) and
+  # injected as mcp_verb; server/tool are parsed from the name.
+
+  - id: mcp_dynamic
+    description: Dynamic MCP tool call
+    match:
+      is_mcp: true
+    behavior:
+      kind: "step.resource"
+      verb: "{{ mcp_verb }}"
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: "mcp"
+          mcp_server: "{{ mcp_server }}"
+          mcp_tool: "{{ mcp_tool }}"
+
+  # ── Unknown-tool catch-all (no match block = always matches) ────────────────
+
+  - id: unknown
+    description: Unrecognised tool — recorded as step.unknown
+    match: {}
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ tool_name }}"
+
+context:
+  tool_name:
+    $expr: raw.get('tool_name') or ''
+  tool_input:
+    $expr: raw.get('tool_input', {})
+  file_path:
+    $expr: tool_input.get('file_path', '')
+  glob_path:
+    $expr: tool_input.get('path', '.')
+  pattern:
+    $expr: tool_input.get('pattern', '')
+  notebook_path:
+    $expr: tool_input.get('notebook_path', '')
+  url:
+    $expr: tool_input.get('url', '')
+  query:
+    $expr: tool_input.get('query', '')
+  description:
+    $expr: tool_input.get('description', '')
+  skill_name:
+    $expr: tool_input.get('skill_name', '')
+  recipient:
+    $expr: tool_input.get('to', '')
+  command:
+    $expr: tool_input.get('command', '')
+  question:
+    $expr: str(tool_input.get('question', ''))[:200]
+  secret_file: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+  env_file: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+  env_template: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+  secret_path:
+    $expr: '''(?:'' + secret_file + ''|(?!'' + env_template + '')'' + env_file + '')'''
+  secret_path_pattern:
+    $expr: secret_path + '(?:$|["\'])'
+  bash_read_commands: cat|less|more|head|tail|cp|mv|xxd|base64|od|strings|grep|egrep|fgrep|rg|ag|source|sed|awk|jq|yq|diff|cmp|sort|uniq|cut|tr|wc|nl|tac|rev|paste|column
+  bash_command_start: (?<![^\s;&|(`/])
+  bash_secret_arg:
+    $expr: '''[^\\s&|;<>]*'' + secret_path + ''(?=[\\s"\''`;&|()<>]|$)'''
+  bash_secret_read_pattern:
+    $expr: '''|''.join([bash_command_start + ''(?:'' + bash_read_commands + '')'' + ''(?=\\s)[^&|;]*?''
+      + bash_secret_arg, ''(?:^|[;&|(`])\\s*\\.(?=\\s)\\s*'' + bash_secret_arg, bash_command_start + ''dd(?=\\s)[^&|;]*?\\bif=''
+      + bash_secret_arg, ''(?<!<)<(?!<)\\s*'' + bash_secret_arg, ''(?<![^\\s&|;<>])'' + bash_secret_arg + ''.*\\|\\s*xargs\\s+(?:-\\S+\\s+)*(?:''
+      + bash_read_commands + '')(?=\\s|$)'', bash_command_start + ''(?:python[0-9.]*|node|ruby|perl)\\s+(?:\\S+\\s+)*?-\\w*[ce]\\s.*?''
+      + bash_secret_arg])'
+  bash_write_patterns:
+  - - '>>?\s*([^\s&|;>]+)'
+    - false
+  - - \btee\s+(?:-a\s+)?([^\s&|;>]+)
+    - false
+  - - \bdd\b.*?\bof=([^\s&|;]+)
+    - false
+  - - \bsed\s+(?:-\S+\s+)*-i\S*\s+(.+?)(?:\s*(?:[&|;]|$))
+    - true
+  - - \b(?:cp|mv)\s+(.+?)(?:\s*(?:[&|;]|$))
+    - true
+  write_matches:
+    $expr: '[search(p[0], command, 1) for p in bash_write_patterns] if tool_name == ''Bash'' else []'
+  write_target:
+    $expr: first([v.split()[-1] if bash_write_patterns[i][1] and v.split() else v for i, v in enumerate(write_matches)
+      if v], '')
+  is_bash_write:
+    $expr: bool(write_target)
+  file_args:
+    $expr: '[''file_path''] if tool_name in [''Read'', ''Edit'', ''Write''] else [''path'', ''pattern'']
+      if tool_name == ''Glob'' else [''path'', ''glob''] if tool_name == ''Grep'' else []'
+  classification:
+    $expr: '''secret'' if (any([bool(search(secret_path_pattern, tool_input.get(k, ''''))) for k in file_args
+      if isinstance(tool_input.get(k, ''''), str)]) or (tool_name == ''Bash'' and bool(search(bash_secret_read_pattern,
+      command, 0, 2)))) else '''''
+  is_mcp:
+    $expr: tool_name.startswith('mcp__')
+  mcp_parts:
+    $expr: tool_name.split('__', 2)
+  mcp_server:
+    $expr: mcp_parts[1] if len(mcp_parts) > 1 else 'unknown'
+  mcp_tool:
+    $expr: mcp_parts[2] if len(mcp_parts) > 2 else 'unknown'
+  mcp_write_words:
+    delete: DELETE
+    remove: DELETE
+    update: PATCH
+    patch: PATCH
+    set: PATCH
+    edit: PATCH
+    rename: PATCH
+    move: PATCH
+    put: PATCH
+    write: POST
+    create: POST
+    add: POST
+    push: POST
+    post: POST
+    send: POST
+    upload: POST
+    comment: POST
+    publish: POST
+    merge: POST
+    submit: POST
+    share: POST
+    reply: POST
+    assign: POST
+    invite: POST
+    transfer: POST
+    fork: POST
+    star: POST
+    append: POST
+    insert: POST
+    upsert: POST
+    save: POST
+    store: POST
+    commit: POST
+    deploy: POST
+    execute: POST
+    run: POST
+    trigger: POST
+  mcp_words:
+    $expr: split('[^a-z0-9]+', sub('(?<=[a-z0-9])(?=[A-Z])', '_', tool_name).lower())
+  mcp_verb:
+    $expr: first([mcp_write_words[w] for w in mcp_words if w in mcp_write_words], 'GET')
+  llm:
+    $expr: raw.get('llm_call', {})
+  max_safe_integer: 9007199254740991
+  input_tokens:
+    $expr: llm.get('input_tokens', 0) if isinstance(llm.get('input_tokens', 0), int) and not isinstance(llm.get('input_tokens',
+      0), bool) and 0 <= llm.get('input_tokens', 0) <= max_safe_integer else 0
+  output_tokens:
+    $expr: llm.get('output_tokens', 0) if isinstance(llm.get('output_tokens', 0), int) and not isinstance(llm.get('output_tokens',
+      0), bool) and 0 <= llm.get('output_tokens', 0) <= max_safe_integer else 0
+  cache_read_tokens:
+    $expr: llm.get('cache_read_tokens', 0) if isinstance(llm.get('cache_read_tokens', 0), int) and not
+      isinstance(llm.get('cache_read_tokens', 0), bool) and 0 <= llm.get('cache_read_tokens', 0) <= max_safe_integer
+      else 0
+  cache_creation_tokens:
+    $expr: llm.get('cache_creation_tokens', 0) if isinstance(llm.get('cache_creation_tokens', 0), int)
+      and not isinstance(llm.get('cache_creation_tokens', 0), bool) and 0 <= llm.get('cache_creation_tokens',
+      0) <= max_safe_integer else 0
+  boundary_raw_properties:
+    $expr: dict(raw.get('properties') or {})
+  task_props:
+    $expr: boundary_raw_properties.get('task')
+  filtered_task:
+    $expr: '{k: v for k, v in task_props.items() if k not in [''status'', ''name'', ''description'']}
+      if isinstance(task_props, dict) else task_props'
+  boundary_properties:
+    $expr: '{k: (filtered_task if k == ''task'' else v) for k, v in boundary_raw_properties.items() if
+      k != ''task'' or not isinstance(task_props, dict) or filtered_task}'
+finalize:
+  aag_version:
+    $expr: '''0.7.0'' if matched.get(''kind'') == ''task.start'' else None'
+  input:
+    $expr: None if raw.get('event') in ['llm_call', 'task_boundary'] else tool_input
+  output:
+    $expr: 'matched.get(''output'') if raw.get(''event'') in [''llm_call'', ''task_boundary''] else {''raw'':
+      truncate(raw[''tool_output''], 2000)} if raw.get(''tool_output'') is not None else None'
+  properties:
+    $expr: matched.get('properties', {}) if raw.get('event') in ['llm_call', 'task_boundary'] else dict(matched.get('properties',
+      {}), tool_name=tool_name)
+  step_name:
+    $expr: matched.get('step_name') or tool_name or matched.get('kind', 'step.unknown')
+  trusted_step_name:
+    $expr: None if raw.get('event') in ['llm_call', 'task_boundary'] else tool_name

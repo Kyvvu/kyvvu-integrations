@@ -1,0 +1,21 @@
+{
+  "id": "e0c1deda-6d23-5442-97c0-7f97dd913f38",
+  "jsonrpc": "2.0",
+  "method": "steps/memoryStore",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "operation": "update",
+      "memory_id": "m-1",
+      "content": {
+        "value": "prefers imperial units"
+      }
+    },
+    "request_id": "5a993453-fba5-5c7a-8532-a73aaa555e76",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

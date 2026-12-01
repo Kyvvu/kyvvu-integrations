@@ -1,0 +1,369 @@
+version: 1
+sources:
+- url: https://docs.crewai.com/en/concepts/event-listener
+  version: CrewAI 1.15.47 event listener reference; snapshot 2026-12-01
+- url: https://docs.crewai.com/en/learn/execution-hooks
+  version: CrewAI synchronous model/tool call hooks
+events:
+- name: on_message_in
+  rules:
+  - message_in
+- name: on_message_out
+  rules:
+  - message_out
+- name: AgentEvaluationCompletedEvent
+  rules: []
+  not_capturable: AgentEvaluationCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: AgentEvaluationFailedEvent
+  rules: []
+  not_capturable: AgentEvaluationFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: AgentEvaluationStartedEvent
+  rules: []
+  not_capturable: AgentEvaluationStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: AgentExecutionCompletedEvent
+  rules: []
+  not_capturable: AgentExecutionCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: AgentExecutionErrorEvent
+  rules: []
+  not_capturable: AgentExecutionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: AgentExecutionStartedEvent
+  rules: []
+  not_capturable: AgentExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: AgentReasoningCompletedEvent
+  rules: []
+  not_capturable: AgentReasoningCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: AgentReasoningFailedEvent
+  rules: []
+  not_capturable: AgentReasoningFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: AgentReasoningStartedEvent
+  rules: []
+  not_capturable: AgentReasoningStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: CrewKickoffCompletedEvent
+  rules:
+  - crew_kickoff_completed
+- name: CrewKickoffFailedEvent
+  rules:
+  - crew_kickoff_failed
+- name: CrewKickoffStartedEvent
+  rules:
+  - crew_kickoff_started
+- name: CrewTestCompletedEvent
+  rules: []
+  not_capturable: CrewTestCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: CrewTestFailedEvent
+  rules: []
+  not_capturable: CrewTestFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: CrewTestResultEvent
+  rules: []
+  not_capturable: CrewTestResultEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: CrewTestStartedEvent
+  rules: []
+  not_capturable: CrewTestStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: CrewTrainCompletedEvent
+  rules: []
+  not_capturable: CrewTrainCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: CrewTrainFailedEvent
+  rules: []
+  not_capturable: CrewTrainFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: CrewTrainStartedEvent
+  rules: []
+  not_capturable: CrewTrainStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowCreatedEvent
+  rules: []
+  not_capturable: FlowCreatedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowFailedEvent
+  rules: []
+  not_capturable: FlowFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowFinishedEvent
+  rules: []
+  not_capturable: FlowFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowInputReceivedEvent
+  rules: []
+  not_capturable: FlowInputReceivedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowInputRequestedEvent
+  rules: []
+  not_capturable: FlowInputRequestedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowPausedEvent
+  rules: []
+  not_capturable: FlowPausedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowPlotEvent
+  rules: []
+  not_capturable: FlowPlotEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model
+    and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: FlowStartedEvent
+  rules: []
+  not_capturable: FlowStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: GoalAchievedEarlyEvent
+  rules: []
+  not_capturable: GoalAchievedEarlyEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: HumanFeedbackReceivedEvent
+  rules: []
+  not_capturable: HumanFeedbackReceivedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: HumanFeedbackRequestedEvent
+  rules: []
+  not_capturable: HumanFeedbackRequestedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: KnowledgeQueryCompletedEvent
+  rules: []
+  not_capturable: KnowledgeQueryCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: KnowledgeQueryFailedEvent
+  rules: []
+  not_capturable: KnowledgeQueryFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: KnowledgeQueryStartedEvent
+  rules: []
+  not_capturable: KnowledgeQueryStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: KnowledgeRetrievalCompletedEvent
+  rules: []
+  not_capturable: KnowledgeRetrievalCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: KnowledgeRetrievalStartedEvent
+  rules: []
+  not_capturable: KnowledgeRetrievalStartedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: KnowledgeSearchQueryFailedEvent
+  rules: []
+  not_capturable: KnowledgeSearchQueryFailedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: LLMCallCompletedEvent
+  rules: []
+  not_capturable: LLMCallCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: LLMCallFailedEvent
+  rules: []
+  not_capturable: LLMCallFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: LLMCallStartedEvent
+  rules:
+  - llm_call_started
+- name: LLMGuardrailCompletedEvent
+  rules: []
+  not_capturable: LLMGuardrailCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: LLMGuardrailFailedEvent
+  rules: []
+  not_capturable: LLMGuardrailFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: LLMGuardrailStartedEvent
+  rules: []
+  not_capturable: LLMGuardrailStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: LLMStreamChunkEvent
+  rules: []
+  not_capturable: LLMStreamChunkEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: LLMThinkingChunkEvent
+  rules: []
+  not_capturable: LLMThinkingChunkEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: LiteAgentExecutionCompletedEvent
+  rules: []
+  not_capturable: LiteAgentExecutionCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: LiteAgentExecutionErrorEvent
+  rules: []
+  not_capturable: LiteAgentExecutionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: LiteAgentExecutionStartedEvent
+  rules: []
+  not_capturable: LiteAgentExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MCPConfigFetchFailedEvent
+  rules: []
+  not_capturable: MCPConfigFetchFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MCPConnectionCompletedEvent
+  rules: []
+  not_capturable: MCPConnectionCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MCPConnectionFailedEvent
+  rules: []
+  not_capturable: MCPConnectionFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MCPConnectionStartedEvent
+  rules: []
+  not_capturable: MCPConnectionStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MCPToolExecutionCompletedEvent
+  rules: []
+  not_capturable: MCPToolExecutionCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich
+    the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MCPToolExecutionFailedEvent
+  rules: []
+  not_capturable: MCPToolExecutionFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MCPToolExecutionStartedEvent
+  rules: []
+  not_capturable: MCPToolExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MemoryQueryCompletedEvent
+  rules: []
+  not_capturable: MemoryQueryCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MemoryQueryFailedEvent
+  rules: []
+  not_capturable: MemoryQueryFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MemoryQueryStartedEvent
+  rules: []
+  not_capturable: MemoryQueryStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MemoryRetrievalCompletedEvent
+  rules: []
+  not_capturable: MemoryRetrievalCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MemoryRetrievalFailedEvent
+  rules: []
+  not_capturable: MemoryRetrievalFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MemoryRetrievalStartedEvent
+  rules: []
+  not_capturable: MemoryRetrievalStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MemorySaveCompletedEvent
+  rules: []
+  not_capturable: MemorySaveCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MemorySaveFailedEvent
+  rules: []
+  not_capturable: MemorySaveFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MemorySaveStartedEvent
+  rules: []
+  not_capturable: MemorySaveStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: MethodExecutionFailedEvent
+  rules: []
+  not_capturable: MethodExecutionFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MethodExecutionFinishedEvent
+  rules: []
+  not_capturable: MethodExecutionFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MethodExecutionPausedEvent
+  rules: []
+  not_capturable: MethodExecutionPausedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: MethodExecutionStartedEvent
+  rules: []
+  not_capturable: MethodExecutionStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: PlanRefinementEvent
+  rules: []
+  not_capturable: PlanRefinementEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: PlanReplanTriggeredEvent
+  rules: []
+  not_capturable: PlanReplanTriggeredEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: StepObservationCompletedEvent
+  rules: []
+  not_capturable: StepObservationCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: StepObservationFailedEvent
+  rules: []
+  not_capturable: StepObservationFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: StepObservationStartedEvent
+  rules: []
+  not_capturable: StepObservationStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.
+- name: TaskCompletedEvent
+  rules: []
+  not_capturable: TaskCompletedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: TaskEvaluationEvent
+  rules: []
+  not_capturable: TaskEvaluationEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: TaskFailedEvent
+  rules: []
+  not_capturable: TaskFailedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: TaskStartedEvent
+  rules: []
+  not_capturable: TaskStartedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: ToolExecutionErrorEvent
+  rules: []
+  not_capturable: ToolExecutionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: ToolSelectionErrorEvent
+  rules: []
+  not_capturable: ToolSelectionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: ToolUsageErrorEvent
+  rules: []
+  not_capturable: ToolUsageErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task;
+    model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: ToolUsageFinishedEvent
+  rules: []
+  not_capturable: ToolUsageFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew
+    task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
+- name: ToolUsageStartedEvent
+  rules:
+  - tool_default
+- name: ToolValidateInputErrorEvent
+  rules: []
+  not_capturable: ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the
+    crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
+    to.

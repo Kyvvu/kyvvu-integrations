@@ -1,0 +1,134 @@
+name: langgraph
+version: "1.0"
+description: |
+  Maps LangGraph callback events to Kyvvu atomic behaviors.
+  Extends the langchain template with LangGraph-specific rules:
+  interrupt handling and custom event classification.
+
+  Context keys passed by the integration layer:
+    event        — callback name (on_llm_start, on_tool_start, on_interrupt, …)
+    name         — run name or tool/model name
+    serialized   — LangChain serialized object dict
+    inputs       — chain inputs dict (on_chain_start)
+    outputs      — chain outputs dict (on_chain_end)
+  Rules are first-match-wins; order matters.
+
+rules:
+
+  # ── LangGraph-specific rules (checked first) ────────────────────────────
+
+  - id: interrupt_gate
+    description: LangGraph interrupt() — human-in-the-loop breakpoint
+    match:
+      event: "on_interrupt"
+    behavior:
+      kind: "step.gate"
+      step_name: "{{ name | default('interrupt') }}"
+      properties:
+        kind: human
+
+  # ── Task lifecycle ──────────────────────────────────────────────────────────
+
+  - id: chain_start
+    description: Top-level chain begins — opens a new task
+    match:
+      event: "on_chain_start"
+    behavior:
+      kind: "task.start"
+      step_name: "{{ name | default('chain') }}"
+
+  - id: chain_end
+    description: Top-level chain completes — closes the task
+    match:
+      event: "on_chain_end"
+    behavior:
+      kind: "task.end"
+      step_name: "{{ name | default('chain') }}"
+
+  - id: chain_error
+    description: Chain raised an exception — task failed
+    match:
+      event: "on_chain_error"
+    behavior:
+      kind: "task.error"
+      step_name: "{{ name | default('chain') }}"
+
+  # ── User message I/O ──────────────────────────────────────────────────────
+
+  - id: message_in
+    description: User input received at chain start
+    match:
+      event: "on_message_in"
+    behavior:
+      kind: "step.message"
+      verb: "GET"
+      step_name: "{{ name | default('user_input') }}"
+
+  - id: message_out
+    description: Response sent to user at chain end
+    match:
+      event: "on_message_out"
+    behavior:
+      kind: "step.message"
+      verb: "POST"
+      step_name: "{{ name | default('agent_response') }}"
+
+  # ── LLM / model inference ──────────────────────────────────────────────────
+
+  - id: llm_start
+    description: LLM inference call (completion-style)
+    match:
+      event: "on_llm_start"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ name | default('llm') }}"
+      properties:
+        model: "{{ name | default('unknown') }}"
+
+  - id: chat_model_start
+    description: LLM inference call (chat-style)
+    match:
+      event: "on_chat_model_start"
+    behavior:
+      kind: "step.model"
+      step_name: "{{ name | default('chat_model') }}"
+      properties:
+        model: "{{ name | default('unknown') }}"
+
+  # ── Retrieval ──────────────────────────────────────────────────────────────
+
+  - id: retriever_start
+    description: Vector-store or document retrieval — read-only resource access
+    match:
+      event: "on_retriever_start"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ name | default('retriever') }}"
+      properties:
+        target:
+          resource_type: "retriever"
+
+  # ── Tool calls ────────────────────────────────────────────────────────────
+
+  - id: tool_default
+    description: Tool call — treated as a write unless declared read-only
+    match:
+      event: "on_tool_start"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "{{ name | default('tool') }}"
+      properties:
+        target:
+          resource_type: "tool"
+
+  # ── Custom events ────────────────────────────────────────────────────────
+
+  - id: custom_event
+    description: Application-defined custom event (adispatch_custom_event)
+    match:
+      event: "on_custom_event"
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ name | default('custom_event') }}"

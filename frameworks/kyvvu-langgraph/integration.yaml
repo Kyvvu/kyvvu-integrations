@@ -1,0 +1,5 @@
+name: langgraph
+kind: framework
+supported_versions:
+  langgraph: ">=1.0,<2"
+certified: false

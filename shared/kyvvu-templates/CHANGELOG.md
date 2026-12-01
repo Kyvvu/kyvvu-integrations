@@ -1,0 +1,25 @@
+# Changelog
+
+## [1.3.0] - Unreleased
+
+- Bound template loading, expression complexity, event iterations, allocations and output; reject cycles. Regex execution uses hard timeouts, with separate compilation limits. Exhausted events warn and map to an unmatched step.
+- Preserve legacy rule semantics and colliding user rules when overlaying format 2 templates; render nested behavior lists only in format 2.
+
+- Add opt-in format 2 typed expressions, ordered context derivation and finalization, with no arbitrary code execution. Format 1 user templates remain compatible.
+- Add shared capture, overlay and declared-name functions for complete integration mappings and trusted-name validation.
+
+## [1.2.0] - Unreleased
+
+- **Changed:** requires `kyvvu-engine>=2.0.0,<3.0.0`, released with the engine's 2.0.0 release set. No change to the template format or the public interface.
+
+## [1.1.0] - 2026-11-13
+
+- **Added:** the kyvvu-claude classification and write-target keys and the ACS context keys are known, so those templates load without warnings.
+- **Changed:** one MCP write list, shared by kyvvu-claude and kyvvu-acs.
+
+## [1.0.0] - 2026-10-31
+
+- First standalone release of behaviour templates: `BehaviorTemplate`,
+  `load_template`, `deep_merge`, `discover_templates` and `TemplateError`,
+  moved out of `kyvvu-engine`, which no longer exports them. Requires
+  `kyvvu-engine>=1.0.0,<2.0.0`; licensed Apache-2.0.

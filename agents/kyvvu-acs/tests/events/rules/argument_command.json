@@ -1,0 +1,27 @@
+{
+  "id": "94eff2a7-6209-5238-ab37-3e52adf07d8d",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "TaskRunner"
+      },
+      "arguments": {
+        "command": {
+          "value": "make build"
+        },
+        "description": {
+          "value": "build it"
+        }
+      }
+    },
+    "request_id": "5de7d96f-2bae-5b5c-ac9c-7b674d749408",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

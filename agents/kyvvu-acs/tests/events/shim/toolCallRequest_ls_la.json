@@ -1,0 +1,28 @@
+{
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "id": "eee0daf5-ba5c-4d40-b38c-a3b397de0989",
+  "params": {
+    "acs_version": "0.1.0",
+    "request_id": "eee0daf5-ba5c-4d40-b38c-a3b397de0989",
+    "timestamp": "2026-11-07T21:52:36.852Z",
+    "metadata": {
+      "agent_id": "claude-code",
+      "session_id": "3f0e8c52-6a1b-4d7e-9c2f-8b5a1d4e7c90"
+    },
+    "payload": {
+      "tool": {
+        "name": "Bash"
+      },
+      "arguments": {
+        "command": {
+          "value": "ls -la"
+        },
+        "description": {
+          "value": "List files in current directory"
+        }
+      },
+      "raw_command": "ls -la"
+    }
+  }
+}

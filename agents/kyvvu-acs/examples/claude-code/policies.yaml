@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Claude Code example — the "ask" policy.
+#
+# The stock acs-guardian.yaml gates step.credential, which no Claude Code tool
+# maps to, so that manifest alone never produces an `ask` for Claude Code. This
+# one adds a gate on a FILE WRITE — the `Write` tool maps to a step.resource
+# POST — so writing a file through Claude Code asks for approval under `--ask`.
+# Load it alongside acs-guardian.yaml:
+#
+#   kyvvu acs serve --policy-file ../../kyvvu_acs/manifests/acs-guardian.yaml \
+#                   --policy-file policies.yaml --allow-unsigned --ask
+#
+# A file write then produces `permissionDecision: "ask"`; approving it runs the
+# write, whose PostToolUse result settles the gate (output.decision: pass).
+
+name: "Claude Code file-write gate"
+version: "1.0.0"
+
+policies:
+  - name: "File writes require a preceding gate"
+    description: |
+      A file write (step.resource POST — Claude Code's `Write` tool) must be
+      preceded by a passing human approval gate (step.gate, properties.kind:
+      human). Under `--ask` the Guardian answers the first such write with
+      `ask`; the approving PostToolUse result records the gate passed.
+    rule_type: step_requires_gate
+    params:
+      target_kinds: ["step.resource"]
+      target_verb: POST
+      gate_kind: human
+    severity: critical
+    enforcement_point: step_execution

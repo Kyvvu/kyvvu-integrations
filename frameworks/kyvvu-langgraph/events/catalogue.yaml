@@ -1,0 +1,106 @@
+version: 1
+sources:
+- url: https://reference.langchain.com/python/langchain-core/callbacks/base/BaseCallbackHandler
+  version: langchain-core 1.6.10; synchronous callback API including inherited mixins
+- url: https://docs.langchain.com/oss/python/langgraph/streaming
+  version: LangGraph 1.2.15 StreamMode API; snapshot 2026-12-01
+events:
+- name: on_interrupt
+  rules:
+  - interrupt_gate
+- name: on_chain_start
+  rules:
+  - chain_start
+- name: on_chain_end
+  rules:
+  - chain_end
+- name: on_chain_error
+  rules:
+  - chain_error
+- name: on_message_in
+  rules:
+  - message_in
+- name: on_message_out
+  rules:
+  - message_out
+- name: on_llm_start
+  rules:
+  - llm_start
+- name: on_chat_model_start
+  rules:
+  - chat_model_start
+- name: on_retriever_start
+  rules:
+  - retriever_start
+- name: on_tool_start
+  rules:
+  - tool_default
+- name: on_custom_event
+  rules:
+  - custom_event
+- name: on_agent_action
+  rules: []
+  not_capturable: on_agent_action is not forwarded as an independent action by this callback handler.
+- name: on_agent_finish
+  rules: []
+  not_capturable: on_agent_finish is not forwarded as an independent action by this callback handler.
+- name: on_llm_end
+  rules: []
+  not_capturable: on_llm_end completes or enriches an existing pending action; it has no separate template context.
+- name: on_llm_error
+  rules: []
+  not_capturable: on_llm_error completes or enriches an existing pending action; it has no separate template context.
+- name: on_llm_new_token
+  rules: []
+  not_capturable: on_llm_new_token is not forwarded as an independent action by this callback handler.
+- name: on_retriever_end
+  rules: []
+  not_capturable: on_retriever_end completes or enriches an existing pending action; it has no separate template
+    context.
+- name: on_retriever_error
+  rules: []
+  not_capturable: on_retriever_error completes or enriches an existing pending action; it has no separate template
+    context.
+- name: on_retry
+  rules: []
+  not_capturable: on_retry is not forwarded as an independent action by this callback handler.
+- name: on_stream_event
+  rules: []
+  not_capturable: on_stream_event is not forwarded as an independent action by this callback handler.
+- name: on_text
+  rules: []
+  not_capturable: on_text is not forwarded as an independent action by this callback handler.
+- name: on_tool_end
+  rules: []
+  not_capturable: on_tool_end completes or enriches an existing pending action; it has no separate template context.
+- name: on_tool_error
+  rules: []
+  not_capturable: on_tool_error completes or enriches an existing pending action; it has no separate template context.
+- name: stream/values
+  rules: []
+  not_capturable: The values stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+- name: stream/updates
+  rules: []
+  not_capturable: The updates stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+- name: stream/checkpoints
+  rules: []
+  not_capturable: The checkpoints stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+- name: stream/tasks
+  rules: []
+  not_capturable: The tasks stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+- name: stream/debug
+  rules: []
+  not_capturable: The debug stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+- name: stream/messages
+  rules: []
+  not_capturable: The messages stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.
+- name: stream/custom
+  rules: []
+  not_capturable: The custom stream is not subscribed to by the callback integration; use callbacks for governed
+    tools and models.

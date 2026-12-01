@@ -1,0 +1,21 @@
+{
+  "id": "7a0dbd83-e466-51e7-b140-2820b6524d9f",
+  "jsonrpc": "2.0",
+  "method": "steps/memoryContextRetrieval",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "results": [
+        {
+          "value": "the user prefers metric units"
+        }
+      ]
+    },
+    "request_id": "6035135b-b20e-5de3-90ae-2ec64310ea36",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

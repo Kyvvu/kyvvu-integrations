@@ -1,0 +1,61 @@
+# =============================================================================
+# Multi-Agent (Delegation) Pattern
+# =============================================================================
+#
+# Pattern: a parent agent delegates work to child agents and collects their
+# results. Each agent has its own task_id and policy set.
+#
+# Flow:
+#   1. Parent decides to delegate (step.model without a verb -- reasoning)
+#   2. Parent sends work to child (step.self POST -- inter-agent write)
+#   3. Child executes (tracked under its own task_id)
+#   4. Parent receives child result (step.self GET -- inter-agent read)
+#
+# step.self represents inter-agent communication because the agent system
+# is talking to itself -- one agent addressing another within the same
+# platform. Each child agent runs under its own registered agent_id with
+# its own policies. The parent's policies govern delegation; the child's
+# policies govern execution.
+#
+# Relevant policies:
+#   - step_name_in_allowlist: restrict which child agents can be delegated to
+#   - execution_max_steps: limit delegation depth and breadth
+#
+# Adapt these rules for your framework by changing the match conditions
+# to match your framework's event types and context keys.
+# =============================================================================
+
+name: multi-agent-pattern
+version: "1.0"
+description: |
+  Reference pattern for parent-child agent delegation.
+
+rules:
+
+  - id: delegation
+    description: |
+      Parent agent delegates work to a child agent.
+      Maps to step.self POST -- writing to the agent system (sending work out).
+    match:
+      event: "delegate"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "{{ child_agent | default('delegate') }}"
+
+  - id: child_response
+    description: |
+      Parent agent receives the result from a child agent.
+      Maps to step.self GET -- reading from the agent system (receiving a result).
+    match:
+      event: "child_result"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "{{ child_agent | default('child_result') }}"
+
+  - id: fallback
+    match: {}
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ event | default('unknown') }}"

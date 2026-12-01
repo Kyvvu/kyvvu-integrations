@@ -1,0 +1,80 @@
+# Kyvvu Python client
+
+The offline example in `examples/` runs with the packaged manifest and
+shows an allowed step and a blocked step. `integration.yaml` declares supported
+versions. `docs/index.md` documents the integration and its generated event
+coverage; `events/` holds the test evidence. `skill/` reserves the coding-agent skill.
+
+
+Enforce policies before your Python agent acts, and record the decisions in its
+audit trail. Kyvvu maps agent events to behaviours, evaluates them against the
+task's history, and allows, warns, or blocks each step.
+Each behaviour's `kind` identifies its action, such as a model call, resource
+access, or decision gate.
+
+## Quickstart
+
+Install the `kyvvu` command and run the bundled offline trial. The trial needs no
+account or API key:
+
+```bash
+uv tool install kyvvu-cli --with kyvvu    # or: pip install kyvvu-cli kyvvu
+kyvvu try
+```
+
+Install this package, the Python client, in your agent's project:
+
+```bash
+pip install kyvvu    # or: uv add kyvvu
+```
+
+To connect an agent to the platform, sign in, create an agent API key under
+**Workspace → API Keys** in the dashboard, and follow the scaffold's setup:
+
+```bash
+kyvvu login
+kyvvu init my-agent
+cd my-agent
+python agent.py
+```
+
+The [first-agent guide](https://docs.kyvvu.com/getting-started/first-agent)
+explains credentials, tool declarations, task boundaries, and the resulting
+warnings and blocks. To expose the engine over HTTP, use `kyvvu-serve` from
+`kyvvu-cli` and follow the
+[local-server guide](https://docs.kyvvu.com/cli/serve).
+
+## Choose an integration
+
+| Agent | Package and import | Guide |
+| --- | --- | --- |
+| Custom Python functions | `kyvvu`, `from kyvvu import Kyvvu` | [Decorator integration](https://docs.kyvvu.com/integrations/decorator) |
+| LangChain | `kyvvu-langchain`, `kyvvu_langchain` | [LangChain](https://docs.kyvvu.com/integrations/langchain) |
+| LangGraph | `kyvvu-langgraph`, `kyvvu_langgraph` | [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) |
+| CrewAI | `kyvvu-crewai`, `kyvvu_crewai` | [CrewAI](https://docs.kyvvu.com/integrations/crewai) |
+| Other languages | `kyvvu-serve`, HTTP | [REST integration](https://docs.kyvvu.com/integrations/rest-api) |
+
+Use `agent_version=` and `framework=` on `Kyvvu(...)` to identify the client in
+its task trace. The [configuration reference](https://docs.kyvvu.com/deployment/configuration)
+and [task guide](https://docs.kyvvu.com/concepts/tasks) describe settings,
+explicit task selection, and lifecycle rules. For programmatic recording, see
+[add_step](https://docs.kyvvu.com/reference/add-step); for matching and extending
+events, see [behaviour templates](https://docs.kyvvu.com/concepts/templates).
+
+## Documentation and support
+
+Run `kyvvu docs` for the documentation matching each installed package, or
+`kyvvu explain step_requires_gate` for an installed rule's contract. Validate a
+local manifest offline with `kyvvu manifest validate policies.yaml`.
+
+- [Documentation](https://docs.kyvvu.com/)
+- [CLI guides](https://docs.kyvvu.com/cli/init)
+- [Interface stability](https://docs.kyvvu.com/reference/stability)
+- [Changelog](https://docs.kyvvu.com/reference/changelog)
+- [Trace export and provenance](https://docs.kyvvu.com/reference/trace-export)
+- [Report an issue](https://github.com/Kyvvu/kyvvu-integrations/issues)
+
+The Python client is Apache-2.0 licensed. Its runtime dependency `kyvvu-engine` is
+source-available under BSL 1.1; the Python client's license does not extend to the engine.
+See [licensing](https://docs.kyvvu.com/reference/licensing) for the terms and
+[pricing](https://kyvvu.com/pricing) for commercial use.

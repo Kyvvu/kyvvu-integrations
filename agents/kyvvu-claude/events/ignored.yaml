@@ -1,0 +1,32 @@
+ignored:
+  Setup: The installed hooks do not subscribe to Setup; it produces no governed action.
+  InstructionsLoaded: The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action.
+  UserPromptSubmit: The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action.
+  UserPromptExpansion: The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action.
+  PreSkillShellCommand: The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action.
+  MessageDisplay: The installed hooks do not subscribe to MessageDisplay; it produces no governed action.
+  PermissionRequest: The installed hooks do not subscribe to PermissionRequest; it produces no governed action.
+  PostToolUse: Settles the pending PreToolUse action with its result; it creates no separate template context.
+  PostToolUseFailure: Settles the pending PreToolUse action with its failure; it creates no separate template context.
+  PostToolBatch: The installed hooks do not subscribe to PostToolBatch; it produces no governed action.
+  PermissionDenied: The installed hooks do not subscribe to PermissionDenied; it produces no governed action.
+  Notification: The installed hooks do not subscribe to Notification; it produces no governed action.
+  SubagentStart: Links the child to its parent spawn; it creates no separate template action.
+  SubagentStop: Records session diagnostics only; it creates no separate template action.
+  TaskCreated: The installed hooks do not subscribe to TaskCreated; it produces no governed action.
+  TaskCompleted: The installed hooks do not subscribe to TaskCompleted; it produces no governed action.
+  Stop: The installed hooks do not subscribe to Stop; SessionEnd closes the task.
+  StopFailure: The installed hooks do not subscribe to StopFailure; it produces no governed action.
+  TeammateIdle: The installed hooks do not subscribe to TeammateIdle; it produces no governed action.
+  ConfigChange: The installed hooks do not subscribe to ConfigChange; it produces no governed action.
+  CwdChanged: The installed hooks do not subscribe to CwdChanged; it produces no governed action.
+  DirectoryAdded: The installed hooks do not subscribe to DirectoryAdded; it produces no governed action.
+  FileChanged: The installed hooks do not subscribe to FileChanged; it produces no governed action.
+  WorktreeCreate: The installed hooks do not subscribe to WorktreeCreate; it produces no governed action.
+  WorktreeRemove: The installed hooks do not subscribe to WorktreeRemove; it produces no governed action.
+  PreCompact: The installed hooks do not subscribe to PreCompact; it produces no governed action.
+  PostCompact: The installed hooks do not subscribe to PostCompact; it produces no governed action.
+  PreModelSwitch: The installed hooks do not subscribe to PreModelSwitch; it produces no governed action.
+  PostModelSwitch: The installed hooks do not subscribe to PostModelSwitch; it produces no governed action.
+  Elicitation: The installed hooks do not subscribe to Elicitation; it produces no governed action.
+  ElicitationResult: The installed hooks do not subscribe to ElicitationResult; it produces no governed action.

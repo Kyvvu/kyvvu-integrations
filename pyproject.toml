@@ -1,0 +1,27 @@
+[tool.uv.workspace]
+members = ["frameworks/*", "agents/*", "shared/*", "utilities/integration-tests"]
+
+[dependency-groups]
+# Match the test/type-check toolchain locked by the pinned source checkout.
+lint = ["ruff==0.16.9", "mypy==2.4.0", "types-PyYAML==6.0.12.20260906", "types-regex==2026.11.25.20261127"]
+test = ["pytest==9.1.1", "pytest-timeout==2.4.0", "pytest-xdist==3.8.0", "pytest-asyncio==1.4.0", "pytest-cov==7.1.0"]
+
+[tool.uv]
+required-version = ">=0.12.5,<0.13"
+constraint-dependencies = ["filelock>=4.2.1"]
+default-groups = ["test"]
+
+[tool.uv.sources]
+# Switch to Kyvvu/kyvvu-engine at the release candidate, then PyPI at release.
+kyvvu-engine = { git = "https://github.com/Kyvvu/platform", subdirectory = "kyvvu-engine", rev = "1a09c731004140abdc1168fa85016af8d17722c3" }
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Runnable zoo examples load their local .env before importing host frameworks.
+"utilities/zoo/**/agent*.py" = ["E402"]

@@ -1,0 +1,26 @@
+{
+  "id": "5854686f-0289-4c1f-ab24-778dfb81e7e0",
+  "jsonrpc": "2.0",
+  "method": "steps/skillRegister",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "declared_capabilities": [
+        "filesystem.read"
+      ],
+      "definition": {
+        "digest": {
+          "algorithm": "sha-256",
+          "value": "deadbeef"
+        }
+      },
+      "skill_id": "sk-1"
+    },
+    "request_id": "1643e2cc-b21a-486e-a82d-87f1fa200234",
+    "timestamp": "2026-11-05T10:25:57.497434+00:00"
+  }
+}

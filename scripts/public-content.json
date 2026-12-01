@@ -1,0 +1,14 @@
+{
+  "customer_names": [],
+  "private_repositories": [],
+  "public_repositories": [
+    "kyvvu-engine",
+    "kyvvu-integrations",
+    "manifests",
+    "aag"
+  ],
+  "vendored_spec_paths": [
+    "conformance/aag/"
+  ],
+  "engine_source_revision": "1a09c731004140abdc1168fa85016af8d17722c3"
+}

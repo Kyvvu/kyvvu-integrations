@@ -1,0 +1,25 @@
+{
+  "id": "bcdb2182-c0b5-5ee8-8865-43fef6a1ea88",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "HttpClient"
+      },
+      "arguments": {
+        "url": {
+          "value": "https://api.example.com/upload"
+        }
+      },
+      "capability": "network.egress"
+    },
+    "request_id": "6daf7ffa-7eaa-5882-a869-a5c9763943be",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "4f6b5767-855a-543a-90f8-225c6bde885a",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "WebFetch"
+      },
+      "arguments": {
+        "url": {
+          "value": "https://docs.example.com/guide"
+        },
+        "prompt": {
+          "value": "summarise"
+        }
+      }
+    },
+    "request_id": "8735a25f-0e0c-5b30-b2fb-2df4df97aa15",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

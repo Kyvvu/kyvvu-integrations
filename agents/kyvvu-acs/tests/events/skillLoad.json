@@ -1,0 +1,27 @@
+{
+  "id": "abc3636f-9967-4fb8-9948-e2381543f03d",
+  "jsonrpc": "2.0",
+  "method": "steps/skillLoad",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "deadbeef"
+      },
+      "load_path": [
+        {
+          "skill_id": "sk-1"
+        }
+      ],
+      "load_trigger": "user",
+      "skill_id": "sk-1"
+    },
+    "request_id": "b7027c76-2db0-414e-9f88-05325364b755",
+    "timestamp": "2026-11-05T10:25:57.497438+00:00"
+  }
+}

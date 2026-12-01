@@ -1,0 +1,27 @@
+{
+  "id": "35b8c73e-4208-5464-bd56-836a493ec4f0",
+  "jsonrpc": "2.0",
+  "method": "steps/toolCallRequest",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "tool": {
+        "name": "Write"
+      },
+      "arguments": {
+        "file_path": {
+          "value": "/workspace/out.txt"
+        },
+        "content": {
+          "value": "hello"
+        }
+      }
+    },
+    "request_id": "0ecb3e79-adfe-5bfa-8fcd-84d305a09366",
+    "timestamp": "2026-11-07T10:00:00+00:00"
+  }
+}

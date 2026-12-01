@@ -1,0 +1,18 @@
+{
+  "id": "2bddeb77-ad7e-4f6f-840b-ee47da48b52f",
+  "jsonrpc": "2.0",
+  "method": "steps/skillUnload",
+  "params": {
+    "acs_version": "0.1.0",
+    "metadata": {
+      "agent_id": "demo-agent",
+      "session_id": "6b1f2c9e-4d7a-4e3b-8a51-9c0d2e7f1a36"
+    },
+    "payload": {
+      "reason": "session_end",
+      "skill_id": "sk-1"
+    },
+    "request_id": "08327ce3-59af-4457-81ff-8d04c12abd71",
+    "timestamp": "2026-11-05T10:25:57.497442+00:00"
+  }
+}
