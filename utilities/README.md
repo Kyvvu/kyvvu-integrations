@@ -358,3 +358,16 @@ skill metadata, release install, checkout commands, console entry points and
 flags; it executes framework Python fences with network access denied and runs
 agent replay examples. Console flags are checked against the installed command's
 help; existing setup tests exercise configuration and mocked registration.
+
+## Approval scope and task failure
+
+A passed human `step.gate` satisfies later actions in the same task unless the
+`step_requires_gate` policy bounds its history search. Use
+`max_steps_since_gate: 1` for per-call approval. Record the approved call's ID
+in `properties.approved_run_id`, and complete the gate immediately before that
+action. This property alone does not restrict the engine's history search.
+Integrations that own task lifecycle must retain hard blocks through host
+recovery and close the task with `task.error`. The decorator leaves that
+terminal choice to its caller, who should use `kv.error_task(error=exc)` for a caught
+block. CrewAI's completion event bus cannot withhold a direct kickoff result;
+use `listener.kickoff()` to raise a final-response block to the caller.

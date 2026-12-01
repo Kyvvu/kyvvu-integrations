@@ -8,27 +8,37 @@ def test_native_approval(approved):
     check_framework_approval(graph=False, approved=approved)
 
 
-@pytest.mark.parametrize('answer', ['yes', {'approved': True}, None, 1])
-def test_other_resume_values_do_not_create_a_passed_gate(answer, monkeypatch):
-    from kyvvu import Kyvvu
-    from kyvvu_langchain import KyvvuLangChainHandler
+@pytest.mark.parametrize('answer', [
+    'yes', {'approved': True}, None, 1, True, False, {'kyvvu_approval': 'wrong', 'approved': True},
+])
+def test_other_resume_values_do_not_create_a_passed_gate(answer):
+    from langgraph.graph import StateGraph, START, END
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.types import Command
+    from kyvvu_integration_tests.recovery import setup
 
-    client = Kyvvu(agent_id='invalid-approval', api_key='', policies=[], log_location='none')
-    gates = []
-    record = client.runner.record
+    client, handler, sink = setup(False, approval=True)
 
-    def observe(behavior, context=None):
-        if behavior.kind.value == 'step.gate':
-            gates.append(behavior)
-        return record(behavior, context)
+    def approve(state):
+        handler.approval('Approve?')
+        return state
 
-    monkeypatch.setattr(client.runner, 'record', observe)
-    monkeypatch.setattr('langgraph.types.interrupt', lambda _: answer)
+    builder = StateGraph(dict)
+    builder.add_node('approval', approve)
+    builder.add_edge(START, 'approval')
+    builder.add_edge('approval', END)
+    app = builder.compile(checkpointer=InMemorySaver())
+    config = {'configurable': {'thread_id': 'invalid-answer'}, 'callbacks': [handler]}
     try:
-        client.start_task()
-        with pytest.raises(ValueError, match='boolean resume'):
-            KyvvuLangChainHandler(client).approval('Approve?')
-        client.end_task()
-        assert not gates
+        assert app.invoke({}, config).get('__interrupt__')
+        if answer is None:
+            # LangGraph treats None as the absence of an answer.
+            assert app.invoke(None, config).get('__interrupt__')
+        else:
+            with pytest.raises(ValueError, match='approval answer'):
+                app.invoke(Command(resume=answer), config)
+        client.runner.flush()
+        assert not any(step['kind'] == 'step.gate' and step.get('output', {}).get('decision') == 'pass'
+                       for step in sink.steps)
     finally:
         client.runner.stop()

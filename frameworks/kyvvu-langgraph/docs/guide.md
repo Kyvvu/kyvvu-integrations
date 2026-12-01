@@ -51,8 +51,9 @@ Each action has a `kind` field such as `step.model`, `step.resource`,
 `langgraph` behavior template. The trace is flat; graph transitions add no
 pseudo-steps. Steps carry `properties.langgraph.node_name` when the framework
 provides it. Root `task.start` markers include checkpointer `thread_id` and
-`checkpoint_ns` when provided. `GraphInterrupt` records a `step.gate` with
-`output.decision == "deny"` and `output.status == "interrupted"`.
+`checkpoint_ns` when provided. `GraphInterrupt` creates a pending `step.gate`
+without an `output.decision`. The engine records its unanswered intent as
+`output.status == "abandoned"` when the task closes.
 
 ## Version support
 
@@ -69,7 +70,8 @@ Requires Python 3.11 or newer and LangGraph `>=1.0,<2`. The package depends on
   such helpers separately with the [decorator](../../kyvvu-decorator/docs/guide.md).
 - A block raises `KyvvuBlockedError` before the call. A warn continues and emits
   a Python warning. LangGraph owns approval and resumption; an interrupt records
-  a denied gate and closes the root task normally. Resuming creates a new task,
+  a pending gate without a decision. Its unanswered intent is abandoned when
+  the root task closes normally. Resuming creates a new task,
   related only by the shared thread identifier. Concurrent sibling calls have
   no guaranteed order; the handler does not serialize the graph dispatcher.
 
@@ -131,12 +133,77 @@ Internal graph state transitions and operations inside nodes that emit no callba
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() is recorded as a denied gate with interrupted status. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
+Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
 
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The host interrupts first;
-resume with `Command(resume=True)` or `Command(resume=False)` from
-`langgraph.types`. Only that boolean answer records a completed human gate.
-Other answers are refused. A denied gate cannot satisfy a policy that requires
+inside an agent node before its protected operation. The host interrupts first.
+Import `approval_answer` from `kyvvu_langchain` (also exported by
+`kyvvu_langgraph`), then resume with
+`Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
+from `langgraph.types`; pass `False` to deny. For multiple pending interrupts,
+resume by ID: `Command(resume={item.id: approval_answer(item.value, True)})`.
+The helper returns `{"kyvvu_approval": <request token>, "approved": bool}`.
+Only an answer echoing the current request token records a completed human gate.
+Bare booleans, mismatched tokens and non-boolean decisions raise `ValueError`
+before authorisation. An answer to an unrelated native interrupt is refused.
+
+The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
+SHA-256 token), the gate name, human-readable question, and optional call
+fingerprint. The token binds the name, question and fingerprint. Changing any
+of these during resumption refuses the old answer. After a mismatch, start a
+new task and obtain a new approval for the changed request. Old checkpoints
+with boolean answers must also start a new task. Approval uses only public
+`interrupt()` values and answers, with no checkpoint reads; async execution,
+`durability="exit"` and delayed checkpoint savers are supported.
+
+When the intended call is known, pass JSON-compatible tool identity and arguments:
+`handler.approval("Perform this operation?", requested_call={"name": "operation", "args": {"value": "local"}})`.
+The fingerprint uses SHA-256 over canonical JSON with sorted object keys;
+non-JSON values and non-finite numbers are refused. Without `requested_call`,
+only the name and question are bound. The application must pass the described
+arguments to the protected call; the handler cannot infer a future call.
+
+A denied gate cannot satisfy a policy that requires
 approval, so the protected tool raises before its body runs.
+
+For per-call approval, set `max_steps_since_gate: 1` in the
+`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
+protected `target_kinds`. Without that bound, a passed gate satisfies later
+actions in the same task. The gate's `properties.approved_run_id` identifies the
+next captured action's action ID; that property is audit evidence, while the history
+bound enforces per-call scope. The completed gate is recorded immediately before
+the approved action. Invoke the protected action directly after approval;
+request a fresh approval for each subsequent call. This binding relies on the approval being the step directly before its call
+in the task's history, so it holds only when approvals and their calls run one
+after another. With parallel branches (parallel nodes, `Send` or subgraphs),
+another branch's steps can come between them: a correctly approved call may then
+be blocked, and an answer to one approval is accepted by another approval with
+the same name, question and call. Until the engine can bind a gate to a specific
+action, keep approval-protected calls out of parallel branches and give each
+approval a distinct name.
+
+LangGraph checkpoints approval answers, so resumption also works with a fresh
+handler. Resuming a node replays its code from the beginning, including calls
+before later interrupts. Each re-executed call runs and records a new step with
+one completed gate immediately before it; the handler does not deduplicate
+side effects or trace records across invocations. Keep approval and call order
+stable during resumption because LangGraph matches answers by interrupt order.
+Replay re-runs earlier calls with whatever arguments the current application
+code passes. An already-approved call can therefore run with changed arguments
+if application code changes between invocations without changing its approval
+request identity. Binding approvals to the actual arguments of these earlier
+replayed calls is not enforced. Deploy code changes only between tasks.
+Put each approval and its protected operation together in a separate
+checkpointed node or LangGraph task to avoid replaying that pair.
+
+If a host recovery path such as `with_fallbacks` catches a hard block, the
+handler retains it. When the root run completes, the handler records `task.error`
+and raises the original `KyvvuBlockedError` from the root completion callback,
+so a normal `invoke()` raises even if an inner fallback produced a result.
+`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
+they reset when a new root task starts. Recovery outside the root invocation can
+still catch that exception; callers must treat the retained block as failure.
+The blocked action's body never runs. LangGraph's
+`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
+`ToolMessage`; the root completion still records `task.error` and raises.

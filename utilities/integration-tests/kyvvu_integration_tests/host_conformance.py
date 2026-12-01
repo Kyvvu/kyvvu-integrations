@@ -6,6 +6,7 @@ No runtime verdict is substituted. Terminal aborts are observed at the host boun
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from contextvars import copy_context
@@ -339,6 +340,16 @@ def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: 
             consumed = end
             _callback_lifecycle(replay, handler, base_template, steps[index:end + 1], graph, pool, releases)
             continue
+        if kind == "step.gate" and not step.get("pending"):
+            # Native per-call approval and the protected callback must run in
+            # the same resumed node's execution context.
+            def remaining() -> None:
+                # This continuation already runs inside the real resumed graph.
+                _callback_sequence(replay, handler, base_template, steps[index + 1:], False, pool, releases)
+
+            _callback_operation(replay, handler, base_template, step, graph, pool, releases,
+                                continuation=remaining)
+            return
         _callback_operation(replay, handler, base_template, step, graph, pool, releases)
 
 
@@ -385,7 +396,8 @@ def _callback_lifecycle(replay: Replay, handler: Any, base_template: Any, steps:
 
 
 def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: dict[str, Any],
-                        graph: bool, pool: ThreadPoolExecutor, releases: list[Event]) -> None:
+                        graph: bool, pool: ThreadPoolExecutor, releases: list[Event], *,
+                        continuation: Callable[[], None] | None = None) -> None:
     engine = import_module("kyvvu_engine")
     action = step["action"]
     kind = action["kind"]
@@ -397,7 +409,7 @@ def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: 
         handler.resolve_root(task_id, None, opening_root=True)
     replay.client.resume_task(task_id)
     if kind == "step.gate":
-        native_gate(replay, handler, action)
+        native_gate(replay, handler, action, continuation=continuation)
         return
     prompts = action.get("input", {}).get("prompts", ["local"])
     event = "on_tool_start"
@@ -576,7 +588,8 @@ def callback_applicability(steps: list[dict[str, Any]], host: str) -> str | None
     return None
 
 
-def native_gate(replay: Replay, handler: Any, action: dict[str, Any]) -> None:
+def native_gate(replay: Replay, handler: Any, action: dict[str, Any], *,
+                continuation: Callable[[], None] | None = None) -> None:
     graph = import_module("langgraph.graph")
     types = import_module("langgraph.types")
     memory = import_module("langgraph.checkpoint.memory")
@@ -588,6 +601,8 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any]) -> None:
         finally:
             for index in range(before, len(replay.observations)):
                 replay.observations[index] = replace(replay.observations[index], body_executed=True)
+        if continuation is not None:
+            continuation()
         return state
 
     builder = graph.StateGraph(dict)
@@ -600,7 +615,8 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any]) -> None:
     if not result.get("__interrupt__"):
         raise AssertionError("native approval did not interrupt the host")
     if not replay.current.get("pending"):
-        application.invoke(types.Command(resume=action["output"]["decision"] == "pass"), config=config)
+        application.invoke(types.Command(resume=import_module("kyvvu_langchain").approval_answer(
+            result["__interrupt__"][0].value, action["output"]["decision"] == "pass")), config=config)
 
 
 def crew_applicability(steps: list[dict[str, Any]]) -> str | None:

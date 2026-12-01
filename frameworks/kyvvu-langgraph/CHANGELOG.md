@@ -2,6 +2,14 @@
 
 ## [2.0.0] - Unreleased
 
+- **Pre-release breaking change:** resume approval with `approval_answer(interrupt_value, approved)`
+  exported by both packages; bare booleans are refused. Request tokens bind name,
+  question and optional call fingerprint using public interrupt values, without
+  checkpoint reads or private runtime keys. Supports async nodes, interleaved
+  native interrupts, exit durability and delayed savers.
+
+- Preserve checkpointed approval answers across node replay and fresh handler instances; bind each answer to its next captured call.
+
 - Add integration metadata, the standard documentation and skill placeholders, and an offline example using the packaged manifest.
 
 - LangGraph is its own package, with its handler, behavior template and example manifest.

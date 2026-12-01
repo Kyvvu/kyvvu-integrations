@@ -126,3 +126,8 @@ committed settings. Do not copy the CLI credential file into an integration. Kee
 evaluation before the action body and propagate a block instead of catching it and
 continuing. The bundled manifest is a first enforcement check; review policies and host
 event coverage for the real project.
+
+The decorator leaves task disposition to the caller. If application code or a
+host fallback catches `KyvvuBlockedError`, end that task with
+`kv.error_task(error=exc)` rather than `kv.end_task()`. A recovered return value does
+not turn the blocked action into a successful task.
