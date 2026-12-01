@@ -1,5 +1,16 @@
 name: crewai
 kind: framework
 supported_versions:
-  crewai: ">=1.15.21,<2"
+  crewai: '>=1.15.21,<2'
 certified: false
+framework: CrewAI
+recognition:
+  dependencies:
+  - crewai
+  imports:
+  - crewai
+  patterns:
+  - Agent(
+  - Crew(
+  - Task(
+  - crew.kickoff

@@ -1,7 +1,7 @@
 # Claude Code
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **verified** ([suite results](../../../STATUS.md)).
+Status: **contributed** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 ## What it is

@@ -17,7 +17,9 @@ def check_layout(package: Path) -> None:
     metadata_path = package / "integration.yaml"
     assert metadata_path.is_file(), f"{package.name}: missing integration.yaml"
     metadata = yaml.safe_load(metadata_path.read_text())
-    assert set(metadata) == {"name", "kind", "supported_versions", "certified"}
+    assert {"name", "kind", "supported_versions", "certified"} <= metadata.keys() <= {
+        "name", "kind", "supported_versions", "certified", "framework", "agent", "recognition",
+    }
     assert metadata["kind"] in {"framework", "agent"}
     assert isinstance(metadata["name"], str) and metadata["name"]
     assert isinstance(metadata["supported_versions"], dict) and metadata["supported_versions"]

@@ -1,5 +1,15 @@
 name: acs
 kind: agent
 supported_versions:
-  acs: "0.1.0"
+  acs: 0.1.0
 certified: false
+agent: OWASP Agent Control Standard
+recognition:
+  dependencies:
+  - kyvvu-acs
+  files:
+  - .acs
+  patterns:
+  - acs_version
+  - handshake/hello
+  - steps/toolCallRequest

@@ -1,5 +1,15 @@
 name: claude-code
 kind: agent
 supported_versions:
-  claude-code: ">=2.0"
+  claude-code: '>=2.0'
 certified: false
+agent: Claude Code
+recognition:
+  files:
+  - CLAUDE.md
+  - .claude/settings.json
+  commands:
+  - claude
+  patterns:
+  - PreToolUse
+  - PostToolUse
