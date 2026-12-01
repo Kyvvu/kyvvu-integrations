@@ -615,7 +615,8 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any], *,
     if not result.get("__interrupt__"):
         raise AssertionError("native approval did not interrupt the host")
     if not replay.current.get("pending"):
-        application.invoke(types.Command(resume=action["output"]["decision"] == "pass"), config=config)
+        application.invoke(types.Command(resume=import_module("kyvvu_langchain").approval_answer(
+            result["__interrupt__"][0].value, action["output"]["decision"] == "pass")), config=config)
 
 
 def crew_applicability(steps: list[dict[str, Any]]) -> str | None:

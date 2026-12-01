@@ -10,7 +10,8 @@ capture change, missing gate or failed replay is a required failure.
 - LangGraph can suspend before an answer and resume with `Command(resume=...)`.
   Pending and completed gates are required, including through LangChain's
   LangGraph approval runtime ([interrupt contract](https://docs.langchain.com/oss/python/langgraph/interrupts)).
-  Only an explicit boolean resume supplies a pass or deny. A callback root may
+  Only a token-echo approval answer with an explicit boolean decision supplies
+  a pass or deny; use `approval_answer(interrupt_value, approved)`. A callback root may
   finish its suspended invocation; its resumed invocation then owns a new task.
 - LangChain callback arguments have host-defined envelopes (`prompts`, tool
   `input_str`/`inputs`, chain `inputs`/`outputs`), and root chains emit their

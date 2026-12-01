@@ -71,7 +71,8 @@ def check_framework_approval(*, graph: bool, approved: bool) -> None:
             assert interrupted.get("__interrupt__"), "step 10: host did not ask for approval"
             assert not bodies, "step 10: operation ran before approval"
             try:
-                application.invoke(graph_types.Command(resume=approved), config=config)
+                answer = module.approval_answer(interrupted["__interrupt__"][0].value, approved)
+                application.invoke(graph_types.Command(resume=answer), config=config)
             except engine.KyvvuBlockedError:
                 assert not approved, "step 10: a passed native approval did not clear the gate"
             else:

@@ -10,7 +10,7 @@ def test_native_approval(approved):
 
 def test_interrupt_records_a_pending_gate_before_the_answer():
     from kyvvu import Kyvvu
-    from kyvvu_langgraph import KyvvuLangGraphHandler
+    from kyvvu_langgraph import KyvvuLangGraphHandler, approval_answer
     from langgraph.graph import StateGraph, START, END
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.types import Command
@@ -52,11 +52,12 @@ def test_interrupt_records_a_pending_gate_before_the_answer():
     app = builder.compile(checkpointer=InMemorySaver())
     config = {'configurable': {'thread_id': 'pending-thread'}, 'callbacks': [handler]}
     try:
-        assert app.invoke({}, config).get('__interrupt__')
+        paused = app.invoke({}, config)
+        assert paused.get('__interrupt__')
         gates = [action for action in recorded if action.kind.value == 'step.gate']
         assert any(gate.step_name == 'approval' and gate.output is None for gate in gates)
         assert not any((gate.output or {}).get('decision') == 'pass' for gate in gates)
-        app.invoke(Command(resume=True), config)
+        app.invoke(Command(resume=approval_answer(paused['__interrupt__'][0].value, True)), config)
         gates = [action for action in recorded if action.kind.value == 'step.gate']
         assert gates[-1].output['decision'] == 'pass'
         action = next(action for action in recorded if action.kind.value == 'step.resource')

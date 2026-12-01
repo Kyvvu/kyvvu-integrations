@@ -24,8 +24,6 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 from __future__ import annotations
 
 import logging
-import hashlib
-import json
 from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import RLock
@@ -58,7 +56,8 @@ class _ApprovalAnswer:
     """One answer, shared only with descendants of its execution context."""
 
     task_id: str
-    intended: Behavior
+    intended: Optional[Behavior]
+    name: str
     approved: bool
     consumed: bool = False
 
@@ -125,12 +124,13 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         BaseCallbackHandler.__init__(self)
         # Chain nesting depth tracker — only top-level chains open tasks.
         self._chain_depth: Dict[str, int] = {}
-        # Optional trace pairing when the host keeps a task open across a pause.
-        # These intents carry no permission; only interrupt() supplies an answer.
-        self._pending_gates: dict[tuple[str, str], Behavior] = {}
+        # Permission lives only in this execution context until the next call.
         self._answered_approval: ContextVar[Optional[_ApprovalAnswer]] = ContextVar(
             f"kyvvu_approval_{id(self)}", default=None,
         )
+        # Pending trace intents carry no permission. Tokens pair equal requests;
+        # a list keeps concurrent identical requests as separate intents.
+        self._pending_gates: dict[str, list[Behavior]] = {}
         # Gate completion and call preflight form one history transition.
         self._step_lock = RLock()
         self._blocks: dict[str, KyvvuBlockedError] = {}
@@ -146,12 +146,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
 
         Call inside a checkpointed agent node before its protected operation.
         The first call interrupts without granting approval. Resume with
-        ``Command(resume=True)`` or ``Command(resume=False)``; only that
-        explicit boolean answer queues a completed human gate immediately
-        before the next captured action, with its run ID. Other values are
-        refused. The request identity is checkpointed; changing it raises
-        ValueError before approval. Supply JSON-compatible ``requested_call``
-        (tool name and arguments) when known to bind its stable fingerprint.
+        ``Command(resume=approval_answer(item.value, approved))``, importing
+        ``approval_answer`` from ``kyvvu_langchain``. Only an answer echoing
+        this request's token with a boolean decision queues a human gate for
+        the next captured action. Changed names, questions or call fingerprints
+        raise ValueError before approval. Supply JSON-compatible
+        ``requested_call`` (tool name and arguments) to bind its fingerprint.
         Use max_steps_since_gate: 1 for per-call policy scope.
         Install ``kyvvu-langchain[approval]`` for this runtime.
         """
@@ -161,37 +161,31 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             runtime = import_module("langgraph.types")
         except ImportError as exc:
             raise ImportError("Native approval requires kyvvu-langchain[approval]") from exc
-        payload = {
-            "kind": "kyvvu.approval", "name": name, "question": question,
-            "call_fingerprint": None if requested_call is None else hashlib.sha256(
-                json.dumps(requested_call, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(),
-            ).hexdigest(),
-        }
-        try:
-            from ._approval import checkpoint_request
+        from ._approval import approval_request, validate_answer
 
-            checkpoint_request(payload)
-            answer = runtime.interrupt(payload)
+        # A new request supersedes any unused answer in this node execution,
+        # including when the caller recovers a refused answer.
+        self._answered_approval.set(None)
+        payload = approval_request(name, question, requested_call)
+        try:
+            resume_value = runtime.interrupt(payload)
         except import_module("langgraph.errors").GraphInterrupt:
-            graph_config = import_module("langgraph.config").get_config()
-            key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
-            self._pending_gates[key] = self._start_approval_gate(name)
+            with self._step_lock:
+                self._pending_gates.setdefault(payload["kyvvu_approval"], []).append(self._start_approval_gate(name))
             raise
-        if type(answer) is not bool:
-            raise ValueError("Native approval requires a boolean resume answer")
+        answer = validate_answer(resume_value, payload)
         task_id = self.kv.current_task_id
         if task_id is None:
             raise RuntimeError("Native approval requires an active task")
-        graph_config = import_module("langgraph.config").get_config()
-        key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
-        # LangGraph checkpoints the answer and returns it on every node replay,
-        # including when this handler did not observe the original interrupt.
-        # Queue it only for this execution's next call; never cache permission
-        # by gate name or checkpoint namespace.
-        intended = self._pending_gates.pop(key, None)
-        if intended is None:
-            intended = self._start_approval_gate(name)
-        self._answered_approval.set(_ApprovalAnswer(task_id, intended, answer))
+        # Replayed answers authorise only this execution's next captured call.
+        # Defer new intents until that call, so unused replayed answers cannot
+        # leave pending steps in a per-call gate history window.
+        with self._step_lock:
+            pending = self._pending_gates.pop(payload["kyvvu_approval"], [])
+            intended = pending.pop() if pending else None
+            if pending:
+                self._pending_gates[payload["kyvvu_approval"]] = pending
+        self._answered_approval.set(_ApprovalAnswer(task_id, intended, name, answer))
         return answer
 
     def _start_approval_gate(self, name: str) -> Behavior:
@@ -237,7 +231,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                 self._answered_approval.set(None)
                 try:
                     self.complete_approval(
-                        approval.intended, approval.approved, task_id=task_id, call_run_id=step_run_id,
+                        approval.intended or self._start_approval_gate(approval.name), approval.approved,
+                        task_id=task_id, call_run_id=step_run_id,
                     )
                 except KyvvuBlockedError as exc:
                     self.on_block(task_id, exc)

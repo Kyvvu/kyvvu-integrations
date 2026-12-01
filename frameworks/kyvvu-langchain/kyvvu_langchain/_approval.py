@@ -1,47 +1,41 @@
-"""Bind interrupt answers to durable requests, independently of handler lifetime."""
-from importlib import import_module
+"""Bind human answers to request content using public interrupt values only."""
+import hashlib
+import json
 from typing import Any
 
 
-def _snapshot_request(
-    payload: dict[str, Any], checkpoint_config: dict[str, Any], node_id: str,
-) -> dict[str, Any]:
-    """Checkpoint the identity before interrupting, rejecting native substitution.
+def approval_request(name: str, question: str, requested_call: dict[str, Any] | None) -> dict[str, Any]:
+    """Build a stable, JSON-compatible request and its content token."""
+    fingerprint = None if requested_call is None else _digest(requested_call)
+    payload = {"kind": "kyvvu.approval", "name": name, "question": question, "call_fingerprint": fingerprint}
+    return {**payload, "kyvvu_approval": _digest(payload)}
 
-    This task runs only for a new approval position. On replay LangGraph returns
-    its saved result, so changed code cannot replace the original identity.
-    A native interrupt has no snapshot: inspect the parent's pending interrupt
-    before creating one so its answer cannot be adopted by a new approval.
+
+def _digest(value: dict[str, Any]) -> str:
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def approval_answer(interrupt_value: object, approved: bool) -> dict[str, Any]:
+    """Build a resume answer from a Kyvvu interrupt's ``value``.
+
+    Pass the result to ``Command(resume=...)``. For multiple pending interrupts,
+    use ``Command(resume={item.id: approval_answer(item.value, True)})``.
+    Native interrupts and non-boolean decisions are refused.
     """
-    config = import_module("langgraph.config").get_config()["configurable"]
-    checkpointer = config["__pregel_checkpointer"]
-    saved = checkpointer.get_tuple(checkpoint_config)
-    if saved is None:
-        raise ValueError("Kyvvu approval request has no checkpoint")
-    for task_id, channel, interrupts in saved.pending_writes or ():
-        if task_id == node_id and channel == "__interrupt__":
-            for item in interrupts:
-                value = item.value
-                if not isinstance(value, dict) or set(value) != set(payload) or value.get("kind") != payload["kind"]:
-                    raise ValueError("Kyvvu approval request does not match checkpointed native interrupt")
-    return payload
+    if (not isinstance(interrupt_value, dict) or interrupt_value.get("kind") != "kyvvu.approval"
+            or not isinstance(interrupt_value.get("kyvvu_approval"), str) or not interrupt_value["kyvvu_approval"]):
+        raise ValueError("Expected a Kyvvu approval interrupt value")
+    if type(approved) is not bool:
+        raise ValueError("Approval decision must be a boolean")
+    return {"kyvvu_approval": interrupt_value["kyvvu_approval"], "approved": approved}
 
 
-def checkpoint_request(payload: dict[str, Any]) -> None:
-    """Compare a request with its durable identity before consuming an answer.
-
-    LangGraph does not expose interrupt payloads to interrupt() on resume. The
-    small checkpointed task preserves them across all node replays, including
-    earlier approvals before the most recent pause. Internal configuration keys
-    are confined here; no permission is stored in the handler.
-    """
-    config = import_module("langgraph.config").get_config()["configurable"]
-    namespace = config["checkpoint_ns"].rpartition("|")[0]
-    checkpoint_config = {"configurable": {
-        "thread_id": config["thread_id"], "checkpoint_ns": namespace,
-        "checkpoint_id": config["checkpoint_map"][namespace],
-    }}
-    snapshot = import_module("langgraph.func").task(_snapshot_request)
-    original = snapshot(payload, checkpoint_config, config["__pregel_task_id"]).result()
-    if original != payload:
-        raise ValueError("Kyvvu approval request does not match checkpointed approval request")
+def validate_answer(answer: Any, payload: dict[str, Any]) -> bool:
+    """Refuse unbound answers before granting any permission."""
+    if (not isinstance(answer, dict) or answer.get("kyvvu_approval") != payload["kyvvu_approval"]
+            or type(answer.get("approved")) is not bool):
+        raise ValueError(
+            "Kyvvu approval answer must echo the current approval request token and a boolean approved value",
+        )
+    return bool(answer["approved"])

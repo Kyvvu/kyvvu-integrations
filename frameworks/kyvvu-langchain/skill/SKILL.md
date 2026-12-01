@@ -137,6 +137,30 @@ event coverage for the real project.
 
 When implementing approval or handling a block:
 
+For checkpointed human approval, call `handler.approval("Perform this operation?")`
+inside an agent node before its protected operation. The host interrupts first.
+Import `approval_answer` from `kyvvu_langchain` (also exported by
+`kyvvu_langgraph`), then resume with
+`Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
+from `langgraph.types`; pass `False` to deny. For multiple pending interrupts,
+resume by ID: `Command(resume={item.id: approval_answer(item.value, True)})`.
+The helper returns `{"kyvvu_approval": <request token>, "approved": bool}`.
+Only an answer echoing the current request token records a completed human gate.
+Bare booleans, mismatched tokens and non-boolean decisions raise `ValueError`
+before authorisation. An answer to an unrelated native interrupt is refused.
+
+The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
+SHA-256 token), the gate name, human-readable question, and optional call
+fingerprint. The token binds the name, question and fingerprint. Changing any
+of these during resumption refuses the old answer. After a mismatch, start a
+new task and obtain a new approval for the changed request. Old checkpoints
+with boolean answers must also start a new task. Approval uses only public
+`interrupt()` values and answers, with no checkpoint reads; async execution,
+`durability="exit"` and delayed checkpoint savers are supported.
+
+Install `kyvvu-langchain[approval]` for approval. Plain LangChain callbacks have
+no approval pause; this method requires the LangGraph interrupt runtime.
+
 For per-call approval, set `max_steps_since_gate: 1` in the
 `step_requires_gate` policy parameters, alongside `gate_kind: human` and the
 protected `target_kinds`. Without that bound, a passed gate satisfies later

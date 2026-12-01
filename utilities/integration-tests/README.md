@@ -137,7 +137,7 @@ does not attest a human gate pass. Every exclusion appears in the report.
 Framework approval evidence uses a checkpointed LangGraph interrupt/resume
 runtime, a local model and a real tool. The handlers' `approval(question)`
 method grants a completed human gate only after the runtime returns an explicit
-boolean resume answer. Initial interruption, pass, denial, warnings and the
+token-echo resume answer from `approval_answer(interrupt_value, approved)`. Initial interruption, pass, denial, warnings and the
 exception raised by a denied tool call are exercised. For LangChain, install
 `kyvvu-langchain[approval]`; LangGraph already supplies this runtime.
 

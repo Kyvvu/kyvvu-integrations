@@ -43,6 +43,7 @@ def setup(graph: bool, approval: bool = False) -> tuple[Any, Any, Sink]:
 
 
 def check_scoped_approval(graph: bool, *, replay: bool = False) -> None:
+    approval_answer = import_module("kyvvu_langchain").approval_answer
     api = import_module("langgraph.graph")
     types = import_module("langgraph.types")
     checkpoint = import_module("langgraph.checkpoint.memory")
@@ -72,10 +73,11 @@ def check_scoped_approval(graph: bool, *, replay: bool = False) -> None:
     application = builder.compile(checkpointer=checkpoint.InMemorySaver())
     config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [handler]}
     try:
-        assert application.invoke({"value": "local"}, config).get("__interrupt__")
+        paused = application.invoke({"value": "local"}, config)
+        assert paused.get("__interrupt__")
         assert bodies == []
         try:
-            application.invoke(types.Command(resume=True), config)
+            application.invoke(types.Command(resume=approval_answer(paused["__interrupt__"][0].value, True)), config)
         except import_module("kyvvu").KyvvuBlockedError:
             pass
         assert bodies == ["first"]
@@ -97,6 +99,7 @@ def check_scoped_approval(graph: bool, *, replay: bool = False) -> None:
 
 def check_replayed_approval(graph: bool, *, fresh_handler: bool) -> None:
     """Checkpointed answers survive node replay and replacement of the handler."""
+    approval_answer = import_module("kyvvu_langchain").approval_answer
     api = import_module("langgraph.graph")
     types = import_module("langgraph.types")
     checkpoint = import_module("langgraph.checkpoint.memory")
@@ -130,18 +133,21 @@ def check_replayed_approval(graph: bool, *, fresh_handler: bool) -> None:
     application = builder.compile(checkpointer=checkpoint.InMemorySaver())
     config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [handler]}
     try:
-        assert application.invoke({"value": "local"}, config).get("__interrupt__")
+        paused = application.invoke({"value": "local"}, config)
+        assert paused.get("__interrupt__")
         assert bodies == []
         if fresh_handler:
             handler = type(handler)(kv)
             config["callbacks"] = [handler]
-        resumed = application.invoke(types.Command(resume=True), config)
+        first_answer = approval_answer(paused["__interrupt__"][0].value, True)
+        resumed = application.invoke(types.Command(resume=first_answer), config)
         assert bodies == ["first"]
         if fresh_handler:
             assert "__interrupt__" not in resumed
         else:
             assert resumed.get("__interrupt__")
-            assert "__interrupt__" not in application.invoke(types.Command(resume=True), config)
+            second_answer = approval_answer(resumed["__interrupt__"][0].value, True)
+            assert "__interrupt__" not in application.invoke(types.Command(resume=second_answer), config)
             # LangGraph replays the whole node, including the first tool body.
             assert bodies == ["first", "first", "second"]
         kv.runner.flush()
@@ -289,6 +295,7 @@ def check_sibling_cannot_consume_approval(graph: bool) -> None:
     """An unrelated graph node must not borrow a queued native approval."""
     from threading import Event
 
+    approval_answer = import_module("kyvvu_langchain").approval_answer
     api = import_module("langgraph.graph")
     types = import_module("langgraph.types")
     checkpoint = import_module("langgraph.checkpoint.memory")
@@ -334,7 +341,8 @@ def check_sibling_cannot_consume_approval(graph: bool) -> None:
         interrupts = paused["__interrupt__"]
         assert len(interrupts) == 2
         with pytest.raises(import_module("kyvvu").KyvvuBlockedError):
-            application.invoke(types.Command(resume={item.id: True for item in interrupts}), config)
+            application.invoke(types.Command(resume={item.id: (approval_answer(item.value, True)
+                       if isinstance(item.value, dict) else True) for item in interrupts}), config)
         assert bodies == []
         kv.runner.flush()
         assert sink.steps[-1]["kind"] == "task.error"
@@ -345,6 +353,7 @@ def check_sibling_cannot_consume_approval(graph: bool) -> None:
 
 def check_changed_approval(graph: bool, *, change: str, fresh_handler: bool) -> None:
     """A real checkpoint's answer cannot approve a substituted request."""
+    approval_answer = import_module("kyvvu_langchain").approval_answer
     api = import_module("langgraph.graph")
     types = import_module("langgraph.types")
     checkpoint = import_module("langgraph.checkpoint.memory")
@@ -384,14 +393,17 @@ def check_changed_approval(graph: bool, *, change: str, fresh_handler: bool) -> 
     application = builder.compile(checkpointer=checkpoint.InMemorySaver())
     config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [handler]}
     try:
-        assert application.invoke({"value": "local"}, config).get("__interrupt__")
+        paused = application.invoke({"value": "local"}, config)
+        assert paused.get("__interrupt__")
         assert bodies == []
         changed = True
         if fresh_handler:
             handler = type(handler)(kv)
             config["callbacks"] = [handler]
-        with pytest.raises(ValueError, match="approval request.*checkpoint"):
-            application.invoke(types.Command(resume=True), config)
+        answer = (True if change == "native" else
+                  approval_answer(paused["__interrupt__"][0].value, True))
+        with pytest.raises(ValueError, match="approval answer.*token"):
+            application.invoke(types.Command(resume=answer), config)
         assert bodies == []
         kv.runner.flush()
         assert not any(step["kind"] == "step.gate" and step.get("output", {}).get("decision") == "pass"
