@@ -36,8 +36,8 @@ Do not put credentials in the source URL or lockfile. Fork pull requests cannot
 read this secret; a maintainer must run their checks in a trusted branch after
 review. The publishing workflow builds packages without resolving the private
 runtime dependency. Publishing to PyPI stays closed until the repository variable
-`PYPI_PUBLISH_ENABLED` is `true`; until then a tag push fails before uploading, and
-release candidates go to TestPyPI through a manual dispatch.
+`PYPI_PUBLISH_ENABLED` is `true`. Tag pushes upload only to TestPyPI;
+PyPI requires an approved manual dispatch with frozen candidate hashes.
 
 `python3 scripts/test-integrations-release.py CHECKOUT ENGINE_WHEEL` checks every
 integration against a release engine wheel and restores the source manifest and
@@ -111,3 +111,16 @@ Certification changes require approval of the current PR head by an owner from
 require code-owner review and the Certification approval check. Certification
 is refused whenever verification fails. Changing the flag does not replace
 Kyvvu's maintainer relationship and benefits agreement.
+
+### Frozen candidate publishing
+
+Tag pushes build candidates only into TestPyPI. They cannot upload rebuilt bytes
+to PyPI. For G5 dispatch `publish.yml` at `main` with `target=pypi`, `package`,
+`commit`, `tag`, and `candidate_hashes` containing the platform-frozen JSON map
+`{"filename": "sha256"}` for that distribution. The workflow downloads the exact
+TestPyPI inventory, checks every hash and the wheel's embedded commit, uploads
+those same bytes, then downloads and checks PyPI's exact inventory. Missing,
+additional or changed files fail. No PyPI promotion rebuilds the package.
+`PYPI_PUBLISH_ENABLED=true` remains required; set it only for the approved G5
+release. Existing unchanged PyPI versions are selected by platform at G3 and
+verified there without dispatch. Keep the candidate JSON as release evidence.
