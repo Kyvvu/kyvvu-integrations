@@ -14,3 +14,11 @@
 - Reject tool identity swaps and failed dispatch mapping; bound oversized model
   capture with truncation markers and preserve authorized actions on completion.
 - Exercise capability-owned policy selection and denied-trace evaluation metadata.
+- Preserve policy-relevant request metadata when bounding large message content;
+  report truncated field paths and reject metadata that cannot fit.
+- Reject native FallbackModel dispatch before any provider attempt; its internal
+  attempts cannot be individually authorized at the current guard boundary.
+- Retain all engine evaluation exceptions across recovery, and record rejected
+  startup attempts with a terminal error before closing the task.
+- Clarify the trusted application boundary: toolset dispatch is governed, but
+  deliberate application substitution of the executable tool is outside scope.

@@ -8,7 +8,7 @@ from typing import Any, NoReturn
 from uuid import uuid4
 
 from kyvvu_engine import (
-    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision, to_ijson_capture,
+    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision,
 )
 from kyvvu_templates.limits import BudgetError, MAX_INPUT, data_size
 from pydantic_ai import RunContext, ToolDefinition
@@ -21,6 +21,7 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.run import AgentRunResult
 
+from .capture import bound_context
 from .config import Config
 from .dispatch import DispatchBoundary
 from .mapper import Mapper
@@ -46,7 +47,7 @@ class KyvvuCapability(AbstractCapability[Any]):
         )
         self.task_id = ''
         self.agent_id = self.config.agent_key
-        self._denial: KyvvuBlockedError | RuntimeError | None = None
+        self._denial: BaseException | None = None
         self._tool_context: ContextVar[dict[str, Any]] = ContextVar('kyvvu_tool_context')
 
     def close(self) -> None:
@@ -63,34 +64,27 @@ class KyvvuCapability(AbstractCapability[Any]):
         return CombinedCapability([bound, DispatchBoundary(bound)])
 
     def _capture(self, context: dict[str, Any], action_id: str | None = None) -> Behavior:
-        truncated = False
+        truncated_fields: list[str] = []
         try:
             data_size(context, MAX_INPUT)
         except BudgetError:
-            # Tool arguments must reach authorization intact. Model/lifecycle
-            # capture can omit detail, but must still map through the template.
-            if context['event'] == 'wrap_tool_execute' and 'result' not in context and 'error' not in context:
-                self._fail_closed('tool input exceeds capture budget')
-            context = to_ijson_capture(
-                context, truncate=True, max_collection_items=8, max_dict_items=16,
-                max_recursion_depth=6, max_string_length=2000,
-            )
-            truncated = True
+            context, truncated_fields = bound_context(context)
         action = self.mapper.capture(
             context, agent_id=self.agent_id, task_id=self.task_id,
             action_id=action_id or str(uuid4()),
         )
-        if truncated:
+        if truncated_fields:
             marker = 'output_truncated' if 'result' in context or 'error' in context else 'input_truncated'
-            action = action.model_copy(update={'properties': {**action.properties, marker: True}})
+            action = action.model_copy(update={'properties': {
+                **action.properties, marker: True, 'truncated_fields': truncated_fields,
+            }})
         return action
 
     def _fail_closed(self, reason: str) -> NoReturn:
         self._denial = RuntimeError(f'Kyvvu dispatch blocked: {reason}')
         raise self._denial
 
-    def _evaluate(self, context: dict[str, Any], *, can_defer: bool = False) -> Behavior:
-        self._raise_denial()
+    def _capture_intent(self, context: dict[str, Any]) -> Behavior:
         try:
             action = self._capture(context)
             # An explicitly mapped unknown kind is a supported template choice;
@@ -102,6 +96,15 @@ class KyvvuCapability(AbstractCapability[Any]):
             self._fail_closed(f'capture failed ({type(error).__name__})')
         if not mapped:
             self._fail_closed('template did not map the action')
+        return action
+
+    def _evaluate(self, context: dict[str, Any], *, can_defer: bool = False) -> Behavior:
+        self._raise_denial()
+        action = self._capture_intent(context)
+        self._submit(action, can_defer=can_defer)
+        return action
+
+    def _submit(self, action: Behavior, *, can_defer: bool = False) -> None:
         try:
             self.runner.evaluate(action, EvalContext(agent_id=action.agent_id, task_id=action.task_id))
         except KyvvuBlockedError as error:
@@ -111,7 +114,9 @@ class KyvvuCapability(AbstractCapability[Any]):
                 raise ApprovalRequired() from error
             self._denial = error
             raise
-        return action
+        except BaseException as error:
+            self._denial = error
+            raise
 
     def _settle(self, action: Behavior, context: dict[str, Any], **completion: Any) -> None:
         try:
@@ -132,21 +137,38 @@ class KyvvuCapability(AbstractCapability[Any]):
     async def wrap_run(self, ctx: RunContext[Any], *, handler: WrapRunHandler) -> AgentRunResult[Any]:
         status = self.runner.ensure_policies()
         self.agent_id = status.agent_id or self.config.agent_key
-        start = {'event': 'wrap_run', 'prompt': ctx.prompt}
+        started = False
         try:
-            self.runner.record(self._evaluate(start))
+            start = self._capture_intent({'event': 'wrap_run', 'prompt': ctx.prompt})
             try:
-                result = await handler()
-                self._raise_denial()
-            except BaseException as error:
+                self._submit(start)
+            except BaseException:
+                # The engine does not record rejected task boundaries. Record
+                # the attempt, not permission to run, before its terminal error.
+                self.runner.record(start.model_copy(update={
+                    # Reserved caller keys can be the evaluation failure.
+                    'meta': {k: v for k, v in (start.meta or {}).items() if not k.startswith('kyvvu.')},
+                    'properties': {**start.properties, 'start_rejected': True},
+                }))
+                started = True
+                raise
+            self.runner.record(start)
+            started = True
+            result = await handler()
+            self._raise_denial()
+            self.runner.record(self._capture({'event': 'run_finished', 'result': result.output}))
+            return result
+        except BaseException as error:
+            error = self._denial or error
+            if started:
                 self.runner.record(self._capture({
                     'event': 'run_failed', 'error': str(error), 'error_type': type(error).__name__,
                 }))
-                raise
-            self.runner.record(self._capture({'event': 'run_finished', 'result': result.output}))
-            return result
+            self._raise_denial()
+            raise
         finally:
-            self.runner.end_task(self.task_id, self.agent_id)
+            if started:
+                self.runner.end_task(self.task_id, self.agent_id)
 
     def _raise_denial(self) -> None:
         if self._denial is not None:

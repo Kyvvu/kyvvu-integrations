@@ -11,6 +11,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
 from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import Model, ModelRequestParameters, StreamedResponse
+from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool, WrapperToolset
@@ -64,6 +65,11 @@ class GovernedModel(WrapperModel):
         self, messages: list[ModelMessage], settings: ModelSettings | None,
         parameters: ModelRequestParameters, *, streaming: bool,
     ) -> dict[str, Any]:
+        model = self.wrapped
+        while isinstance(model, WrapperModel):
+            model = model.wrapped
+        if isinstance(model, FallbackModel):
+            self.owner._fail_closed('FallbackModel per-attempt dispatch is not visible')
         return deepcopy({
             'event': 'wrap_model_request', 'model_name': self.wrapped.model_name,
             'model_settings': settings, 'streaming': streaming,

@@ -153,8 +153,11 @@ model/tool intents. Error recovery is not an authorization boundary; a run-local
 Direct Python calls outside an attached agent, provider-native tool execution,
 output functions, realtime sessions and internal compaction are not governed.
 Prompt content has no separate message action. Each dispatched model attempt
-is authorized after request hooks, including retries/fallback attempts passing
-through the model wrapper. Messages and request parameters are available as
+is authorized after request hooks, including retries passing through the model
+wrapper.
+Native `FallbackModel` (also inside standard model wrappers) is rejected before
+any provider runs because its per-attempt dispatch is not visible to the guard.
+Messages and request parameters are available as
 `raw['messages']` and `raw['model_request_parameters']` to replacement templates;
 the default model action includes only model name, settings and streaming mode.
 Model wrappers that supply cached or batch results without delegating to the
@@ -167,9 +170,25 @@ Ordinary denials propagate `KyvvuBlockedError`; blocked bodies do not run.
 Final dispatch binds the tool name, definition name, call ID and final arguments.
 A changed tool identity, oversized tool arguments or a failed/unmatched preflight
 mapping stops dispatch with a `RuntimeError`, retained across recovery hooks.
-Model and lifecycle captures exceeding the template input budget are bounded
-before mapping and marked with `properties.input_truncated` or
-`properties.output_truncated`. Policies still see the mapped action kind.
+When model capture exceeds the template input budget, only large message
+content is shortened; model settings, model name, tool names and request
+parameters remain intact. If those fields or the remaining message structure
+cannot fit, dispatch fails closed. Large lifecycle prompts and completion
+results/errors may also be shortened. Captures carry
+`properties.input_truncated` or `properties.output_truncated`, with the affected
+field paths in `properties.truncated_fields`. Policies still see the mapped
+action kind. Every exception from engine evaluation is a hard denial: the
+action does not run, recovery cannot turn the run into success, and the original
+exception is re-raised after recording `task.error`.
+
+A rejected startup records one `task.start` attempt with
+`properties.start_rejected: true`, followed by one `task.error`. The start record
+describes the rejected attempt, not authorization to run. This follows the
+engine's boundary contract: blocked task boundaries are not recorded by
+evaluation, a start must be recorded before a terminal, and `end_task` is called
+only after a start has been recorded. Invalid reserved metadata on a rejected
+start is omitted from its attempt record; the terminal retains the error.
+
 If completion mapping fails, recording preserves the authorized action identity
 and kind with an explicit `capture_failed` output and `output_truncated` marker.
 Warnings use the engine's Python warning, visible to the application, and allow
@@ -201,6 +220,10 @@ gates are not converted to human approvals. Once a body has run, completion
 observations cannot undo its side effects. Ordinary before/prepare hooks and
 outer execution/model/toolset wrappers may rewrite requests; final dispatch guards authorize their replacements. Hard
 blocks cannot be converted into successful runs by ordinary recovery hooks.
+The integration governs the agent's calls as dispatched through Pydantic AI's
+toolsets. It does not defend against application code that deliberately
+substitutes the executable tool under an authorized name. An identity check
+at the guard cannot bind what trusted application code subsequently executes.
 Custom innermost wrappers installed after the guard, toolset implementations
 and providers remain trusted application code: they must faithfully dispatch
 the arguments they receive. Code that bypasses the guarded delegate, removes
