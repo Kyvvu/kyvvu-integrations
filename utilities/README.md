@@ -1,9 +1,11 @@
 # Integration factory
 
-The guide for writing an integration. Coding agents should follow
+The guide for writing an integration. Checkout paths are repository-relative;
+paths within an integration describe the package being authored. Markdown links
+are relative to this document. Coding agents should follow
 [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) from documentation research through
-the verified package. Copy `skeletons/framework/` or
-`skeletons/agent/`, replace the `__tokens__`, and implement the placeholders.
+the verified package. Copy `utilities/skeletons/framework/` or
+`utilities/skeletons/agent/`, replace the `__tokens__`, and implement the placeholders.
 The skeleton is a required minimum: packages may add files. `__module__` is the
 Python import package, `__name__` the integration identity, `__distribution__`
 the installed distribution and console command, `__host__` the upstream product,
@@ -118,7 +120,7 @@ answered question is not a passed policy gate.
 
 ## The docs page
 
-Copy `docs-template/index.md`. Its six sections, in order, are:
+Copy `utilities/docs-template/index.md`. Its six sections, in order, are:
 
 1. What it is
 2. Install
@@ -176,7 +178,7 @@ changes the mapper's returned action. Fixtures contain no account data or secret
 
 ## Shared tests and coverage generator
 
-`integration-tests/` is the installable `kyvvu-integration-tests` package. Each
+`utilities/integration-tests/` is the installable `kyvvu-integration-tests` package. Each
 integration's `test` extra requires it; `tests/test_factory_contract.py` subclasses
 IntegrationTests and supplies its package directory, replay callable, configuration
 factory and registration callable. It imports no CLI. The reference replay drivers
@@ -203,7 +205,7 @@ The command replaces only the single BEGIN/END GENERATED COVERAGE marker pair in
 `docs/index.md`. Its statement is a deterministic function of the catalogue,
 template and ignore list. Copy that generated statement and limitations to the
 existing docs guide and its docs-site pair until the site reads package pages.
-`coverage-generator/README.md` documents the entry point; no second generator
+`utilities/coverage-generator/README.md` documents the entry point; no second generator
 implementation exists. The status runner adds the verification path below; capture evidence alone does not grant verified.
 
 ## Complete behaviour templates
@@ -285,7 +287,7 @@ uv run --no-sync python -m kyvvu_integration_tests.propose frameworks/kyvvu-exam
 The command lists every catalogue event with neither rule IDs nor an ignore entry
 and writes a new format-2 template draft. The output must be outside the integration
 and must not already exist. It never writes the integration template or evidence.
-The implementation lives beside the coverage generator in `integration-tests/`;
+The implementation lives beside the coverage generator in `utilities/integration-tests/`;
 no network access, model service or account is required.
 
 Each proposal includes an exact event selector, inferred AAG kind/verb and a typed
@@ -293,7 +295,11 @@ Each proposal includes an exact event selector, inferred AAG kind/verb and a typ
 payload-field hints; unknown names/shapes produce `step.unknown`. If captures use
 another event discriminator, the proposer selects a field holding the event name
 in all its captured cases. Missing/ambiguous evidence is flagged for review.
-Completion events may settle existing actions rather than warrant another action.
+Lifecycle and run wrapper names produce `step.unknown` with a `review: lifecycle`
+warning so prompt or tool payloads cannot imply a message or execution step.
+Approval and gate names produce `step.gate` candidates requiring review of the
+native answer and its call binding. Completion events may settle existing actions
+rather than warrant another action.
 
 The draft's `review` list retains the catalogue entry, case IDs, inference reason,
 warnings and up to three closest existing rules. Similarity uses event/rule name

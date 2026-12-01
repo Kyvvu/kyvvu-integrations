@@ -12,23 +12,9 @@ from pathlib import Path
 import pytest
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[2]
-INTEGRATIONS = {
-    "kyvvu",
-    "kyvvu-templates",
-    "kyvvu-langchain",
-    "kyvvu-langgraph",
-    "kyvvu-crewai",
-    "kyvvu-claude",
-    "kyvvu-acs",
-    "kyvvu-pydantic-ai",
-}
-ALLOWED = {
-    # Test-only factory utility composes capture drivers, never the CLI.
-    "kyvvu-integration-tests": {"kyvvu-engine"} | INTEGRATIONS,
-    **{name: {"kyvvu-engine", "kyvvu-integration-tests"} | INTEGRATIONS - {name} for name in INTEGRATIONS},
+from workspace_support import integration_names, shared_names
 
-}
+ROOT = Path(__file__).resolve().parents[2]
 RULE = "#1062 dependency rule: engine -> none; CLI/API -> engine; integrations -> engine and integrations"
 
 
@@ -92,14 +78,20 @@ def _call_modules(node, aliases):
 
 
 def test_package_boundaries() -> None:
+    integrations = integration_names(ROOT) | shared_names(ROOT)
+    assert not integrations & {"kyvvu-cli", "kyvvu-engine"}, RULE
+    allowed = {
+        "kyvvu-integration-tests": {"kyvvu-engine"} | integrations,
+        **{name: {"kyvvu-engine", "kyvvu-integration-tests"} | integrations - {name} for name in integrations},
+    }
     errors = []
     for project_file in _project_files():
         data = tomllib.loads(project_file.read_text())
         project = data.get("project", {})
         name = project.get("name", "")
-        if name not in ALLOWED:
+        if name not in allowed:
             assert not (name == "kyvvu" or name.startswith("kyvvu-")), (
-                f"{RULE}: add {name} to the allowed dependency table"
+                f"{RULE}: {name} must be a discovered integration or shared package"
             )
             continue
         requirements = list(project.get("dependencies", []))
@@ -147,12 +139,12 @@ def test_package_boundaries() -> None:
                     dependency = _module_dependency(module)
                     if (
                         dependency != name
-                        and dependency not in ALLOWED[name]
+                        and dependency not in allowed[name]
                         and (dependency == "kyvvu" or dependency.startswith("kyvvu-"))
                     ):
                         errors.append(f"{source.relative_to(ROOT)}:{node.lineno}: {name} imports {dependency}")
         for dependency in sorted(dependencies):
-            if (dependency == "kyvvu" or dependency.startswith("kyvvu-")) and dependency not in ALLOWED[name]:
+            if (dependency == "kyvvu" or dependency.startswith("kyvvu-")) and dependency not in allowed[name]:
                 errors.append(f"{project_file.relative_to(ROOT)}: {name} depends on {dependency}")
     assert not errors, RULE + "\n" + "\n".join(errors)
 
@@ -166,8 +158,9 @@ def test_package_boundaries() -> None:
     ],
 )
 def test_guard_rejects_forbidden_dependency_and_test_import(tmp_path, monkeypatch, settings) -> None:
-    package = tmp_path / "kyvvu-claude"
-    package.mkdir()
+    package = tmp_path / "agents" / "kyvvu-claude"
+    package.mkdir(parents=True)
+    (package / "integration.yaml").write_text("kind: agent\n")
     (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-claude"\n' + settings)
     (package / "test_example.py").write_text("from kyvvu_cli.doctor import Check\n")
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
@@ -208,7 +201,7 @@ def test_guard_rejects_forbidden_dependency_and_test_import(tmp_path, monkeypatc
 def test_each_forbidden_reference_is_rejected(tmp_path, monkeypatch, metadata, source, location):
     package = tmp_path / location
     package.mkdir(parents=True, exist_ok=True)
-    (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-claude"\n' + metadata)
+    (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-integration-tests"\n' + metadata)
     (package / "test_example.py").write_text(source)
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
     with pytest.raises(AssertionError, match="#1062 dependency rule"):
@@ -217,8 +210,8 @@ def test_each_forbidden_reference_is_rejected(tmp_path, monkeypatch, metadata, s
 
 def test_root_project_and_plugin_discovery(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "kyvvu-claude"\n'
-        '[project.entry-points."kyvvu.cli_plugins"]\nclaude = "kyvvu_claude.plugin:plugin"\n'
+        '[project]\nname = "kyvvu-integration-tests"\n'
+        '[project.entry-points."kyvvu.cli_plugins"]\nfactory = "kyvvu_integration_tests.plugin:plugin"\n'
     )
     (tmp_path / "plugin.py").write_text(
         'from importlib.metadata import entry_points\nentry_points(group="kyvvu.cli_plugins")\n'
@@ -229,5 +222,30 @@ def test_root_project_and_plugin_discovery(tmp_path, monkeypatch):
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
     test_package_boundaries()
     (tmp_path / "bad.py").write_text("import kyvvu_cli\n")
+    with pytest.raises(AssertionError, match="#1062 dependency rule"):
+        test_package_boundaries()
+
+
+@pytest.mark.parametrize("folder", ["frameworks", "agents"])
+def test_new_integration_is_discovered_and_checked(tmp_path, monkeypatch, folder):
+    package = tmp_path / folder / "kyvvu-new-host"
+    package.mkdir(parents=True)
+    (package / "integration.yaml").write_text("kind: framework\n")
+    (package / "pyproject.toml").write_text(
+        '[project]\nname = "kyvvu-new-host"\ndependencies = ["kyvvu-engine"]\n'
+    )
+    monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
+    test_package_boundaries()
+    (package / "capture.py").write_text("import kyvvu_cli\n")
+    with pytest.raises(AssertionError, match="imports kyvvu-cli"):
+        test_package_boundaries()
+
+
+def test_manifest_cannot_reclassify_cli_as_an_integration(tmp_path, monkeypatch):
+    package = tmp_path / "frameworks" / "cli"
+    package.mkdir(parents=True)
+    (package / "integration.yaml").write_text("kind: framework\n")
+    (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-cli"\n')
+    monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
     with pytest.raises(AssertionError, match="#1062 dependency rule"):
         test_package_boundaries()

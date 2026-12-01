@@ -26,3 +26,7 @@ __module__ = ["templates/*.yaml", "manifests/*.yaml"]
 
 [project.scripts]
 __distribution__ = "__module__.cli:main"
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
