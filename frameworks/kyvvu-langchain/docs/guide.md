@@ -1,7 +1,7 @@
 # LangChain / LangGraph
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../../STATUS.md)).
+Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 **What you'll learn:** How to instrument LangChain and LangGraph agents using the `KyvvuLangChainHandler` callback handler.

@@ -1,7 +1,7 @@
 # CrewAI
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../../STATUS.md)).
+Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 The `kind` field identifies each recorded action kind, such as `step.message`

@@ -1,7 +1,7 @@
 # CrewAI
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../../STATUS.md)).
+Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 ## What it is

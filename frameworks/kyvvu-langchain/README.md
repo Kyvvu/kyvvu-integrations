@@ -1,7 +1,7 @@
 # kyvvu-langchain
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../STATUS.md)).
+Status: **verified** ([suite results](../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 The offline example in `examples/` runs with the packaged manifest and
