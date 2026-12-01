@@ -98,7 +98,24 @@ For checkpointed human approval, call `handler.approval("Perform this operation?
 inside an agent node before its protected operation. The host interrupts first;
 resume with `Command(resume=True)` or `Command(resume=False)` from
 `langgraph.types`. Only that boolean answer records a completed human gate.
-Other answers are refused. A denied gate cannot satisfy a policy that requires
+Other answers are refused. The interrupt payload contains a `kyvvu.approval`
+marker, the gate name, the question, and a call fingerprint when supplied.
+The original request identity is retained in a checkpointed LangGraph task.
+On resume it must match the replayed request; changing the name, question or
+fingerprint raises `ValueError` before recording a passed gate or running the
+protected operation. An answer to an unrelated native interrupt is also refused.
+After a mismatch, start a new task and obtain a new approval for the changed
+request. Checkpoints created before request binding was introduced must also
+start a new task. Approval requires a checkpointer with synchronous reads.
+
+When the intended call is known, pass JSON-compatible tool identity and arguments:
+`handler.approval("Perform this operation?", requested_call={"name": "operation", "args": {"value": "local"}})`.
+The fingerprint uses SHA-256 over canonical JSON with sorted object keys;
+non-JSON values and non-finite numbers are refused. Without `requested_call`,
+only the name and question are bound. The application must pass the described
+arguments to the protected call; the handler cannot infer a future call.
+
+A denied gate cannot satisfy a policy that requires
 approval, so the protected tool raises before its body runs.
 
 For per-call approval, set `max_steps_since_gate: 1` in the
@@ -116,6 +133,11 @@ before later interrupts. Each re-executed call runs and records a new step with
 one completed gate immediately before it; the handler does not deduplicate
 side effects or trace records across invocations. Keep approval and call order
 stable during resumption because LangGraph matches answers by interrupt order.
+Replay re-runs earlier calls with whatever arguments the current application
+code passes. An already-approved call can therefore run with changed arguments
+if application code changes between invocations without changing its approval
+request identity. Binding approvals to the actual arguments of these earlier
+replayed calls is not enforced. Deploy code changes only between tasks.
 Put each approval and its protected operation together in a separate
 checkpointed node or LangGraph task to avoid replaying that pair.
 

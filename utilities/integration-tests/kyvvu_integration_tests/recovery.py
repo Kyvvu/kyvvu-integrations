@@ -113,7 +113,9 @@ def check_replayed_approval(graph: bool, *, fresh_handler: bool) -> None:
     operation_tool = tools.tool(operation)
 
     def node(state: State, config: Any) -> State:
-        handler.approval("First?", name="first")
+        requested_call = ({"name": "operation", "args": {"value": "first"}} if not bodies
+                          else {"args": {"value": "first"}, "name": "operation"})
+        handler.approval("First?", name="first", requested_call=requested_call)
         operation_tool.invoke({"value": "first"}, config)
         if not fresh_handler:
             handler.approval("Second?", name="second")
@@ -338,4 +340,62 @@ def check_sibling_cannot_consume_approval(graph: bool) -> None:
         assert sink.steps[-1]["kind"] == "task.error"
     finally:
         attempted.set()
+        kv.runner.stop()
+
+
+def check_changed_approval(graph: bool, *, change: str, fresh_handler: bool) -> None:
+    """A real checkpoint's answer cannot approve a substituted request."""
+    api = import_module("langgraph.graph")
+    types = import_module("langgraph.types")
+    checkpoint = import_module("langgraph.checkpoint.memory")
+    runnables = import_module("langchain_core.runnables")
+    tools = import_module("langchain_core.tools")
+    kv, handler, sink = setup(graph, approval=True)
+    bodies = []
+    changed = False
+
+    def operation(value: str) -> str:
+        """Perform a protected operation."""
+        bodies.append(value)
+        return value
+
+    operation_tool = tools.tool(operation)
+
+    def node(state: State, config: Any) -> State:
+        if change == "native" and not changed:
+            types.interrupt("An unrelated native question")
+        else:
+            name = "second" if changed and change in {"name", "both"} else "first"
+            question = "Approve second?" if changed and change in {"question", "both"} else "Approve first?"
+            if change == "call":
+                handler.approval(question, name=name, requested_call={
+                    "name": "operation", "args": {"value": "second" if changed else "first"},
+                })
+            else:
+                handler.approval(question, name=name)
+        operation_tool.invoke({"value": "second" if changed else "first"}, config)
+        return state
+
+    node.__annotations__["config"] = runnables.RunnableConfig
+    builder = api.StateGraph(State)
+    builder.add_node("operation", node)
+    builder.add_edge(api.START, "operation")
+    builder.add_edge("operation", api.END)
+    application = builder.compile(checkpointer=checkpoint.InMemorySaver())
+    config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [handler]}
+    try:
+        assert application.invoke({"value": "local"}, config).get("__interrupt__")
+        assert bodies == []
+        changed = True
+        if fresh_handler:
+            handler = type(handler)(kv)
+            config["callbacks"] = [handler]
+        with pytest.raises(ValueError, match="approval request.*checkpoint"):
+            application.invoke(types.Command(resume=True), config)
+        assert bodies == []
+        kv.runner.flush()
+        assert not any(step["kind"] == "step.gate" and step.get("output", {}).get("decision") == "pass"
+                       for step in sink.steps)
+        assert sink.steps[-1]["kind"] == "task.error"
+    finally:
         kv.runner.stop()

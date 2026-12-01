@@ -24,6 +24,8 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 from __future__ import annotations
 
 import logging
+import hashlib
+import json
 from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import RLock
@@ -136,7 +138,10 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
         self._warned_conflicts: set[tuple[Optional[str], str]] = set()
 
-    def approval(self, question: str, *, name: str = "approval") -> bool:
+    def approval(
+        self, question: str, *, name: str = "approval",
+        requested_call: Optional[Dict[str, Any]] = None,
+    ) -> bool:
         """Ask through LangChain's LangGraph interrupt/resume runtime.
 
         Call inside a checkpointed agent node before its protected operation.
@@ -144,7 +149,10 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         ``Command(resume=True)`` or ``Command(resume=False)``; only that
         explicit boolean answer queues a completed human gate immediately
         before the next captured action, with its run ID. Other values are
-        refused. Use max_steps_since_gate: 1 for per-call policy scope.
+        refused. The request identity is checkpointed; changing it raises
+        ValueError before approval. Supply JSON-compatible ``requested_call``
+        (tool name and arguments) when known to bind its stable fingerprint.
+        Use max_steps_since_gate: 1 for per-call policy scope.
         Install ``kyvvu-langchain[approval]`` for this runtime.
         """
         from importlib import import_module
@@ -153,8 +161,17 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             runtime = import_module("langgraph.types")
         except ImportError as exc:
             raise ImportError("Native approval requires kyvvu-langchain[approval]") from exc
+        payload = {
+            "kind": "kyvvu.approval", "name": name, "question": question,
+            "call_fingerprint": None if requested_call is None else hashlib.sha256(
+                json.dumps(requested_call, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(),
+            ).hexdigest(),
+        }
         try:
-            answer = runtime.interrupt({"kind": "kyvvu.approval", "question": question})
+            from ._approval import checkpoint_request
+
+            checkpoint_request(payload)
+            answer = runtime.interrupt(payload)
         except import_module("langgraph.errors").GraphInterrupt:
             graph_config = import_module("langgraph.config").get_config()
             key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)

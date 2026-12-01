@@ -1,5 +1,7 @@
 """Drive the real host and engine for approval and recovery regressions."""
 from kyvvu_integration_tests.recovery import check_fallback_block, check_scoped_approval, check_toolnode_block
+import pytest
+from kyvvu_integration_tests.recovery import check_changed_approval
 
 
 def test_scoped_approval():
@@ -40,3 +42,9 @@ def test_pending_approval_resumed_with_fresh_handler():
     from kyvvu_integration_tests.recovery import check_replayed_approval
 
     check_replayed_approval(True, fresh_handler=True)
+
+
+@pytest.mark.parametrize("change", ["both", "name", "question", "call", "native"])
+@pytest.mark.parametrize("fresh_handler", [False, True])
+def test_checkpoint_answer_is_bound_to_original_request(change, fresh_handler):
+    check_changed_approval(True, change=change, fresh_handler=fresh_handler)
