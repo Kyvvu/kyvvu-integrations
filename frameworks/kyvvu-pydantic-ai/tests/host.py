@@ -1,0 +1,50 @@
+"""Deterministic real Pydantic AI execution for capture replay."""
+from pathlib import Path
+from typing import Any
+from unittest.mock import Mock
+
+from kyvvu_engine import Behavior, KyvvuRunner
+from pydantic_ai import Agent
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from kyvvu_pydantic_ai import KyvvuCapability
+
+
+def replay(case: dict[str, Any], path: Path) -> list[Behavior]:
+    data = case['input']
+    runner = Mock(spec=KyvvuRunner)
+    actions: list[Behavior] = []
+    runner.evaluate.side_effect = lambda action, context: actions.append(action)
+    runner.record.side_effect = lambda action: actions.append(action)
+    capability = KyvvuCapability(runner=runner, template_path=path)
+
+    def model_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if data.get('model_error'):
+            raise RuntimeError('model failed')
+        if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
+            return ModelResponse(parts=[TextPart('done')])
+        return ModelResponse(parts=[ToolCallPart('local_tool', data.get('args', {'value': 'hello'}),
+                                                tool_call_id='call-1')])
+
+    agent = Agent(FunctionModel(model_fn), capabilities=[capability])
+
+    @agent.tool_plain
+    def local_tool(value: str) -> str:
+        if data.get('tool_error'):
+            raise ValueError('tool failed')
+        return value
+
+    from pydantic_ai.tools import DeferredToolResults
+    if data.get('approved'):
+        history: list[ModelMessage] = [
+            ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'hello'}, tool_call_id='call-1')]),
+        ]
+        agent.run_sync(message_history=history, deferred_tool_results=DeferredToolResults(approvals={'call-1': True}))
+    else:
+        try:
+            agent.run_sync('local probe')
+        except (ValueError, RuntimeError):
+            if not (data.get('tool_error') or data.get('model_error')):
+                raise
+    return actions

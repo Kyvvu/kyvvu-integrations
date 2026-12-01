@@ -1,0 +1,33 @@
+# kyvvu-pydantic-ai
+
+<!-- BEGIN GENERATED STATUS -->
+Status: **contributed** ([suite results](../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
+Policy enforcement for Pydantic AI runs, model requests and function tools.
+
+Install `kyvvu-pydantic-ai==0.1.0`, then add `KyvvuCapability(policy_file="manifest.yaml")`
+to `Agent(capabilities=[capability])`. Call `capability.close()` after its runs.
+A supplied `runner=` remains owned by the application.
+
+Run the deterministic example from the repository root:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offline.py
+```
+
+It runs a safe tool and blocks a forbidden tool before its body executes.
+Local mode requires no credentials or network. For platform configuration,
+obtain a key using `kyvvu connect`, supply `KV_API_KEY` or `Config(api_key=...)`,
+then explicitly `register(config)` and assign policies on the platform.
+Registration assigns no manifest. The engine owns all platform calls and traces.
+
+See [the integration guide](docs/index.md) for coverage, native tool approval,
+version support and limitations, and [event evidence](events/README.md) for the
+reviewed upstream catalogue and capture procedure. See [the agent skill](skill/SKILL.md)
+for a complete offline probe. Custom templates are loaded with `template_path=`;
+classification belongs entirely in the packaged format-2 template.
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-pydantic-ai pytest tests/ -q
+```

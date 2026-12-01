@@ -490,3 +490,11 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | tainted_path_block/secret-then-outbound-network.yaml | passed |
 | usage_budget/decisions.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
+
+## pydantic-ai
+
+Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+
+| Case | Result |
+| --- | --- |
+| — | No conformance evidence produced. |

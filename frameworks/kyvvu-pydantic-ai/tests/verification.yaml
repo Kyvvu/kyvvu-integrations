@@ -1,0 +1,13 @@
+steps:
+  10:
+    - tests/test_native.py::test_block_before_body
+    - tests/test_native.py::test_model_block_prevents_provider_call
+    - tests/test_native.py::test_warning_is_visible_and_body_runs
+    - tests/test_native.py::test_native_gate_defers_and_resumes
+    - tests/test_native.py::test_streamed_run_is_governed
+  11:
+    - tests/test_native.py::test_concurrent_runs_keep_separate_tasks_and_settle_errors
+    - tests/test_native.py::test_failure_settles_intent_and_closes_task
+missing_evidence:
+  5: Local policies are tested; a complete platform/local policy-mode acceptance suite is not supplied.
+  8: Static engine ownership is checked; exported-trace acceptance evidence is not supplied.

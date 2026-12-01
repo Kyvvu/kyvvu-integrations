@@ -18,7 +18,7 @@ def test_workspace_contains_every_package_and_only_the_external_engine():
     assert not (ROOT / 'kyvvu-engine').exists()
     expected = {
         'kyvvu', 'kyvvu-langchain', 'kyvvu-langgraph', 'kyvvu-crewai',
-        'kyvvu-claude', 'kyvvu-acs', 'kyvvu-templates', 'kyvvu-integration-tests',
+        'kyvvu-claude', 'kyvvu-acs', 'kyvvu-templates', 'kyvvu-integration-tests', 'kyvvu-pydantic-ai',
     }
     projects = {
         tomllib.loads(path.read_text())['project']['name']

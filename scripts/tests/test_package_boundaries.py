@@ -21,6 +21,7 @@ INTEGRATIONS = {
     "kyvvu-crewai",
     "kyvvu-claude",
     "kyvvu-acs",
+    "kyvvu-pydantic-ai",
 }
 ALLOWED = {
     # Test-only factory utility composes capture drivers, never the CLI.

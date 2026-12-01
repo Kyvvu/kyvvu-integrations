@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=84", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kyvvu-pydantic-ai"
+version = "0.1.0"
+requires-python = ">=3.11"
+readme = "README.md"
+license = {file = "LICENSE"}
+dependencies = ["pydantic-ai-slim>=2.77.0,<2.78.0", "kyvvu-engine>=2.0.0,<3.0.0", "kyvvu-templates>=1.3.0,<2.0.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "mypy>=1", "ruff>=0.16", "types-PyYAML>=6"]
+test = ["kyvvu-integration-tests>=0.1,<0.2"]
+
+[project.entry-points."kyvvu.templates"]
+pydantic-ai = "kyvvu_pydantic_ai.templates:template"
+
+[tool.setuptools.packages.find]
+include = ["kyvvu_pydantic_ai", "kyvvu_pydantic_ai.*"]
+
+[tool.setuptools.package-data]
+kyvvu_pydantic_ai = ["py.typed", "templates/*.yaml", "manifests/*.yaml"]
+
+[tool.uv.sources]
+kyvvu-templates = { workspace = true }
+kyvvu-integration-tests = { workspace = true }
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
