@@ -160,3 +160,5 @@ still replay each excluded fixture and verify its exact earlier veto, body
 suppression and engine exports. See the generated `CONFORMANCE.md` CrewAI
 sequence applicability review for the per-case investigation and driver-context
 fix. New cases receive the strict checker without a default exclusion.
+
+[Documentation](https://docs.kyvvu.com/)

@@ -31,3 +31,5 @@ classification belongs entirely in the packaged format-2 template.
 ```sh
 uv run --no-sync --directory frameworks/kyvvu-pydantic-ai pytest tests/ -q
 ```
+
+[Documentation](https://docs.kyvvu.com/)
