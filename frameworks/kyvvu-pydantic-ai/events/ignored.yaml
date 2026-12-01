@@ -1,0 +1,129 @@
+ignored:
+  before_run: Not independently emitted; run lifecycle and final model/tool dispatch
+    are the selected contexts.
+  after_run: Not independently emitted; run lifecycle and final model/tool dispatch
+    are the selected contexts.
+  on_run_error: Not independently emitted. Recovery can return success; a run-local
+    hard-denial marker forces task.error and re-raises the denial.
+  wrap_node_run: Not independently emitted; run lifecycle and final model/tool dispatch
+    are the selected contexts.
+  before_node_run: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  after_node_run: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  on_node_run_error: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  before_model_request: Not independently emitted. It may replace messages/settings;
+    model dispatch captures the request after mutation hooks.
+  prepare_model_request: Not independently emitted. Per-attempt changes are captured
+    by the final model dispatch guard.
+  after_model_request: The corresponding wrapper settles its pending intent with
+    result/error; not an independent context.
+  on_model_request_error: Recovery is not an authorization boundary. Final dispatch
+    records failures; hard denials survive recovered responses through the run-local
+    marker.
+  wrap_tool_validate: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  before_tool_validate: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  after_tool_validate: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  on_tool_validate_error: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  before_tool_execute: Not independently emitted. It may replace arguments; the
+    toolset dispatch guard authorizes the final arguments.
+  after_tool_execute: The corresponding wrapper settles its pending intent with
+    result/error; not an independent context.
+  on_tool_execute_error: Recovery is not an authorization boundary. Final dispatch
+    records failures; hard denials survive recovered results through the run-local
+    marker.
+  wrap_output_validate: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  before_output_validate: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  after_output_validate: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  on_output_validate_error: 'Not subscribed: output validation, preparation and
+    output functions are outside the function-tool execution surface.'
+  wrap_output_process: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  before_output_process: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  after_output_process: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  on_output_process_error: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  prepare_tools: Not independently emitted; run lifecycle and final model/tool dispatch
+    are the selected contexts.
+  prepare_output_tools: 'Not subscribed: output validation, preparation and output
+    functions are outside the function-tool execution surface.'
+  handle_deferred_tool_calls: Not independently emitted; run lifecycle and final
+    model/tool dispatch are the selected contexts.
+  wrap_run_event_stream: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  compact_history: 'Not subscribed: internal compaction operations are not separately
+    governed.'
+  on_event: Not independently emitted; run lifecycle and final model/tool dispatch
+    are the selected contexts.
+  resolve_model_id: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+  for_agent: Configuration/binding only; creates no AAG action. for_run supplies
+    isolated task state.
+  for_run: Configuration/binding only; creates no AAG action. for_run supplies isolated
+    task state.
+  PartStartEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  PartDeltaEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  PartEndEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  FinalResultEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  EnqueuedMessagesEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  FunctionToolCallEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  FunctionToolResultEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  ToolAvailabilityDeltaEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  CapabilityLoadDeltaEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  ModelSettingsDeltaEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  OutputToolCallEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  OutputToolResultEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  DeferredToolRequestsEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  DeferredToolResultsEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  CompactionStartEvent: 'Not subscribed: stream notifications overlap execution
+    wrappers or carry application-defined data; they are not authorization boundaries.'
+  CompactionEndEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  RealtimeTurnCompleteEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeInputSpeechStartEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeInputSpeechEndEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeOutputSpeechStartEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeOutputSpeechEndEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeResponseInterruptedEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeInputTranscriptionErrorEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeSessionReconnectEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  RealtimeSessionErrorEvent: Realtime sessions are unsupported; no subscription
+    or enforcement on this surface.
+  CustomEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  CapabilityEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+  AgentRunResultEvent: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'

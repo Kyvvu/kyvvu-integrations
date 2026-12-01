@@ -1,0 +1,1072 @@
+version: 1
+sources:
+- &id001
+  url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+  version: 2.77.0
+- &id002
+  url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/capabilities/abstract.py
+  version: 2.77.0
+- &id003
+  url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+  version: 2.77.0
+- &id004
+  url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/run.py
+  version: 2.77.0
+events:
+- name: wrap_run
+  rules:
+  - run-start
+  source: *id001
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  description: Encloses the complete run; authorization occurs before invoking the
+    handler.
+- name: before_run
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  description: Runs inside the run wrapper before the run body.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: after_run
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - result
+  description: Runs after successful execution or recovered failure; effects already
+    happened.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: on_run_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - error
+  description: Receives an unrecovered core run error; returning recovers it.
+  not_capturable: Not independently emitted. Recovery can return success; a run-local
+    hard-denial marker forces task.error and re-raises the denial.
+- name: wrap_node_run
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - node
+  description: Encloses a graph node; streaming final nodes have the documented exception.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: before_node_run
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - node
+  description: Receives a node before execution; may replace it.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: after_node_run
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - node
+  - result
+  description: Receives the next node after execution or recovery; skipped on cancellation.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: on_node_run_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - node
+  - error
+  description: Receives a core node failure; returning recovers it.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: wrap_model_request
+  rules:
+  - model-request
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - request_context.model
+  - request_context.messages
+  - request_context.model_settings
+  - request_context.streaming
+  - request_context.attempt
+  description: Encloses logical model requests. Its context is captured at each
+    final model dispatch, after before/prepare hooks and outer model wrappers; short-circuited
+    requests have no provider dispatch action.
+- name: before_model_request
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - request_context.model
+  - request_context.messages
+  - request_context.model_settings
+  - request_context.streaming
+  - request_context.attempt
+  description: Receives the request once per logical step, before attempts.
+  not_capturable: Not independently emitted. It may replace messages/settings; model
+    dispatch captures the request after mutation hooks.
+- name: prepare_model_request
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - request_context.model
+  - request_context.messages
+  - request_context.model_settings
+  - request_context.streaming
+  - request_context.attempt
+  description: Receives the selected serving model before each individual attempt.
+  not_capturable: Not independently emitted. Per-attempt changes are captured by
+    the final model dispatch guard.
+- name: after_model_request
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - request_context.model
+  - request_context.messages
+  - request_context.model_settings
+  - request_context.streaming
+  - request_context.attempt
+  - response
+  description: Receives a model response after an attempt; request has already run.
+  not_capturable: The corresponding wrapper settles its pending intent with result/error;
+    not an independent context.
+- name: on_model_request_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - request_context.model
+  - request_context.messages
+  - request_context.model_settings
+  - request_context.streaming
+  - request_context.attempt
+  - error
+  description: Receives an attempt failure; returning supplies a recovered response.
+  not_capturable: Recovery is not an authorization boundary. Final dispatch records
+    failures; hard denials survive recovered responses through the run-local marker.
+- name: wrap_tool_validate
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  description: Encloses parsing and validation of tool arguments before execution.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: before_tool_validate
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  description: Receives raw arguments before parsing; cannot defer unvalidated arguments.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: after_tool_validate
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  description: Receives validated arguments before execution; can defer the call.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: on_tool_validate_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  - error
+  description: Receives argument validation failures, including retry requests.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: wrap_tool_execute
+  rules:
+  - tool-execute
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  description: Encloses validated tool execution. Its original call/definition are
+    retained; authorization occurs at toolset dispatch with final arguments, after
+    before hooks and outer toolset wrappers.
+- name: before_tool_execute
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  description: Receives validated arguments immediately before tool execution; can
+    defer.
+  not_capturable: Not independently emitted. It may replace arguments; the toolset
+    dispatch guard authorizes the final arguments.
+- name: after_tool_execute
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  - result
+  description: Receives the tool result after the function has run; cannot undo side
+    effects.
+  not_capturable: The corresponding wrapper settles its pending intent with result/error;
+    not an independent context.
+- name: on_tool_execute_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - call.tool_name
+  - call.args
+  - call.tool_call_id
+  - tool_def.name
+  - tool_def.parameters_json_schema
+  - args
+  - error
+  description: Receives an ordinary core execution error; retry control flow bypasses
+    it.
+  not_capturable: Recovery is not an authorization boundary. Final dispatch records
+    failures; hard denials survive recovered results through the run-local marker.
+- name: wrap_output_validate
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  description: Encloses structured output validation; may run repeatedly during streaming.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: before_output_validate
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  description: Receives raw structured output before parsing; absent for plain text
+    and images.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: after_output_validate
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  description: Receives the parsed semantic output, rather than always a dictionary.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: on_output_validate_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  - error
+  description: Receives a structured output validation error; may recover or request
+    retry.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: wrap_output_process
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  description: Encloses processing of validated output, including an output function.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: before_output_process
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  description: Receives validated semantic output before extraction or output function
+    execution.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: after_output_process
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  description: Receives output after processing; an output function has already executed.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: on_output_process_error
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - output_context
+  - output
+  - error
+  description: Receives a core output processing error; may recover or propagate.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: prepare_tools
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - tool_defs
+  description: Receives function tool definitions before sending them to the model.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: prepare_output_tools
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - tool_defs
+  description: Receives output tool definitions before the model request.
+  not_capturable: 'Not subscribed: output validation, preparation and output functions
+    are outside the function-tool execution surface.'
+- name: handle_deferred_tool_calls
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - requests
+  description: Receives remaining validated deferred calls for inline resolution.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: wrap_run_event_stream
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  description: Wraps consumer-visible events; transformations do not alter execution
+    or history.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: compact_history
+  rules: []
+  source: *id002
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - request
+  description: Optional history compaction callback after request preparation; may
+    perform model I/O.
+  not_capturable: 'Not subscribed: internal compaction operations are not separately
+    governed.'
+- name: on_event
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/capabilities/abstract.py
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - event
+  description: Receives each emitted event before consumer stream transformations;
+    dispatches typed listeners.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: resolve_model_id
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/capabilities/abstract.py
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  - model_id
+  description: Resolves a selected model identifier with run dependencies before model
+    request execution.
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
+- name: for_agent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/capabilities/abstract.py
+    version: 2.77.0
+  payload_fields:
+  - agent
+  description: Capability binding callback once agent configuration is available.
+  not_capturable: Configuration/binding only; creates no AAG action. for_run supplies
+    isolated task state.
+- name: for_run
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/capabilities/abstract.py
+    version: 2.77.0
+  payload_fields:
+  - ctx.prompt
+  - ctx.tool_call_approved
+  description: Capability binding callback once per run before execution hooks; returns
+    isolated state.
+  not_capturable: Configuration/binding only; creates no AAG action. for_run supplies
+    isolated task state.
+- name: PartStartEvent
+  rules: []
+  source: *id003
+  payload_fields:
+  - index
+  - part
+  - previous_part_kind
+  - canonical_system
+  - origin
+  - event_kind
+  - part.content
+  - part.id
+  - part.provider_name
+  - part.provider_details
+  - part.citations
+  - part.part_kind
+  - part.tool_name
+  - part.args
+  - part.tool_call_id
+  - part.tool_kind
+  - part.ui_visibility
+  - part.metadata
+  - part.timestamp
+  - part.outcome
+  - part.signature
+  - part.speaker
+  - part.transcript
+  - part.audio
+  - part.interrupted_at_ms
+  - part.timestamps
+  description: Begins a streamed response part; not a pre-execution authorization
+    boundary.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: PartDeltaEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - index
+  - delta
+  - origin
+  - event_kind
+  - delta.content_delta
+  - delta.provider_name
+  - delta.provider_details
+  - delta.citations_delta
+  - delta.part_delta_kind
+  - delta.signature_delta
+  - delta.tool_name_delta
+  - delta.args_delta
+  - delta.tool_call_id
+  - delta.speaker
+  - delta.transcript_delta
+  - delta.transcript
+  - delta.audio_chunk
+  - delta.timestamps
+  description: Carries an incremental change to a streamed response part.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: PartEndEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - index
+  - part
+  - next_part_kind
+  - canonical_system
+  - origin
+  - event_kind
+  - part.content
+  - part.id
+  - part.provider_name
+  - part.provider_details
+  - part.citations
+  - part.part_kind
+  - part.tool_name
+  - part.args
+  - part.tool_call_id
+  - part.tool_kind
+  - part.ui_visibility
+  - part.metadata
+  - part.timestamp
+  - part.outcome
+  - part.signature
+  - part.speaker
+  - part.transcript
+  - part.audio
+  - part.interrupted_at_ms
+  - part.timestamps
+  description: Completes a streamed response part after it was emitted.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: FinalResultEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - tool_name
+  - tool_call_id
+  - origin
+  - event_kind
+  description: Signals that a potential final output was identified; not the final
+    run result.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: EnqueuedMessagesEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - enqueue_id
+  - messages
+  - parts
+  - event_kind
+  description: Reports queued messages entering persistent run history.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: FunctionToolCallEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - args_valid
+  - event_kind
+  - part.tool_name
+  - part.args
+  - part.tool_call_id
+  - part.tool_kind
+  - part.ui_visibility
+  - part.id
+  - part.provider_name
+  - part.provider_details
+  - part.part_kind
+  description: Reports a function call selected for execution; use execution wrappers
+    for enforcement.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: FunctionToolResultEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - content
+  - event_kind
+  - part.tool_name
+  - part.content
+  - part.tool_call_id
+  - part.tool_kind
+  - part.ui_visibility
+  - part.metadata
+  - part.timestamp
+  - part.outcome
+  - part.retry
+  - part.part_kind
+  description: Reports a function tool result after execution.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: ToolAvailabilityDeltaEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - event_kind
+  - part.tools_added
+  - part.tool_call_id
+  - part.part_kind
+  description: Reports changes in tools available to the run.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: CapabilityLoadDeltaEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - event_kind
+  - part.loaded
+  - part.tool_call_id
+  - part.part_kind
+  description: Reports changes in loaded capabilities.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: ModelSettingsDeltaEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - event_kind
+  - part.settings
+  - part.top_level
+  - part.part_kind
+  description: Reports changes to model settings.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: OutputToolCallEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - args_valid
+  - event_kind
+  - part.tool_name
+  - part.args
+  - part.tool_call_id
+  - part.tool_kind
+  - part.ui_visibility
+  - part.id
+  - part.provider_name
+  - part.provider_details
+  - part.part_kind
+  description: Reports structured output tool arguments, distinct from function tools.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: OutputToolResultEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - part
+  - event_kind
+  - part.tool_name
+  - part.content
+  - part.tool_call_id
+  - part.tool_kind
+  - part.ui_visibility
+  - part.metadata
+  - part.timestamp
+  - part.outcome
+  - part.retry
+  - part.part_kind
+  description: Reports a processed structured output tool result.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: DeferredToolRequestsEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - requests
+  - event_kind
+  - requests.calls
+  - requests.approvals
+  - requests.metadata
+  description: Reports validated calls awaiting approval or external execution.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: DeferredToolResultsEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - results
+  - event_kind
+  - results.calls
+  - results.approvals
+  - results.metadata
+  description: Reports supplied results or approvals for deferred calls.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: CompactionStartEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - reason
+  - model_name
+  - provider_name
+  - messages_before
+  - focus
+  - tokens_before
+  - cancelled
+  - cancel_reason
+  - event_kind
+  description: Reports the start of history compaction.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: CompactionEndEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - record
+  - tokens_before
+  - summary_tokens
+  - usage
+  - event_kind
+  - record.part
+  - record.handler
+  - record.reason
+  - record.model_name
+  - record.provider_name
+  - record.messages_before
+  - record.messages_after
+  - record.kept_from
+  - record.part_message_index
+  - record.part_index
+  - record.replaced
+  - record.metadata
+  - usage.input_tokens
+  - usage.cache_write_tokens
+  - usage.cache_write_1h_tokens
+  - usage.cache_read_tokens
+  - usage.output_tokens
+  - usage.unmeasured_requests
+  - usage.output_reasoning_tokens
+  - usage.input_audio_tokens
+  - usage.cache_audio_read_tokens
+  - usage.output_audio_tokens
+  - usage.audio_seconds
+  - usage.details
+  - usage.cost
+  description: Reports completed history compaction.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: RealtimeTurnCompleteEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeTurnCompleteEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeInputSpeechStartEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - item_id
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeInputSpeechStartEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeInputSpeechEndEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - item_id
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeInputSpeechEndEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeOutputSpeechStartEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeOutputSpeechStartEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeOutputSpeechEndEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeOutputSpeechEndEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeResponseInterruptedEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeResponseInterruptedEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeInputTranscriptionErrorEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - message
+  - type
+  - code
+  - item_id
+  - content_index
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeInputTranscriptionErrorEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeSessionReconnectEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - state_restored
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeSessionReconnectEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: RealtimeSessionErrorEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - message
+  - type
+  - code
+  - recoverable
+  - event_kind
+  description: 'Optional realtime session notification: RealtimeSessionErrorEvent.
+    Observational; realtime is outside this integration support.'
+  not_capturable: Realtime sessions are unsupported; no subscription or enforcement
+    on this surface.
+- name: CustomEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - name
+  - tool_call_id
+  - tool_name
+  - event_kind
+  description: Application-defined event payload; no fixed semantic meaning.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: CapabilityEvent
+  rules: []
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/pydantic_ai_slim/pydantic_ai/messages.py
+    version: 2.77.0
+  payload_fields:
+  - kind
+  - capability_id
+  - tool_call_id
+  - tool_name
+  - event_kind
+  description: Capability-defined payload, including immediate decision events; no
+    fixed meaning.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: AgentRunResultEvent
+  rules: []
+  source: *id004
+  payload_fields:
+  - result
+  - event_kind
+  - result.output
+  - result.usage
+  description: Carries the final run result after the run has finished.
+  not_capturable: 'Not subscribed: stream notifications overlap execution wrappers
+    or carry application-defined data; they are not authorization boundaries.'
+- name: run_finished
+  rules:
+  - run-end
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - result
+  description: Synthetic context from wrap_run handler returning successfully; result
+    is its output.
+- name: run_failed
+  rules:
+  - run-error
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - error
+  - error_type
+  description: Synthetic context from wrap_run handler raising, including cancellation;
+    original error is re-raised.
+- name: tool_approval
+  rules:
+  - tool-approval
+  source:
+    url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md
+    version: 2.77.0
+  payload_fields:
+  - call.tool_name
+  - call.tool_call_id
+  - approved
+  description: Synthetic context from a validated native resumed call with ctx.tool_call_approved
+    exactly True. This is application-supplied approval provenance, not inferred from
+    a model message.
