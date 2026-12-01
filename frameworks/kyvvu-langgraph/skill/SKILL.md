@@ -1,3 +1,147 @@
-# langgraph
+---
+name: langgraph
+description: Add Kyvvu policy enforcement to LangGraph projects; prove a local block
+  before connecting to the platform.
+kind: framework
+framework: LangGraph
+recognition:
+  dependencies:
+  - langgraph
+  imports:
+  - langgraph.graph
+  patterns:
+  - StateGraph
+  - ToolNode
+  - graph.compile
+---
 
-Placeholder: #1070 authors the coding-agent skill content.
+# Add Kyvvu to LangGraph
+
+## Recognise the project
+
+Look for the `langgraph` dependency, `StateGraph` or `ToolNode` imports and compiled
+graphs invoked with a state object.
+
+## Install
+
+Install the PyPI release package in the project environment. The version below is the
+release version; until publication it may not be available on PyPI.
+
+```sh
+uv pip install kyvvu-langgraph==2.0.0
+```
+
+## Make the first local step block
+
+Import `KyvvuLangGraphHandler` from `kyvvu_langgraph` and pass it in the compiled graph
+invocation callbacks. Forward `RunnableConfig` from nodes to tool invocations. Classify
+read and write tools on the client so the manifest can block a write.
+
+This complete local probe shows the integration points using the packaged example
+manifest. Save it as a Python file and run it in the installed environment. It needs no
+model account or API key.
+
+```python
+"""Run a real LangGraph graph locally; block a write before its body runs."""
+from importlib import resources
+from typing import TypedDict
+
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
+from langgraph.graph import END, START, StateGraph
+
+from kyvvu import Kyvvu, KyvvuBlockedError
+from kyvvu_langgraph import KyvvuLangGraphHandler
+
+
+class State(TypedDict):
+    value: str
+
+
+def run() -> list[str]:
+    """Return executed tool names; the write must never appear."""
+    executed: list[str] = []
+
+    @tool
+    def read_record() -> str:
+        """Read a local record."""
+        executed.append("read_record")
+        return "local record"
+
+    @tool
+    def write_record() -> str:
+        """Write a local record."""
+        executed.append("write_record")
+        return "written"
+
+    manifest = resources.files("kyvvu_langgraph") / "manifests/example.yaml"
+    client = Kyvvu(
+        framework="langgraph",
+        api_key="", agent_id="offline-langgraph",
+        policy_file=str(manifest), log_location="none",
+        read_only_tools=["read_record"], write_tools=["write_record"],
+    )
+    handler = KyvvuLangGraphHandler(client)
+
+    def read(state: State, config: RunnableConfig) -> State:
+        return {"value": read_record.invoke({}, config=config)}
+
+    def write(state: State, config: RunnableConfig) -> State:
+        return {"value": write_record.invoke({}, config=config)}
+
+    graph = StateGraph(State)
+    graph.add_node("read", read)
+    graph.add_node("write", write)
+    graph.add_edge(START, "read")
+    graph.add_edge("read", "write")
+    graph.add_edge("write", END)
+    try:
+        graph.compile().invoke({"value": ""}, config={"callbacks": [handler]})
+    except KyvvuBlockedError:
+        print("ALLOWED: read_record")
+        print("BLOCKED: write_record (body did not run)")
+    else:
+        raise AssertionError("the example manifest must block the write")
+    if executed != ["read_record"]:
+        raise AssertionError(f"unexpected tool execution: {executed}")
+    return executed
+
+
+if __name__ == "__main__":
+    run()
+```
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-langgraph python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-langgraph pytest tests/ -q
+```
+
+Expect `ALLOWED: read_record` and `BLOCKED: write_record (body did not run)`. The
+manifest blocks resource writes. The example asserts that only the allowed body ran.
+
+## Move to the platform
+
+Use the separately installed host CLI command `kyvvu connect` to obtain an agent API
+key. Supply it through `KV_API_KEY` from your environment or secret manager. The default
+API URL is `https://platform.kyvvu.com`. Registration does not assign a manifest: select
+policies for the registered agent in the platform.
+
+For the client in the probe, remove the explicit empty `api_key`, local `agent_id`,
+`policy_file` and `log_location="none"`. Let the engine read `KV_API_KEY`, use a stable
+`agent_key`, and call `client.register_agent(name="Project agent")` before starting work. Keep the
+same decorators, handler or listener. Registration returns the platform agent identity.
+Re-run a controlled allowed and blocked step against the assigned policies.
+
+## Boundaries
+
+Never add a dependency on or import `kyvvu-cli` inside this integration, including its
+tests. The host CLI is optional operator tooling; integrations use the engine and expose
+plain diagnostic data. Never put secrets in source code, manifests, example output or
+committed settings. Do not copy the CLI credential file into an integration. Keep policy
+evaluation before the action body and propagate a block instead of catching it and
+continuing. The bundled manifest is a first enforcement check; review policies and host
+event coverage for the real project.

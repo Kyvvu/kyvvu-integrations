@@ -224,3 +224,19 @@ def test_release_regression_updates_badges_while_candidate_stays_separate(tmp_pa
     else:
         assert '**contributed**' in page.read_text()
         assert '| contributed | 2.1.0 |' in (tmp_path / 'STATUS.md').read_text()
+
+
+def test_a_parametrized_step_passes_only_when_every_variant_passes():
+    from kyvvu_integration_tests.reporting import Evidence
+
+    passing = Evidence()
+    passing.record('Test::test_step_6_example_runs_offline[example]', 'passed', '')
+    passing.record('Test::test_step_6_example_runs_offline[skill]', 'passed', '')
+    passing.require(['test_step_6_example_runs_offline'])
+    assert passing.steps == {6: []}
+
+    failing = Evidence()
+    failing.record('Test::test_step_6_example_runs_offline[example]', 'passed', '')
+    failing.record('Test::test_step_6_example_runs_offline[skill]', 'failed', 'blocked')
+    failing.require(['test_step_6_example_runs_offline'])
+    assert any('required test did not pass' in m for m in failing.steps[6])

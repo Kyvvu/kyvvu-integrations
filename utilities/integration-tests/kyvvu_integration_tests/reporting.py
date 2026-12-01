@@ -15,15 +15,17 @@ import pytest
 class Evidence:
     steps: dict[int, list[str]] = field(default_factory=dict)
     passed: set[str] = field(default_factory=set)
+    # A parametrized test passes only when none of its variants failed.
+    not_passed: set[str] = field(default_factory=set)
 
     def require(self, names: list[str]) -> None:
         for name in names:
-            if name not in self.passed:
+            if name not in self.passed or name in self.not_passed:
                 self.record(name, "missing", f"required test did not pass: {name}")
 
     def record(self, node: str, outcome: str, detail: str) -> None:
-        if outcome == "passed":
-            self.passed.add(node.rsplit("::", 1)[-1])
+        test = node.rsplit("::", 1)[-1].split("[", 1)[0]
+        (self.passed if outcome == "passed" else self.not_passed).add(test)
         match = re.search(r"test_step_(\d+)_", node)
         if not match:
             return

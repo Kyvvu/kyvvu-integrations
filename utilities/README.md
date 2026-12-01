@@ -40,7 +40,7 @@ One package holds one integration:
 
 `integration.yaml` declares `name`, `kind` (`framework` or `agent`),
 `supported_versions` (upstream product to version range), and `certified`
-(a boolean, initially `false`). **Nothing else declares the kind.** A
+(a boolean, initially `false`). **Nothing else independently declares the kind; skill front matter repeats it for downloads.** A
 framework integration imports the engine into the host process. An agent
 integration calls a separate `kyvvu-serve` process alongside the host.
 
@@ -58,7 +58,7 @@ identity `claude-code`. Preserve these existing public names.
 | `events/` | Event catalogue, captured fixtures, and ignored events with a reason per event. The YAML evidence format is defined below. |
 | `examples/offline.py` | Offline, no account, packaged manifest; an allowed step and a blocked step whose body never runs. |
 | `docs/index.md` | The six sections below; coverage is generated. Coverage markers are checked by the shared suite. |
-| `skill/SKILL.md` | Reserved for the coding-agent skill authored in the integration-skills work. |
+| `skill/SKILL.md` | Coding-agent instructions: recognition, release install, local block, tests and platform setup. |
 | `tests/` | Package behaviour tests and, the shared suite from test extras. |
 
 Agent integrations also provide:
@@ -326,3 +326,29 @@ integrations can set `certified: true`, with current-head Kyvvu owner approval.
 Engine source conformance files are read from the exact root uv source pin;
 there is no vendored copy to drift. Set `KYVVU_ENGINE_SOURCE` to a checkout of
 that exact commit when the uv Git cache is elsewhere.
+
+## Skills consumed by the documentation site
+
+The site importer consumes `integration.yaml`, `docs/index.md` and `skill/SKILL.md`
+from a pinned integration release. In addition to the factory fields, metadata
+supplies a `framework` or `agent` display name (matching `kind`) and a
+`recognition` mapping describing dependencies, imports, files or code patterns.
+The site uses that mapping in its machine-readable skill index.
+
+Each skill starts with YAML front matter containing `name`, `description`,
+`kind`, the matching `framework` or `agent`, and the same `recognition` mapping.
+Use Markdown only: no raw HTML, fence attributes, private links or issue numbers.
+Public instructions contain no secrets. The site sanitizes contributed content
+and adds its own source notice; contribution instructions do not override the
+consuming agent's policies.
+
+Skills explain the smallest integration change, install the PyPI release version,
+prove a first local block with the packaged manifest, name the checkout example
+and test commands, and explain platform setup through `kyvvu connect`. Framework
+Python fences are complete offline probes. Agent skills use their actual setup
+or serve commands and the offline hook replay. Never import the host CLI to test
+these instructions. The shared `IntegrationTests` suite checks every integration's
+skill metadata, release install, checkout commands, console entry points and
+flags; it executes framework Python fences with network access denied and runs
+agent replay examples. Console flags are checked against the installed command's
+help; existing setup tests exercise configuration and mocked registration.

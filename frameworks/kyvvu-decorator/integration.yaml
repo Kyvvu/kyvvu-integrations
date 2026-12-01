@@ -1,5 +1,16 @@
 name: decorator
 kind: framework
 supported_versions:
-  python: ">=3.11"
+  python: '>=3.11'
 certified: false
+framework: Python decorators
+recognition:
+  dependencies:
+  - kyvvu
+  files:
+  - pyproject.toml
+  imports:
+  - kyvvu
+  patterns:
+  - '@client.step'
+  - def tool
