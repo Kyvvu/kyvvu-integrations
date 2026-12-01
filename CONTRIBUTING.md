@@ -35,8 +35,9 @@ CI supplies it through `scripts/git-askpass.sh` only when Git requests credentia
 Do not put credentials in the source URL or lockfile. Fork pull requests cannot
 read this secret; a maintainer must run their checks in a trusted branch after
 review. The publishing workflow builds packages without resolving the private
-runtime dependency. Configure the PyPI/TestPyPI environments and trusted
-publishers before the first tag release.
+runtime dependency. Publishing to PyPI stays closed until the repository variable
+`PYPI_PUBLISH_ENABLED` is `true`; until then a tag push fails before uploading, and
+release candidates go to TestPyPI through a manual dispatch.
 
 `python3 scripts/test-integrations-release.py CHECKOUT ENGINE_WHEEL` checks every
 integration against a release engine wheel and restores the source manifest and
