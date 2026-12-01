@@ -145,3 +145,28 @@ def test_proposer_handles_colliding_rule_ids_and_no_pending_events(tmp_path: Pat
     empty = tmp_path / "empty.yaml"
     assert run_tool("propose", package, "--output", empty).returncode == 0
     assert yaml.safe_load(empty.read_text())["rules"] == []
+
+
+@pytest.mark.parametrize(("name", "kind", "warning"), [
+    ("wrap_run", "step.unknown", "review: lifecycle"),
+    ("run", "step.unknown", "review: lifecycle"),
+    ("tool_approval", "step.gate", "approval"),
+    ("approval_required", "step.gate", "approval"),
+    ("on_interrupt", "step.unknown", "review: lifecycle"),
+    ("on_gate", "step.gate", "approval"),
+])
+@pytest.mark.parametrize("payload", [{"messages": []}, {"command": "local"}])
+def test_proposer_reviews_lifecycle_and_approval_before_payload(
+    name: str, kind: str, warning: str, payload: dict[str, object],
+) -> None:
+    from kyvvu_integration_tests.propose import propose_event
+
+    rule, review = propose_event(
+        {"name": name, "rules": []},
+        [{"id": "capture", "event": name,
+          "context": {"event": name, **payload}}],
+        [], set(),
+    )
+    template = BehaviorTemplate({"name": "review", "format_version": 2, "rules": [rule]})
+    assert template.match({"event": name})["kind"] == kind
+    assert any(warning in item for item in review["warnings"])

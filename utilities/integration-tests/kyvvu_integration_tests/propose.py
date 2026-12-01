@@ -43,8 +43,15 @@ def field_paths(value: dict[str, Any], prefix: str = "") -> set[str]:
 
 
 def infer(name: str, fields: set[str]) -> tuple[dict[str, Any], str]:
+    named = tokens(name)
+    if named & {"approval", "approve", "gate"}:
+        return {"kind": "step.gate"}, "review: approval candidate; verify the native answer is bound to its call."
+    if named & {"run", "lifecycle", "interrupt", "interrupted", "resume", "session", "task"}:
+        return {"kind": "step.unknown"}, (
+            "review: lifecycle; verify task boundaries or settlement before proposing a step."
+        )
     # Prefer the named operation to incidental payload fields such as a file path.
-    for evidence, label in ((tokens(name), "event name"), (tokens(" ".join(sorted(fields))), "payload fields")):
+    for evidence, label in ((named, "event name"), (tokens(" ".join(sorted(fields))), "payload fields")):
         for hints, kind, verb in INFERENCES:
             overlap = evidence & hints
             if overlap:
@@ -87,7 +94,7 @@ def propose_event(
         warnings.append("No captured case; selector assumes context.event. Capture and verify before use.")
     if event.get("not_capturable"):
         warnings.append("Not independently capturable: " + event["not_capturable"])
-    if behavior["kind"] == "step.unknown":
+    if behavior["kind"] == "step.unknown" or reason.startswith("review:"):
         warnings.append(reason)
     # Only use a discriminator actually observed in every captured context.
     selectors = [key for key, value in (captures[0]["context"] if captures else {}).items()

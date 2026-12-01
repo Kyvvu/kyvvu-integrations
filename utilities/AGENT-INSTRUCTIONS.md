@@ -2,10 +2,13 @@
 
 This is the factory's coding-agent instruction document, rather than a skill.
 Read it together with [README.md](README.md), the selected skeleton, the shared
-suite in `integration-tests/kyvvu_integration_tests/suite.py` and the template
-format in `../shared/kyvvu-templates/README.md`. Run commands below from the
-repository root. The result is a package in the standard form, with reviewed
-event evidence and passing tests; passing tests alone does not certify it.
+suite in `utilities/integration-tests/kyvvu_integration_tests/suite.py` and the template
+format in `shared/kyvvu-templates/README.md`. Run commands below from the
+repository root. Checkout paths are repository-relative; `events/`, `tests/`,
+`examples/`, `docs/`, `skill/`, templates and manifests describe the package
+being authored. Markdown links are relative to this document. The result is a
+package in the standard form, with reviewed event evidence and passing tests;
+passing tests alone does not certify it.
 
 ## Start with the documented host surface
 
@@ -127,6 +130,16 @@ content. Do not read secrets or make external account calls to build fixtures.
     not call the template directly. Add package tests for enforcement and host
     edge cases. Verify template replacement changes the mapper's returned
     action, including properties. Follow TDD for behaviour changes.
+
+    Author checklist (guidance pending a product decision, not additional required
+    shared-suite steps): test with real host objects that:
+
+    - The arguments the host passes to the body after Kyvvu's check are the ones
+      evaluated by that check.
+    - A native approval is bound to its call (`max_steps_since_gate: 1`).
+    - Host recovery cannot turn a hard block into success.
+    - Capture failure or oversize keeps the action's kind or fails closed.
+
 15. Run `uv sync --all-packages --all-extras`. Packaging edits require
     `make lock`, `make lock-check` and `make version-check`. Run
     `python3 scripts/check-packages.py --package <distribution>` for isolated

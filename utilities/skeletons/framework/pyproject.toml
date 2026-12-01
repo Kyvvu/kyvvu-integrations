@@ -23,3 +23,7 @@ include = ["__module__", "__module__.*"]
 
 [tool.setuptools.package-data]
 __module__ = ["templates/*.yaml", "manifests/*.yaml"]
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
