@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.target || 'pypi' }}
     permissions:
-      id-token: write
+      contents: read
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -68,12 +68,15 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.12.5'
-      - name: Publish with PyPI trusted publishing
+      # Account-scoped API tokens until trusted publishers are configured on PyPI
+      # (planned after go-live); the token never reaches the build job.
+      - name: Publish to TestPyPI
+        if: (inputs.target || 'pypi') == 'testpypi'
         env:
-          TARGET: ${{ inputs.target || 'pypi' }}
-        run: |
-          if [[ "$TARGET" == testpypi ]]; then
-            uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple dist/*
-          else
-            uv publish --trusted-publishing always --check-url https://pypi.org/simple dist/*
-          fi
+          UV_PUBLISH_TOKEN: ${{ secrets.TEST_PYPI_TOKEN }}
+        run: uv publish --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple dist/*
+      - name: Publish to PyPI
+        if: (inputs.target || 'pypi') == 'pypi'
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
+        run: uv publish --check-url https://pypi.org/simple dist/*
