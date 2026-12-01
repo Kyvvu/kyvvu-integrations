@@ -160,3 +160,5 @@ Missing private modules or incompatible parser/compiler shapes fail closed with
 
 Apache License 2.0. See
 `LICENSE`, included in the distribution.
+
+[Documentation](https://docs.kyvvu.com/)

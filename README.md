@@ -74,4 +74,4 @@ except KyvvuBlockedError as exc:
 
 The three repositories work together: `kyvvu-engine` contains the engine and CLI; `kyvvu-integrations` contains integrations and templates; the hosted platform is developed separately. Integrations may depend on the engine and one another; the engine does not depend on integrations.
 
-Documentation: https://docs.kyvvu.com.
+[Documentation](https://docs.kyvvu.com/)
