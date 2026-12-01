@@ -31,8 +31,9 @@ from typing import Any
 from kyvvu_templates import limits
 from kyvvu_templates.bounded_regex import compile_pattern
 
-# Finds every {{ ... }} block (non-greedy so adjacent blocks work).
-_EXPR = compile_pattern(r"\{\{(.+?)\}\}")
+# Compile at use time so importing the package needs no private regex API.
+# Non-greedy matching keeps adjacent {{ ... }} blocks separate.
+_EXPR = r"\{\{(.+?)\}\}"
 
 _DEFAULT_SEP = " | default("
 _OMIT_SUFFIX = "| omit_empty"
@@ -53,7 +54,7 @@ def interpolate(template_str: str, context: dict[str, Any]) -> str:
         return template_str
     parts: list[str] = []
     start = size = 0
-    for match in _EXPR.finditer(template_str):
+    for match in compile_pattern(_EXPR).finditer(template_str):
         literal = template_str[start:match.start()]
         replacement = _resolve((match.group(1) or "").strip(), context)
         size += len(literal) + len(replacement)
@@ -116,7 +117,7 @@ def _interpolate_item(value: Any, context: dict[str, Any]) -> Any:
 
 def _is_omit_empty(value: str) -> bool:
     """True when *value* is exactly one ``{{ path | omit_empty }}`` expression."""
-    m = _EXPR.fullmatch(value.strip())
+    m = compile_pattern(_EXPR).fullmatch(value.strip())
     return m is not None and (m.group(1) or "").strip().endswith(_OMIT_SUFFIX)
 
 

@@ -1,9 +1,48 @@
 """The bounded regex subset preserves Python's observable matching semantics."""
 import re
+import subprocess
+import sys
+import textwrap
 
 import pytest
 
 from kyvvu_templates import BehaviorTemplate, TemplateError
+
+
+@pytest.mark.parametrize('module', ['re._parser', 're._compiler'])
+@pytest.mark.parametrize('failure', ['missing', 'incompatible'])
+def test_cold_import_with_unavailable_private_regex_api(module, failure):
+    script = textwrap.dedent('''
+        import importlib
+        import sys
+        from types import SimpleNamespace
+
+        original = importlib.import_module
+        def unavailable(name, *args, **kwargs):
+            if name == sys.argv[1]:
+                if sys.argv[2] == 'missing':
+                    raise ImportError('simulated unavailable private module')
+                return SimpleNamespace()
+            return original(name, *args, **kwargs)
+        importlib.import_module = unavailable
+
+        import kyvvu_templates
+        from kyvvu_templates.bounded_regex import compile_pattern
+        from kyvvu_templates.helpers import interpolate
+
+        for operation in (lambda: compile_pattern('cold-probe').search('cold-probe'),
+                          lambda: interpolate('{{ value }}', {'value': 'a'})):
+            try:
+                operation()
+            except kyvvu_templates.TemplateError as exc:
+                assert 'regex parser/compiler incompatibility' in str(exc), str(exc)
+            else:
+                raise AssertionError('regex use must fail closed')
+    ''')
+    result = subprocess.run(  # noqa: S603 - Fixed local script and interpreter, no external input.
+        [sys.executable, '-c', script, module, failure], capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def evaluate(expression, **raw):
@@ -15,6 +54,59 @@ def evaluate(expression, **raw):
     result = template.match(raw)
     assert result is not None
     return result['properties']['value']
+
+
+@pytest.mark.parametrize('expression,expected', [
+    ("search('a # (', 'a', 0, 64)", 'a'),
+    ("search('a # (', 'a', flags=64)", 'a'),
+    ("split('a # (', 'a', 0, 64)", ['', '']),
+    ("split('a # (', 'a', flags=64)", ['', '']),
+    ("sub('a # (', 'b', 'a', 0, 64)", 'b'),
+    ("sub('a # (', 'b', 'a', flags=64)", 'b'),
+    ("search('a # (', 'a', flags=raw['flags'])", 'a'),
+    ("split('a # (', 'a', 0, raw['flags'])", ['', '']),
+    ("sub('a # (', 'b', 'a', flags=raw['flags'])", 'b'),
+])
+def test_literal_validation_uses_call_flags(expression, expected):
+    assert evaluate(expression, flags=64) == expected
+
+
+def test_unknown_flags_defer_literal_validation_to_runtime(caplog):
+    template = BehaviorTemplate({'format_version': 2, 'rules': [{
+        'id': 'all', 'match': {}, 'behavior': {
+            'kind': 'step.unknown', 'properties': {
+                'value': {'$expr': "search('(?>a)', 'a', flags=raw['flags'])"},
+            },
+        },
+    }]})
+    assert template.match({'flags': 0}) is None
+    assert 'bounded subset' in caplog.text
+
+
+@pytest.mark.parametrize('call', [
+    "search(pattern={pattern!r}, text='a')",
+    "fullmatch(p={pattern!r}, s='a')",
+    "split(pattern={pattern!r}, text='a')",
+    "sub(pattern={pattern!r}, replacement='b', text='a')",
+])
+@pytest.mark.parametrize('pattern', ['(?>a)', '('])
+def test_keyword_literal_regex_is_rejected_at_load(call, pattern):
+    with pytest.raises(TemplateError, match='Invalid expression regex'):
+        BehaviorTemplate({'format_version': 2, 'rules': [{
+            'id': 'all', 'match': {}, 'behavior': {
+                'kind': 'step.unknown', 'properties': {'value': {'$expr': call.format(pattern=pattern)}},
+            },
+        }]})
+
+
+@pytest.mark.parametrize('expression,expected', [
+    ("search(text='a', pattern='a # (', flags=64)", 'a'),
+    ("fullmatch(s='a', p='a')", True),
+    ("split(text='a', pattern='a # (', flags=64)", ['', '']),
+    ("sub(text='a', replacement='b', pattern='a # (', flags=64)", 'b'),
+])
+def test_keyword_literal_regex_uses_callable_parameters(expression, expected):
+    assert evaluate(expression) == expected
 
 
 @pytest.mark.parametrize('pattern,text', [

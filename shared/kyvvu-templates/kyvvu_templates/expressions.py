@@ -12,6 +12,7 @@ import re
 import shlex
 from collections.abc import Callable, Iterator
 from functools import lru_cache
+from inspect import signature
 from ipaddress import ip_address
 from typing import Any
 from urllib.parse import urlparse
@@ -88,13 +89,17 @@ def truncate_dict(value: dict[str, Any], max_length: int = 2000) -> dict[str, An
             for k, v in value.items()}
 
 
+_REGEX_FUNCTIONS: dict[str, Callable[..., Any]] = {
+    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s)),
+    "split": _split, "sub": _sub,
+}
+_REGEX_SIGNATURES = {name: signature(function) for name, function in _REGEX_FUNCTIONS.items()}
 _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "str": str, "int": int, "bool": bool, "dict": dict, "list": list,
     "len": len, "min": min, "max": max, "sorted": sorted, "set": set,
     "any": any, "all": all, "isinstance": isinstance, "enumerate": enumerate,
     "first": lambda values, default=None: next(iter(values), default),
-    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s)),
-    "split": _split, "sub": _sub, "host": _host, "shell_words": _words,
+    **_REGEX_FUNCTIONS, "host": _host, "shell_words": _words,
     "loopback": _loopback, "truncate": truncate,
 }
 _METHODS: dict[type[Any], frozenset[str]] = {
@@ -116,12 +121,24 @@ _NODES = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Store, ast.Dict,
 
 
 def _validate_regex_call(node: ast.Call) -> None:
-    if not isinstance(node.func, ast.Name) or node.func.id not in {'search', 'fullmatch', 'split', 'sub'}:
+    if not isinstance(node.func, ast.Name) or node.func.id not in _REGEX_SIGNATURES:
         return
-    pattern = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == 'pattern'), None)
+    parameters = _REGEX_SIGNATURES[node.func.id]
+    try:
+        bound = parameters.bind_partial(*node.args, **{kw.arg: kw.value for kw in node.keywords if kw.arg is not None})
+    except TypeError:
+        return  # Invalid argument bindings are reported by the runtime callable.
+    pattern = bound.arguments.get(next(iter(parameters.parameters)))
+    flags_node = bound.arguments.get('flags', ast.Constant(value=0))
+    try:
+        flags = ast.literal_eval(flags_node)
+    except (ValueError, TypeError):
+        return  # Context-dependent flags must be validated with their runtime value.
+    if not isinstance(flags, int):
+        return
     if isinstance(pattern, ast.Constant) and isinstance(pattern.value, str):
         try:
-            compile_pattern(pattern.value)
+            compile_pattern(pattern.value, flags)
         except (re.error, limits.BudgetError) as exc:
             raise TemplateError(f'Invalid expression regex: {exc}') from exc
 
