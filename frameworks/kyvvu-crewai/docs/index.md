@@ -146,3 +146,19 @@ Direct work inside tools and unsupported event families (including independent f
 ### Decisions that cannot be enforced and fallback behaviour
 
 Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
+
+For per-call approval, set `max_steps_since_gate: 1` in the
+`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
+protected `target_kinds`. Without that bound, a passed gate satisfies later
+actions in the same task. The gate's `properties.approved_run_id` identifies the
+approved call's action ID; that property is audit evidence, while the history
+bound enforces per-call scope. The completed gate is recorded immediately before
+the approved action. Invoke the protected action directly after approval;
+request a fresh approval for each subsequent call.
+
+For final-response blocks, only `listener.kickoff(crew)` raises CrewAI's
+`HookAborted` to the caller, with the original `KyvvuBlockedError` as its cause.
+Direct `crew.kickoff()` collects completion-listener exceptions and can return
+the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
+exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
+returned answer. Completion-listener exceptions cannot change the direct kickoff return path.

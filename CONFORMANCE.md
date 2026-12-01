@@ -167,6 +167,25 @@ The status command was rerun with that runtime directory. Test/runtime data used
 `/tmp`; no engine fixtures or integration implementation files were changed,
 and all worktree changes were left uncommitted for the operator.
 
+### Native approval scope and recovered denial
+
+`step_requires_gate` accepts a passed gate anywhere earlier in the same task
+unless its history search is bounded. Use `max_steps_since_gate: 1` for native
+per-call approval. LangChain, LangGraph and CrewAI complete each approval gate
+immediately before its action and record that action's ID in
+`properties.approved_run_id`. The ID is audit evidence; the policy's history
+bound restricts reuse. The real-host regression drivers assert that one approval
+allows its own call and blocks a second, unapproved call under this policy.
+
+LangChain and LangGraph retain a hard block through runnable fallback or
+`ToolNode(handle_tool_errors=True)` recovery: root completion records
+`task.error` and raises the original block. The handler also exposes
+`is_blocked` and `blocked_exception`. CrewAI's direct `crew.kickoff()` collects
+completion-listener exceptions and may return a blocked answer, but Kyvvu still
+records `task.error`; `listener.kickoff()` withholds that answer and raises
+`HookAborted`. The decorator leaves task disposition to its caller; a caught
+block should be followed by `kv.error_task(error=exc)`.
+
 ## acs
 
 Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).

@@ -14,9 +14,10 @@ def test_interrupt_records_a_pending_gate_before_the_answer():
     from langgraph.graph import StateGraph, START, END
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.types import Command
+    from langchain_core.runnables import RunnableConfig
+    from langchain_core.tools import tool
 
     client = Kyvvu(agent_id='pending', api_key='', policies=[], log_location='none')
-    client.start_task('pending-task')
     handler = KyvvuLangGraphHandler(client)
     recorded = []
     original = client.runner.record
@@ -34,8 +35,14 @@ def test_interrupt_records_a_pending_gate_before_the_answer():
 
     client.runner.record = record
 
-    def approve(state):
+    @tool
+    def operation() -> str:
+        """Perform the approved operation."""
+        return "done"
+
+    def approve(state, config: RunnableConfig):
         handler.approval('Proceed?')
+        operation.invoke({}, config)
         return state
 
     builder = StateGraph(dict)
@@ -43,16 +50,18 @@ def test_interrupt_records_a_pending_gate_before_the_answer():
     builder.add_edge(START, 'approval')
     builder.add_edge('approval', END)
     app = builder.compile(checkpointer=InMemorySaver())
-    config = {'configurable': {'thread_id': 'pending-thread'}}
+    config = {'configurable': {'thread_id': 'pending-thread'}, 'callbacks': [handler]}
     try:
         assert app.invoke({}, config).get('__interrupt__')
         gates = [action for action in recorded if action.kind.value == 'step.gate']
-        assert len(gates) == 1
-        assert gates[0].output is None
+        assert any(gate.step_name == 'approval' and gate.output is None for gate in gates)
+        assert not any((gate.output or {}).get('decision') == 'pass' for gate in gates)
         app.invoke(Command(resume=True), config)
         gates = [action for action in recorded if action.kind.value == 'step.gate']
         assert gates[-1].output['decision'] == 'pass'
-        assert gates[-1].action_id == gates[0].action_id
+        action = next(action for action in recorded if action.kind.value == 'step.resource')
+        assert gates[-1].task_id == action.task_id
+        assert gates[-1].properties['approved_run_id'] == action.action_id
     finally:
         client.runner.stop()
 

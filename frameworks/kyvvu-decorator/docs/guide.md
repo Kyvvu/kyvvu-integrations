@@ -285,3 +285,8 @@ Undecorated functions, direct I/O inside a decorated body, and model internals h
 ### Decisions that cannot be enforced and fallback behaviour
 
 A block raises KyvvuBlockedError before the body runs. Warnings are logged and execution continues. A gate is an explicitly decorated function; it is not an automatic approval prompt.
+
+The decorator leaves task disposition to the caller. If application code or a
+host fallback catches `KyvvuBlockedError`, end that task with
+`kv.error_task(error=exc)` rather than `kv.end_task()`. A recovered return value does
+not turn the blocked action into a successful task.

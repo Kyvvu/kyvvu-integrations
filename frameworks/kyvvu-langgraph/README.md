@@ -37,7 +37,7 @@ It loads the manifest bundled in the wheel, allows `read_record`, and blocks
 `examples/offline.py` outside this repository.
 
 A block raises `KyvvuBlockedError`; warnings continue with a Python warning.
-An interrupt records a denied gate and closes the root task normally. Resuming
+An interrupt creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resuming
 creates a new task, related by `properties.langgraph.thread_id`.
 
 Releases use `LANGGRAPH_VERSION` in `VERSIONS` and `langgraph-v*` tags.
@@ -51,3 +51,23 @@ resume with `Command(resume=True)` or `Command(resume=False)` from
 `langgraph.types`. Only that boolean answer records a completed human gate.
 Other answers are refused. A denied gate cannot satisfy a policy that requires
 approval, so the protected tool raises before its body runs.
+
+For per-call approval, set `max_steps_since_gate: 1` in the
+`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
+protected `target_kinds`. Without that bound, a passed gate satisfies later
+actions in the same task. The gate's `properties.approved_run_id` identifies the
+next captured action's action ID; that property is audit evidence, while the history
+bound enforces per-call scope. The completed gate is recorded immediately before
+the approved action. Invoke the protected action directly after approval;
+request a fresh approval for each subsequent call.
+
+If a host recovery path such as `with_fallbacks` catches a hard block, the
+handler retains it. When the root run completes, the handler records `task.error`
+and raises the original `KyvvuBlockedError` from the root completion callback,
+so a normal `invoke()` raises even if an inner fallback produced a result.
+`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
+they reset when a new root task starts. Recovery outside the root invocation can
+still catch that exception; callers must treat the retained block as failure.
+The blocked action's body never runs. LangGraph's
+`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
+`ToolMessage`; the root completion still records `task.error` and raises.

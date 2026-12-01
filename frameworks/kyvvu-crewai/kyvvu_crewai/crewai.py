@@ -38,7 +38,7 @@ from threading import Event, RLock
 from typing import Any, ClassVar, Dict, Iterator, List, Mapping, Optional, Sequence
 
 from kyvvu import (
-    ActionKind, FrameworkAdapter, GateDenied, Kyvvu, KyvvuBlockedError,
+    ActionKind, Behavior, FrameworkAdapter, GateDenied, Kyvvu, KyvvuBlockedError,
     KyvvuConfigError, default_template,
 )
 
@@ -88,6 +88,7 @@ class _CrewRun:
     scope: Optional[_CrewScope] = None
     blocked_exception: Optional[KyvvuBlockedError] = None
     abort_exception: Optional[Exception] = None
+    approvals: dict[int, tuple[Any, Behavior]] = field(default_factory=dict)
     agent_role: Optional[str] = None
     task_description: Optional[str] = None
 
@@ -580,17 +581,18 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         """
         run = self._run_for_hook(call)
 
-        @self.kv.step(ActionKind.step_gate, step_name=name, properties={"kind": "human"})
-        def ask() -> None:
+        token = self.kv.push_task_context(run.task_id)
+        try:
+            intended = self.kv.start_gate(name)
             answer = call.request_human_input(
                 prompt=question, default_message="Type 'approve' to continue; any other answer denies:",
             )
             if answer != "approve":
+                self.kv.finish_gate(intended, False)
                 raise GateDenied("Human approval denied")
-
-        token = self.kv.push_task_context(run.task_id)
-        try:
-            ask()
+            # Keep the context alive until consumption: a later call must not
+            # inherit an approval by reusing a released object's Python id.
+            run.approvals[id(call)] = (call, intended)
         except Exception as exc:
             if isinstance(exc, KyvvuBlockedError):
                 self.on_block(run.task_id, exc)
@@ -598,6 +600,13 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             raise self._abort(exc) from exc
         finally:
             self.kv.pop_task_context(token)
+
+    def _record_approval(self, run: _CrewRun, call: Any, run_id: str) -> None:
+        """Consume this call's approval immediately before evaluating the call."""
+        approval = run.approvals.pop(id(call), None)
+        if approval is not None:
+            _, intended = approval
+            self.complete_approval(intended, True, task_id=run.task_id, call_run_id=run_id)
 
     def _finish_run(self, run: _CrewRun) -> None:
         with self._run_lock:
@@ -932,7 +941,9 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         } if tool_input else {}
         self.enter_tool(name, run_id)
         try:
-            self.emit_step(context, input_data=input_data, step_run_id=run_id)
+            with self._run_lock:
+                self._record_approval(run, call, run_id)
+                self.emit_step(context, input_data=input_data, step_run_id=run_id)
         except Exception as exc:
             self.exit_tool(run_id)
             self._abort_call(task_id, exc)
@@ -976,7 +987,9 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         messages = getattr(call, "messages", None)
         input_data = {"messages": str(messages)} if messages else {}
         try:
-            self.emit_step(context, input_data=input_data, step_run_id=run_id)
+            with self._run_lock:
+                self._record_approval(run, call, run_id)
+                self.emit_step(context, input_data=input_data, step_run_id=run_id)
         except Exception as exc:
             self._abort_call(task_id, exc)
             raise self._abort(exc) from exc

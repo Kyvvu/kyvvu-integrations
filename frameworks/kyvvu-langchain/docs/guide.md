@@ -504,7 +504,7 @@ When a policy blocks a step during a LangChain callback:
 1. The engine records the blocked step (`output.status` is `blocked`, with `meta["kyvvu.eval"]`) and the handler raises `KyvvuBlockedError`.
 2. With `raise_error=True` (default), the error propagates up through the LangChain callback chain, halting execution.
 3. LangChain logs the block at **WARNING**, for example `Error in KyvvuLangChainHandler.on_tool_start callback: KyvvuBlockedError("Step 'send_email' blocked (risk_score=1.00): ...")`. **That line is expected**: it is LangChain reporting the exception the handler raised on purpose, not a second failure. Your code gets the same `KyvvuBlockedError` from `invoke()`.
-4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. The block itself never ends the task: if you catch the error inside the chain (for example in a tool) and carry on, the task is still open.
+4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If host code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
 5. The agent code can catch `KyvvuBlockedError` at the top level.
 
 <!-- sample: langchain/blocks -->
@@ -836,3 +836,23 @@ resume with `Command(resume=True)` or `Command(resume=False)` from
 Other answers are refused. A denied gate cannot satisfy a policy that requires
 approval, so the protected tool raises before its body runs.
 Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.
+
+For per-call approval, set `max_steps_since_gate: 1` in the
+`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
+protected `target_kinds`. Without that bound, a passed gate satisfies later
+actions in the same task. The gate's `properties.approved_run_id` identifies the
+next captured action's action ID; that property is audit evidence, while the history
+bound enforces per-call scope. The completed gate is recorded immediately before
+the approved action. Invoke the protected action directly after approval;
+request a fresh approval for each subsequent call.
+
+If a host recovery path such as `with_fallbacks` catches a hard block, the
+handler retains it. When the root run completes, the handler records `task.error`
+and raises the original `KyvvuBlockedError` from the root completion callback,
+so a normal `invoke()` raises even if an inner fallback produced a result.
+`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
+they reset when a new root task starts. Recovery outside the root invocation can
+still catch that exception; callers must treat the retained block as failure.
+The blocked action's body never runs. LangGraph's
+`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
+`ToolMessage`; the root completion still records `task.error` and raises.

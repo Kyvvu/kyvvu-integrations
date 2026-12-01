@@ -174,3 +174,21 @@ committed settings. Do not copy the CLI credential file into an integration. Kee
 evaluation before the action body and propagate a block instead of catching it and
 continuing. The bundled manifest is a first enforcement check; review policies and host
 event coverage for the real project.
+
+When implementing approval or handling a block:
+
+For per-call approval, set `max_steps_since_gate: 1` in the
+`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
+protected `target_kinds`. Without that bound, a passed gate satisfies later
+actions in the same task. The gate's `properties.approved_run_id` identifies the
+approved call's action ID; that property is audit evidence, while the history
+bound enforces per-call scope. The completed gate is recorded immediately before
+the approved action. Invoke the protected action directly after approval;
+request a fresh approval for each subsequent call.
+
+For final-response blocks, only `listener.kickoff(crew)` raises CrewAI's
+`HookAborted` to the caller, with the original `KyvvuBlockedError` as its cause.
+Direct `crew.kickoff()` collects completion-listener exceptions and can return
+the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
+exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
+returned answer. Completion-listener exceptions cannot change the direct kickoff return path.

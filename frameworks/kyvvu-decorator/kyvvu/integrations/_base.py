@@ -291,6 +291,26 @@ class FrameworkAdapter:
         """Compare a callback name with client declarations."""
         return name in declarations
 
+    def complete_approval(
+        self, intended: Behavior, approved: bool, *, task_id: str, call_run_id: str,
+    ) -> None:
+        """Settle a native approval immediately before its identified host call.
+
+        Checkpoint resumption can open a new task. In that case the old intent
+        has already been abandoned, and the answer becomes a gate in the new
+        task. Otherwise settle the original intent, so it cannot hide the gate
+        from a history-window policy as a second, still-pending step.
+        """
+        properties = {"kind": "human", "approved_run_id": call_run_id}
+        output = {"decision": "pass" if approved else "deny"}
+        if intended.task_id == task_id:
+            self.kv.runner.record(intended.model_copy(update={"properties": properties, "output": output}))
+        else:
+            self.kv.add_step(
+                ActionKind.step_gate, intended.step_name, task_id=task_id,
+                properties=properties, output=output,
+            )
+
     def on_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
         """Handle a blocked step after its recording, leaving its task open.
 

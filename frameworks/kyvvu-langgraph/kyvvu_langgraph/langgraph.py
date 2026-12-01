@@ -14,9 +14,10 @@ Extends :class:`KyvvuLangChainHandler` with LangGraph-specific enrichments:
   ``properties.langgraph.thread_id`` (and ``checkpoint_ns`` when LangGraph
   supplies one) from the checkpointer config.
 
-Interrupts and resumption: ``interrupt()`` is recorded as a ``step.gate``
-(``output.decision == "deny"``, ``status == "interrupted"``). LangGraph then
-finishes the root run normally, so the task is closed with ``task.end``.
+Interrupts and resumption: ``interrupt()`` creates a pending ``step.gate``
+without a decision. LangGraph then finishes the root run normally, so the task
+closes with ``task.end`` and the unanswered intent is recorded as abandoned.
+A retained hard block instead closes the root task with ``task.error``.
 **In 1.0 a resumed graph run (``Command(resume=...)``) is recorded as a new
 task**; the shared ``thread_id`` on both ``task.start`` markers is the only
 relation between them. Linking an interrupted task to its resumption is
