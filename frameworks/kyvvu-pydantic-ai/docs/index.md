@@ -46,26 +46,26 @@ format-2 YAML. Retain the run-boundary rules when extending a live template.
 | Event | AAG mapping or reason ignored | Capture |
 | --- | --- | --- |
 | wrap_run | `run-start` → task.start | Captured |
-| before_run | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| after_run | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| on_run_error | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| wrap_node_run | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| before_node_run | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| after_node_run | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| on_node_run_error | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| before_run | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| after_run | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| on_run_error | Ignored: Not independently emitted. Recovery can return success; a run-local hard-denial marker forces task.error and re-raises the denial. | Not independently emitted. Recovery can return success; a run-local hard-denial marker forces task.error and re-raises the denial. |
+| wrap_node_run | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| before_node_run | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| after_node_run | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| on_node_run_error | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | wrap_model_request | `model-request` → step.model | Captured |
-| before_model_request | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| prepare_model_request | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| before_model_request | Ignored: Not independently emitted. It may replace messages/settings; model dispatch captures the request after mutation hooks. | Not independently emitted. It may replace messages/settings; model dispatch captures the request after mutation hooks. |
+| prepare_model_request | Ignored: Not independently emitted. Per-attempt changes are captured by the final model dispatch guard. | Not independently emitted. Per-attempt changes are captured by the final model dispatch guard. |
 | after_model_request | Ignored: The corresponding wrapper settles its pending intent with result/error; not an independent context. | The corresponding wrapper settles its pending intent with result/error; not an independent context. |
-| on_model_request_error | Ignored: The corresponding wrapper settles its pending intent with result/error; not an independent context. | The corresponding wrapper settles its pending intent with result/error; not an independent context. |
-| wrap_tool_validate | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| before_tool_validate | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| after_tool_validate | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| on_tool_validate_error | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| on_model_request_error | Ignored: Recovery is not an authorization boundary. Final dispatch records failures; hard denials survive recovered responses through the run-local marker. | Recovery is not an authorization boundary. Final dispatch records failures; hard denials survive recovered responses through the run-local marker. |
+| wrap_tool_validate | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| before_tool_validate | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| after_tool_validate | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| on_tool_validate_error | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | wrap_tool_execute | `tool-execute` → step.exec | Captured |
-| before_tool_execute | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| before_tool_execute | Ignored: Not independently emitted. It may replace arguments; the toolset dispatch guard authorizes the final arguments. | Not independently emitted. It may replace arguments; the toolset dispatch guard authorizes the final arguments. |
 | after_tool_execute | Ignored: The corresponding wrapper settles its pending intent with result/error; not an independent context. | The corresponding wrapper settles its pending intent with result/error; not an independent context. |
-| on_tool_execute_error | Ignored: The corresponding wrapper settles its pending intent with result/error; not an independent context. | The corresponding wrapper settles its pending intent with result/error; not an independent context. |
+| on_tool_execute_error | Ignored: Recovery is not an authorization boundary. Final dispatch records failures; hard denials survive recovered results through the run-local marker. | Recovery is not an authorization boundary. Final dispatch records failures; hard denials survive recovered results through the run-local marker. |
 | wrap_output_validate | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
 | before_output_validate | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
 | after_output_validate | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
@@ -74,13 +74,13 @@ format-2 YAML. Retain the run-boundary rules when extending a live template.
 | before_output_process | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
 | after_output_process | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
 | on_output_process_error | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
-| prepare_tools | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| prepare_tools | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | prepare_output_tools | Ignored: Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. | Not subscribed: output validation, preparation and output functions are outside the function-tool execution surface. |
-| handle_deferred_tool_calls | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| handle_deferred_tool_calls | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | wrap_run_event_stream | Ignored: Not subscribed: stream notifications overlap execution wrappers or carry application-defined data; they are not authorization boundaries. | Not subscribed: stream notifications overlap execution wrappers or carry application-defined data; they are not authorization boundaries. |
 | compact_history | Ignored: Not subscribed: internal compaction operations are not separately governed. | Not subscribed: internal compaction operations are not separately governed. |
-| on_event | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
-| resolve_model_id | Ignored: Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. | Not subscribed: run, logical model request and validated tool execution wrappers provide the selected boundaries without duplicate actions. |
+| on_event | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
+| resolve_model_id | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | for_agent | Ignored: Configuration/binding only; creates no AAG action. for_run supplies isolated task state. | Configuration/binding only; creates no AAG action. for_run supplies isolated task state. |
 | for_run | Ignored: Configuration/binding only; creates no AAG action. for_run supplies isolated task state. | Configuration/binding only; creates no AAG action. for_run supplies isolated task state. |
 | PartStartEvent | Ignored: Not subscribed: stream notifications overlap execution wrappers or carry application-defined data; they are not authorization boundaries. | Not subscribed: stream notifications overlap execution wrappers or carry application-defined data; they are not authorization boundaries. |
@@ -145,18 +145,21 @@ Unknown tools remain generic execution; names do not prove their capabilities.
 
 No independently captured contexts are ignored. Unsubscribed hooks and stream
 events are enumerated with individual reasons in `events/ignored.yaml` and
-`not_capturable` entries in the catalogue. After/error tool and model hooks are
-represented by completion of wrapper intents, without duplicate actions.
+`not_capturable` entries in the catalogue. Dispatch guards settle pending
+model/tool intents. Error recovery is not an authorization boundary; a run-local marker retains hard Kyvvu denials.
 
 ### Operations with no event
 
 Direct Python calls outside an attached agent, provider-native tool execution,
 output functions, realtime sessions and internal compaction are not governed.
-Model messages and instruction content are omitted; prompt content has no
-separate message action. A logical request wrapper may encompass several
-fallback/retry attempts, so neither the eventual serving model nor each network
-request is independently authorized. Deferred resumption starts a new task;
-Kyvvu path history is not restored from model message history.
+Prompt content has no separate message action. Each dispatched model attempt
+is authorized after request hooks, including retries/fallback attempts passing
+through the model wrapper. Messages and request parameters are available as
+`raw['messages']` and `raw['model_request_parameters']` to replacement templates;
+the default model action includes only model name, settings and streaming mode.
+Model wrappers that supply cached or batch results without delegating to the
+guarded model produce no provider dispatch action. Deferred resumption starts a
+new task; Kyvvu path history is not restored from model message history.
 
 ### Decisions that cannot be enforced and fallback behaviour
 
@@ -166,11 +169,34 @@ the body to proceed. Applications must not suppress warnings if users need them.
 Tool blocks requiring only a passing human gate raise native `ApprovalRequired`.
 Include `DeferredToolRequests` in the agent's output type and resume through
 `DeferredToolResults`; only explicit native approval records a passing gate.
-A denied approval never executes the body. The caller must authenticate human
-approval; a model message or arbitrary question answer is not approval.
+A denied approval never executes the body. Approval provenance is the
+application's responsibility: callers supply `DeferredToolResults` and must
+authenticate and bind each approval to the intended pending call. Fabricated
+history plus caller-supplied approvals is not authenticated by this integration.
+For per-call approval, set `max_steps_since_gate: 1` on `step_requires_gate`:
+
+```yaml
+params:
+  target_kinds: [step.exec]
+  gate_kind: human
+  max_steps_since_gate: 1
+```
+
+The completed gate records the approved `tool_call_id`, and that call is the
+immediately following evaluated step. The engine's gate rule is task-wide and
+does not match call IDs: without this bound a gate also satisfies later actions
+in the same task. A later unapproved call with the bound above is deferred
+before its body runs.
+
 Gates on run/model boundaries cannot defer and remain hard blocks. Guardrail
 gates are not converted to human approvals. Once a body has run, completion
-observations cannot undo its side effects. Other outermost capabilities that
-short-circuit or rewrite calls may bypass or change the governed handler;
-place Kyvvu outside caches and do not install untrusted interception code.
+observations cannot undo its side effects. Ordinary before/prepare hooks and
+outer execution/model/toolset wrappers may rewrite requests; final dispatch guards authorize their replacements. Hard
+blocks cannot be converted into successful runs by ordinary recovery hooks.
+Custom innermost wrappers installed after the guard, toolset implementations
+and providers remain trusted application code: they must faithfully dispatch
+the arguments they receive. Code that bypasses the guarded delegate, removes
+Kyvvu, or performs side effects inside hooks is outside this boundary.
+Output functions and validators are also outside it. Hosted providers, live
+MCP transport and arbitrary interception code are not verified by local tests.
 Durable/realtime execution and cross-process resumption are unsupported.

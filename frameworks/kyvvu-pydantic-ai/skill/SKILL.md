@@ -85,7 +85,17 @@ can be replaced with `template_path=`; preserve task lifecycle rules and review
 all tool meanings. Warnings use Python warnings. Human tool gates use native
 `ApprovalRequired` and `DeferredToolRequests`: the application authenticates a
 human answer and resumes with `DeferredToolResults`. Denial never executes the
-body. Run/model gates cannot defer and stay blocked.
+body. Approval provenance (`DeferredToolResults` supplied by the caller) is the
+application's responsibility; authenticate the human and bind the answer to
+the intended pending call. For per-call approval, use `step_requires_gate` with
+`target_kinds: [step.exec]`, `gate_kind: human`, and `max_steps_since_gate: 1`.
+The completed gate records `tool_call_id` immediately before evaluating that
+call. The engine gate rule is task-wide: without the bound, a gate also
+satisfies later actions in the same task; it does not match call IDs.
+Run/model gates cannot defer and stay blocked. Final dispatch guards authorize
+ordinary hook replacements; hard denials survive host error recovery. Custom
+toolset/provider implementations and later innermost wrappers remain trusted
+application code. Output functions and validators are not governed tools.
 
 For platform operation obtain a key through `kyvvu connect`, supply `KV_API_KEY`
 or explicit `Config`, call `register(config)`, then assign platform policies.

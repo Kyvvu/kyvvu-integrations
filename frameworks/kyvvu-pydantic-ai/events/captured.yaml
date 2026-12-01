@@ -17,14 +17,14 @@ cases:
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
-    model_settings: {}
+    model_settings: null
     streaming: false
   expected:
     kind: step.model
     step_name: model-request
     input:
       model_name: 'function:model_fn:'
-      model_settings: {}
+      model_settings: null
       streaming: false
     properties:
       model: 'function:model_fn:'
@@ -114,14 +114,14 @@ cases:
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
-    model_settings: {}
+    model_settings: null
     streaming: false
   expected:
     kind: step.model
     step_name: model-request
     input:
       model_name: 'function:model_fn:'
-      model_settings: {}
+      model_settings: null
       streaming: false
     properties:
       model: 'function:model_fn:'
@@ -215,14 +215,14 @@ cases:
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
-    model_settings: {}
+    model_settings: null
     streaming: false
   expected:
     kind: step.model
     step_name: model-request
     input:
       model_name: 'function:model_fn:'
-      model_settings: {}
+      model_settings: null
       streaming: false
     properties:
       model: 'function:model_fn:'
@@ -341,14 +341,14 @@ cases:
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
-    model_settings: {}
+    model_settings: null
     streaming: false
   expected:
     kind: step.model
     step_name: model-request
     input:
       model_name: 'function:model_fn:'
-      model_settings: {}
+      model_settings: null
       streaming: false
     properties:
       model: 'function:model_fn:'

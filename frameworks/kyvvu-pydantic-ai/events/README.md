@@ -48,13 +48,14 @@ Captured field meanings:
 
 - `prompt` is the run's original `ctx.prompt`; task boundaries deliberately do
   not emit it as AAG input. No synthetic user-message action is inferred.
-- `model_name`, `model_settings`, and `streaming` describe the logical request
-  at wrapper entry. Later internal model fallback attempts are not separate
-  actions; request messages and instruction content are not captured.
+- `model_name`, `model_settings`, and `streaming` describe each final model
+  dispatch, after request mutation hooks. `messages` and
+  `model_request_parameters` are unchanged dataclass payloads available to
+  replacement templates; the default model action includes only request metadata.
 - `call` is the dataclass payload, including `tool_name`, original `args` and
   `tool_call_id`. `args` alongside it is the validated argument dictionary
-  actually passed to the execution handler. `tool_def` contains the host's
-  definition and schemas. These are capture data, not classification hints.
+  actually passed to the wrapped toolset after mutation hooks. `tool_def`
+  contains the host's definition and schemas. These are capture data, not classification hints.
 - A wrapper completion supplies `result` or `error` to the same template event
   with the same action ID. The template owns the resulting output dictionary.
   These enrich a pending action rather than creating independent events.
@@ -63,10 +64,19 @@ Captured field meanings:
 - `tool_approval` is explicitly synthetic: the framework has set
   `ctx.tool_call_approved is True` while resuming a validated call.
   `completed` is supplied only when recording the gate, so its preflight has
-  no output and its completion records `output.decision: pass`.
+  no output and its completion records `output.decision: pass`. The approved
+  `tool_call_id` is retained; no await or action separates its completed gate
+  from evaluation of that call.
 
 Output functions, provider-native tools, direct calls outside the attached
 agent, custom events and realtime sessions have no governed execution context.
-After/error callbacks are not subscribed separately; wrappers settle their
-own pending actions and re-raise failures. The full completion and enforcement
-paths are tested independently of the capture fixtures.
+After/error callbacks are not subscribed separately. Dispatch guards settle
+pending actions; a run-local hard-denial marker prevents host recovery from
+recording task.end or returning success after a Kyvvu block.
+
+Capture fixtures drive a real Agent/FunctionModel with a mocked runner and prove
+mapping only. `test_native.py` and `test_denials.py` use the real engine and host
+to cover the named local enforcement paths, including hook argument replacement,
+model request mutation (streaming too), two-call approval and recovery. These
+are focused regressions, not evidence for every provider, custom toolset or
+completion path. Hosted providers and live MCP transports are not tested.

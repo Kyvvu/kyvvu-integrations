@@ -1,0 +1,146 @@
+"""Native policy-source and exported-trace acceptance evidence."""
+import inspect
+import urllib.error
+import urllib.request
+
+import pytest
+from kyvvu_engine import KyvvuSettings, PlatformClient
+from kyvvu_engine.io.disk_cache import write_disk_cache
+from pydantic_ai import Agent
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import FunctionModel
+
+from kyvvu_pydantic_ai import Config, KyvvuCapability
+from test_denials import forbidden_value_policy
+
+
+def host(capability, executed):
+    def model_fn(messages, info):
+        if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
+            return ModelResponse(parts=[TextPart('done')])
+        return ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'forbidden'}, tool_call_id='call')])
+
+    agent = Agent(FunctionModel(model_fn), capabilities=[capability])
+
+    @agent.tool_plain
+    def local_tool(value: str) -> str:
+        executed.append(value)
+        return value
+
+    return agent
+
+
+@pytest.mark.parametrize('outcome', ['local', 'live', 'empty', 'unreachable', 'cached', 'cached_empty'])
+def test_policy_sources_enforce_in_real_host(tmp_path, monkeypatch, outcome):
+    from unittest.mock import patch
+    from kyvvu_engine import KyvvuBlockedError, KyvvuRunner
+
+    cache = tmp_path / 'cache.json'
+    manifest = tmp_path / 'manifest.yaml'
+    import yaml
+    manifest.write_text(yaml.safe_dump({'name': 'Local test policies', 'policies': [forbidden_value_policy()]}))
+    if outcome in {'cached', 'cached_empty'}:
+        write_disk_cache(str(cache), [] if outcome == 'cached_empty' else [forbidden_value_policy()])
+
+    def fetch(*args, **kwargs):
+        if outcome in {'unreachable', 'cached', 'cached_empty'}:
+            raise urllib.error.URLError('local test outage')
+        return ([] if outcome == 'empty' else [forbidden_value_policy()]), 'source-agent', ''
+
+    monkeypatch.setattr(PlatformClient, '_fetch_policy_pages', fetch)
+    settings = KyvvuSettings(
+        api_key='' if outcome == 'local' else 'test-key', api_url='https://platform.invalid', agent_key='source-agent',
+        policy_file=str(manifest) if outcome == 'local' else '', policy_cache_path=str(cache),
+        log_location='none', incident_location='none', sweep_enabled=False,
+    )
+    runner = KyvvuRunner(settings=settings)
+    executed = []
+    try:
+        agent = host(KyvvuCapability(runner=runner, config=Config(agent_key='source-agent')), executed)
+        if outcome == 'local':
+            with pytest.raises(KyvvuBlockedError):
+                agent.run_sync('go')
+        else:
+            assert runner.settings.policies is None
+            assert not runner.settings.policy_file
+            with patch('importlib.resources.files', side_effect=AssertionError('example fallback loaded')):
+                if outcome == 'unreachable':
+                    with pytest.raises(KyvvuBlockedError, match='no_policies_available'):
+                        agent.run_sync('go')
+                elif outcome in {'live', 'cached'}:
+                    with pytest.raises(KyvvuBlockedError):
+                        agent.run_sync('go')
+                else:
+                    assert agent.run_sync('go').output == 'done'
+        assert executed == (['forbidden'] if outcome in {'empty', 'cached_empty'} else [])
+        status = runner.ensure_policies()
+        assert status.load_state.value == {
+            'local': 'enforcing', 'live': 'enforcing', 'empty': 'none_configured',
+            'unreachable': 'unavailable', 'cached': 'stale_cache', 'cached_empty': 'stale_cache',
+        }[outcome]
+    finally:
+        runner.stop()
+
+
+@pytest.mark.parametrize('full', [False, True])
+@pytest.mark.parametrize('denied', [False, True])
+def test_engine_exports_real_host_trace(monkeypatch, tmp_path, full, denied):
+    import importlib.util
+    from pathlib import Path
+    from kyvvu_integration_tests.engine_source import engine_source
+
+    source = engine_source(Path(__file__).resolve().parents[3]) / 'conformance/trace_privacy.py'
+    spec = importlib.util.spec_from_file_location('pydantic_ai_trace_platform', source)
+    assert spec is not None and spec.loader is not None
+    helpers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helpers)
+    AGENT_ID, MARKER, TracePlatform = helpers.AGENT_ID, helpers.MARKER, helpers.TracePlatform
+
+    callers = []
+    urlopen = urllib.request.urlopen
+
+    def transport(*args, **kwargs):
+        frame = inspect.currentframe().f_back
+        callers.append(frame.f_globals['__name__'])
+        return urlopen(*args, **kwargs)
+
+    monkeypatch.setattr(urllib.request, 'urlopen', transport)
+    with TracePlatform() as platform:
+        platform.configure(monkeypatch, tmp_path, full)
+        if denied:
+            policy = forbidden_value_policy()
+            policy['params']['condition']['params']['values'] = [MARKER]
+            platform.policies = [policy]
+        capability = KyvvuCapability(config=Config(api_url=platform.url, agent_key='lookup-key'))
+        executed = []
+        agent = host(capability, executed)
+        # A private tool argument/output must be handled only by engine privacy.
+        @agent.tool_plain
+        def private_tool(value: str) -> str:
+            executed.append(value)
+            return value
+
+        def model_fn(messages, info):
+            if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
+                return ModelResponse(parts=[TextPart('done')])
+            return ModelResponse(parts=[ToolCallPart('private_tool', {'value': MARKER}, tool_call_id='private')])
+
+        try:
+            with agent.override(model=FunctionModel(model_fn)):
+                if denied:
+                    from kyvvu_engine import KyvvuBlockedError
+                    with pytest.raises(KyvvuBlockedError):
+                        agent.run_sync('go')
+                else:
+                    agent.run_sync('go')
+            assert executed == ([] if denied else [MARKER])
+            assert capability.runner.flush()
+            platform.assert_trace(
+                full=full, evaluated=not denied,
+                kinds=['task.start', 'step.model', 'step.exec', 'task.error'] if denied else
+                      ['task.start', 'step.model', 'step.exec', 'step.model', 'task.end'],
+            )
+            assert callers and all(c.startswith('kyvvu_engine.') for c in callers)
+            assert all(batch['agent_id'] == AGENT_ID for batch in platform.batches)
+        finally:
+            capability.close()

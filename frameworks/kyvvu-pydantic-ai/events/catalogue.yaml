@@ -31,8 +31,8 @@ events:
   - ctx.prompt
   - ctx.tool_call_approved
   description: Runs inside the run wrapper before the run body.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: after_run
   rules: []
   source:
@@ -44,8 +44,8 @@ events:
   - result
   description: Runs after successful execution or recovered failure; effects already
     happened.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: on_run_error
   rules: []
   source:
@@ -56,8 +56,8 @@ events:
   - ctx.tool_call_approved
   - error
   description: Receives an unrecovered core run error; returning recovers it.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted. Recovery can return success; a run-local
+    hard-denial marker forces task.error and re-raises the denial.
 - name: wrap_node_run
   rules: []
   source:
@@ -68,8 +68,8 @@ events:
   - ctx.tool_call_approved
   - node
   description: Encloses a graph node; streaming final nodes have the documented exception.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: before_node_run
   rules: []
   source:
@@ -80,8 +80,8 @@ events:
   - ctx.tool_call_approved
   - node
   description: Receives a node before execution; may replace it.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: after_node_run
   rules: []
   source:
@@ -93,8 +93,8 @@ events:
   - node
   - result
   description: Receives the next node after execution or recovery; skipped on cancellation.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: on_node_run_error
   rules: []
   source:
@@ -106,8 +106,8 @@ events:
   - node
   - error
   description: Receives a core node failure; returning recovers it.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: wrap_model_request
   rules:
   - model-request
@@ -122,8 +122,9 @@ events:
   - request_context.model_settings
   - request_context.streaming
   - request_context.attempt
-  description: Encloses the logical model request, including internal retries; before
-    handler execution.
+  description: Encloses logical model requests. Its context is captured at each
+    final model dispatch, after before/prepare hooks and outer model wrappers; short-circuited
+    requests have no provider dispatch action.
 - name: before_model_request
   rules: []
   source:
@@ -138,8 +139,8 @@ events:
   - request_context.streaming
   - request_context.attempt
   description: Receives the request once per logical step, before attempts.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted. It may replace messages/settings; model
+    dispatch captures the request after mutation hooks.
 - name: prepare_model_request
   rules: []
   source:
@@ -154,8 +155,8 @@ events:
   - request_context.streaming
   - request_context.attempt
   description: Receives the selected serving model before each individual attempt.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted. Per-attempt changes are captured by
+    the final model dispatch guard.
 - name: after_model_request
   rules: []
   source:
@@ -188,8 +189,8 @@ events:
   - request_context.attempt
   - error
   description: Receives an attempt failure; returning supplies a recovered response.
-  not_capturable: The corresponding wrapper settles its pending intent with result/error;
-    not an independent context.
+  not_capturable: Recovery is not an authorization boundary. Final dispatch records
+    failures; hard denials survive recovered responses through the run-local marker.
 - name: wrap_tool_validate
   rules: []
   source:
@@ -205,8 +206,8 @@ events:
   - tool_def.parameters_json_schema
   - args
   description: Encloses parsing and validation of tool arguments before execution.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: before_tool_validate
   rules: []
   source:
@@ -222,8 +223,8 @@ events:
   - tool_def.parameters_json_schema
   - args
   description: Receives raw arguments before parsing; cannot defer unvalidated arguments.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: after_tool_validate
   rules: []
   source:
@@ -239,8 +240,8 @@ events:
   - tool_def.parameters_json_schema
   - args
   description: Receives validated arguments before execution; can defer the call.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: on_tool_validate_error
   rules: []
   source:
@@ -257,8 +258,8 @@ events:
   - args
   - error
   description: Receives argument validation failures, including retry requests.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: wrap_tool_execute
   rules:
   - tool-execute
@@ -274,8 +275,9 @@ events:
   - tool_def.name
   - tool_def.parameters_json_schema
   - args
-  description: Receives validated function tool arguments before calling the execution
-    handler.
+  description: Encloses validated tool execution. Its original call/definition are
+    retained; authorization occurs at toolset dispatch with final arguments, after
+    before hooks and outer toolset wrappers.
 - name: before_tool_execute
   rules: []
   source:
@@ -292,8 +294,8 @@ events:
   - args
   description: Receives validated arguments immediately before tool execution; can
     defer.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted. It may replace arguments; the toolset
+    dispatch guard authorizes the final arguments.
 - name: after_tool_execute
   rules: []
   source:
@@ -330,8 +332,8 @@ events:
   - error
   description: Receives an ordinary core execution error; retry control flow bypasses
     it.
-  not_capturable: The corresponding wrapper settles its pending intent with result/error;
-    not an independent context.
+  not_capturable: Recovery is not an authorization boundary. Final dispatch records
+    failures; hard denials survive recovered results through the run-local marker.
 - name: wrap_output_validate
   rules: []
   source:
@@ -451,8 +453,8 @@ events:
   - ctx.tool_call_approved
   - tool_defs
   description: Receives function tool definitions before sending them to the model.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: prepare_output_tools
   rules: []
   source:
@@ -475,8 +477,8 @@ events:
   - ctx.tool_call_approved
   - requests
   description: Receives remaining validated deferred calls for inline resolution.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: wrap_run_event_stream
   rules: []
   source:
@@ -511,8 +513,8 @@ events:
   - event
   description: Receives each emitted event before consumer stream transformations;
     dispatches typed listeners.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: resolve_model_id
   rules: []
   source:
@@ -524,8 +526,8 @@ events:
   - model_id
   description: Resolves a selected model identifier with run dependencies before model
     request execution.
-  not_capturable: 'Not subscribed: run, logical model request and validated tool execution
-    wrappers provide the selected boundaries without duplicate actions.'
+  not_capturable: Not independently emitted; run lifecycle and final model/tool
+    dispatch are the selected contexts.
 - name: for_agent
   rules: []
   source:

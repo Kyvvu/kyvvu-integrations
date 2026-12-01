@@ -1,6 +1,7 @@
 """Deterministic real Pydantic AI execution for capture replay."""
 from pathlib import Path
 from typing import Any
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from kyvvu_engine import Behavior, KyvvuRunner
@@ -14,6 +15,7 @@ from kyvvu_pydantic_ai import KyvvuCapability
 def replay(case: dict[str, Any], path: Path) -> list[Behavior]:
     data = case['input']
     runner = Mock(spec=KyvvuRunner)
+    runner.ensure_policies.return_value = SimpleNamespace(agent_id=None)
     actions: list[Behavior] = []
     runner.evaluate.side_effect = lambda action, context: actions.append(action)
     runner.record.side_effect = lambda action: actions.append(action)

@@ -1,5 +1,10 @@
 steps:
+  5:
+    - tests/test_verification.py::test_policy_sources_enforce_in_real_host
+  8:
+    - tests/test_verification.py::test_engine_exports_real_host_trace
   10:
+    - tests/test_denials.py
     - tests/test_native.py::test_block_before_body
     - tests/test_native.py::test_model_block_prevents_provider_call
     - tests/test_native.py::test_warning_is_visible_and_body_runs
@@ -9,5 +14,4 @@ steps:
     - tests/test_native.py::test_concurrent_runs_keep_separate_tasks_and_settle_errors
     - tests/test_native.py::test_failure_settles_intent_and_closes_task
 missing_evidence:
-  5: Local policies are tested; a complete platform/local policy-mode acceptance suite is not supplied.
-  8: Static engine ownership is checked; exported-trace acceptance evidence is not supplied.
+  4: No native conformance driver yet preserves arbitrary engine-case identities, clocks, pending operations and action sequences across Pydantic AI's mandatory run/model lifecycle. Focused native regressions are not full policy conformance.
