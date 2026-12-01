@@ -20,8 +20,8 @@ from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.schema import TemplateError
 
 
-def _search(pattern: str, text: str, group: int = 0, flags: int = 0) -> str:
-    match = compile_pattern(pattern, flags).search(text, timeout=limits.REGEX_TIMEOUT)
+def _search(pattern: str, text: str, group: int | str = 0, flags: int = 0) -> str:
+    match = compile_pattern(pattern, flags).search(text)
     return (match.group(group) or "") if match else ""
 
 
@@ -31,7 +31,7 @@ def _split(pattern: str, text: str, maxsplit: int = 0, flags: int = 0) -> list[A
     result: list[Any] = []
     start = 0
     size = 0
-    for match in compile_pattern(pattern, flags).finditer(text, timeout=limits.REGEX_TIMEOUT):
+    for match in compile_pattern(pattern, flags).finditer(text):
         limits.current().tick(iteration=True)
         parts = [text[start:match.start()], *match.groups()]
         size += sum(len(part) + 1 if isinstance(part, str) else 1 for part in parts)
@@ -48,7 +48,7 @@ def _sub(pattern: str, replacement: str, text: str, count: int = 0, flags: int =
     # Backreferences may copy the whole input at every matching position.
     expansion = len(replacement) * (len(text) if "\\" in replacement else 1)
     limits.check_size(len(text) + (len(text) + 1) * expansion)
-    return compile_pattern(pattern, flags).sub(replacement, text, count, timeout=limits.REGEX_TIMEOUT)
+    return compile_pattern(pattern, flags).sub(replacement, text, count)
 
 
 def _host(value: str) -> str:
@@ -92,7 +92,7 @@ _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "len": len, "min": min, "max": max, "sorted": sorted, "set": set,
     "any": any, "all": all, "isinstance": isinstance, "enumerate": enumerate,
     "first": lambda values, default=None: next(iter(values), default),
-    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s, timeout=limits.REGEX_TIMEOUT)),
+    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s)),
     "split": _split, "sub": _sub, "host": _host, "shell_words": _words,
     "loopback": _loopback, "truncate": truncate,
 }

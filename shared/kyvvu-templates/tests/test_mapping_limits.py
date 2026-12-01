@@ -1,9 +1,7 @@
 """Hostile templates and captured data stay bounded at the public boundary."""
-import time
-
 import pytest
 
-from kyvvu_templates import BehaviorTemplate, TemplateError
+from kyvvu_templates import BehaviorTemplate, TemplateError, limits
 
 
 def mapping(expression):
@@ -30,23 +28,30 @@ def test_budget_breach_maps_to_unmatched_with_warning(expression, caplog):
     assert mapping('1').match({})['properties']['value'] == 1
 
 
-@pytest.mark.parametrize('expression', [
-    "search('(a+)+$', raw['text'])", "fullmatch('(a+)+$', raw['text'])",
-    "split('(a+)+$', raw['text'])", "sub('(a+)+$', 'x', raw['text'])",
+@pytest.mark.parametrize('expression,expected', [
+    ("search('(a+)+$', raw['text'])", None),
+    ("fullmatch('(a+)+$', raw['text'])", False),
+    ("split('(a+)+$', raw['text'])", None),
+    ("sub('(a+)+$', 'x', raw['text'])", None),
 ])
-def test_regex_is_bounded(expression, caplog):
+@pytest.mark.timeout(30)
+def test_regex_is_bounded(expression, expected, caplog):
     tpl = mapping(expression)
-    start = time.monotonic()
-    result = tpl.match({'text': 'a' * 10000 + '!'})
-    assert time.monotonic() - start < 0.3
-    assert result is None
-    assert 'budget' in caplog.text.lower()
+    with limits.event_budget() as budget:
+        result = tpl.match({'text': 'a' * 10000 + '!'})
+    if expected is None:
+        assert budget.regex_steps > limits.MAX_REGEX_STEPS
+        assert result is None
+        assert 'budget' in caplog.text.lower()
+    else:
+        # Memoization proves the anchored mismatch within the work allowance.
+        assert budget.regex_steps <= limits.MAX_REGEX_STEPS
+        assert result['properties']['value'] is expected
 
 
+@pytest.mark.timeout(30)
 def test_original_regex_probe_completes():
-    start = time.monotonic()
     assert mapping("search('(a+)+$', raw['text'])").match({'text': 'a' * 26 + '!'})['properties']['value'] == ''
-    assert time.monotonic() - start < 0.3
 
 
 @pytest.mark.parametrize('expression', [' + '.join(['1'] * 600), 'not ' * 70 + 'True', repr('x' * 20000)])
@@ -113,13 +118,14 @@ def test_repeated_aliases_are_allowed_but_expansion_is_bounded(tmp_path):
         BehaviorTemplate.from_path(path)
 
 
-def test_rule_regex_timeout_uses_the_same_unmatched_fallback(caplog):
+@pytest.mark.timeout(30)
+def test_rule_regex_steps_use_the_same_unmatched_fallback(caplog):
     tpl = BehaviorTemplate({'rules': [{
         'id': 'regex', 'match': {'name_pattern': '(a+)+$'}, 'behavior': {'kind': 'step.model'},
     }]})
-    start = time.monotonic()
-    assert tpl.match({'name': 'a' * 10000 + '!'}) is None
-    assert time.monotonic() - start < 0.3
+    with limits.event_budget() as budget:
+        assert tpl.match({'name': 'a' * 10000 + '!'}) is None
+    assert budget.regex_steps > limits.MAX_REGEX_STEPS
     assert 'budget' in caplog.text.lower()
 
 
@@ -140,8 +146,7 @@ def test_regex_split_output_is_bounded(caplog):
 
 @pytest.mark.parametrize('pattern', ['a{10001}', 'a{,10001}', '(a{101}){101}', 'a' * 4097])
 def test_oversized_regex_compilation_is_rejected_before_allocation(caplog, pattern):
-    # The regex engine expands bounded repeats while compiling, before its
-    # execution timeout starts. Exercise a small rejected pattern here.
+    # Reject large repeat bounds before compiling or matching the pattern.
     assert mapping("search(raw['pattern'], 'a')").match({'pattern': pattern}) is None
     assert 'budget' in caplog.text.lower()
 
@@ -159,3 +164,13 @@ def test_regex_keeps_standard_library_ascii_flags():
 def test_format_two_invalid_rule_id_is_a_template_error():
     with pytest.raises(TemplateError):
         BehaviorTemplate({'format_version': 2, 'rules': [{'id': [], 'match': {}, 'behavior': {}}]})
+
+
+def test_literal_output_within_size_budget_needs_no_regex_work():
+    value = 'a' * 200000
+    tpl = BehaviorTemplate({'rules': [{
+        'id': 'literal', 'match': {}, 'behavior': {
+            'kind': 'step.model', 'properties': {'value': value},
+        },
+    }]})
+    assert tpl.match({})['properties']['value'] == value
