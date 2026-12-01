@@ -26,7 +26,6 @@ def compile_pattern(pattern: str, flags: int = 0) -> Pattern:
         expansion *= max(1, int(match[3] or match[2] or match[1]))
         limits.check_size(expansion, limits.MAX_REPEAT_EXPANSION)
     try:
-        re.compile(pattern, flags)
         return Pattern(pattern, flags)
     except (RecursionError, OverflowError) as exc:
         raise limits.BudgetError('Regex compilation budget exceeded') from exc

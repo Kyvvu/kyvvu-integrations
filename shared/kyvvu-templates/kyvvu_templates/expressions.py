@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import operator
+import re
 import shlex
 from collections.abc import Callable, Iterator
 from functools import lru_cache
@@ -114,6 +115,17 @@ _NODES = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Store, ast.Dict,
           ast.Call, ast.keyword, ast.Attribute, ast.ListComp, ast.DictComp, ast.comprehension)
 
 
+def _validate_regex_call(node: ast.Call) -> None:
+    if not isinstance(node.func, ast.Name) or node.func.id not in {'search', 'fullmatch', 'split', 'sub'}:
+        return
+    pattern = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == 'pattern'), None)
+    if isinstance(pattern, ast.Constant) and isinstance(pattern.value, str):
+        try:
+            compile_pattern(pattern.value)
+        except (re.error, limits.BudgetError) as exc:
+            raise TemplateError(f'Invalid expression regex: {exc}') from exc
+
+
 @lru_cache(maxsize=2048)
 def parse(expression: str) -> ast.expr:
     """Validate the entire expression before any event can reach it."""
@@ -141,6 +153,7 @@ def parse(expression: str) -> ast.expr:
             raise TemplateError("Use dictionary unpacking inside a literal, not keyword unpacking")
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _FUNCTIONS:
+                _validate_regex_call(node)
                 continue
             if isinstance(node.func, ast.Attribute):
                 continue
