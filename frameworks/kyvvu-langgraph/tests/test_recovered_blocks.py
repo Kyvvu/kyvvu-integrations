@@ -6,6 +6,10 @@ def test_scoped_approval():
     check_scoped_approval(True)
 
 
+def test_replayed_approval_stays_bound_to_one_call():
+    check_scoped_approval(True, replay=True)
+
+
 def test_recovered_block():
     check_fallback_block(True)
 
@@ -24,3 +28,15 @@ def test_sibling_cannot_consume_approval():
     from kyvvu_integration_tests.recovery import check_sibling_cannot_consume_approval
 
     check_sibling_cannot_consume_approval(True)
+
+
+def test_two_approvals_in_one_checkpointed_node():
+    from kyvvu_integration_tests.recovery import check_replayed_approval
+
+    check_replayed_approval(True, fresh_handler=False)
+
+
+def test_pending_approval_resumed_with_fresh_handler():
+    from kyvvu_integration_tests.recovery import check_replayed_approval
+
+    check_replayed_approval(True, fresh_handler=True)

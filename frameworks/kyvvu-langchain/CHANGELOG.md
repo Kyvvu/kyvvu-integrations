@@ -2,6 +2,8 @@
 
 ## [2.0.0] - Unreleased
 
+- Preserve checkpointed approval answers across node replay and fresh handler instances; bind each answer to its next captured call.
+
 - Add integration metadata, the standard documentation and skill placeholders, and an offline example using the packaged manifest.
 
 - **Breaking:** LangGraph moved to `kyvvu-langgraph`. Install it and use

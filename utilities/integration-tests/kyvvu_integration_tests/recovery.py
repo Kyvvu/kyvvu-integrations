@@ -42,7 +42,7 @@ def setup(graph: bool, approval: bool = False) -> tuple[Any, Any, Sink]:
     return kv, handler_type(kv), sink
 
 
-def check_scoped_approval(graph: bool) -> None:
+def check_scoped_approval(graph: bool, *, replay: bool = False) -> None:
     api = import_module("langgraph.graph")
     types = import_module("langgraph.types")
     checkpoint = import_module("langgraph.checkpoint.memory")
@@ -85,6 +85,75 @@ def check_scoped_approval(graph: bool) -> None:
         gate, action = sink.steps[gate_index:gate_index + 2]
         assert action["kind"] == "step.resource"
         assert gate["properties"]["approved_run_id"] == action["action_id"]
+        if replay:
+            # Retrying the checkpoint replays the first answer, but it must
+            # still authorise only the first call in this execution.
+            with pytest.raises(import_module("kyvvu").KyvvuBlockedError):
+                application.invoke(None, config)
+            assert bodies == ["first", "first"]
+    finally:
+        kv.runner.stop()
+
+
+def check_replayed_approval(graph: bool, *, fresh_handler: bool) -> None:
+    """Checkpointed answers survive node replay and replacement of the handler."""
+    api = import_module("langgraph.graph")
+    types = import_module("langgraph.types")
+    checkpoint = import_module("langgraph.checkpoint.memory")
+    runnables = import_module("langchain_core.runnables")
+    tools = import_module("langchain_core.tools")
+    kv, handler, sink = setup(graph, approval=True)
+    bodies = []
+
+    def operation(value: str) -> str:
+        """Perform a local operation."""
+        bodies.append(value)
+        return value
+
+    operation_tool = tools.tool(operation)
+
+    def node(state: State, config: Any) -> State:
+        handler.approval("First?", name="first")
+        operation_tool.invoke({"value": "first"}, config)
+        if not fresh_handler:
+            handler.approval("Second?", name="second")
+            operation_tool.invoke({"value": "second"}, config)
+        return state
+
+    node.__annotations__["config"] = runnables.RunnableConfig
+    builder = api.StateGraph(State)
+    builder.add_node("operation", node)
+    builder.add_edge(api.START, "operation")
+    builder.add_edge("operation", api.END)
+    application = builder.compile(checkpointer=checkpoint.InMemorySaver())
+    config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [handler]}
+    try:
+        assert application.invoke({"value": "local"}, config).get("__interrupt__")
+        assert bodies == []
+        if fresh_handler:
+            handler = type(handler)(kv)
+            config["callbacks"] = [handler]
+        resumed = application.invoke(types.Command(resume=True), config)
+        assert bodies == ["first"]
+        if fresh_handler:
+            assert "__interrupt__" not in resumed
+        else:
+            assert resumed.get("__interrupt__")
+            assert "__interrupt__" not in application.invoke(types.Command(resume=True), config)
+            # LangGraph replays the whole node, including the first tool body.
+            assert bodies == ["first", "first", "second"]
+        kv.runner.flush()
+        actions = [step for step in sink.steps if step["kind"] == "step.resource"]
+        gates = [step for step in sink.steps
+                 if step["kind"] == "step.gate" and step.get("output", {}).get("decision") == "pass"]
+        assert len(actions) == len(gates) == len(bodies)
+        assert len({gate["action_id"] for gate in gates}) == len(gates)
+        assert len({action["action_id"] for action in actions}) == len(actions)
+        for gate, action, body in zip(gates, actions, bodies):
+            assert sink.steps[sink.steps.index(action) - 1] == gate
+            assert gate["step_name"] == body
+            assert gate["properties"]["approved_run_id"] == action["action_id"]
+        assert sink.steps[-1]["kind"] == "task.end"
     finally:
         kv.runner.stop()
 

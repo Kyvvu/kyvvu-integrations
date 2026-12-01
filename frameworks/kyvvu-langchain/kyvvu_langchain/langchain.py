@@ -123,7 +123,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         BaseCallbackHandler.__init__(self)
         # Chain nesting depth tracker — only top-level chains open tasks.
         self._chain_depth: Dict[str, int] = {}
-        self._approval_intents: dict[tuple[str, str], Behavior] = {}
+        # Optional trace pairing when the host keeps a task open across a pause.
+        # These intents carry no permission; only interrupt() supplies an answer.
+        self._pending_gates: dict[tuple[str, str], Behavior] = {}
         self._answered_approval: ContextVar[Optional[_ApprovalAnswer]] = ContextVar(
             f"kyvvu_approval_{id(self)}", default=None,
         )
@@ -156,25 +158,34 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         except import_module("langgraph.errors").GraphInterrupt:
             graph_config = import_module("langgraph.config").get_config()
             key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
-            if key not in self._approval_intents:
-                try:
-                    self._approval_intents[key] = self.kv.start_gate(name)
-                except KyvvuBlockedError as exc:
-                    task_id = self.kv.current_task_id
-                    if task_id is not None:
-                        self.on_block(task_id, exc)
-                    raise
+            self._pending_gates[key] = self._start_approval_gate(name)
             raise
         if type(answer) is not bool:
             raise ValueError("Native approval requires a boolean resume answer")
-        graph_config = import_module("langgraph.config").get_config()
-        key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
-        intended = self._approval_intents.pop(key)
         task_id = self.kv.current_task_id
         if task_id is None:
             raise RuntimeError("Native approval requires an active task")
+        graph_config = import_module("langgraph.config").get_config()
+        key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
+        # LangGraph checkpoints the answer and returns it on every node replay,
+        # including when this handler did not observe the original interrupt.
+        # Queue it only for this execution's next call; never cache permission
+        # by gate name or checkpoint namespace.
+        intended = self._pending_gates.pop(key, None)
+        if intended is None:
+            intended = self._start_approval_gate(name)
         self._answered_approval.set(_ApprovalAnswer(task_id, intended, answer))
         return answer
+
+    def _start_approval_gate(self, name: str) -> Behavior:
+        """Record an intent, retaining a policy block even if the host recovers."""
+        try:
+            return self.kv.start_gate(name)
+        except KyvvuBlockedError as exc:
+            task_id = self.kv.current_task_id
+            if task_id is not None:
+                self.on_block(task_id, exc)
+            raise
 
     @property
     def is_blocked(self) -> bool:

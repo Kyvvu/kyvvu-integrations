@@ -152,6 +152,15 @@ bound enforces per-call scope. The completed gate is recorded immediately before
 the approved action. Invoke the protected action directly after approval;
 request a fresh approval for each subsequent call.
 
+LangGraph checkpoints approval answers, so resumption also works with a fresh
+handler. Resuming a node replays its code from the beginning, including calls
+before later interrupts. Each re-executed call runs and records a new step with
+one completed gate immediately before it; the handler does not deduplicate
+side effects or trace records across invocations. Keep approval and call order
+stable during resumption because LangGraph matches answers by interrupt order.
+Put each approval and its protected operation together in a separate
+checkpointed node or LangGraph task to avoid replaying that pair.
+
 If a host recovery path such as `with_fallbacks` catches a hard block, the
 handler retains it. When the root run completes, the handler records `task.error`
 and raises the original `KyvvuBlockedError` from the root completion callback,
