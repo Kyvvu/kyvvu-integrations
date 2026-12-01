@@ -1,0 +1,14 @@
+# Native acceptance evidence; missing entries remain contributed.
+steps:
+  5:
+  - tests/test_policy_modes.py
+  8:
+  - tests/test_real_crewai_trace.py
+  10:
+  - tests/test_conformance_replay.py
+  - tests/test_native_block_contract.py
+  - tests/test_native_approval.py
+  - tests/test_real_crewai_trace.py
+  - tests/test_real_crewai_gate.py
+  11:
+  - tests/test_real_crewai_gate.py

@@ -678,7 +678,6 @@ class Kyvvu:
             metadata=payload.metadata or {},
             store_metadata=payload.store_metadata,
         )
-        url = f"{self._settings.api_url.rstrip('/')}/api/v1/agents"
         try:
             registration = PlatformClient(self._settings).register_agent(
                 profile, risk_classification=self._risk_classification,
@@ -686,7 +685,7 @@ class Kyvvu:
         except PlatformClient.KeyRevokedError as exc:
             detail = str(exc).removeprefix("API key revoked or rejected: ")
             raise KyvvuKeyRevokedError(
-                self._key_rejected_message(url, detail), response={"detail": detail},
+                self._key_rejected_message(detail), response={"detail": detail},
             ) from exc
         except PlatformClient.RateLimitError as exc:
             raise KyvvuRateLimitError(str(exc), retry_after=exc.retry_after) from exc
@@ -695,7 +694,7 @@ class Kyvvu:
             message = str(exc)
             if exc.status_code is None:
                 message += (
-                    f" (POST {url}). There is no cached registration for "
+                    f". Registration at {self._settings.api_url} failed. There is no cached registration for "
                     f"agent_key {agent_key!r} to fall back on, so the agent "
                     "cannot start: a first run needs the platform. Check "
                     "KV_API_URL (api_url) and your network. To run without the "
@@ -717,7 +716,7 @@ class Kyvvu:
         self._purpose = purpose if store_metadata else None
         return registration.response
 
-    def _key_rejected_message(self, url: str, detail: str) -> str:
+    def _key_rejected_message(self, detail: str) -> str:
         # History: #797
         """Say which platform refused the key, and the likeliest reason.
 
@@ -728,14 +727,13 @@ class Kyvvu:
         name the URL, and when it is the unconfigured default, say so.
 
         Args:
-            url: The full URL that answered 401.
             detail: The response body, quoted as the server's reason.
 
         Returns:
             The message for ``KyvvuKeyRevokedError``.
         """
         base = self._settings.api_url
-        message = f"API key rejected by {base} (POST {url}): {detail}."
+        message = f"API key rejected by {base}: {detail}."
         if not os.environ.get("KV_API_URL") and base == _DEFAULT_API_URL:
             return (
                 f"{message} Is this key for another environment? KV_API_URL "
@@ -1373,6 +1371,30 @@ class Kyvvu:
     # ------------------------------------------------------------------
     # Ad-hoc step recording
     # ------------------------------------------------------------------
+
+    def start_gate(self, name: str) -> Behavior:
+        """Evaluate a pending human gate before the host interrupts for an answer."""
+        task_id = self.current_task_id
+        if task_id is None:
+            raise KyvvuConfigError("Native approval requires an active task")
+        self.require_open_task(task_id)
+        intended = Behavior(
+            agent_id=self.agent_id or "", task_id=task_id, action_id=str(uuid4()),
+            kind=ActionKind.step_gate, step_name=name, properties={"kind": "human"},
+        )
+        result = self.runner.evaluate(intended, self.make_eval_context(intended.agent_id, task_id))
+        return intended.model_copy(update={"action_id": result.action_id})
+
+    def finish_gate(self, intended: Behavior, approved: bool) -> None:
+        """Settle a pending gate from an explicit host answer."""
+        if type(approved) is not bool:
+            raise ValueError("Native approval requires a boolean resume answer")
+        output = {"decision": "pass" if approved else "deny"}
+        if self.runner.is_task_open(intended.task_id):
+            self.runner.record(intended.model_copy(update={"output": output}))
+        else:
+            # A resumed invoke may own a new root task after suspension ended.
+            self.add_step(ActionKind.step_gate, intended.step_name, properties={"kind": "human"}, output=output)
 
     def add_step(
         self,

@@ -22,7 +22,6 @@ identical result.
 
 from __future__ import annotations
 
-import hashlib
 import sys
 import threading
 from dataclasses import dataclass
@@ -38,6 +37,11 @@ from kyvvu_claude.secure_storage import secure_dir
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from kyvvu_claude.policy_state import LoadOutcome
+
+from kyvvu_claude.serve_settings import (
+    POLICY_TTL_SECONDS as POLICY_TTL_SECONDS,
+    session_instance_id as session_instance_id,
+)
 
 
 # Cache files are replaced atomically. Keep one diagnosis per resident runner,
@@ -77,36 +81,6 @@ def clear_policy_cache() -> None:
     with _POLICY_CACHE_LOCK:
         _POLICY_CACHE.clear()
 
-
-POLICY_TTL_SECONDS = 3600
-"""How long a hook honours a fetched policy answer, and the ``policy_ttl`` it reports.
-
-``SessionStart`` fetches and every hook reads the disk cache. The platform
-meters each instance's fetch as a window this long (capped at one hour), so
-the value it is told is the normal freshness window:
-``policy_cache_max_age_seconds`` is set to the same number. During outages,
-the last good answer remains available as ``stale_cache``.
-"""
-
-
-def session_instance_id(session_id: str) -> str:
-    """The platform instance id for every hook of one Claude Code session.
-
-    Each hook is its own process, so a random per-process id would bill every
-    fetching hook its own metering window. Deriving it from the session id
-    gives one session's hooks one window and different sessions different ones.
-    It is a digest rather than the id itself, so usage records do not name a
-    local transcript, and it always fits the platform's identifier grammar.
-
-    Args:
-        session_id: The Claude Code session id, already validated by the hook
-            dispatcher.
-
-    Returns:
-        A stable ``claude-code:<hex>`` instance identifier.
-    """
-    digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32]
-    return f"claude-code:{digest}"
 
 
 def build_runner(

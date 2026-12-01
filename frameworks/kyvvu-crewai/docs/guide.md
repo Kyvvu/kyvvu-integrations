@@ -1,5 +1,9 @@
 # CrewAI
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 The `kind` field identifies each recorded action kind, such as `step.message`
 for the final response and `task.error` for a failed task.
 
@@ -79,7 +83,7 @@ Then register the agent and run the crew through the listener:
 <!-- sample: crewai/platform -->
 ```python
 from kyvvu import Kyvvu
-from kyvvu.exceptions import KyvvuBlockedError
+from crewai.hooks import HookAborted
 from kyvvu.schemas import Environment
 from kyvvu_crewai import KyvvuCrewAIListener
 
@@ -102,7 +106,7 @@ listener = KyvvuCrewAIListener(kv)
 
 try:
     result = listener.kickoff(crew, inputs={"topic": "AI governance"})
-except KyvvuBlockedError as exc:
+except HookAborted as exc:
     print(f"Policy blocked: {exc}")
 ```
 <!-- /sample -->
@@ -141,7 +145,8 @@ from crewai import Agent, Crew, Task
 from crewai.llms.base_llm import BaseLLM
 from crewai.tools import tool
 
-from kyvvu import Kyvvu, KyvvuBlockedError
+from kyvvu import Kyvvu
+from crewai.hooks import HookAborted
 from importlib.resources import files
 from kyvvu_engine import load_manifest_policies
 from kyvvu.schemas import RiskClassification
@@ -195,7 +200,7 @@ listener = KyvvuCrewAIListener(kv)
 try:
     result = listener.kickoff(crew, inputs={"topic": "EU AI Act Article 50"})
     print(result)
-except KyvvuBlockedError as exc:
+except HookAborted as exc:
     print(f"Policy blocked: {exc}")
 ```
 <!-- /sample -->
@@ -230,7 +235,7 @@ clears it.
 
 Run the same script with `search_web` taken out of the list
 (`declared_tools=[]`), and the example manifest's allowlist blocks the tool before its
-body runs. `listener.kickoff()` raises `KyvvuBlockedError`, which the script
+body runs. `listener.kickoff()` raises CrewAI’s `HookAborted`, which the script
 catches:
 
 <!-- sample: crewai/blocked-output -->
@@ -254,7 +259,7 @@ of 2 it appears three times), prints no pairing warnings, and `kickoff()`
 raises the model's own exception. On the
 [direct `crew.kickoff()` path](#calling-crewkickoff-directly) the ERROR line is
 quiet too, but the two pairing warnings still print, and CrewAI raises its own
-`HookAborted` with the same message rather than `KyvvuBlockedError`.
+`HookAborted` with the same policy message.
 
 ## Why every run warns on `crew_output`
 
@@ -402,15 +407,43 @@ def review(output):
 ```
 <!-- /sample -->
 
+## Native human approval before a call
+
+CrewAI tool and model hook contexts provide `request_human_input()`. The
+listener's helper records a pending human gate while that prompt waits,
+passes only on the literal answer `approve`, and records a denial and raises
+`HookAborted` for every other answer. It must run before the listener's
+before-call governance hook, so register the approval hook first:
+
+```python
+from crewai.hooks import register_before_tool_call_hook
+from kyvvu_crewai import KyvvuCrewAIListener
+
+
+def approve_sensitive_call(context):
+    if context.tool_name == "delete_record":
+        listener.approval(context, "Allow this deletion?", name="approve_deletion")
+
+
+register_before_tool_call_hook(approve_sensitive_call)
+listener = KyvvuCrewAIListener(kv)
+result = listener.kickoff(crew)
+```
+
+This uses CrewAI's synchronous console prompt. It does not provide persisted
+resume of an interrupted kickoff. `listener.gate()` remains available for
+recording a decision already made by a task guardrail or application code.
+A policy block on the gate itself stops it before the question is asked.
+
 ## How enforcement works
 
 `listener.kickoff()` runs the crew inside a Kyvvu run scope. It evaluates the
 complete final response as `step.message POST` in the calling thread before
 returning the original CrewAI output. A blocked response is recorded once as a
 blocked step, closes the task as `task.error`, and raises
-`KyvvuBlockedError`. Tool and model calls are enforced earlier by CrewAI's
+CrewAI's `HookAborted`. Tool and model calls are enforced earlier by CrewAI's
 synchronous before-call hooks, and a blocked tool or model call also reaches
-the caller as `KyvvuBlockedError`.
+the caller as CrewAI’s `HookAborted`, with the policy error as its cause.
 
 ### Calling `crew.kickoff()` directly
 
@@ -531,7 +564,7 @@ Catalogue sources:
 
 ### AAG action kinds and verbs never emitted
 
-The default template never emits step.exec, step.credential, step.self or step.gate. Tools default to resource POST; GET/PATCH/DELETE require declarations or a custom template. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default event template never emits step.exec, step.credential, step.self or step.gate. Explicit listener.gate() and listener.approval() calls emit step.gate through the Python client. Tools default to resource POST; GET/PATCH/DELETE require declarations or a custom template. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 
@@ -543,4 +576,4 @@ Direct work inside tools and unsupported event families (including independent f
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-Synchronous hooks abort blocked tool/model calls. Warnings are logged. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. No native human gate pause is provided.
+Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.

@@ -1,5 +1,9 @@
 # kyvvu-claude
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 The `kind` field identifies the AAG action: `task.*` marks task boundaries,
 and `step.*` describes an operation such as `step.exec` or `step.resource`.
 

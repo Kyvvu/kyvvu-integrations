@@ -69,7 +69,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from kyvvu_claude import config as config_mod
-from kyvvu_claude import evaluation
+from kyvvu_claude import serve_settings
 from kyvvu_claude import policy_cache
 from kyvvu_claude import serve_client
 from kyvvu_claude import session as session_mod
@@ -398,15 +398,15 @@ def _spawn(cfg: config_mod.Config, paths: _Paths, session_id: str, config_dir: P
     # Platform metering stays per session: the serve's engine settings read
     # the instance id from the environment, and this session's serve is the
     # session's one metering window.
-    env["KV_INSTANCE_ID"] = evaluation.session_instance_id(session_id)
+    env["KV_INSTANCE_ID"] = serve_settings.session_instance_id(session_id)
     # The serve must honour a fetched answer for exactly the window the hook
     # reports to the platform and enforces on its own reads
-    # (``evaluation.POLICY_TTL_SECONDS``). Left to the engine's 300 s default,
+    # (``serve_settings.POLICY_TTL_SECONDS``). Left to the engine's 300 s default,
     # the serve's disk-source runner re-reads the cache at its TTL boundary and
     # the last recorded failure makes it fail closed on an answer the hook is
     # still honouring -- a deny the metering contract says must be an allow.
-    env["KV_POLICY_TTL_SECONDS"] = str(evaluation.POLICY_TTL_SECONDS)
-    env["KV_POLICY_CACHE_MAX_AGE_SECONDS"] = str(evaluation.POLICY_TTL_SECONDS)
+    env["KV_POLICY_TTL_SECONDS"] = str(serve_settings.POLICY_TTL_SECONDS)
+    env["KV_POLICY_CACHE_MAX_AGE_SECONDS"] = str(serve_settings.POLICY_TTL_SECONDS)
     # The serve is spawned through the double-fork launcher, not directly:
     # orphaned to init, it is reaped there when it exits, so a session that
     # outlives the hook (an idle exit with no SessionEnd) leaves no zombie in

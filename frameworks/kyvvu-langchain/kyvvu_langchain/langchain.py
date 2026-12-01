@@ -31,7 +31,7 @@ from kyvvu import (
     ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError,
     default_template,
 )
-from kyvvu_engine import MAX_COLLECTION_ITEMS
+from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior
 
 try:
     from langchain_core.agents import AgentFinish
@@ -110,8 +110,40 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         BaseCallbackHandler.__init__(self)
         # Chain nesting depth tracker — only top-level chains open tasks.
         self._chain_depth: Dict[str, int] = {}
+        self._approval_intents: dict[tuple[str, str], Behavior] = {}
         # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
         self._warned_conflicts: set[tuple[Optional[str], str]] = set()
+
+    def approval(self, question: str, *, name: str = "approval") -> bool:
+        """Ask through LangChain's LangGraph interrupt/resume runtime.
+
+        Call inside a checkpointed agent node before its protected operation.
+        The first call interrupts without granting approval. Resume with
+        ``Command(resume=True)`` or ``Command(resume=False)``; only that
+        explicit boolean answer records a completed human gate. Other values
+        are refused. Install ``kyvvu-langchain[approval]`` for this runtime.
+        """
+        from importlib import import_module
+
+        try:
+            runtime = import_module("langgraph.types")
+        except ImportError as exc:
+            raise ImportError("Native approval requires kyvvu-langchain[approval]") from exc
+        try:
+            answer = runtime.interrupt({"kind": "kyvvu.approval", "question": question})
+        except import_module("langgraph.errors").GraphInterrupt:
+            graph_config = import_module("langgraph.config").get_config()
+            key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
+            if key not in self._approval_intents:
+                self._approval_intents[key] = self.kv.start_gate(name)
+            raise
+        if type(answer) is not bool:
+            raise ValueError("Native approval requires a boolean resume answer")
+        graph_config = import_module("langgraph.config").get_config()
+        key = (str(graph_config["configurable"].get("checkpoint_ns", "")), name)
+        intended = self._approval_intents.pop(key)
+        self.kv.finish_gate(intended, answer)
+        return answer
 
     # ------------------------------------------------------------------
     # Property enrichment — forward framework tags + tool self-declaration

@@ -210,14 +210,10 @@ def test_real_crewai_blocks_a_tool_before_its_body_executes(
     assert steps[-1].kind.value == "task.error"
 
 
-def test_listener_kickoff_raises_kyvvu_blocked_error_for_a_blocked_tool(
+def test_listener_kickoff_preserves_native_exception_for_a_blocked_tool(
     listener_factory: Callable[[Kyvvu], Any],
 ) -> None:
-    """The documented ``except KyvvuBlockedError`` catches a tool block (#789).
-
-    Without the translation in ``kickoff()``, CrewAI's ``HookAborted`` escaped
-    instead, and the caller got a traceback.
-    """
+    """A tool veto keeps CrewAI's native exception at the governed boundary."""
     executed: list[str] = []
 
     @tool("delete_record")
@@ -258,7 +254,7 @@ def test_listener_kickoff_raises_kyvvu_blocked_error_for_a_blocked_tool(
         ),
     )
     listener = listener_factory(kv)
-    with pytest.raises(KyvvuBlockedError) as raised:
+    with pytest.raises(HookAborted) as raised:
         listener.kickoff(_crew(llm, [delete_record]), inputs={"record": "important"})
     assert crewai_event_bus.flush(timeout=10)
 

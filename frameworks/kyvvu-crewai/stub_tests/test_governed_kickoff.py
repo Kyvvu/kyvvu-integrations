@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from crewai.hooks import HookAborted
 from crewai.events import CrewKickoffCompletedEvent, CrewKickoffStartedEvent  # type: ignore[import-untyped]
 
 from kyvvu import Kyvvu
@@ -125,7 +126,7 @@ def test_governed_kickoff_raises_for_blocked_final_message_and_records_one_block
         patch.object(runner, "evaluate", side_effect=evaluate) as evaluated,
         patch.object(runner, "record", wraps=runner.record) as recorded,
     ):
-        with pytest.raises(KyvvuBlockedError) as raised:
+        with pytest.raises(HookAborted) as raised:
             listener.kickoff(crew, inputs={"query": "research"})
 
     assert crew.kickoff_calls == 1
@@ -138,7 +139,7 @@ def test_governed_kickoff_raises_for_blocked_final_message_and_records_one_block
     # The engine recorded the blocked answer inside evaluate() (D1), once; the
     # listener does not record it a second time.
     assert _outbound_calls(recorded.call_args_list) == []
-    assert raised.value.result.recorded_seq is not None
+    assert raised.value.__cause__.result.recorded_seq is not None
     assert any(call.args[0].kind.value == "task.error" for call in recorded.call_args_list)
 
 

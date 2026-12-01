@@ -44,3 +44,18 @@ def test_unexpected_failure_still_returns_a_protocol_decision(tmp_path):
     with patch("kyvvu_claude.serve_process.ensure_started", side_effect=RuntimeError("spawn failed")):
         response = hooks.handle_hook(json.dumps({"hook_event_name": "PreToolUse", "session_id": "session"}), tmp_path)
     assert response["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize('mode', ['open', 'closed'])
+def test_sidecar_failure_output_names_the_applied_mode(tmp_path, mode):
+    config.save(config.Config(agent_id='agent', fail_mode=mode), tmp_path)
+    event = {'hook_event_name': 'PreToolUse', 'session_id': 'session'}
+    with patch('kyvvu_claude.serve_process.ensure_started', side_effect=StartRefused('unavailable')):
+        response = hooks.handle_hook(json.dumps(event), tmp_path)
+    assert f'fail_mode={mode}' in json.dumps(response)
+    if mode == 'open':
+        # Defer to Claude's existing permission checks while showing the fallback.
+        assert 'allow' in response['systemMessage']
+        assert 'hookSpecificOutput' not in response
+    else:
+        assert response['hookSpecificOutput']['permissionDecision'] == 'deny'

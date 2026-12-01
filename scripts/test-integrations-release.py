@@ -39,8 +39,11 @@ def main() -> None:
     declaration = 'override-dependencies = [' + json.dumps('kyvvu-engine @ ' + wheel.as_uri()) + ']\n'
     modified = (original.replace('[tool.uv]\n', '[tool.uv]\n' + declaration, 1)
                 if '[tool.uv]\n' in original else original + '\n[tool.uv]\n' + declaration)
-    project.write_text(modified)
     try:
+        # Populate the exact source pin before replacing the engine with a wheel.
+        # The source provides the reviewed conformance corpus, absent from wheels.
+        run(root, os.environ.get('UV', 'uv'), 'sync', '--all-packages', '--all-extras', '--group', 'lint', '--locked')
+        project.write_text(modified)
         run(root, os.environ.get('UV', 'uv'), 'sync', '--all-packages', '--all-extras', '--group', 'lint', '--no-sources-package', 'kyvvu-engine')
         packages = sorted(path.parent for path in root.glob('*/*/pyproject.toml')
                           if 'project' in tomllib.loads(path.read_text()))

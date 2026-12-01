@@ -1249,7 +1249,6 @@ dependencies = [
 dev = [
     { name = "fastapi" },
     { name = "jsonschema" },
-    { name = "kyvvu-engine", extra = ["serve"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -1270,7 +1269,6 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.100.0" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23,<5" },
     { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=1a09c731004140abdc1168fa85016af8d17722c3" },
-    { name = "kyvvu-engine", extras = ["serve"], marker = "extra == 'dev'", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=1a09c731004140abdc1168fa85016af8d17722c3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-langgraph", marker = "extra == 'test'", editable = "frameworks/kyvvu-langgraph" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
@@ -1480,6 +1478,7 @@ source = { editable = "utilities/integration-tests" }
 dependencies = [
     { name = "kyvvu-engine" },
     { name = "kyvvu-templates" },
+    { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-timeout" },
     { name = "pyyaml" },
@@ -1499,6 +1498,7 @@ requires-dist = [
     { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=1a09c731004140abdc1168fa85016af8d17722c3" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1" },
+    { name = "packaging", specifier = ">=24" },
     { name = "pytest", specifier = ">=7.4" },
     { name = "pytest-timeout", specifier = "==2.4.0" },
     { name = "pyyaml", specifier = ">=6" },
@@ -1517,6 +1517,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+approval = [
+    { name = "langgraph" },
+]
 dev = [
     { name = "fastapi" },
     { name = "jsonschema" },
@@ -1542,6 +1545,7 @@ requires-dist = [
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "langchain-core", specifier = ">=0.1.0" },
+    { name = "langgraph", marker = "extra == 'approval'", specifier = ">=1.0,<2" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.21.0" },
@@ -1552,7 +1556,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16.9" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
 ]
-provides-extras = ["test", "dev"]
+provides-extras = ["approval", "test", "dev"]
 
 [[package]]
 name = "kyvvu-langgraph"

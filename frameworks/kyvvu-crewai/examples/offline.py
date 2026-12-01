@@ -13,7 +13,8 @@ from crewai.events.types.llm_events import LLMCallType
 from crewai.llms.base_llm import BaseLLM, llm_call_context
 from crewai.tools import tool
 
-from kyvvu import Kyvvu, KyvvuBlockedError
+from kyvvu import Kyvvu
+from crewai.hooks import HookAborted
 from kyvvu_crewai import KyvvuCrewAIListener
 
 
@@ -69,7 +70,7 @@ def _run() -> list[str]:
     listener = KyvvuCrewAIListener(client)
     try:
         listener.kickoff(crew)
-    except KyvvuBlockedError:
+    except HookAborted:
         print("ALLOWED: read_record")
         print("BLOCKED: read_payroll (body did not run)")
     else:

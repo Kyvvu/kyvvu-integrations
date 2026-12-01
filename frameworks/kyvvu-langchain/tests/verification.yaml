@@ -1,0 +1,10 @@
+# Native acceptance evidence; missing entries remain contributed.
+steps:
+  5:
+  - tests/test_policy_modes.py
+  8:
+  - tests/test_trace_privacy.py
+  10:
+  - tests/test_status_approval.py
+  11:
+  - tests/test_status_lifecycle.py

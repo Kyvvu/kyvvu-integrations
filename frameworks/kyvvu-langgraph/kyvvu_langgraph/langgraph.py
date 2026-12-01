@@ -387,7 +387,8 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
                 "task_id": root_task_id,
             }
             self.emit_step(context, input_data={"interrupt": str(error)}, step_run_id=gate_run_id)
-            self.record_step(gate_run_id, output={"decision": "deny", "status": "interrupted"})
+            # Evaluation records the pending intent. Only a host answer can
+            # complete a human gate; interruption supplies no decision.
             return
 
         super().on_chain_error(error, run_id=run_id, parent_run_id=parent_run_id, **kwargs)

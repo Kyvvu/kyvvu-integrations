@@ -2,6 +2,8 @@
 
 ## [2.0.0] - Unreleased
 
+- Preserve CrewAI’s native `HookAborted` for policy vetoes, complete blocked-start audit records, preserve full policy-visible model inputs, and support native hook approval with explicit permission.
+
 - Add integration metadata, the standard documentation and skill placeholders, and an offline example using the packaged manifest.
 
 - Ship example manifests in the integration wheel; remove the retired policy-content dependency.

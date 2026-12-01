@@ -1,0 +1,42 @@
+name: Live agent certification evidence
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-host:
+    runs-on: ubuntu-latest
+    env:
+      GIT_ASKPASS: ${{ github.workspace }}/scripts/git-askpass.sh
+      GIT_TERMINAL_PROMPT: '0'
+      PLATFORM_READ_KEY: ${{ secrets.PLATFORM_READ_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - run: |
+          python3 scripts/prepare-workspace.py
+          uv sync --all-packages --all-extras --locked
+          npm install -g @anthropic-ai/claude-code
+      - name: Check live credentials availability
+        id: credentials
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if test -n "$ANTHROPIC_API_KEY"
+          then
+            printf 'available=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Observe real host enforcement
+        if: steps.credentials.outputs.available == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: uv run --no-sync python scripts/live-agent-conformance.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: live-agent-evidence
+          path: live-agent-evidence.json

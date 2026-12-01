@@ -1,5 +1,9 @@
 # Python Decorator
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 **What you'll learn:** How to use `@kv.step` to instrument custom Python agents, including task lifecycle, async support, and all available options.
 
 ---

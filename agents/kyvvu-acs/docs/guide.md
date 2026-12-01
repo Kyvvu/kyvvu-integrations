@@ -1,5 +1,9 @@
 # ACS Guardian
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **contributed** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 ## What it is
 
 The ACS Guardian governs an agent that speaks the

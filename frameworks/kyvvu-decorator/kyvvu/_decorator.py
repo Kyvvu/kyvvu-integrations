@@ -96,7 +96,10 @@ def create_step_decorator(
            (``output.status == "blocked"``, with its evaluation), and the task
            is left **open**.
         5. Execute the wrapped function.
-        6. Call ``runner.record()`` with the completed step -- unless the task
+        6. Apply the template's ``output`` defaults to a successful completion,
+           retaining the captured result, measured timing and actual gate
+           decision. Failed calls ignore those defaults. Call
+           ``runner.record()`` with the completed step -- unless the task
            closed while the function ran (it called ``kv.end_task()``, or
            another context closed it), in which case the record is dropped
            with a warning and the function's result is still returned. For a
@@ -188,7 +191,7 @@ def create_step_decorator(
                     # (closed from another context) -- refuse, never re-open.
                     kyvvu_instance.require_open_task(task_id)
 
-                    intended, context = _build_step(
+                    intended, context, completion = _build_step(
                         kyvvu_instance, template, func, args, kwargs,
                         _kind, _verb, step_name, properties, meta,
                         capture_input, agent_id, task_id,
@@ -209,6 +212,7 @@ def create_step_decorator(
 
                         output: Dict[str, Any] = {
                             "status": "success",
+                            **completion,
                             "execution_time_seconds": round(elapsed, 4),
                         }
                         if capture_output:
@@ -271,7 +275,7 @@ def create_step_decorator(
                     # (closed from another context) -- refuse, never re-open.
                     kyvvu_instance.require_open_task(task_id)
 
-                    intended, context = _build_step(
+                    intended, context, completion = _build_step(
                         kyvvu_instance, template, func, args, kwargs,
                         _kind, _verb, step_name, properties, meta,
                         capture_input, agent_id, task_id,
@@ -292,6 +296,7 @@ def create_step_decorator(
 
                         output: Dict[str, Any] = {
                             "status": "success",
+                            **completion,
                             "execution_time_seconds": round(elapsed, 4),
                         }
                         if capture_output:
@@ -445,8 +450,8 @@ def _build_step(
     capture_input: bool,
     agent_id: str,
     task_id: str,
-) -> tuple[Behavior, EvalContext]:
-    """Build the intended Behavior and EvalContext for a regular step.
+) -> tuple[Behavior, EvalContext, Dict[str, Any]]:
+    """Build the intent, evaluation context and template completion defaults.
 
     Shared by both sync and async wrappers.
     """
@@ -516,7 +521,7 @@ def _build_step(
 
     context = kyvvu_instance.make_eval_context(agent_id, task_id)
 
-    return intended, context
+    return intended, context, dict(to_ijson_capture(merged.get("output") or {}))
 
 
 def _handle_task_step(
@@ -608,20 +613,20 @@ def _capture_input(func: Callable[..., Any], args: tuple, kwargs: dict) -> Optio
 
     Returns:
         Dict mapping parameter names to JSON-serialisable values,
-        or ``None`` when there are no arguments.
+        including an empty dict when there are no arguments.
     """
     try:
         sig = inspect.signature(func)
         bound = sig.bind(*args, **kwargs)
         bound.apply_defaults()
         filtered: Dict[str, Any] = {
-            k: _safe_json(v)
+            k: to_ijson_capture(v)
             for k, v in bound.arguments.items()
             if k not in ("self", "cls")
         }
-        return filtered or None
+        return filtered
     except Exception:
-        return {"args": _safe_json(args), "kwargs": _safe_json(kwargs)}
+        return {"args": to_ijson_capture(args), "kwargs": to_ijson_capture(kwargs)}
 
 
 def _safe_json(obj: Any) -> Any:

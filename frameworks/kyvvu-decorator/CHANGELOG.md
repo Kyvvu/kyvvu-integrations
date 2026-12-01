@@ -2,6 +2,8 @@
 
 ## [2.0.0] - Unreleased
 
+- Honor template-declared completion fields after successful decorated calls; failed calls still record their actual failure and gates retain their runtime decision.
+
 - Share the offline steps parser and replay with `kyvvu check`. The `try` demo still succeeds when steps are blocked and now also accepts `--steps -` for stdin.
 - Add integration metadata, the standard documentation and skill placeholders, and an offline example using the packaged manifest.
 

@@ -204,7 +204,7 @@ The command replaces only the single BEGIN/END GENERATED COVERAGE marker pair in
 template and ignore list. Copy that generated statement and limitations to the
 existing docs guide and its docs-site pair until the site reads package pages.
 `coverage-generator/README.md` documents the entry point; no second generator
-implementation exists. These tests do not claim verification or certification.
+implementation exists. The status runner adds the verification path below; capture evidence alone does not grant verified.
 
 ## Complete behaviour templates
 
@@ -309,3 +309,20 @@ integration's format-2 template, update catalogue rule IDs, or record ignore
 reasons instead. Remove draft review metadata, add complete reviewed expectations,
 run the shared suite and regenerate coverage. Never treat a proposal as verified
 coverage. See [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) for the full workflow.
+
+## Verification and generated status
+
+Run `uv run --no-sync python -m kyvvu_integration_tests.status` from the repository
+root. The runner combines each package's capture contract with the remaining
+verification steps, writes `STATUS.md`, updates generated status blocks in its
+README and docs pages, and prints every missing or failing step. Contributions
+with incomplete verification remain contributed. Package quality checks remain
+mandatory and run separately from the optional verification path.
+
+The [suite README](integration-tests/README.md) defines native acceptance-test
+selection and conformance replay evidence. Frameworks take steps 1–11; agents
+also take steps 12–13. A skip never grants verification. Only verified
+integrations can set `certified: true`, with current-head Kyvvu owner approval.
+Engine source conformance files are read from the exact root uv source pin;
+there is no vendored copy to drift. Set `KYVVU_ENGINE_SOURCE` to a checkout of
+that exact commit when the uv Git cache is elsewhere.

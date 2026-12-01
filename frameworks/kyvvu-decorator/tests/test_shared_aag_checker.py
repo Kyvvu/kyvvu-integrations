@@ -93,10 +93,9 @@ def test_core_decorator_and_add_step_conformance_calls_the_shared_checker(
 
 def test_conformance_guide_names_the_shared_checker_and_fixture_paths() -> None:
     guide = (ROOT / "docs" / "AAG-CONFORMANCE.md").read_text()
-    fixtures = SUPPORT["fixture_paths"](ROOT)
     assert "frameworks/kyvvu-decorator/tests/aag" not in guide
-    assert str(fixtures["pin.json"].relative_to(ROOT)) in guide
-    assert str(fixtures["allowed_differences.yaml"].relative_to(ROOT)) in guide
+    assert "conformance/aag/pin.json" in guide
+    assert "conformance/aag/allowed_differences.yaml" in guide
     assert SUPPORT["checker_module_name"](ROOT)
     for term in ("kyvvu-crewai", "conftest.py", "sys.path", "jsonschema", "pyyaml"):
         assert term in guide.lower()

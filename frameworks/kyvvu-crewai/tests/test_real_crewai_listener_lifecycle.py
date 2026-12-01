@@ -14,7 +14,7 @@ from crewai.events.event_bus import crewai_event_bus
 from crewai.events.types.llm_events import LLMCallType
 from crewai.llms.base_llm import BaseLLM, llm_call_context
 from kyvvu import Kyvvu
-from kyvvu.exceptions import KyvvuBlockedError
+from crewai.hooks import HookAborted
 from kyvvu_engine import KyvvuSettings
 
 
@@ -144,7 +144,7 @@ def test_governed_kickoff_blocks_a_forbidden_final_answer_after_crewai_returns(
         patch.object(kv.runner, "evaluate", side_effect=evaluate) as evaluated,
         patch.object(kv.runner, "record", wraps=kv.runner.record) as recorded,
     ):
-        with pytest.raises(KyvvuBlockedError):
+        with pytest.raises(HookAborted):
             listener.kickoff(crew, inputs={"request": "answer"})
         assert crewai_event_bus.flush(timeout=10)
 

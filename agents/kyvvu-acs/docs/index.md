@@ -1,5 +1,9 @@
 # ACS
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **contributed** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 ## What it is
 
 Governs Agent Control Standard JSON-RPC hooks with a Kyvvu Guardian. The ACS client must obey deny/ask decisions before executing the action.

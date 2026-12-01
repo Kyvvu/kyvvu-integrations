@@ -57,8 +57,11 @@ def handle_hook(
     except config.ConfigLoadError as exc:
         return _failure(event, str(exc))
     except Exception as exc:  # noqa: BLE001 - command hooks must always exit zero with protocol JSON
-        print(f"[kyvvu] {exc}", file=sys.stderr)
-        return _failure(event, str(exc)) if cfg is None or cfg.fail_mode == "closed" else {}
+        mode = cfg.fail_mode if cfg is not None else "closed"
+        effect = "deny" if mode == "closed" else "allow"
+        message = f"fail_mode={mode} ({effect}): {exc}"
+        print(f"[kyvvu] {message}", file=sys.stderr)
+        return _failure(event, message) if mode == "closed" else {"systemMessage": f"[kyvvu] {message}"}
 
 
 def _forward(event: dict[str, Any], cfg: config.Config, root: Path, deadline: float) -> dict[str, Any]:

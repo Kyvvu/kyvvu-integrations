@@ -1,5 +1,9 @@
 # LangGraph
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 ## What it is
 
 Connects LangGraph graph callbacks to Kyvvu, extending the LangChain handler with node metadata, thread identifiers and interrupt capture. Import KyvvuLangGraphHandler from kyvvu_langgraph.
@@ -87,4 +91,12 @@ Internal graph state transitions and operations inside nodes that emit no callba
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-Blocks stop model/tool calls through callback exceptions. Warnings are logged. interrupt() is recorded as a denied gate with interrupted status. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
+Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() is recorded as a denied gate with interrupted status. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
+
+
+For checkpointed human approval, call `handler.approval("Perform this operation?")`
+inside an agent node before its protected operation. The host interrupts first;
+resume with `Command(resume=True)` or `Command(resume=False)` from
+`langgraph.types`. Only that boolean answer records a completed human gate.
+Other answers are refused. A denied gate cannot satisfy a policy that requires
+approval, so the protected tool raises before its body runs.

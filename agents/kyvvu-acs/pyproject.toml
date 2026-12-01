@@ -36,6 +36,7 @@ dependencies = [
 
 [project.scripts]
 kyvvu-acs = "kyvvu_acs.cli:app"
+kyvvu-acs-hook = "kyvvu_acs.hook_entry:main"
 
 [project.entry-points."kyvvu.cli_plugins"]
 acs = "kyvvu_acs.plugin"

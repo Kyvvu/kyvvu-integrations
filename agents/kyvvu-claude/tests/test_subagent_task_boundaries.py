@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import yaml
 from pathlib import Path
 from typing import Any
 
@@ -15,26 +15,15 @@ SESSION_ID = "subagent-boundaries"
 
 
 def _start_session(config_dir: Path, policies: list[dict[str, Any]]) -> None:
+    policy_file = config_dir / "policies.yaml"
+    policy_file.write_text(yaml.safe_dump({"name": "Subagent history", "policies": policies}))
     config.save(
         config.Config(
-            api_url="http://localhost:8000",
-            api_key="KvKey-test-123",
-            agent_id="agent-test-id",
-            agent_key="claude-code-test",
-            log_location="none",
-            incident_location="none",
-            enforce=True,
+            api_url="", api_key="", policy_file=str(policy_file),
+            agent_id="agent-test-id", agent_key="claude-code-test",
+            log_location="none", incident_location="none", enforce=True,
         ),
         config_dir=config_dir,
-    )
-    (config_dir / "policy_cache.json").write_text(
-        json.dumps({
-            "fetched_at": "2099-01-01T00:00:00Z",
-            "etag": "",
-            "api_url": "http://localhost:8000",
-            "policies": policies,
-        }),
-        encoding="utf-8",
     )
     hooks.handle_session_start(
         {"hook_event_name": "SessionStart", "session_id": SESSION_ID, "source": "startup"},
