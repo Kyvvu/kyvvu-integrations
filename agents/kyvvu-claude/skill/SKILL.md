@@ -31,6 +31,18 @@ release version; until publication it may not be available on PyPI.
 uv pip install kyvvu-claude==2.0.0
 ```
 
+## Check for other hooks first
+
+Claude Code runs matching `PreToolUse` hooks in parallel, and any of them may
+replace a tool call's input after Kyvvu has checked it; no hook sees the final
+input before the call runs. Under enforcement, Kyvvu therefore denies tool calls
+as unverifiable while any other `PreToolUse` or `PermissionRequest` handler is
+configured, even one whose matcher names a different tool, or while hook
+settings cannot be read. Before setup, look for such handlers in the user,
+project and local settings, enterprise managed settings and plugin hook files.
+If any exist, tell the user that enforcement will deny tool calls until those
+handlers are removed, or that monitor mode only observes.
+
 ## Make the first local step block
 
 Run setup in the target project. Setup installs hooks; they forward events to a separate
@@ -86,5 +98,8 @@ event coverage for the real project.
 
 Per-call human-gate policies should use `bind: action` and `gate_kind: human`.
 Claude native prompts remain unverified annotations and cannot establish a
-passed human policy gate. Other PreToolUse hooks may replace arguments after
-Kyvvu's check; the current host exposes no final-dispatch hook to re-check them.
+passed human policy gate. Because other `PreToolUse` hooks may replace arguments
+after Kyvvu's check and the host exposes no final-dispatch hook to re-check them,
+enforcement denies calls as unverifiable while such handlers are configured.
+Remove them to resume enforcement; repair hooks that point at an older Kyvvu
+installation with `kyvvu-claude setup --repair`.
