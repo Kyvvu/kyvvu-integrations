@@ -22,4 +22,5 @@ steps:
   16:
   - tests/test_enforcement.py::test_caught_hard_block_cannot_end_as_success
   17:
+  - tests/test_enforcement.py::test_transforming_decorator_must_be_outside_kyvvu
   - tests/test_oversized_events.py::test_oversized_event_keeps_kind

@@ -22,6 +22,7 @@ steps:
   16:
   - tests/test_denials.py::test_recovery_cannot_swallow_hard_block
   17:
+  - tests/test_denials.py::test_final_tool_arguments_are_authorised
   - tests/test_oversized_events.py::test_oversized_event_keeps_kind
 missing_evidence:
   4: No native conformance driver yet preserves arbitrary engine-case identities, clocks, pending operations and action sequences across Pydantic AI's mandatory run/model lifecycle. Focused native regressions are not full policy conformance.

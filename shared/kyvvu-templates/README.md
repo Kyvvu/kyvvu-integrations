@@ -252,3 +252,9 @@ Apache License 2.0. See
 `LICENSE`, included in the distribution.
 
 [Documentation](https://docs.kyvvu.com/)
+
+Before authorizing dispatch, integrations call `kyvvu_templates.limits.require_policy_payload(input, properties)`.
+It refuses truncated payloads and full policy inputs/properties exceeding `MAX_OUTPUT`
+(262,144 UTF-8 bytes plus container entries). Mapping and classification can still inspect
+larger events; bounded trace copies do not establish authorization. Catch the mapping
+failure and deny dispatch even when ordinary policy-service failures would fail open.

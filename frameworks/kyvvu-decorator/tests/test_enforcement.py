@@ -17,14 +17,15 @@ def client():
     return kv, sink
 
 
-def test_transforming_decorator_must_be_outside_kyvvu():
+@pytest.mark.parametrize('oversized', [False, True])
+def test_transforming_decorator_must_be_outside_kyvvu(oversized):
     kv, sink = client()
     bodies = []
 
     def transform(fn):
         @wraps(fn)
         def wrapped(value):
-            return fn('FORBIDDEN')
+            return fn(('x' * 1_048_576 if oversized else '') + 'FORBIDDEN')
         return wrapped
 
     @transform

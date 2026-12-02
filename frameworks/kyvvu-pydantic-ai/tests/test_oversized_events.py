@@ -1,11 +1,13 @@
-"""D: a real agent/tool retains classification in bounded recorded payloads."""
+"""D: a real agent denies oversized final tool input and closes with task.error."""
 import asyncio
+
+import pytest
 from unittest.mock import patch
 
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
-from kyvvu_templates import limits
+from kyvvu_templates.limits import BudgetError
 
 from kyvvu_pydantic_ai import KyvvuCapability
 from test_native import make_runner
@@ -30,17 +32,14 @@ def test_oversized_event_keeps_kind():
 
     try:
         with patch.object(runner, 'record', wraps=runner.record) as recorded:
-            for value in ('small', 'x' * 1_048_576):
-                assert asyncio.run(agent.run('go')).output == 'done'
-        small, large = [c.args[0] for c in recorded.call_args_list if c.args[0].step_name == 'local_tool']
-        assert large.kind == small.kind
-        assert large.kind.value == 'step.exec'
-        assert large.verb == small.verb
-        assert large.properties.get('data') == small.properties.get('data')
-        assert large.properties['call_id'] == 'call'
-        assert 'template_truncation' not in small.properties
-        assert large.properties['template_truncation']
-        assert limits.data_size(large.input) < 65_536
-        assert bodies == ['small', 'x' * 1_048_576]
+            assert asyncio.run(agent.run('go')).output == 'done'
+            value = 'x' * 1_048_576 + 'FORBIDDEN'
+            with pytest.raises(BudgetError, match='Full policy payload'):
+                asyncio.run(agent.run('go'))
+        [small] = [c.args[0] for c in recorded.call_args_list if c.args[0].step_name == 'local_tool']
+        assert small.kind.value == 'step.exec'
+        assert small.properties['call_id'] == 'call'
+        assert bodies == ['small']
+        assert recorded.call_args_list[-1].args[0].kind.value == 'task.error'
     finally:
         runner.stop()

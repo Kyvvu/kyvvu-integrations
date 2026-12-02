@@ -11,7 +11,7 @@ _checks: ContextVar[tuple[tuple[Any, str], ...]] = ContextVar('kyvvu_langchain_d
 
 
 def watch(handler: Any, run_id: str) -> None:
-    active = tuple((h, r) for h, r in _checks.get() if r in h.pending_steps)
+    active = tuple((h, r) for h, r in _checks.get() if r == run_id and r in h.pending_steps)
     _checks.set((*active, (handler, run_id)))
 
 

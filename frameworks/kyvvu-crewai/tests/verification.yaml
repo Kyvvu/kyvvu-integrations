@@ -19,4 +19,5 @@ steps:
   16:
   - tests/test_approval_scope_recovery.py::test_direct_kickoff_collects_final_block_but_wrapper_raises
   17:
+  - tests/test_final_arguments.py
   - tests/test_oversized_events.py::test_oversized_event_keeps_kind

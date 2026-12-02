@@ -35,7 +35,7 @@ import os
 import threading
 from collections import OrderedDict
 from contextvars import Token
-from typing import Any, Callable, Dict, List, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, NoReturn, Optional, Sequence, Union
 from uuid import uuid4
 
 from kyvvu_engine import KyvvuRunner, KyvvuSettings
@@ -1299,6 +1299,49 @@ class Kyvvu:
             recorded_properties=_marker_props(behavior.properties, error=error),
         )
 
+    def deny_unverifiable_input(self, behavior: Behavior, reason: str) -> NoReturn:
+        """Record and retain a hard denial when full-input evaluation is impossible."""
+        from kyvvu_engine import Action, PolicyResult
+
+        result = EvalResult(action=Action.block, risk_score=1.0,
+                            action_id=behavior.action_id or str(uuid4()), policies=[PolicyResult(
+            policy_id=None, name="full input required", severity="critical", violated=True,
+            violation_details={"reason": reason},
+        )])
+        exc = KyvvuBlockedError(result, step_name=behavior.step_name)
+        self._hard_blocks.setdefault(behavior.task_id, exc)
+        recorded = self.runner.record(behavior.model_copy(update={
+            "action_id": result.action_id, "output": {"status": "blocked", "error": reason},
+        }))
+        exc.result = result.model_copy(update={"recorded_seq": recorded.seq})
+        raise exc
+
+    def require_full_input(self, behavior: Behavior) -> None:
+        """Never pass an incomplete captured payload to policy evaluation."""
+        from kyvvu_templates.limits import MappingError, require_policy_payload
+
+        try:
+            require_policy_payload(behavior.input, behavior.properties)
+        except MappingError as exc:
+            self.deny_unverifiable_input(behavior, str(exc))
+
+    def preview_step(self, intended: Behavior, context: EvalContext) -> EvalResult:
+        """Check capture before validation without staging a second action.
+
+        The actual dispatch is evaluated and staged by the runner after host
+        validation. Refusals still use the runner's normal denial path.
+        """
+        self.require_full_input(intended)
+        status = self.runner.ensure_policies()
+        if status.registration_blocked or (
+            status.load_state is PolicyLoadState.unavailable and self._settings.fail_mode == "closed"
+        ):
+            return self.evaluate_step(intended, context)
+        result = self.runner._engine.evaluate(intended, context)
+        if result.action.value == "block":
+            return self.evaluate_step(intended, context)
+        return result.model_copy(update={"action_id": intended.action_id or str(uuid4())})
+
     def evaluate_step(self, behavior: Behavior, context: EvalContext) -> EvalResult:
         """Keep a hard denial until the task closes, even if its caller catches it."""
         from kyvvu_engine.agent_decision import agent_decision
@@ -1308,6 +1351,7 @@ class Kyvvu:
         properties = dict(behavior.properties)
         properties.setdefault("call_id", str(uuid4()))
         behavior.properties = properties
+        self.require_full_input(behavior)
         call_id = str(properties["call_id"])
         with self._call_id_lock:
             used = self._call_ids.setdefault(behavior.task_id, set())
@@ -1435,18 +1479,8 @@ class Kyvvu:
 
     def evaluate_pending_gate(self, intended: Behavior, context: EvalContext) -> EvalResult:
         """Check a question without putting an unanswered intent in rule history."""
-        status = self.runner.ensure_policies()
-        if status.registration_blocked or (
-            status.load_state is PolicyLoadState.unavailable and self._settings.fail_mode == "closed"
-        ):
-            return self.evaluate_step(intended, context)
-        # The runner has no non-staging preflight. Use the engine's pure
-        # evaluation for questions; a denial still goes through the runner so
-        # its blocked action, incident and retained task failure are recorded.
-        result = self.runner._engine.evaluate(intended, context)
-        if result.action.value == "block":
-            return self.evaluate_step(intended, context)
-        action_id = intended.action_id or str(uuid4())
+        result = self.preview_step(intended, context)
+        action_id = result.action_id or str(uuid4())
         self._pending_gate_intents.setdefault(intended.task_id, {})[action_id] = intended.model_copy(
             update={"action_id": action_id},
         )

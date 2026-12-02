@@ -427,7 +427,7 @@ prevent enforcement; unparseable matchers are treated as matching.
 The check runs on every call and redelivery across user, project, repository
 and main-checkout settings, file-based managed settings and drop-ins, enabled
 plugins applicable to this project (including inline and mixed manifest hook
-arrays), and skill/subagent frontmatter. Frontmatter definitions are conservatively
+arrays and registered marketplace entries), and skill/subagent frontmatter. Frontmatter definitions are conservatively
 considered active because hook payloads do not identify the loaded definitions.
 Remove applicable foreign handlers to resume enforcement.
 Only the current installed Kyvvu hook executable is trusted; a matching filename
@@ -451,3 +451,19 @@ without `output.decision`; they cannot satisfy a human gate, including
 
 A hard policy denial is retained by the session sidecar: even if Claude
 recovers and finishes its response, session closure records `task.error`.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Hook matchers follow [Claude Code's documented matcher contract](https://code.claude.com/docs/en/hooks#matcher-patterns):
+plain tool names and comma/pipe lists match exactly with optional surrounding whitespace;
+`*`, empty and omitted matchers apply to every tool. The supported regex subset uses
+unanchored matching; `^` and `$` anchor explicitly. Syntax whose JavaScript meaning
+cannot be established conservatively counts as matching.
+Enabled installed plugins require a readable marketplace entry, resolved through
+`plugins/known_marketplaces.json` or the default `plugins/marketplaces/<name>` cache.
+Marketplace inline hooks and referenced skill/agent definitions are inspected alongside
+installed components. Conflicting or overridden manifest hooks are conservatively retained
+in the inventory. Missing, unreadable or unsupported entry definitions make input unverifiable.
+See [marketplace and manifest merging](https://code.claude.com/docs/en/plugins/manifest-reference#marketplace-entries-and-the-manifest).
+
+Claude rejects oversized raw tool inputs before template classification so the hook can retain the denial within its deadline and close recovered tasks with `task.error`.

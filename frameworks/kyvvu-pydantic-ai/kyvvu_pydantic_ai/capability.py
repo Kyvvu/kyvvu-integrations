@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, NoReturn
 from uuid import uuid4
 
+from kyvvu_templates.limits import require_policy_payload
+
 from kyvvu_engine import (
     Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision,
 )
@@ -98,6 +100,7 @@ class KyvvuCapability(AbstractCapability[Any]):
 
     def _submit(self, action: Behavior, *, can_defer: bool = False) -> None:
         try:
+            require_policy_payload(action.input, action.properties)
             self.runner.evaluate(action, EvalContext(agent_id=action.agent_id, task_id=action.task_id))
         except KyvvuBlockedError as error:
             if can_defer and agent_decision(

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from kyvvu import Kyvvu
+from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu._task_context import _current_task_id
 from kyvvu.schemas import Action, ActionKind, Behavior, EvalResult, Verb
 
@@ -186,18 +186,25 @@ def test_task_boundary_context_carries_name(tmp_path):
     assert intended.step_name == "begin_run"
 
 
-def test_oversized_input_is_truncated_in_evaluated_step():
+def test_oversized_input_is_denied_before_evaluation():
     kv = _make_kv()
     kv.start_task()
+    kv.runner.evaluate.reset_mock()
+    bodies = []
 
     @kv.step(ActionKind.step_exec)
     def execute(command):
+        bodies.append(command)
         return len(command)
 
-    assert execute('x' * 1_048_576) == 1_048_576
-    intended = kv.runner.evaluate.call_args_list[-1].args[0]
-    assert len(intended.input['command']) < 65_536
-    assert intended.properties['template_truncation']
+    with pytest.raises(KyvvuBlockedError):
+        execute('x' * 1_048_576)
+    kv.runner.evaluate.assert_not_called()
+    denied = kv.runner.record.call_args.args[0]
+    assert len(denied.input['command']) < 65_536
+    assert denied.properties['template_truncation']
+    assert denied.output['status'] == 'blocked'
+    assert not bodies
 
 
 @pytest.mark.parametrize('failure', ['budget', 'invalid'])

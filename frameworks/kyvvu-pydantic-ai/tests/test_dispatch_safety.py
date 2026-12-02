@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 from kyvvu_engine import KyvvuBlockedError
+from kyvvu_templates.limits import BudgetError
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolCallPart, ToolReturnPart, UserPromptPart
@@ -192,7 +193,7 @@ def test_oversized_tool_arguments_fail_closed():
         return value
 
     try:
-        with pytest.raises(KyvvuBlockedError):
+        with pytest.raises(BudgetError):
             asyncio.run(agent.run('go'))
         assert executed == []
     finally:
@@ -219,11 +220,13 @@ def test_oversized_tool_arguments_use_template_truncation():
         return 'done'
 
     try:
-        with patch.object(runner, 'evaluate', wraps=runner.evaluate) as evaluated:
-            assert asyncio.run(agent.run('go')).output == 'done'
-        action = next(c.args[0] for c in evaluated.call_args_list if c.args[0].step_name == 'local_tool')
+        with patch.object(KyvvuCapability, '_submit', autospec=True,
+                          side_effect=KyvvuCapability._submit) as submitted:
+            with pytest.raises(BudgetError):
+                asyncio.run(agent.run('go'))
+        action = next(c.args[1] for c in submitted.call_args_list if c.args[1].step_name == 'local_tool')
         assert limits.data_size(action.input) < 65_536
         assert action.properties['template_truncation']
-        assert executed == [len(value)]
+        assert executed == []
     finally:
         runner.stop()

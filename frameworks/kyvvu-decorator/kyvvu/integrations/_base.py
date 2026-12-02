@@ -448,7 +448,10 @@ class FrameworkAdapter:
         eval_ctx = self.kv.make_eval_context(agent_id, task_id)
         logger.debug("kyvvu: emit step run_id=%s kind=%s", step_run_id, kind.value)
         try:
-            eval_result = (self.kv.evaluate_pending_gate(behavior, eval_ctx) if kind is ActionKind.step_gate
+            self.kv.require_full_input(behavior)
+            eval_result = (self.kv.preview_step(behavior, eval_ctx)
+                           if context.get("event") in {"on_tool_start", "tool_usage_started"}
+                           else self.kv.evaluate_pending_gate(behavior, eval_ctx) if kind is ActionKind.step_gate
                            else self.kv.runner.evaluate(behavior, eval_ctx))
         except KyvvuBlockedError as exc:
             # The engine has recorded the blocked step, with its evaluation:
@@ -485,30 +488,29 @@ class FrameworkAdapter:
         self.start_times[step_run_id] = time.monotonic()
 
     def authorize_final_input(self, step_run_id: str, input_data: Dict[str, Any]) -> None:
-        """Reauthorize changed arguments at dispatch, retaining both checks.
-
-        The host call keeps its identity; the second preflight has a fresh
-        action ID because the engine permits only one evaluation per intent.
-        """
+        """Authorize the final input as the same action after host validation."""
         intended = self.pending_steps.get(step_run_id)
-        captured = capture_dict(input_data)
-        if intended is None or intended.input == captured:
+        if intended is None:
             return
-        self.record_step(step_run_id, output={"status": "superseded", "reason": "arguments changed before dispatch"})
-        # Dispatch uses the full final arguments; only their recorded copy is
-        # bounded. Retain the host call/approval identity across reauthorization.
-        copied = BehaviorTemplate.copy_payload({"properties": intended.properties}, input_data)
+        captured = capture_dict(input_data)
+        properties = dict(intended.properties)
+        if intended.input != captured:
+            properties["original_input"] = intended.input
+        copied = BehaviorTemplate.copy_payload({"properties": properties}, input_data)
         final = intended.model_copy(update={
-            "action_id": None, "input": capture_dict(copied.get("input")),
+            "input": capture_dict(copied.get("input")),
             "properties": to_ijson_capture(copied.get("properties") or {}),
         })
         try:
+            self.kv.require_full_input(final)
             result = self.kv.runner.evaluate(final, self.kv.make_eval_context(final.agent_id, final.task_id))
         except KyvvuBlockedError as exc:
+            # This call was only previewed, so its refusal settles the one action.
+            self.pending_steps.pop(step_run_id, None)
+            self.start_times.pop(step_run_id, None)
             self.on_block(final.task_id, exc)
             raise
         self.pending_steps[step_run_id] = final.model_copy(update={"action_id": result.action_id})
-        self.start_times[step_run_id] = time.monotonic()
 
     def _record_failed_evaluation(
         self, behavior: Behavior, task_id: str, step_run_id: str, exc: BaseException,

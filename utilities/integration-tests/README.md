@@ -167,3 +167,10 @@ sequence applicability review for the per-case investigation and driver-context
 fix. New cases receive the strict checker without a default exclusion.
 
 [Documentation](https://docs.kyvvu.com/)
+
+Required enforcement evidence includes interactions: A+D transforms a safe argument into
+1 MiB of padding followed by a forbidden suffix; A+B transforms an approved argument
+harmlessly under `bind: action` and `max_steps_since_gate: 1`. The first must deny without
+running the body; the second must execute once with the final arguments and one recorded
+action. LangChain and LangGraph select these cases in both relevant verification steps.
+Decorator, CrewAI and Pydantic AI also select oversized final-argument transformations in A and D.

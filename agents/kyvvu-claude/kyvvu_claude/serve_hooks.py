@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from kyvvu_engine import Action, ActionKind, Behavior, EvalContext, PolicyResult, compliant_action_id
+from kyvvu_engine import Action, ActionKind, Behavior, EvalContext, PolicyResult, capture_step_name, compliant_action_id
 from kyvvu_engine import agent_decision
 
 from kyvvu_claude import config as config_mod
@@ -26,6 +26,9 @@ from kyvvu_claude import evaluation, native_approval
 from kyvvu_claude import serve_process
 from kyvvu_claude import session as session_mod
 from kyvvu_claude.agent import declared_tools
+from kyvvu_templates import limits
+from kyvvu_templates.limits import MappingError, require_policy_payload
+
 from kyvvu_claude.mapper import make_llm_call_behavior, map_tool_to_behavior
 from kyvvu_claude import subagent as subagent_mod
 from kyvvu_claude.serve_client import ServeClient, ServeError, ServeRejected, ServeUnreachable
@@ -404,6 +407,24 @@ UNVERIFIABLE_INPUT = (
 )
 
 
+def _input_denial(
+    served: _ServedSession, event: dict[str, Any], cfg: config_mod.Config, config_dir: Path | None,
+    behavior: Behavior, reason: str,
+) -> dict[str, Any]:
+    """Retain input refusals before the host can recover and close successfully."""
+    served.client.record(behavior.model_copy(update={
+        "action_id": str(uuid4()), "output": {"status": "blocked", "error": reason},
+        "properties": {**behavior.properties, "input_unverifiable": True},
+    }), _serve_context(cfg, served.task_id, event))
+    verdict = {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": "[kyvvu] " + reason,
+    }}
+    if event.get("tool_use_id"):
+        _note_verdict(event["session_id"], served.task_id, event["tool_use_id"], verdict, config_dir)
+    return verdict
+
+
 def serve_pre_tool_use(
     event: dict[str, Any],
     cfg: config_mod.Config,
@@ -430,20 +451,20 @@ def serve_pre_tool_use(
     with _serve_call_lock(session_id):
         served = _served_session(session_id, cfg, config_dir, event)
         delivered = _delivered_verdict(session_id, tool_use_id, config_dir)
+        try:
+            # Bound full input before expensive template classification. The
+            # hook deadline must not expire before its refusal is retained.
+            limits.data_size(tool_input)
+        except MappingError as exc:
+            behavior = Behavior(
+                agent_id=cfg.agent_id or "", task_id=served.task_id, kind=ActionKind.step_unknown,
+                step_name=capture_step_name(tool_name or "tool"),
+                properties={"call_id": tool_use_id or uuid4().hex},
+            )
+            return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
         if cfg.enforce and not native_approval.input_verifiable(event):
             behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
-            context = _serve_context(cfg, served.task_id, event)
-            served.client.record(behavior.model_copy(update={
-                "action_id": str(uuid4()), "output": {"status": "blocked", "error": UNVERIFIABLE_INPUT},
-                "properties": {**behavior.properties, "input_unverifiable": True},
-            }), context)
-            verdict = {"hookSpecificOutput": {
-                "hookEventName": "PreToolUse", "permissionDecision": "deny",
-                "permissionDecisionReason": "[kyvvu] " + UNVERIFIABLE_INPUT,
-            }}
-            if tool_use_id:
-                _note_verdict(session_id, served.task_id, tool_use_id, verdict, config_dir)
-            return verdict
+            return _input_denial(served, event, cfg, config_dir, behavior, UNVERIFIABLE_INPUT)
         if delivered is not None:
             # A redelivery of a PreToolUse already evaluated: the serve took
             # its action_id once, so the call keeps the verdict it got.
@@ -458,6 +479,10 @@ def serve_pre_tool_use(
             _record_transcript_calls(served, session_id, cfg, transcript_path, config_dir)
         behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
         behavior = _stamp_subagent(behavior, session_id, transcript_path, config_dir)
+        try:
+            require_policy_payload(behavior.input, behavior.properties)
+        except MappingError as exc:
+            return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
         context = _serve_context(cfg, served.task_id, event)
         try:
             result = served.client.evaluate(behavior, context, timeout=10.0)

@@ -89,3 +89,5 @@ function body, so it checks the transformed arguments. For example,
 `@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known
 Pydantic validation wrapper in the opposite order. After a caught hard block,
 `kv.end_task()` records `task.error` and raises the retained denial.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.

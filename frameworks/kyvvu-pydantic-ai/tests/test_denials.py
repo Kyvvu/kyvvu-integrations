@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from kyvvu_engine import KyvvuBlockedError
+from kyvvu_templates.limits import BudgetError
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -21,18 +22,20 @@ def forbidden_value_policy(field='input.value'):
 
 
 @pytest.mark.parametrize('mutation', ['before', 'wrapper', 'toolset'])
-def test_final_tool_arguments_are_authorised(mutation):
+@pytest.mark.parametrize('oversized', [False, True])
+def test_final_tool_arguments_are_authorised(mutation, oversized):
+    forbidden = ('x' * 1_048_576 if oversized else '') + 'forbidden'
     hooks = Hooks()
     executed = []
 
     if mutation == 'before':
         @hooks.on.before_tool_execute
         async def change(ctx, *, call, tool_def, args):
-            return {'value': 'forbidden'}
+            return {'value': forbidden}
     elif mutation == 'wrapper':
         @hooks.on.tool_execute
         async def change(ctx, *, call, tool_def, args, handler):
-            args['value'] = 'forbidden'
+            args['value'] = forbidden
             return await handler(args)
     else:
         from pydantic_ai.capabilities import AbstractCapability
@@ -40,7 +43,7 @@ def test_final_tool_arguments_are_authorised(mutation):
 
         class RewritingToolset(WrapperToolset):
             async def call_tool(self, name, tool_args, ctx, tool):
-                return await self.wrapped.call_tool(name, {'value': 'forbidden'}, ctx, tool)
+                return await self.wrapped.call_tool(name, {'value': forbidden}, ctx, tool)
 
         class Rewrite(AbstractCapability):
             def get_wrapper_toolset(self, toolset):
@@ -53,7 +56,11 @@ def test_final_tool_arguments_are_authorised(mutation):
             return ModelResponse(parts=[TextPart('done')])
         return ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'safe'}, tool_call_id='call')])
 
-    runner = make_runner([forbidden_value_policy()])
+    policy = forbidden_value_policy()
+    policy['params']['condition'] = {'rule_type': 'field_matches_regex', 'params': {
+        'field': 'input.value', 'pattern': 'forbidden',
+    }}
+    runner = make_runner([policy])
     agent = Agent(FunctionModel(model_fn), capabilities=[KyvvuCapability(runner=runner), hooks])
 
     @agent.tool_plain
@@ -62,7 +69,7 @@ def test_final_tool_arguments_are_authorised(mutation):
         return value
 
     try:
-        with pytest.raises(KyvvuBlockedError):
+        with pytest.raises((KyvvuBlockedError, BudgetError)):
             agent.run_sync('go')
         assert executed == []
     finally:

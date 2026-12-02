@@ -231,3 +231,5 @@ Kyvvu, or performs side effects inside hooks is outside this boundary.
 Output functions and validators are also outside it. Hosted providers, live
 MCP transport and arbitrary interception code are not verified by local tests.
 Durable/realtime execution and cross-process resumption are unsupported.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.

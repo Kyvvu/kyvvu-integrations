@@ -182,7 +182,6 @@ def test_bound_approval_with_native_async_tasks(listener_factory, monkeypatch, a
 
 @pytest.mark.parametrize('exhausted', [False, True, 'invalid'])
 def test_native_tool_mapping_budget_and_copied_payload(listener_factory, monkeypatch, exhausted, caplog):
-    from unittest.mock import patch
     from kyvvu_templates import limits
 
     kv = Kyvvu(agent_id='mapping', api_key='', log_location='none', policies=[])
@@ -213,13 +212,7 @@ def test_native_tool_mapping_budget_and_copied_payload(listener_factory, monkeyp
             assert run_before_tool_call_hooks(call)
             assert ('invalid literal' if exhausted == 'invalid' else 'mapping failed') in caplog.text
         else:
-            with patch.object(kv.runner, 'evaluate', wraps=kv.runner.evaluate) as evaluated:
-                assert not run_before_tool_call_hooks(call)
-            action = next(c.args[0] for c in evaluated.call_args_list if c.args[0].kind.value == 'step.resource')
-            assert limits.data_size(action.input) < 65_536
-            assert action.properties['template_truncation']
-            call.tool_result = structured.invoke(call.tool_input)
-            run_after_tool_call_hooks(call)
-            assert bodies == ['x' * 1_048_576]
+            assert run_before_tool_call_hooks(call)
+            assert bodies == []
     finally:
         kv.runner.stop()

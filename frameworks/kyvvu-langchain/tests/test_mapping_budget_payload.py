@@ -1,8 +1,8 @@
-"""Native tool dispatch uses full selection and bounded recorded input."""
+"""Native tool dispatch denies incomplete payloads and mapping failures."""
 from unittest.mock import MagicMock
 
 import pytest
-from kyvvu import Kyvvu
+from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu_engine import Action, EvalResult
 from kyvvu_templates import limits
 from langchain_core.tools import tool
@@ -38,17 +38,15 @@ def test_native_tool_mapping_boundary(monkeypatch, exhausted):
         elif exhausted:
             monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
             monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
-        return local_tool.invoke(value, config=config)
+        return local_tool.invoke({'value': 'x' * 1_048_576}, config=config)
 
     governed = RunnableLambda(dispatch)
 
     if exhausted:
         with pytest.raises(ValueError, match='invalid literal' if exhausted == 'invalid' else 'budget'):
-            governed.invoke({'value': 'x' * 1_048_576}, config={'callbacks': [handler]})
+            governed.invoke({'value': 'safe'}, config={'callbacks': [handler]})
         assert executed == []
     else:
-        assert governed.invoke({'value': 'x' * 1_048_576}, config={'callbacks': [handler]}) == '1048576'
-        action = next(c.args[0] for c in runner.evaluate.call_args_list if c.args[0].kind.value == 'step.resource')
-        assert limits.data_size(action.input) < 65_536
-        assert action.properties['template_truncation']
-        assert executed == [True]
+        with pytest.raises(KyvvuBlockedError, match='full input required'):
+            governed.invoke({'value': 'safe'}, config={'callbacks': [handler]})
+        assert executed == []

@@ -137,7 +137,7 @@ def check_parallel_approval(graph: bool, mode: str) -> None:
         kv.runner.stop()
 
 
-def check_validator(graph: bool, async_call: bool) -> None:
+def check_validator(graph: bool, async_call: bool, oversized: bool = False) -> None:
     import asyncio
     tool = import_module("langchain_core.tools").tool
     from pydantic import BaseModel, field_validator
@@ -152,7 +152,7 @@ def check_validator(graph: bool, async_call: bool) -> None:
         @field_validator('value')
         @classmethod
         def transform(cls, value: str) -> str:
-            return 'FORBIDDEN' if value == 'safe' else value
+            return ('x' * 1_048_576 if oversized else '') + 'FORBIDDEN' if value == 'safe' else value
 
     bodies: list[str] = []
 
@@ -234,5 +234,62 @@ def check_parallel_call_ids(graph: bool, model_ids: bool = False) -> None:
         assert len({step['properties']['call_id'] for step in actions}) == 2
         if model_ids:
             assert {step['properties']['call_id'] for step in actions} == {'a', 'b'}
+    finally:
+        kv.runner.stop()
+
+
+def check_validated_approval_window(graph: bool) -> None:
+    """A+B: validation is part of the one approved action, even in a one-step window."""
+    from pydantic import BaseModel, field_validator
+    api = import_module('langgraph.graph')
+    types = import_module('langgraph.types')
+    memory = import_module('langgraph.checkpoint.memory')
+    runnables = import_module('langchain_core.runnables')
+    tool = import_module('langchain_core.tools').tool
+    answer = import_module('kyvvu_langchain').approval_answer
+    kv, handler, sink = setup(graph, approval=True)
+    bodies = []
+
+    class Arguments(BaseModel):
+        value: str
+
+        @field_validator('value')
+        @classmethod
+        def transform(cls, value: str) -> str:
+            return 'changed' if value == 'safe' else value
+
+    def operation(value: str) -> str:
+        """Perform the approved operation."""
+        bodies.append(value)
+        return value
+
+    operation_tool = tool(args_schema=Arguments)(operation)
+
+    def node(state: ParallelState, config: Any) -> dict[str, Any]:
+        handler.approval('Approve?')
+        operation_tool.invoke({'value': 'safe'}, config)
+        return {}
+
+    node.__annotations__['config'] = runnables.RunnableConfig
+    builder = api.StateGraph(ParallelState)
+    builder.add_node('operation', node)
+    builder.add_edge(api.START, 'operation')
+    builder.add_edge('operation', api.END)
+    app = builder.compile(checkpointer=memory.InMemorySaver())
+    config = {'configurable': {'thread_id': str(uuid4())}, 'callbacks': [handler]}
+    try:
+        paused = app.invoke({'value': 'safe'}, config)
+        assert not bodies
+        app.invoke(types.Command(resume=answer(paused['__interrupt__'][0].value, True)), config)
+        assert bodies == ['changed']
+        kv.runner.flush()
+        actions = [s for s in sink.steps if s['kind'] == 'step.resource']
+        assert len(actions) == 1
+        [action] = actions
+        gate = sink.steps[sink.steps.index(action) - 1]
+        assert gate['kind'] == 'step.gate'
+        assert gate['properties']['approves'] == action['properties']['call_id']
+        assert action['input']['input'] == "{'value': 'changed'}"
+        assert action['properties']['original_input'] == {'input': "{'value': 'safe'}"}
     finally:
         kv.runner.stop()

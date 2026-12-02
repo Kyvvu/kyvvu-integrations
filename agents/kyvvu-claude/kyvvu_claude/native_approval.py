@@ -9,12 +9,56 @@ import shlex
 import shutil
 import sysconfig
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from kyvvu_claude import session
+
+
+@dataclass(frozen=True)
+class HookSource:
+    path: Path
+    plugin: str = ""
+
+    @property
+    def key(self) -> str:
+        return str(self.path) + (":" + self.plugin if self.plugin else "")
+
+
+def _marketplace_source(user_dir: Path, identity: str) -> HookSource:
+    name, separator, marketplace = identity.rpartition("@")
+    if not separator:
+        raise ValueError("plugin marketplace identity is missing")
+    registry = user_dir / "plugins/known_marketplaces.json"
+    try:
+        known = json.loads(registry.read_text())
+    except FileNotFoundError:
+        known = {}
+    location = known.get(marketplace, {}).get("installLocation")
+    root = Path(location) if location else user_dir / "plugins/marketplaces" / marketplace
+    # Installed entries are required evidence, unlike optional settings files.
+    source = HookSource(root / ".claude-plugin/marketplace.json", name)
+    _source_config(source)
+    return source
+
+
+def _source_config(source: HookSource) -> dict[str, Any]:
+    text = source.path.read_text()
+    if source.path.suffix == ".md":
+        if not text.startswith("---\n"):
+            return {}
+        settings = yaml.safe_load(text.split("---", 2)[1]) or {}
+    else:
+        settings = json.loads(text)
+    if source.plugin:
+        entries = [entry for entry in settings["plugins"] if entry["name"] == source.plugin]
+        if len(entries) != 1:
+            raise ValueError("marketplace entry is missing or ambiguous")
+        return dict(entries[0])
+    return dict(settings)
 
 
 def _managed_directory() -> Path:
@@ -68,7 +112,7 @@ def _base_settings_paths(cwd: Path, user_dir: Path) -> list[Path]:
     ]
 
 
-def _plugin_paths(user_dir: Path, cwd: Path, settings_paths: list[Path]) -> list[Path]:
+def _plugin_paths(user_dir: Path, cwd: Path, settings_paths: list[Path]) -> list[HookSource]:
     enabled: dict[str, bool] = {}
     for path in settings_paths:
         try:
@@ -76,59 +120,70 @@ def _plugin_paths(user_dir: Path, cwd: Path, settings_paths: list[Path]) -> list
         except FileNotFoundError:
             continue
     registry = user_dir / "plugins/installed_plugins.json"
-    paths = [registry]
+    paths = [HookSource(registry)]
     try:
         plugins = json.loads(registry.read_text())["plugins"]
     except FileNotFoundError:
         plugins = {}
     projects = _project_roots(cwd)
-    roots = {
-        Path(entry["installPath"]) for name, entries in plugins.items() if enabled.get(name) is True
-        for entry in entries if entry.get("scope", "user") == "user"
-        or Path(entry.get("projectPath", "")) in projects
-    }
+    roots: set[Path] = set()
+    components: dict[Path, list[dict[str, Any]]] = {}
+    for name, entries in plugins.items():
+        applicable = [entry for entry in entries if entry.get("scope", "user") == "user"
+                      or Path(entry.get("projectPath", "")) in projects]
+        if enabled.get(name) is not True or not applicable:
+            continue
+        source = _marketplace_source(user_dir, name)
+        paths.append(source)
+        config = _source_config(source)
+        # Unsupported entry forms cannot establish a complete hook inventory.
+        if "hooks" in config and not isinstance(config["hooks"], dict):
+            raise ValueError("unsupported marketplace hook form")
+        for entry in applicable:
+            root = Path(entry["installPath"])
+            roots.add(root)
+            components.setdefault(root, []).append(config)
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
         roots.add(Path(os.environ["CLAUDE_PLUGIN_ROOT"]))
     for root in sorted(roots):
-        paths.append(root / "hooks/hooks.json")
-        paths.extend(_frontmatter_paths(root))
+        paths.append(HookSource(root / "hooks/hooks.json"))
+        paths.extend(HookSource(path) for path in _frontmatter_paths(root))
         manifest = root / ".claude-plugin/plugin.json"
-        paths.append(manifest)
+        paths.append(HookSource(manifest))
+        configs = list(components.get(root, []))
         try:
-            config = json.loads(manifest.read_text())
+            configs.append(json.loads(manifest.read_text()))
         except FileNotFoundError:
-            continue
-        hooks = config.get("hooks", [])
-        for hook in hooks if isinstance(hooks, list) else [hooks]:
-            if isinstance(hook, str):
-                referenced = root / hook.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
-                referenced.stat()
-                paths.append(referenced)
-            elif not isinstance(hook, dict):
-                raise ValueError("invalid plugin hooks")
-        for field in ("skills", "agents"):
-            declared = config.get(field, [])
-            for value in declared if isinstance(declared, list) else [declared]:
-                source = root / value.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
-                source.stat()
-                paths.extend(sorted(source.glob("**/*.md")) if source.is_dir() else [source])
+            pass
+        for config in configs:
+            hooks = config.get("hooks", [])
+            for hook in hooks if isinstance(hooks, list) else [hooks]:
+                if isinstance(hook, str):
+                    referenced = root / hook.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
+                    referenced.stat()
+                    paths.append(HookSource(referenced))
+                elif not isinstance(hook, dict):
+                    raise ValueError("invalid plugin hooks")
+            for field in ("skills", "agents"):
+                declared = config.get(field, [])
+                for value in declared if isinstance(declared, list) else [declared]:
+                    source = root / value.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
+                    source.stat()
+                    declared_paths = sorted(source.glob("**/*.md")) if source.is_dir() else [source]
+                    paths.extend(HookSource(path) for path in declared_paths)
     return paths
 
 
-def _settings_paths(cwd: Path, user_dir: Path) -> list[Path]:
+def _settings_paths(cwd: Path, user_dir: Path) -> list[HookSource]:
     paths = _base_settings_paths(cwd, user_dir)
-    return [*paths, *_plugin_paths(user_dir, cwd, paths), *_frontmatter_paths(user_dir),
-            *(path for root in sorted(_project_roots(cwd)) for path in _frontmatter_paths(root / ".claude"))]
+    return [*(HookSource(path) for path in paths), *_plugin_paths(user_dir, cwd, paths),
+            *(HookSource(path) for path in _frontmatter_paths(user_dir)),
+            *(HookSource(path) for root in sorted(_project_roots(cwd))
+              for path in _frontmatter_paths(root / ".claude"))]
 
 
-def _hook_maps(path: Path) -> list[dict[str, Any]]:
-    text = path.read_text()
-    if path.suffix == ".md":
-        if not text.startswith("---\n"):
-            return []
-        settings = yaml.safe_load(text.split("---", 2)[1]) or {}
-    else:
-        settings = json.loads(text)
+def _hook_maps(source: HookSource) -> list[dict[str, Any]]:
+    settings = _source_config(source)
     hooks = settings.get("hooks", {})
     if isinstance(hooks, str):
         return []  # referenced files are inspected separately
@@ -140,6 +195,16 @@ def _hook_maps(path: Path) -> list[dict[str, Any]]:
 def _matches(entry: dict[str, Any], tool: str) -> bool:
     matcher = entry.get("matcher")
     if not matcher or matcher == "*" or not isinstance(matcher, str):
+        return True
+    if re.fullmatch(r"[A-Za-z0-9_ ,|\-]+", matcher):
+        names = [name.strip() for name in re.split(r"[,|]", matcher)]
+        return not all(names) or tool in names
+    # Python and JavaScript share this conservative regex subset. Anything
+    # with engine-specific groups, escapes or set syntax remains applicable.
+    if (any(char.isspace() and char != " " for char in matcher)
+            or "(?" in matcher or re.search(r"\\[A-Za-z0-9]", matcher)
+            or any(token in matcher for token in ("&&", "--", "++", "*+", "?+", "{", "}"))
+            or not re.fullmatch(r"[A-Za-z0-9_.:\-]+", tool)):
         return True
     try:
         return re.search(matcher, tool) is not None
@@ -166,17 +231,17 @@ def refresh(event: dict[str, Any], root: Path) -> bool:
             paths = _settings_paths(Path(cwd), user_dir)
             for path in paths:
                 try:
-                    info = path.stat()
+                    info = path.path.stat()
                 except FileNotFoundError:
-                    signatures[str(path)] = []
+                    signatures[path.key] = []
                 else:
-                    signatures[str(path)] = [info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+                    signatures[path.key] = [info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
             signatures['tool:' + str(event.get('tool_name', ''))] = []
             if signatures == state.approval_settings:
                 return state.approval_prompt_safe
             safe = True
             for path in paths:
-                if signatures[str(path)]:
+                if signatures[path.key]:
                     for hooks in _hook_maps(path):
                         if any(_matches(entry, str(event.get('tool_name', ''))) for entry in
                                hooks.get('PermissionRequest', [])):

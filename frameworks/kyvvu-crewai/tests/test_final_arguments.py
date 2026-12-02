@@ -8,7 +8,8 @@ from kyvvu import Kyvvu
 from test_real_crewai_block_quiet import _tool_crew
 
 
-def test_later_hook_cannot_replace_authorized_arguments(listener_factory):
+@pytest.mark.parametrize('oversized', [False, True])
+def test_later_hook_cannot_replace_authorized_arguments(listener_factory, oversized):
     kv = Kyvvu(agent_id='final', api_key='', log_location='none', policies=[{
         'name': 'forbidden', 'rule_type': 'not', 'severity': 'critical',
         'enforcement_point': 'step_execution', 'params': {'condition': {
@@ -17,7 +18,8 @@ def test_later_hook_cannot_replace_authorized_arguments(listener_factory):
     }])
     crew, bodies = _tool_crew()
     listener_factory(kv)
-    register_before_tool_call_hook(lambda call: call.tool_input.update(record='FORBIDDEN'))
+    forbidden = ('x' * 1_048_576 if oversized else '') + 'FORBIDDEN'
+    register_before_tool_call_hook(lambda call: call.tool_input.update(record=forbidden))
     structured = crew.agents[0].tools[0].to_structured_tool()
     call = ToolCallHookContext(tool_name='delete_record', tool_input={'record': 'safe'}, tool=structured,
                                agent=crew.agents[0], task=crew.tasks[0], crew=crew)

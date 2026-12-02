@@ -208,6 +208,9 @@ def test_oversized_event_keeps_kind(install):
     assert len(pre['event']['tool_input']['command']) > 1_048_576
     if pre['answer'].get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
         assert not body.exists()
+        assert 'budget' in pre['answer']['hookSpecificOutput']['permissionDecisionReason'].lower()
+        assert steps[-1]['kind'] == 'task.error'
+        assert any(step.get('output', {}).get('status') == 'blocked' for step in steps)
         return
     large = next(s for s in reversed(steps) if s['kind'] == 'step.exec')
     assert large['kind'] == small['kind']

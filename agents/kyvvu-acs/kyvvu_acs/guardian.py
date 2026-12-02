@@ -45,7 +45,7 @@ from kyvvu_engine import __version__ as _ENGINE_VERSION
 from kyvvu_engine.agent_decision import agent_decision
 from kyvvu_engine.io.exceptions import KyvvuBlockedError
 from kyvvu_templates import BehaviorTemplate
-from kyvvu_templates.limits import MappingError
+from kyvvu_templates.limits import MappingError, require_policy_payload
 
 from kyvvu_acs import register_client_once
 from kyvvu_acs.acs.decider import AcsDecision, AskDetails, DecisionMetadata, Hook
@@ -333,6 +333,7 @@ class KyvvuGuardian:
         )
         context = self._context(agent_id, state.task_id)
         started = time.monotonic()
+        require_policy_payload(behavior.input, behavior.properties)
         try:
             result = self._runner.evaluate(behavior, context)
         except KyvvuBlockedError as blocked:

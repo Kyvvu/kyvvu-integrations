@@ -709,6 +709,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                     "name": str(crew_name),
                 }
                 blocked_error = Exception(str(run.blocked_exception))
+                self._record_unfinished(task_id, str(blocked_error))
                 self.safe_end_task(
                     task_id,
                     lambda: self.emit_task_error(
@@ -907,6 +908,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 run.abort_exception = error
             if self._crew_task_id == task_id:
                 self._crew_task_id = None
+        self._record_unfinished(task_id, str(error))
         self.safe_end_task(task_id, lambda: self.kv.flush_task_error(task_id, error))
 
     def _abort(self, error: Optional[BaseException]) -> Exception:
@@ -949,7 +951,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 self.emit_step(context, input_data=input_data, step_run_id=run_id)
                 from ._dispatch import watch
 
-                watch(self, run_id)
+                watch(self, run_id, call)
         except Exception as exc:
             self.exit_tool(run_id)
             self._abort_call(task_id, exc)

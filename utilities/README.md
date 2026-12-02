@@ -391,3 +391,7 @@ use `listener.kickoff()` to raise a final-response block to the caller.
 
 Step 17 (D) requires native small/oversized event comparisons: preserve kind,
 verb and classification with `properties.template_truncation`, or deny dispatch.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Required A evidence includes oversized transformed tool input (A+D) and validation after an action-bound human gate with `max_steps_since_gate: 1` (A+B). The corresponding cases are also selected by B and D so isolated checks cannot miss those interactions.

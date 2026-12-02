@@ -3,12 +3,12 @@ from contextvars import ContextVar
 from functools import wraps
 from typing import Any, Callable
 
-_checks: ContextVar[tuple[tuple[Any, str], ...]] = ContextVar('kyvvu_crewai_dispatch', default=())
+_checks: ContextVar[tuple[tuple[Any, str, Any], ...]] = ContextVar('kyvvu_crewai_dispatch', default=())
 
 
-def watch(listener: Any, run_id: str) -> None:
-    active = tuple((h, r) for h, r in _checks.get() if r in h.pending_steps)
-    _checks.set((*active, (listener, run_id)))
+def watch(listener: Any, run_id: str, call: Any) -> None:
+    active = tuple((h, r, c) for h, r, c in _checks.get() if c is call and r in h.pending_steps)
+    _checks.set((*active, (listener, run_id, call)))
 
 
 def install() -> None:
@@ -23,7 +23,7 @@ def install() -> None:
         checks = _checks.get()
         _checks.set(())
         final = original(tool, *args, **kwargs)
-        for listener, run_id in checks:
+        for listener, run_id, _ in checks:
             if run_id not in listener.pending_steps:
                 continue
             intended = listener.pending_steps[run_id]
