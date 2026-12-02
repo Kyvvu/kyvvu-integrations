@@ -118,100 +118,101 @@ ACS registry's existing case-insensitive lookup.
 
 ## Deterministic resource budgets
 
-Rule selection uses a bounded view of the captured context, before the chosen
-rule's behavior is rendered. This applies to **both format 1 and format 2**:
-format 1 dot-path conditions and interpolation see the view; format 2 `raw`,
-ordered `context` derivations, conditions, typed expressions and `finalize` see
-that same view. Captured payload strings are never parsed as expressions.
+Conditions and ordered context derivations evaluate the **full original values**.
+No projection, prefix, omitted collection entry or truncation marker is supplied
+as condition input. This includes commands, file paths and network hosts.
+`prepare_context()` likewise derives values from the complete event.
 
-“Small fields” means values preserved unchanged in this view, rather than a
-special list of field names. A complete acyclic context within 65,536
-characters/container entries and depth 128 is already bounded and stays
-unchanged. Checking that fast path stops as soon as its budget is exceeded.
-Larger contexts receive the projection below. Event names, tool names, flags
-and short scalar metadata normally qualify. The exact projection bounds are:
+Each event has independent counters shared by context derivation, rule matching,
+interpolation and finalization. Mapping never reads the clock. Input size `B`
+counts UTF-8 bytes in strings (including keys), plus one unit per scalar and
+container, including repeated aliases. Cycles and nesting beyond 128 are rejected
+with `kyvvu_templates.limits.BudgetError` before selection.
 
-- The root has an allowance of 65,536 characters/container entries. Each
-  container retains at most the first `min(1000, (allowance - 1) // 64)` entries
-  in source iteration order. Each retained entry receives its own equal share
-  `(allowance - 1) // retained_count`; a large sibling cannot spend that share.
-- Mapping keys must be strings no longer than half their entry's share;
-  otherwise mapping raises `kyvvu_templates.limits.BudgetError`. Keys are never
-  renamed. A mapping value receives its share minus the key length and one;
-  a sequence element receives its share minus one.
-- Strings retain at most `min(16384, allowance)` characters, including a
-  `... [truncated, N chars total]` suffix when shortened (the suffix itself
-  is shortened if necessary). Scalars are unchanged. At depth 16, or at a cycle, a container becomes empty. Lists,
-  tuples and sets retain their types. Projection never traverses omitted entries;
-  original sizes come from `len()`, without serializing the original payload.
+The total work allowance is **4,194,304 + 1,024 × B**. Work is expression
+operations + regex VM steps + expanded bytes/entries of evaluated results.
+Results that merely reference input are conservatively charged too. The
+allocation allowance is **8,388,608 + 256 × B**; operations and iterations also
+have caps of **50,000 + 1,024 × B** and **10,000 + 1,024 × B** respectively.
+Comprehensions and native collection calls share these counters, rather than a
+fixed entry limit. Scope copying and sorting work are charged before copying or
+sorting. Native string expansion is checked before allocation. Thus repeated
+scans and pathological patterns must finish within an allowance linear in the
+complete event's input size, or fail explicitly.
 
-Template authors should select rules and derive kind, verb and step name from
-short routing fields. Conditions on large values see prefixes or shortened
-collections, so equality, length, suffix tests and content classification can
-change when data is truncated. A template that needs a complete large payload
-cannot make that decision from this view; such a policy needs a separate
-complete-data validation boundary. Do not treat an omitted suffix as safe.
-For example, ACS derives directory listing versus execution from a full command
-regex, not only the tool name.
-The visible truncation suffix prevents a clipped `ls` followed by whitespace
-from masquerading as a complete listing, but templates cannot generally infer
-semantics that depend on omitted text.
+The coefficient 1,024 was selected from counted benchmarks of every packaged
+capture fixture, a 1 MiB history for each template, Claude's 70,000-character
+command and secret path, and ACS's 1,001 nested arguments. Reproduce from the
+repository root:
 
-After selection, `input`, `output` and `properties` copy values from the bounded
-view. The matched kind, verb and step name survive payload truncation. If the
-combined rendered result exceeds 262,144 characters/container entries, its
-`input`, `output`, `properties` and `meta` receive another bounded projection;
-identity fields are retained. The final result, including truncation metadata,
-must fit the output limit or mapping raises `BudgetError`.
+```bash
+uv run --no-sync python scripts/benchmark-template-budgets.py
+```
 
-When anything is shortened, the step has a reserved `properties.template_truncation`
-list. Existing properties are preserved; templates must not use that reserved key.
-For example:
+Measured peak work/input ratios (the additive base is not subtracted):
+
+| Template | Maximum units per input byte |
+| --- | ---: |
+| ACS | 62.06 |
+| Claude Code | 577.01 |
+| CrewAI | 29.33 |
+| Decorator | 17.89 |
+| LangChain | 18.88 |
+| LangGraph | 19.34 |
+| Pydantic AI | 7.88 |
+
+Claude's command used 40,412,252 units for 70,037 input units, including
+37,801,860 regex units; its allowance is 75,912,192. The coefficient provides
+about 1.77 times the measured worst slope, plus the base allowance. These
+measurements establish headroom for the packaged cases, not a promise that an
+arbitrary user regex will finish. Small and large pathological equivalents can
+have different outcomes: the small one may classify, while the large one raises
+a mapping error. A budget failure never returns an allowed `step.unknown`.
+
+After selection and full-value rendering, the copied `input`, `output`,
+`properties` and `meta` are bounded when the result exceeds 262,144 size units.
+The selected kind, verb and step name are retained; they must themselves fit the
+output limit. A copied payload receives 65,536 units, strings at most 16,384
+characters, containers at most 1,000 entries, and nesting at most 16. Each child
+gets an equal allowance so one sibling cannot consume another's share. Overlong
+keys are omitted rather than renamed. Conditions never read this copy.
+Frameworks with separately captured input use `BehaviorTemplate.copy_payload()`
+and put its returned input and properties into the recorded step. Pydantic AI
+uses this template truncation contract without a separate tool-argument bound.
+
+Shortened copied paths are marked in `properties.template_truncation`:
 
 ```yaml
 properties:
   template_truncation:
-    - path: [messages, 0, content]
+    - path: [input, messages, 0, content]
       original_size: 1048576
       unit: characters
 ```
 
-Paths are arrays of source-context keys and zero-based sequence indices.
-`original_size` counts characters for strings or direct entries for containers
-(`unit: entries`); it does not claim a recursively serialized byte size. The
-marker conservatively includes all shortened source paths, even if a rule does
-not copy them. Additional paths shortened in the rendered step carry
-`output: true` and start at a step field such as `input`. The marker remains on
-`capture()`'s engine behavior. `prepare_context()` returns only the bounded,
-derived context; it does not attach a step marker.
+Paths refer to the recorded step, not the source context. Markers count original
+characters for strings and direct entries for containers. Provenance retains at
+most 32 markers, each path at most 256 characters across at most 16 components;
+long paths are flagged `path_clipped: true` and additional markers are omitted.
+It is an indication of truncation,
+not an exhaustive inventory. Traversal, marker construction and copied results
+are charged to the work/allocation budgets. The final result including provenance
+must fit 262,144 units. Normal engine payload privacy settings apply to the
+truncated input and its provenance.
 
-Each event has independent counters, shared by context derivation, rule matching,
-interpolation and finalization. Mapping never reads the clock. Exhaustion logs a
-warning and **raises `kyvvu_templates.limits.BudgetError`** from `match()`,
-`capture()` and `prepare_context()`. A later event gets fresh counters. Only a
-real no-match returns `None`; budget exhaustion never invokes the unknown-action
-fallback. Integrations must surface this error and stop governed dispatch,
-using their normal capture-error path, rather than substitute an allowed unknown
-step. Explicit monitor/fail-open modes retain their existing error handling.
+Exhaustion logs a warning and raises the dedicated `limits.BudgetError` from
+`match()`, `capture()` and `prepare_context()`. A later event gets fresh counters.
+Only an actual no-match returns `None`. Every integration stops governed action
+dispatch on mapping budget failure, including Claude `fail_mode=open` and ACS
+`on_decision_failure=proceed`: those settings govern service/policy unavailability,
+not failed mapping. Completion callbacks cannot undo an already executed action.
 
-Template size is limited to 1,048,576 characters/expanded entries and output
-size to 262,144; cumulative expression allocations are limited to 8,388,608,
-and evaluated data nesting depth to 128. Expressions are limited to 16,384
-characters, 1,024 AST nodes and depth 48 at load time. An event permits 50,000
-evaluated operations and 10,000 iterations, with 1,000 iterations per
-comprehension or native collection call. Pathological templates, excessive
-metadata or invalid context keys can still fail closed after input bounding.
-
-Regular expressions use a counted interpreter with a shared allowance of 4,194,304
-work units per event. Each visited state charges one unit plus the number of
-pending instructions and capture slots, bounding state copying as well as
-backtracking. Queued continuations are charged before copying, including
-paths a successful first alternative never visits. Instruction keys use identities
-and scalar repeat state, so memoization never traverses unvisited instruction trees.
-Fixed-width character and anchor sequences use Python's regular-expression
-primitives, charging each character class by its worst-case number of entries
-and charging the total sequence cost for worst-case prefix scans; all branches, repetition and assertions
-run in the counted interpreter. There is no regex timeout or wall-clock fallback.
+Template size is limited to 1,048,576 units; expressions to 16,384 characters,
+1,024 AST nodes and depth 48 at load time. Regex VM states charge one unit plus
+pending instructions and capture slots. Queued continuations are charged before
+copying. Fixed-width native character/anchor sequences charge their worst-case
+scan cost; branching, repetition and assertions run in the counted VM. There is
+no wall-clock timeout or listing fallback after a failed mapping.
 
 The supported Python regex subset includes literals, character classes,
 categories, anchors, alternation, capturing/noncapturing and named groups,

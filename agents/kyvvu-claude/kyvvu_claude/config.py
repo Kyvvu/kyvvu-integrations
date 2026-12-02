@@ -57,8 +57,8 @@ class Config:
             (EU AI Act Article 16), sent as ``owner_id`` at registration. Empty
             leaves it to the platform, which uses the API key owner's email.
         enforce: ``True`` to block violations; ``False`` for monitor-only.
-        fail_mode: ``"open"`` allows hook failures; ``"closed"`` denies
-            PreToolUse calls when evaluation cannot complete.
+        fail_mode: ``"open"`` allows service/policy unavailability; ``"closed"``
+            denies those PreToolUse calls. Template mapping budget failures always deny.
         environment: Deployment environment (development/staging/production).
             A saved value wins; otherwise ``KV_ENVIRONMENT``, else ``production``
             (the Python client and engine default, #567).

@@ -224,8 +224,9 @@ only when the template's literal rule registry declares them; an event cannot
 declare its own trusted name. The `kyvvu-templates` package README documents
 the complete expression syntax.
 
-Template evaluation uses a bounded input view and per-event budgets for output
-size, expression work, collections and regular expressions. Oversized payloads
+Template conditions evaluate full event values under deterministic work budgets
+that scale linearly with input size. Only copied payloads receive size limits;
+expression work, collections and regular expressions share the event budget. Oversized payloads
 are truncated with provenance in `properties.template_truncation`, keeping the matched
 kind. A budget breach logs a warning and raises a mapping error; integrations
 must stop governed dispatch rather than substitute an allowed unknown action. Keep

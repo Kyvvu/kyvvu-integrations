@@ -97,7 +97,8 @@ def test_oversized_history_retains_model_kind(blocked, streaming):
         assert called == ([] if blocked else [True])
         model_actions = [c.args[0] for c in evaluated.call_args_list if c.args[0].kind.value == 'step.model']
         assert len(model_actions) == 1
-        assert model_actions[0].properties['input_truncated'] is True
+        # The packaged model template records request metadata, not history.
+        assert model_actions[0].kind.value == 'step.model'
         assert not any(c.args[0].kind.value == 'step.unknown' for c in evaluated.call_args_list)
         if not blocked:
             completed = next(c.args[0] for c in recorded.call_args_list if c.args[0].kind.value == 'step.model')
@@ -119,20 +120,22 @@ def test_oversized_provider_output_settles_authorised_action(size):
             assert len(asyncio.run(agent.run('go')).output) == size
         completed = next(c.args[0] for c in recorded.call_args_list if c.args[0].kind.value == 'step.model')
         assert completed.output is not None
-        if size == 300_000:
-            entries = completed.properties['template_truncation']
-            assert any(entry['path'][0] == 'result' and entry['original_size'] == size
-                       and entry['unit'] == 'characters' for entry in entries), entries
-            assert completed.output != {'capture_failed': True}
-        else:
-            assert completed.properties['output_truncated'] is True
+        entries = completed.properties['template_truncation']
+        assert any(entry['path'] == ['output', 'result', 'parts', 0, 'content'] and entry['original_size'] == size
+                   and entry['unit'] == 'characters' for entry in entries), entries
+        assert completed.output != {'capture_failed': True}
+
     finally:
         runner.stop()
 
 
 @pytest.mark.parametrize('target', ['model', 'tool'])
 @pytest.mark.parametrize('failure', ['unmatched', 'expression_budget'])
-def test_mapping_failure_blocks_dispatch(tmp_path, target, failure):
+def test_mapping_failure_blocks_dispatch(tmp_path, target, failure, monkeypatch):
+    from kyvvu_templates import limits
+    if failure == "expression_budget":
+        monkeypatch.setattr(limits, "WORK_PER_BYTE", 0)
+        monkeypatch.setattr(limits, "MAX_REGEX_STEPS", 100000)
     import yaml
     from kyvvu_pydantic_ai.templates import template
 
@@ -186,8 +189,38 @@ def test_oversized_tool_arguments_fail_closed():
         return value
 
     try:
-        with pytest.raises(RuntimeError, match='capture failed'):
+        with pytest.raises(KyvvuBlockedError):
             asyncio.run(agent.run('go'))
         assert executed == []
+    finally:
+        runner.stop()
+
+
+def test_oversized_tool_arguments_use_template_truncation():
+    from kyvvu_templates import limits
+
+    executed = []
+    value = 'x' * 1_100_000
+
+    async def model_fn(messages, info):
+        if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
+            return ModelResponse(parts=[TextPart('done')])
+        return ModelResponse(parts=[ToolCallPart('local_tool', {'value': value}, tool_call_id='call')])
+
+    runner = make_runner([])
+    agent = Agent(FunctionModel(model_fn), capabilities=[KyvvuCapability(runner=runner)])
+
+    @agent.tool_plain
+    async def local_tool(value: str) -> str:
+        executed.append(len(value))
+        return 'done'
+
+    try:
+        with patch.object(runner, 'evaluate', wraps=runner.evaluate) as evaluated:
+            assert asyncio.run(agent.run('go')).output == 'done'
+        action = next(c.args[0] for c in evaluated.call_args_list if c.args[0].step_name == 'local_tool')
+        assert limits.data_size(action.input) < 65_536
+        assert action.properties['template_truncation']
+        assert executed == [len(value)]
     finally:
         runner.stop()

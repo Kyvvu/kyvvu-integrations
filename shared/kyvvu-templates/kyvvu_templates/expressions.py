@@ -37,7 +37,7 @@ def _split(pattern: str, text: str, maxsplit: int = 0, flags: int = 0) -> list[A
         limits.current().tick(iteration=True)
         parts = [text[start:match.start()], *match.groups()]
         size += sum(len(part) + 1 if isinstance(part, str) else 1 for part in parts)
-        limits.check_size(size)
+        limits.current().check_allocation(size)
         result.extend(parts)
         start = match.end()
         if maxsplit and len(result) // (1 + len(match.groups())) >= maxsplit:
@@ -49,7 +49,7 @@ def _split(pattern: str, text: str, maxsplit: int = 0, flags: int = 0) -> list[A
 def _sub(pattern: str, replacement: str, text: str, count: int = 0, flags: int = 0) -> str:
     # Backreferences may copy the whole input at every matching position.
     expansion = len(replacement) * (len(text) if "\\" in replacement else 1)
-    limits.check_size(len(text) + (len(text) + 1) * expansion)
+    limits.current().check_allocation(len(text) + (len(text) + 1) * expansion)
     return compile_pattern(pattern, flags).sub(replacement, text, count)
 
 
@@ -215,23 +215,19 @@ def _bind(target: ast.expr, value: Any, scope: dict[str, Any]) -> None:
 
 
 def _scopes(
-    generators: list[ast.comprehension], scope: dict[str, Any], count: list[int] | None = None,
+    generators: list[ast.comprehension], scope: dict[str, Any],
 ) -> Iterator[dict[str, Any]]:
-    if count is None:
-        count = [0]
     if not generators:
         yield scope
         return
     head, *tail = generators
     for value in _evaluate(head.iter, scope):
         limits.current().tick(iteration=True)
-        count[0] += 1
-        if count[0] > limits.MAX_COMPREHENSION:
-            raise limits.BudgetError("Comprehension iteration budget exceeded")
+        limits.current().allocate(len(scope))
         child = dict(scope)
         _bind(head.target, value, child)
         if all(_evaluate(condition, child) for condition in head.ifs):
-            yield from _scopes(tail, child, count)
+            yield from _scopes(tail, child)
 
 
 def _evaluate(node: ast.expr, scope: dict[str, Any]) -> Any:
@@ -280,11 +276,10 @@ def _comparison(node: ast.Compare, scope: dict[str, Any]) -> bool:
 
 def _bounded_values(value: Any) -> list[Any]:
     result = []
-    for index, item in enumerate(value):
+    for item in value:
         limits.current().tick(iteration=True)
-        if index >= limits.MAX_COLLECTION:
-            raise limits.BudgetError("Native collection iteration budget exceeded")
         result.append(item)
+    limits.current().result(result)
     return result
 
 
@@ -303,16 +298,20 @@ def _call(node: ast.Call, scope: dict[str, Any]) -> Any:
     kwargs = {kw.arg: _evaluate(kw.value, scope) for kw in node.keywords if kw.arg is not None}
     if isinstance(node.func, ast.Name) and node.func.id in {"list", "dict", "set", "sorted", "min", "max", "any", "all"} and len(args) == 1:
         values = _bounded_values(args[0])
+        if node.func.id == "sorted":
+            # Comparison sorting can inspect every string at each merge level.
+            budget = limits.current()
+            budget.allocate(limits.data_size(values, budget.allocation_limit) * len(values).bit_length())
         if node.func.id != "dict" or not isinstance(args[0], dict):
             args[0] = values
     if isinstance(node.func, ast.Attribute) and isinstance(receiver, str):
         if node.func.attr == "replace":
             old = args[0] if args else kwargs.get("old", "")
             new = args[1] if len(args) > 1 else kwargs.get("new", "")
-            limits.check_size(len(receiver) + (len(receiver) // max(1, len(old)) + 1) * len(new))
+            limits.current().check_allocation(len(receiver) + (len(receiver) // max(1, len(old)) + 1) * len(new))
         elif node.func.attr == "join" and args:
             values = _bounded_values(args[0])
-            limits.check_size(sum(len(value) for value in values) + len(receiver) * len(values))
+            limits.current().check_allocation(sum(len(value) for value in values) + len(receiver) * len(values))
             args[0] = values
     return function(*args, **kwargs)
 

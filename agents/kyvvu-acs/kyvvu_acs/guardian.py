@@ -45,6 +45,7 @@ from kyvvu_engine import __version__ as _ENGINE_VERSION
 from kyvvu_engine.agent_decision import agent_decision
 from kyvvu_engine.io.exceptions import KyvvuBlockedError
 from kyvvu_templates import BehaviorTemplate
+from kyvvu_templates.limits import BudgetError
 
 from kyvvu_acs import register_client_once
 from kyvvu_acs.acs.decider import AcsDecision, AskDetails, DecisionMetadata, Hook
@@ -129,6 +130,10 @@ class KyvvuGuardian:
             agent_id = self._bind_agent(hook.agent_id)
             try:
                 return self._dispatch(hook, agent_id)
+            except BudgetError:
+                return AcsDecision(
+                    decision="deny", reasoning="template mapping failed", reason_codes=["mapping_error"],
+                )
             except KyvvuConfigError as exc:
                 # An agent/identity mismatch inside the runner (e.g. the platform
                 # serves a different agent for this key) reads as a clear

@@ -329,3 +329,23 @@ def test_handshake_advertises_approver_when_capable(tmp_path: Path, stub: StubDe
     })
     result = _post(client, hello)["result"]
     assert result["approver_types_supported"] == ["human"]
+
+
+@pytest.mark.parametrize('mode', ['deny', 'proceed'])
+def test_mapping_budget_error_always_returns_deny(tmp_path, mode, monkeypatch):
+    from unittest.mock import MagicMock
+    from kyvvu_acs.guardian import KyvvuGuardian
+    from kyvvu_templates import limits
+
+    runner = MagicMock()
+    runner.is_task_closed.return_value = False
+    guardian = KyvvuGuardian(runner)
+    client = TestClient(create_app(guardian, wire_config(
+        allow_unsigned=True, log_root=tmp_path, on_decision_failure=mode,
+    )))
+    monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
+    monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+    response = _post(client, make_request('steps/toolCallRequest', VALID_PAYLOADS['steps/toolCallRequest']))
+    assert response['result']['decision'] == 'deny'
+    assert response['result']['reason_codes'] == ['mapping_error']
+    runner.evaluate.assert_not_called()

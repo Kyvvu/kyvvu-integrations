@@ -76,34 +76,60 @@ def test_large_history_preserves_request_metadata(tmp_path, streaming, blocked):
             assert [(t['name'], t['parameters_json_schema']) for t in dispatched_tools] == [
                 (t['name'], t['parameters_json_schema']) for t in tools
             ]
-        assert action.properties['truncated_fields'] == ['messages.0.parts.0.content']
+        # Uncopied history remains full for conditions and needs no step marker.
+        assert 'template_truncation' not in action.properties
         assert len(entered) == (0 if blocked else 1)
     finally:
         runner.stop()
 
 
 @pytest.mark.parametrize('metadata', ['settings', 'parameters'])
-def test_oversized_policy_metadata_fails_closed(metadata):
+@pytest.mark.parametrize('blocked', [False, True])
+def test_oversized_metadata_classified_before_copying(tmp_path, metadata, blocked):
+    import yaml
+    from kyvvu_pydantic_ai.templates import template
+    from kyvvu_templates import limits
+
+    data = yaml.safe_load(template.read_text())
+    rule = next(r for r in data['rules'] if r['id'] == 'model-request')
+    value_expr = "raw['model_settings']['user']" if metadata == 'settings' else (
+        "raw['model_request_parameters']['function_tools'][0]['description']"
+    )
+    rule['behavior']['properties']['classification'] = {
+        '$expr': f"'forbidden' if {value_expr}.endswith('forbidden') else 'public'",
+    }
+    rule['behavior']['input']['parameters'] = {'$expr': "raw['model_request_parameters']"}
+    path = tmp_path / 'metadata.yaml'
+    path.write_text(yaml.safe_dump(data))
     entered = []
+    value = 'x' * 1_050_000 + 'forbidden'
 
     async def model_fn(messages, info):
-        entered.append(True)
+        entered.append(info.model_settings['user'] if metadata == 'settings' else info.function_tools[0].description)
         return ModelResponse(parts=[TextPart('done')])
 
-    runner = make_runner([])
+    runner = make_runner([forbidden_value_policy('properties.classification')] if blocked else [])
     agent = Agent(FunctionModel(model_fn),
-                  model_settings={'user': 'x' * 1_050_000} if metadata == 'settings' else None,
-                  capabilities=[KyvvuCapability(runner=runner)])
+                  model_settings={'user': value} if metadata == 'settings' else None,
+                  capabilities=[KyvvuCapability(runner=runner, template_path=path)])
 
     async def local_tool(value: str) -> str:
         return value
 
     if metadata == 'parameters':
-        agent.tool_plain(local_tool, description='x' * 1_050_000)
+        agent.tool_plain(local_tool, description=value)
     try:
-        with pytest.raises(RuntimeError, match='capture failed'):
-            asyncio.run(agent.run('go'))
-        assert entered == []
+        with patch.object(runner, 'evaluate', wraps=runner.evaluate) as evaluated:
+            if blocked:
+                with pytest.raises(KyvvuBlockedError):
+                    asyncio.run(agent.run('go'))
+            else:
+                assert asyncio.run(agent.run('go')).output == 'done'
+        action = next(c.args[0] for c in evaluated.call_args_list if c.args[0].kind.value == 'step.model')
+        assert action.properties['classification'] == 'forbidden'
+        assert action.properties['template_truncation']
+        assert limits.data_size(action.input) < 65_536
+        assert entered == ([] if blocked else [value])
     finally:
         runner.stop()
 

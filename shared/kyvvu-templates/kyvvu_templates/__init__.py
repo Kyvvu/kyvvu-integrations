@@ -137,9 +137,8 @@ class BehaviorTemplate:
 
     def _map(self, context: dict[str, Any], *, finalize_unmatched: bool = False) -> dict[str, Any] | None:
         try:
-            with limits.event_budget():
-                bounded, truncated = projection.bounded(context)
-                prepared = self._prepare_context(bounded)
+            with limits.event_budget(limits.data_size(context, 2**63 - 1)):
+                prepared = self._prepare_context(context)
                 rule = _select_rule(self._rules, prepared)
                 if rule is None and not finalize_unmatched:
                     return None
@@ -148,22 +147,23 @@ class BehaviorTemplate:
                 ) if rule is not None else {}
                 scope = {**prepared, "matched": matched}
                 result = {**matched, **expressions.render(self._data.get("finalize", {}), scope)}
-                output_truncated: list[dict[str, Any]] = []
-                try:
-                    limits.data_size(result)
-                except limits.BudgetError:
-                    payload = {key: result[key] for key in ('input', 'output', 'properties', 'meta') if key in result}
-                    payload, output_truncated = projection.bounded(payload)
-                    result.update(payload)
-                if truncated or output_truncated:
-                    result['properties'] = {**(result.get('properties') or {}), 'template_truncation': [
-                        *truncated, *[{**entry, 'output': True} for entry in output_truncated],
-                    ]}
+                result = projection.payload(result)
                 limits.data_size(result)
                 return result
         except limits.BudgetError as exc:
             self._warn_budget(exc)
             raise
+
+    @staticmethod
+    def copy_payload(fields: dict[str, Any], input_data: Any) -> dict[str, Any]:
+        """Bound a separately captured input using the same payload contract.
+
+        Frameworks supplying input outside the template must use the returned
+        input and properties when constructing the recorded step.
+        """
+        fields = {**fields, "input": input_data}
+        with limits.event_budget(limits.data_size(fields, 2**63 - 1)):
+            return projection.payload(fields)
 
     def _warn_budget(self, exc: Exception) -> None:
         logging.getLogger("kyvvu.templates").warning(
@@ -171,11 +171,10 @@ class BehaviorTemplate:
         )
 
     def prepare_context(self, context: dict[str, Any]) -> dict[str, Any]:
-        """Derive values over the bounded view; budget failures propagate."""
+        """Derive values over the full event; budget failures propagate."""
         try:
-            with limits.event_budget():
-                bounded, _ = projection.bounded(context)
-                return self._prepare_context(bounded)
+            with limits.event_budget(limits.data_size(context, 2**63 - 1)):
+                return self._prepare_context(context)
         except limits.BudgetError as exc:
             self._warn_budget(exc)
             raise

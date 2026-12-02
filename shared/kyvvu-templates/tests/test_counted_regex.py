@@ -147,9 +147,10 @@ def test_regex_steps_are_shared_across_calls_and_reset_per_event(caplog, monkeyp
     from kyvvu_templates import limits
 
     # One no-match search fits; two searches in the same event exceed the cap.
+    monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
     monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 10_000)
     pattern = 'z'
-    text = 'a' * (limits.MAX_REGEX_STEPS // 5)
+    text = 'a' * (limits.MAX_REGEX_STEPS // 6)
     assert evaluate("search(raw['pattern'], raw['text'])", pattern=pattern, text=text) == ''
     template = BehaviorTemplate({'format_version': 2, 'rules': [{
         'id': 'all', 'match': {}, 'behavior': {'kind': 'step.unknown', 'properties': {
@@ -174,6 +175,7 @@ def test_queued_alternatives_consume_budget_before_first_match(monkeypatch, capl
         'id': 'all', 'match': {'name_pattern': pattern}, 'behavior': {'kind': 'step.unknown'},
     }]})
     context = {'name': 'a0' + 'x' * 10}
+    monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
     monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 2500)
     with pytest.raises(limits.BudgetError):
         template.match(context)
