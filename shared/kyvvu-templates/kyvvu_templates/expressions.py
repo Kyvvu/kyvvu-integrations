@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import operator
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, ItemsView, Iterator, KeysView, ValuesView
 from functools import cmp_to_key, lru_cache
 from inspect import signature
 from ipaddress import ip_address
@@ -357,8 +357,6 @@ def _scopes(
     head, *tail = generators
     for value in _evaluate(head.iter, scope):
         limits.current().tick(iteration=True)
-        # Lazy helpers can do size-dependent work when yielding, even when
-        # the body discards the value (e.g. enumerate with a huge start).
         limits.current().result(value)
         limits.current().allocate(len(scope))
         child = dict(scope)
@@ -449,8 +447,6 @@ def _call(node: ast.Call, scope: dict[str, Any]) -> Any:
         if node.func.id != "dict" or not isinstance(args[0], dict):
             args[0] = values
     if isinstance(node.func, ast.Attribute) and isinstance(receiver, dict):
-        if node.func.attr in {"keys", "values", "items"}:
-            return _bounded_values(function(*args, **kwargs))
         if args and not isinstance(args[0], str):
             _comparison_work(args[0], receiver, membership=True)
     if isinstance(node.func, ast.Name) and node.func.id == "int" and args and isinstance(args[0], str):
@@ -466,7 +462,11 @@ def _call(node: ast.Call, scope: dict[str, Any]) -> Any:
             values = _bounded_values(args[0])
             limits.current().allocate(sum(len(value) for value in values) + len(receiver) * len(values))
             args[0] = values
-    return function(*args, **kwargs)
+    result = function(*args, **kwargs)
+    # No helper may expose lazy work or an address-bearing iterator repr.
+    if isinstance(result, (Iterator, KeysView, ValuesView, ItemsView)):
+        return _bounded_values(result)
+    return result
 
 
 # Dispatch by AST type, never by attributes or callables obtained from input.

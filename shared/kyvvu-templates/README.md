@@ -134,6 +134,17 @@ interpolation and finalization. Mapping never reads the clock. Input size `B`
 counts UTF-8 bytes in strings (including keys), plus one unit per scalar and
 container, including repeated aliases. Cycles and nesting beyond 128 are rejected
 with `kyvvu_templates.limits.BudgetError` before selection.
+Integer sizes also count their magnitude in bytes. Integers in input, templates
+and evaluated results are limited to **8,192 bits** (absolute magnitude), including
+nested values. Larger integers raise `BudgetError`; this bounds the operand size
+of native arithmetic as well as conversions.
+
+Iterator-producing helpers (currently `enumerate`) and dictionary view methods
+return materialised lists. Every yielded element spends an iteration and its
+expanded size, including integer bytes, before template code can consume the list.
+Thus membership, `len()` and `str()` share charged, deterministic values, including
+iterators nested inside other collections. String conversion rejects unsupported
+objects whose representations could contain process-specific addresses.
 
 The total work allowance is **4,194,304 + 1,024 × B**. Work is expression
 operations + regex VM steps + expanded bytes/entries of evaluated results.

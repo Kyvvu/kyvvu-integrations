@@ -19,6 +19,7 @@ MAX_DEPTH = 128
 MAX_EXPRESSION = 16_384
 MAX_AST_NODES = 1024
 MAX_AST_DEPTH = 48
+MAX_INTEGER_BITS = 8192
 MAX_ITERATIONS = 10_000
 MAX_OPERATIONS = 50_000
 MAX_PATTERN = 4096
@@ -62,6 +63,8 @@ def data_size(value: Any, maximum: int = MAX_OUTPUT) -> int:
         nonlocal size
         if depth > MAX_DEPTH:
             raise BudgetError('Template data depth budget exceeded')
+        if isinstance(item, int) and item.bit_length() > MAX_INTEGER_BITS:
+            raise BudgetError('Template integer size budget exceeded')
         size += 1 + (len(item.encode("utf-8", errors="surrogatepass")) if isinstance(item, str)
                      else (item.bit_length() + 7) // 8 if isinstance(item, int) else 0)
         check_size(size, maximum)
@@ -149,6 +152,9 @@ def stringify(value: Any = "") -> str:
         elif isinstance(item, (list, tuple, set)):
             for child in item:
                 charge(child)
+        elif type(item) not in (str, float, complex, bool, type(None), type(Ellipsis)):
+            if not any(item is conversion for conversion in (str, int, bool, dict, list)):
+                raise MappingError('Unsupported template string representation')
 
     # Bounds depth/cycles before recursion. Escaping and punctuation expand
     # JSON-like representations by a constant factor.
