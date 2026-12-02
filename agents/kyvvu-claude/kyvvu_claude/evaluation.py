@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kyvvu_engine import KyvvuClientUpgradeRequired, PolicyLoadState, PolicySourceKind
+from kyvvu_templates.limits import require_policy_payload
 
 from kyvvu_claude import config as config_mod
 from kyvvu_claude import policy_cache
@@ -498,6 +499,12 @@ def classify_pretool_result(result: Any, *, enforce: bool) -> PreToolVerdict:
     )
 
 
+def evaluate_behavior(evaluator: Any, behavior: Any, context: Any, **kwargs: Any) -> Any:
+    """Require complete policy input for every local or served evaluation."""
+    require_policy_payload(behavior.input, behavior.properties)
+    return evaluator.evaluate(behavior, context, **kwargs)
+
+
 def evaluate_tool_call(runner: Any, behavior: Any, context: Any, *, enforce: bool) -> tuple[Any, PreToolVerdict]:
     """Evaluate one mapped tool call and classify the result.
 
@@ -524,7 +531,7 @@ def evaluate_tool_call(runner: Any, behavior: Any, context: Any, *, enforce: boo
     from kyvvu_engine import KyvvuBlockedError
 
     try:
-        result = runner.evaluate(behavior, context)
+        result = evaluate_behavior(runner, behavior, context)
     except KyvvuBlockedError as exc:
         result = exc.result
     return result, classify_pretool_result(result, enforce=enforce)
@@ -550,7 +557,7 @@ def evaluate_task_boundary(runner: Any, behavior: Any, context: Any) -> str | No
     from kyvvu_engine import KyvvuBlockedError
 
     try:
-        runner.evaluate(behavior, context)
+        evaluate_behavior(runner, behavior, context)
     except KyvvuBlockedError as exc:
         return str(exc)
     return None
