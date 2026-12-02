@@ -163,13 +163,14 @@ and all worktree changes were left uncommitted for the operator.
 
 ### Native approval scope and recovered denial
 
-`step_requires_gate` accepts a passed gate anywhere earlier in the same task
-unless its history search is bounded. Use `max_steps_since_gate: 1` for native
-per-call approval. LangChain, LangGraph and CrewAI complete each approval gate
-immediately before its action and record that action's ID in
-`properties.approved_run_id`. The ID is audit evidence; the policy's history
-bound restricts reuse. The real-host regression drivers assert that one approval
-allows its own call and blocks a second, unapproved call under this policy.
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
 
 LangChain and LangGraph retain a hard block through runnable fallback or
 `ToolNode(handle_tool_errors=True)` recovery: root completion records
@@ -177,5 +178,13 @@ LangChain and LangGraph retain a hard block through runnable fallback or
 `is_blocked` and `blocked_exception`. CrewAI's direct `crew.kickoff()` collects
 completion-listener exceptions and may return a blocked answer, but Kyvvu still
 records `task.error`; `listener.kickoff()` withholds that answer and raises
-`HookAborted`. The decorator leaves task disposition to its caller; a caught
-block should be followed by `kv.error_task(error=exc)`.
+`HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
+and raises the original denial.
+
+Named binding fixtures use the public split-phase gate API (`start_gate` with
+`properties.approves`, then `finish_gate`) around actual LangGraph interrupts
+or CrewAI human-input hooks. This preserves a fixture's deliberately named or
+unbound gate independently of its next operation. The convenience native
+`approval()` APIs bind their next captured call; required step 15 separately
+exercises those APIs with identical requests, replay and parallel branches.
+The fixture expectations and conformance checker are unchanged.

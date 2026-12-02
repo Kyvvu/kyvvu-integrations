@@ -8,3 +8,9 @@ steps:
   - tests/test_status_approval.py
   11:
   - tests/test_status_lifecycle.py
+  14:
+  - tests/test_final_arguments.py
+  15:
+  - tests/test_bound_approval.py::test_bound_approval
+  16:
+  - tests/test_bound_approval.py::test_recovered_block

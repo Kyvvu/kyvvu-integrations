@@ -39,6 +39,7 @@ rules:
       input: {$expr: "raw['args']"}
       properties:
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
       output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
   - id: tool-approval
     match: {event: tool_approval}
@@ -47,5 +48,6 @@ rules:
       step_name: tool-approval
       properties:
         kind: human
+        approves: {$expr: "raw['call']['tool_call_id']"}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
       output: {$expr: "{'decision': 'pass'} if raw.get('completed') else None"}

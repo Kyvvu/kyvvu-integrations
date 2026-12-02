@@ -14,5 +14,12 @@ steps:
   11:
     - tests/test_native.py::test_concurrent_runs_keep_separate_tasks_and_settle_errors
     - tests/test_native.py::test_failure_settles_intent_and_closes_task
+  14:
+  - tests/test_denials.py::test_final_tool_arguments_are_authorised
+  15:
+  - tests/test_denials.py::test_native_approval_only_covers_immediately_following_call[bound]
+  - tests/test_denials.py::test_bound_approval_does_not_cover_later_parallel_tool_calls
+  16:
+  - tests/test_denials.py::test_recovery_cannot_swallow_hard_block
 missing_evidence:
   4: No native conformance driver yet preserves arbitrary engine-case identities, clocks, pending operations and action sequences across Pydantic AI's mandatory run/model lifecycle. Focused native regressions are not full policy conformance.

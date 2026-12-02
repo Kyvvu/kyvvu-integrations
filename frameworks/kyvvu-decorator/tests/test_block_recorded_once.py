@@ -81,7 +81,8 @@ def test_decorator_sync(kv: Kyvvu, tmp_path: Path) -> None:
     with pytest.raises(KyvvuBlockedError) as exc:
         run_it()
     assert tid in kv.active_task_ids
-    kv.end_task()
+    with pytest.raises(KyvvuBlockedError):
+        kv.end_task()
     step = _assert_blocked_once(_trace(kv, tmp_path), "run_it")
     assert step["action_id"] == exc.value.result.action_id
     assert step["seq"] == exc.value.result.recorded_seq
@@ -96,7 +97,8 @@ def test_decorator_async(kv: Kyvvu, tmp_path: Path) -> None:
         kv.start_task()
         with pytest.raises(KyvvuBlockedError):
             await run_it()
-        kv.end_task()
+        with pytest.raises(KyvvuBlockedError):
+            kv.end_task()
 
     asyncio.run(main())
     _assert_blocked_once(_trace(kv, tmp_path), "run_it")
@@ -106,7 +108,8 @@ def test_add_step(kv: Kyvvu, tmp_path: Path) -> None:
     kv.start_task()
     with pytest.raises(KyvvuBlockedError):
         kv.add_step(ActionKind.step_exec, "shell", input={"cmd": "ls"})
-    kv.end_task()
+    with pytest.raises(KyvvuBlockedError):
+        kv.end_task()
     step = _assert_blocked_once(_trace(kv, tmp_path), "shell")
     assert step["input"] == {"cmd": "ls"}
 
@@ -132,7 +135,8 @@ def test_a_retry_after_a_block_records_a_second_distinct_step(kv: Kyvvu, tmp_pat
         with pytest.raises(KyvvuBlockedError):
             kv.add_step(ActionKind.step_exec, "shell", verb=None)
     kv.add_step(ActionKind.step_resource, "read", verb=Verb.GET)
-    kv.end_task()
+    with pytest.raises(KyvvuBlockedError):
+        kv.end_task()
     rows = _trace(kv, tmp_path)
     blocked = [r for r in rows if (r.get("output") or {}).get("status") == "blocked"]
     assert len(blocked) == 2

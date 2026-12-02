@@ -15,7 +15,7 @@ def test_approval_is_adjacent_and_identifies_only_its_tool_call(listener_factory
     kv = Kyvvu(agent_id="scope", api_key="", log_location="none", policies=[{
         "name": "approve", "rule_type": "step_requires_gate", "severity": "critical",
         "enforcement_point": "step_execution", "params": {
-            "target_kinds": ["step.resource"], "gate_kind": "human", "max_steps_since_gate": 1,
+            "target_kinds": ["step.resource"], "gate_kind": "human", "bind": "action",
         },
     }])
     sink = BatchSink()
@@ -86,4 +86,95 @@ def test_direct_kickoff_collects_final_block_but_wrapper_raises(listener_factory
         assert listener.is_blocked
         assert listener.blocked_exception is not None
     finally:
+        kv.runner.stop()
+
+
+@pytest.mark.parametrize('approve_second', [False, True])
+def test_bound_approval_with_native_async_tasks(listener_factory, monkeypatch, approve_second):
+    from threading import Event
+    from crewai import Agent, Task, Crew
+    from crewai.tools import tool
+
+    bodies = []
+    prompts = []
+    first_checked, second_checked = Event(), Event()
+
+    @tool('operation')
+    def operation(record: str) -> str:
+        """Perform a protected operation."""
+        bodies.append(record)
+        return record
+
+    agents, tasks = [], []
+    for value in ('first', 'second'):
+        llm = ScriptedLLM(model='scripted', responses=[
+            'Thought: act\nAction: operation\nAction Input: {"record": "' + value + '"}',
+            'Final Answer: done',
+        ])
+        agent = Agent(role=value, goal='act', backstory='offline test', llm=llm, tools=[operation], max_iter=3)
+        agents.append(agent)
+        tasks.append(Task(description='Perform ' + value, expected_output='done', agent=agent, async_execution=True))
+    final_agent = Agent(role="summary", goal="summarize", backstory="offline test",
+                        llm=ScriptedLLM(model="scripted", responses=["Final Answer: done"]))
+    agents.append(final_agent)
+    tasks.append(Task(description="Summarize", expected_output="done", agent=final_agent))
+    crew = Crew(agents=agents, tasks=tasks)
+    kv = Kyvvu(agent_id='parallel', api_key='', log_location='none', policies=[{
+        'name': 'approval', 'rule_type': 'step_requires_gate', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {
+            'target_kinds': ['step.resource'], 'gate_kind': 'human', 'bind': 'action',
+        },
+    }])
+    sink = BatchSink()
+    kv.runner._exporters.append(sink)
+
+    def approve(call):
+        if call.tool_input['record'] == 'second':
+            assert first_checked.wait(10)
+        if call.tool_input['record'] == 'first' or approve_second:
+            prompts.append(call.tool_input['record'])
+            listener.approval(call, 'Approve this call?')
+
+    register_before_tool_call_hook(approve)
+    listener = listener_factory(kv)
+
+    def interleave(call):
+        if call.tool_input['record'] == 'first':
+            first_checked.set()
+            assert second_checked.wait(10)
+        else:
+            second_checked.set()
+
+    register_before_tool_call_hook(interleave)
+    # A rejected second call stops before the later hook. Release the first
+    # task on the denial too, without manufacturing an approval for it.
+    original = listener.on_block
+
+    def blocked(task_id, error):
+        original(task_id, error)
+        second_checked.set()
+
+    monkeypatch.setattr(listener, 'on_block', blocked)
+    monkeypatch.setattr('builtins.input', lambda: 'approve')
+    try:
+        if approve_second:
+            listener.kickoff(crew)
+            assert sorted(bodies) == ['first', 'second']
+        else:
+            with pytest.raises(HookAborted):
+                listener.kickoff(crew)
+            assert 'second' not in bodies
+        assert prompts == (['first', 'second'] if approve_second else ['first'])
+        assert crewai_event_bus.flush(timeout=10)
+        kv.runner.flush()
+        steps = [s for batch in sink.batches for s in batch['steps']]
+        passed = [s for s in steps if s['kind'] == 'step.gate' and s.get('output', {}).get('decision') == 'pass']
+        resources = [s for s in steps if s['kind'] == 'step.resource']
+        assert len({s['properties']['call_id'] for s in resources}) == len(resources)
+        assert len({s['properties']['approves'] for s in passed}) == len(passed)
+        for gate in passed:
+            assert any(s['properties']['call_id'] == gate['properties']['approves'] for s in resources)
+        assert steps[-1]['kind'] == ('task.end' if approve_second else 'task.error')
+    finally:
+        second_checked.set()
         kv.runner.stop()

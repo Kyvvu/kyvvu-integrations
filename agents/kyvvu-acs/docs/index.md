@@ -83,3 +83,9 @@ An agent that bypasses ACS hooks is invisible. The Guardian cannot inspect model
 ### Decisions that cannot be enforced and fallback behaviour
 
 Decision-eligible hooks can deny before execution. Audit-only hooks record completed effects and cannot undo them. Warnings are shown without denial; gate-only blocks ask when an approver is configured, and otherwise deny. ACS modify/defer are not emitted.
+
+For per-call approval use `step_requires_gate` with `gate_kind: human` and
+`bind: action`. Governed requests record their host request ID as
+`properties.call_id`; the matching human gate records `properties.approves`.
+The engine compares those values, so interleaved requests cannot borrow a gate.
+The host remains responsible for obtaining a human decision before execution.

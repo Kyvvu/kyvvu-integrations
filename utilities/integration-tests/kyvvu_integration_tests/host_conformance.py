@@ -340,7 +340,8 @@ def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: 
             consumed = end
             _callback_lifecycle(replay, handler, base_template, steps[index:end + 1], graph, pool, releases)
             continue
-        if kind == "step.gate" and not step.get("pending"):
+        if (kind == "step.gate" and not step.get("pending")
+                and replay.case["policy"].get("params", {}).get("bind") != "action"):
             # Native per-call approval and the protected callback must run in
             # the same resumed node's execution context.
             def remaining() -> None:
@@ -594,7 +595,22 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any], *,
     types = import_module("langgraph.types")
     memory = import_module("langgraph.checkpoint.memory")
 
+    named = replay.case["policy"].get("params", {}).get("bind") == "action"
+    intended = replay.client.start_gate(action["step_name"], properties=action.get("properties")) if named else None
+
     def approve(state: dict[str, Any]) -> dict[str, Any]:
+        if intended is not None:
+            # This fixture deliberately approves a named, possibly later call.
+            # The public split-phase gate API preserves that relation; the
+            # convenience approval() API instead identifies its next call.
+            for index, observed in enumerate(replay.observations):
+                if observed.intended.get("action_id") == intended.action_id:
+                    replay.observations[index] = replace(observed, body_executed=True)
+            answer = types.interrupt({
+                "name": action["step_name"], "approves": action.get("properties", {}).get("approves"),
+            })
+            replay.client.finish_gate(intended, answer)
+            return state
         before = len(replay.observations)
         try:
             handler.approval("Conformance human decision", name=action["step_name"])
@@ -615,8 +631,9 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any], *,
     if not result.get("__interrupt__"):
         raise AssertionError("native approval did not interrupt the host")
     if not replay.current.get("pending"):
-        application.invoke(types.Command(resume=import_module("kyvvu_langchain").approval_answer(
-            result["__interrupt__"][0].value, action["output"]["decision"] == "pass")), config=config)
+        answer = action["output"]["decision"] == "pass"
+        application.invoke(types.Command(resume=answer if named else import_module("kyvvu_langchain").approval_answer(
+            result["__interrupt__"][0].value, answer)), config=config)
 
 
 def crew_applicability(steps: list[dict[str, Any]]) -> str | None:

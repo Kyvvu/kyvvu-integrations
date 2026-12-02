@@ -73,6 +73,10 @@ class KyvvuCapability(AbstractCapability[Any]):
             context, agent_id=self.agent_id, task_id=self.task_id,
             action_id=action_id or str(uuid4()),
         )
+        if action.kind.value.startswith("step."):
+            action = action.model_copy(update={"properties": {
+                "call_id": action.action_id, **action.properties,
+            }})
         if truncated_fields:
             marker = 'output_truncated' if 'result' in context or 'error' in context else 'input_truncated'
             action = action.model_copy(update={'properties': {

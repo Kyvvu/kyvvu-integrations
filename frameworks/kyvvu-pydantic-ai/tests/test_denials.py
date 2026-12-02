@@ -129,10 +129,12 @@ def test_final_model_request_is_authorised(tmp_path, mutation, phase, streaming)
         runner.stop()
 
 
-@pytest.mark.parametrize('max_steps', [None, 1])
+@pytest.mark.parametrize('max_steps', [None, 1, 'bound'])
 def test_native_approval_only_covers_immediately_following_call(max_steps):
     policy = gate_policy()
-    if max_steps is not None:
+    if max_steps == 'bound':
+        policy['params']['bind'] = 'action'
+    elif max_steps is not None:
         policy['params']['max_steps_since_gate'] = max_steps
     runner = make_runner([policy])
     executed = []
@@ -164,7 +166,7 @@ def test_native_approval_only_covers_immediately_following_call(max_steps):
         with patch.object(runner, 'record', wraps=runner.record) as recorded:
             resumed = agent.run_sync(message_history=initial.all_messages(),
                                      deferred_tool_results=DeferredToolResults(approvals={'first': True}))
-        if max_steps == 1:
+        if max_steps in (1, 'bound'):
             assert executed == ['first']
             assert isinstance(resumed.output, DeferredToolRequests)
             assert [c.tool_call_id for c in resumed.output.approvals] == ['second']
@@ -228,5 +230,44 @@ def test_recovery_cannot_swallow_hard_block(recovery):
         # A hard denial belongs only to its bound run, not the shared capability.
         with agent.override(model=FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart('safe')]))):
             assert agent.run_sync('next run').output == 'safe'
+    finally:
+        runner.stop()
+
+
+def test_bound_approval_does_not_cover_later_parallel_tool_calls():
+    policy = gate_policy()
+    policy['params']['bind'] = 'action'
+    runner = make_runner([policy])
+    executed = []
+
+    def model_fn(messages, info):
+        returns = [p for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
+        calls = [ToolCallPart('operation', {'value': 'first'}, tool_call_id='first')] if not returns else [
+            ToolCallPart('operation', {'value': name}, tool_call_id=name) for name in ('second', 'third')
+        ]
+        return ModelResponse(parts=calls)
+
+    agent = Agent(FunctionModel(model_fn), output_type=[str, DeferredToolRequests],
+                  capabilities=[KyvvuCapability(runner=runner)])
+
+    @agent.tool_plain
+    async def operation(value: str) -> str:
+        executed.append(value)
+        return value
+
+    try:
+        initial = agent.run_sync('go')
+        assert [c.tool_call_id for c in initial.output.approvals] == ['first']
+        with patch.object(runner, 'evaluate', wraps=runner.evaluate) as evaluated:
+            resumed = agent.run_sync(message_history=initial.all_messages(),
+                                     deferred_tool_results=DeferredToolResults(approvals={'first': True}))
+        assert executed == ['first']
+        assert sorted(c.tool_call_id for c in resumed.output.approvals) == ['second', 'third']
+        intents = [call.args[0] for call in evaluated.call_args_list]
+        gate = next(step for step in intents if step.kind.value == 'step.gate')
+        assert gate.properties['approves'] == 'first'
+        assert {step.properties['call_id'] for step in intents if step.kind.value == 'step.exec'} == {
+            'first', 'second', 'third',
+        }
     finally:
         runner.stop()

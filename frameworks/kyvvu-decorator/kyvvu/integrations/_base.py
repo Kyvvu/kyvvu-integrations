@@ -292,7 +292,7 @@ class FrameworkAdapter:
         return name in declarations
 
     def complete_approval(
-        self, intended: Behavior, approved: bool, *, task_id: str, call_run_id: str,
+        self, intended: Behavior, approved: bool, *, task_id: str, call_run_id: str, call_id: Optional[str] = None,
     ) -> None:
         """Settle a native approval immediately before its identified host call.
 
@@ -301,7 +301,7 @@ class FrameworkAdapter:
         task. Otherwise settle the original intent, so it cannot hide the gate
         from a history-window policy as a second, still-pending step.
         """
-        properties = {"kind": "human", "approved_run_id": call_run_id}
+        properties = {"kind": "human", "approved_run_id": call_run_id, "approves": call_id or call_run_id}
         output = {"decision": "pass" if approved else "deny"}
         if intended.task_id == task_id:
             self.kv.runner.record(intended.model_copy(update={"properties": properties, "output": output}))
@@ -394,6 +394,7 @@ class FrameworkAdapter:
         # Everything below is captured from the framework: coerce to I-JSON
         # so an unrepresentable value never fails the host's callback.
         properties = to_ijson_capture(self.build_properties(matched, context, step_run_id))
+        properties.setdefault("call_id", str(context.get("call_id") or step_run_id))
         input_data = capture_dict(input_data)
 
         if context.get("event") in ("on_tool_start", "tool_usage_started"):
@@ -475,6 +476,26 @@ class FrameworkAdapter:
         self.pending_steps[step_run_id] = behavior.model_copy(
             update={"action_id": eval_result.action_id}
         )
+        self.start_times[step_run_id] = time.monotonic()
+
+    def authorize_final_input(self, step_run_id: str, input_data: Dict[str, Any]) -> None:
+        """Reauthorize changed arguments at dispatch, retaining both checks.
+
+        The host call keeps its identity; the second preflight has a fresh
+        action ID because the engine permits only one evaluation per intent.
+        """
+        intended = self.pending_steps.get(step_run_id)
+        captured = capture_dict(input_data)
+        if intended is None or intended.input == captured:
+            return
+        self.record_step(step_run_id, output={"status": "superseded", "reason": "arguments changed before dispatch"})
+        final = intended.model_copy(update={"action_id": None, "input": captured})
+        try:
+            result = self.kv.runner.evaluate(final, self.kv.make_eval_context(final.agent_id, final.task_id))
+        except KyvvuBlockedError as exc:
+            self.on_block(final.task_id, exc)
+            raise
+        self.pending_steps[step_run_id] = final.model_copy(update={"action_id": result.action_id})
         self.start_times[step_run_id] = time.monotonic()
 
     def _record_failed_evaluation(

@@ -12,3 +12,9 @@ steps:
   - tests/test_real_crewai_gate.py
   11:
   - tests/test_real_crewai_gate.py
+  14:
+  - tests/test_final_arguments.py
+  15:
+  - tests/test_approval_scope_recovery.py
+  16:
+  - tests/test_approval_scope_recovery.py::test_direct_kickoff_collects_final_block_but_wrapper_raises

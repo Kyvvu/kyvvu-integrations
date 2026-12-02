@@ -32,7 +32,7 @@ def setup(graph: bool, approval: bool = False) -> tuple[Any, Any, Sink]:
     policy = {
         "name": "resource approval" if approval else "no resources",
         "rule_type": "step_requires_gate" if approval else "not",
-        "params": {"target_kinds": ["step.resource"], "gate_kind": "human", "max_steps_since_gate": 1}
+        "params": {"target_kinds": ["step.resource"], "gate_kind": "human", "bind": "action"}
         if approval else {"condition": {"rule_type": "current_is", "params": {"kind": "step.resource"}}},
         "severity": "critical", "enforcement_point": "step_execution",
     }
@@ -161,6 +161,8 @@ def check_replayed_approval(graph: bool, *, fresh_handler: bool) -> None:
             assert sink.steps[sink.steps.index(action) - 1] == gate
             assert gate["step_name"] == body
             assert gate["properties"]["approved_run_id"] == action["action_id"]
+        if not fresh_handler:
+            assert actions[0]["properties"]["call_id"] == actions[1]["properties"]["call_id"]
         assert sink.steps[-1]["kind"] == "task.end"
     finally:
         kv.runner.stop()

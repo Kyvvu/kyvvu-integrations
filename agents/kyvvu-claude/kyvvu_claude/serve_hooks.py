@@ -337,9 +337,11 @@ def _map_call(
         agent_id=cfg.agent_id or "",
         template_path=cfg.template_file.strip() or None,
     )
-    return behavior.model_copy(
-        update={"action_id": compliant_action_id(tool_use_id) if tool_use_id else uuid4().hex}
-    )
+    call_id = tool_use_id or uuid4().hex
+    return behavior.model_copy(update={
+        "action_id": compliant_action_id(call_id),
+        "properties": {**behavior.properties, "call_id": call_id},
+    })
 
 
 def _stamp_subagent(behavior: Any, session_id: str, transcript_path: Any, config_dir: Path | None) -> Any:

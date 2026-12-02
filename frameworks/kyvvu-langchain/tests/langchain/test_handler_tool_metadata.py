@@ -341,7 +341,10 @@ def test_no_metadata_no_tags_regression(handler) -> None:  # type: ignore[no-unt
     )
     props = _props(handler)
     # Built-in tool_default rule → target.resource_type only. No tags/data keys.
-    assert props == {"target": {"resource_type": "tool"}}
+    assert props == {
+        "target": {"resource_type": "tool"},
+        "call_id": str(handler.kv.runner.evaluate.call_args[0][0].action_id),
+    }
 
 
 def test_non_kyvvu_metadata_ignored(handler) -> None:  # type: ignore[no-untyped-def]
@@ -358,7 +361,10 @@ def test_non_kyvvu_metadata_ignored(handler) -> None:  # type: ignore[no-untyped
         metadata={"langgraph_node": "x", "other": 1},
     )
     props = _props(handler)
-    assert props == {"target": {"resource_type": "tool"}}
+    assert props == {
+        "target": {"resource_type": "tool"},
+        "call_id": str(handler.kv.runner.evaluate.call_args[0][0].action_id),
+    }
 
 
 def test_metadata_on_retriever(handler) -> None:  # type: ignore[no-untyped-def]

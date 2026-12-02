@@ -83,3 +83,8 @@ committed settings. Do not copy the CLI credential file into an integration. Kee
 evaluation before the action body and propagate a block instead of catching it and
 continuing. The bundled manifest is a first enforcement check; review policies and host
 event coverage for the real project.
+
+Per-call human-gate policies should use `bind: action` and `gate_kind: human`.
+Claude native prompts remain unverified annotations and cannot establish a
+passed human policy gate. Other PreToolUse hooks may replace arguments after
+Kyvvu's check; the current host exposes no final-dispatch hook to re-check them.

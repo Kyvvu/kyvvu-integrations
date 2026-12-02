@@ -74,7 +74,13 @@ Undecorated functions, direct I/O inside a decorated body, and model internals h
 
 A block raises KyvvuBlockedError before the body runs. Warnings are logged and execution continues. A gate is an explicitly decorated function; it is not an automatic approval prompt.
 
-The decorator leaves task disposition to the caller. If application code or a
-host fallback catches `KyvvuBlockedError`, end that task with
-`kv.error_task(error=exc)` rather than `kv.end_task()`. A recovered return value does
-not turn the blocked action into a successful task.
+The decorator retains a hard policy denial even if application code or a
+host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+`kv.end_task()` instead records `task.error` and raises the retained denial.
+A gate-only refusal may still be resolved by approval and a retry.
+
+When stacking input-transforming decorators, place Kyvvu innermost, next to the
+function body, so it checks the transformed arguments. For example,
+`@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known
+Pydantic validation wrapper in the opposite order. After a caught hard block,
+`kv.end_task()` records `task.error` and raises the retained denial.

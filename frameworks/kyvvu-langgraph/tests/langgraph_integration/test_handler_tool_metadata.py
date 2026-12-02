@@ -151,4 +151,5 @@ def test_langgraph_node_only_no_stray_props(handler) -> None:  # type: ignore[no
     assert props == {
         "target": {"resource_type": "tool"},
         "langgraph": {"node_name": "tools"},
+        "call_id": str(handler.kv.runner.evaluate.call_args[0][0].action_id),
     }

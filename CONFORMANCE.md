@@ -170,13 +170,14 @@ and all worktree changes were left uncommitted for the operator.
 
 ### Native approval scope and recovered denial
 
-`step_requires_gate` accepts a passed gate anywhere earlier in the same task
-unless its history search is bounded. Use `max_steps_since_gate: 1` for native
-per-call approval. LangChain, LangGraph and CrewAI complete each approval gate
-immediately before its action and record that action's ID in
-`properties.approved_run_id`. The ID is audit evidence; the policy's history
-bound restricts reuse. The real-host regression drivers assert that one approval
-allows its own call and blocks a second, unapproved call under this policy.
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
 
 LangChain and LangGraph retain a hard block through runnable fallback or
 `ToolNode(handle_tool_errors=True)` recovery: root completion records
@@ -184,12 +185,20 @@ LangChain and LangGraph retain a hard block through runnable fallback or
 `is_blocked` and `blocked_exception`. CrewAI's direct `crew.kickoff()` collects
 completion-listener exceptions and may return a blocked answer, but Kyvvu still
 records `task.error`; `listener.kickoff()` withholds that answer and raises
-`HookAborted`. The decorator leaves task disposition to its caller; a caught
-block should be followed by `kv.error_task(error=exc)`.
+`HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
+and raises the original denial.
+
+Named binding fixtures use the public split-phase gate API (`start_gate` with
+`properties.approves`, then `finish_gate`) around actual LangGraph interrupts
+or CrewAI human-input hooks. This preserves a fixture's deliberately named or
+unbound gate independently of its next operation. The convenience native
+`approval()` APIs bind their next captured call; required step 15 separately
+exercises those APIs with identical requests, replay and parallel branches.
+The fixture expectations and conformance checker are unchanged.
 
 ## acs
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -232,6 +241,9 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | step_not_after/decisions.yaml | passed |
 | step_preceded_by_without_intervening/decisions.yaml | not applicable: ACS has no pre-inference model hook. |
 | step_requires_dedicated_predecessor/decisions.yaml | not applicable: ACS has no pre-inference model hook. |
+| step_requires_gate/bound-action.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
+| step_requires_gate/bound-parallel.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
+| step_requires_gate/bound-window.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
 | step_requires_gate/demo-gmail-approval.yaml | not applicable: ACS has no pre-inference model hook. |
 | step_requires_gate/demo-support-billing-approval.yaml | not applicable: ACS has no pre-inference model hook. |
 | step_requires_gate/scenario-01-gate-states.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
@@ -243,7 +255,7 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 
 ## claude-code
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -286,6 +298,9 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | step_not_after/decisions.yaml | passed |
 | step_preceded_by_without_intervening/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | step_requires_dedicated_predecessor/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
+| step_requires_gate/bound-action.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
+| step_requires_gate/bound-parallel.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
+| step_requires_gate/bound-window.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
 | step_requires_gate/demo-gmail-approval.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | step_requires_gate/demo-support-billing-approval.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | step_requires_gate/scenario-01-gate-states.yaml | not applicable: Permission hooks cannot attest the human answer in an independent AAG gate sequence. |
@@ -297,7 +312,7 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 
 ## crewai
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -340,6 +355,9 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | step_not_after/decisions.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | step_preceded_by_without_intervening/decisions.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: action 2 (step.gate action-2), action 3 (step.resource action-3), action 4 (step.model action-4), action 5 (step.resource action-5); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | step_requires_dedicated_predecessor/decisions.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: action 2 (step.gate action-2), action 3 (step.resource action-3), action 4 (step.model action-4), action 5 (step.resource action-5); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
+| step_requires_gate/bound-action.yaml | passed; blocked step.exec execute (crewai.hooks.dispatch.HookAborted); unreachable after block: action 4 (step.gate unnamed), action 5 (step.exec Z); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
+| step_requires_gate/bound-parallel.yaml | passed; blocked step.exec execute (crewai.hooks.dispatch.HookAborted); unreachable after block: action 3 (step.gate pending-Y), action 4 (step.gate gate-Z), action 5 (step.exec record-X), action 6 (step.exec record-Y-2); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
+| step_requires_gate/bound-window.yaml | passed; blocked step.exec execute (crewai.hooks.dispatch.HookAborted); unreachable after block: action 3 (step.exec record-X), action 4 (step.exec record-X-retry); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | step_requires_gate/demo-gmail-approval.yaml | not applicable: Recorded task.start identifies openai-sdk; the CrewAI listener always identifies itself as crewai. |
 | step_requires_gate/demo-support-billing-approval.yaml | not applicable: Recorded task.start identifies openai-sdk; the CrewAI listener always identifies itself as crewai. |
 | step_requires_gate/scenario-01-gate-states.yaml | passed; blocked step.message step_message (crewai.hooks.dispatch.HookAborted); unreachable after block: action 2 (step.gate action-2), action 3 (step.message action-3), action 4 (step.gate action-4), action 5 (step.message action-5), action 6 (step.gate action-6), action 7 (step.message action-7), action 8 (step.message action-8), action 9 (step.message action-10); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
@@ -351,7 +369,7 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 
 ## decorator
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -394,6 +412,9 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | step_not_after/decisions.yaml | passed |
 | step_preceded_by_without_intervening/decisions.yaml | passed |
 | step_requires_dedicated_predecessor/decisions.yaml | passed |
+| step_requires_gate/bound-action.yaml | passed |
+| step_requires_gate/bound-parallel.yaml | passed |
+| step_requires_gate/bound-window.yaml | passed |
 | step_requires_gate/demo-gmail-approval.yaml | passed |
 | step_requires_gate/demo-support-billing-approval.yaml | passed |
 | step_requires_gate/scenario-01-gate-states.yaml | passed |
@@ -405,7 +426,7 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 
 ## langchain
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -448,6 +469,9 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | step_not_after/decisions.yaml | passed |
 | step_preceded_by_without_intervening/decisions.yaml | passed |
 | step_requires_dedicated_predecessor/decisions.yaml | passed |
+| step_requires_gate/bound-action.yaml | passed |
+| step_requires_gate/bound-parallel.yaml | passed |
+| step_requires_gate/bound-window.yaml | passed |
 | step_requires_gate/demo-gmail-approval.yaml | not applicable: Recorded task.start identifies openai-sdk; this host always identifies itself as langchain. |
 | step_requires_gate/demo-support-billing-approval.yaml | not applicable: Recorded task.start identifies openai-sdk; this host always identifies itself as langchain. |
 | step_requires_gate/scenario-01-gate-states.yaml | passed |
@@ -459,7 +483,7 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 
 ## langgraph
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -502,6 +526,9 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 | step_not_after/decisions.yaml | passed |
 | step_preceded_by_without_intervening/decisions.yaml | passed |
 | step_requires_dedicated_predecessor/decisions.yaml | passed |
+| step_requires_gate/bound-action.yaml | passed |
+| step_requires_gate/bound-parallel.yaml | passed |
+| step_requires_gate/bound-window.yaml | passed |
 | step_requires_gate/demo-gmail-approval.yaml | not applicable: Recorded task.start identifies openai-sdk; this host always identifies itself as langgraph. |
 | step_requires_gate/demo-support-billing-approval.yaml | not applicable: Recorded task.start identifies openai-sdk; this host always identifies itself as langgraph. |
 | step_requires_gate/scenario-01-gate-states.yaml | passed |
@@ -513,7 +540,7 @@ Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
 
 ## pydantic-ai
 
-Engine: 1a09c731004140abdc1168fa85016af8d17722c3 (unreleased).
+Engine: 5dd639c2589b9f851509ad6867d2778fec1a1d5c (unreleased).
 
 | Case | Result |
 | --- | --- |

@@ -88,10 +88,10 @@ human answer and resumes with `DeferredToolResults`. Denial never executes the
 body. Approval provenance (`DeferredToolResults` supplied by the caller) is the
 application's responsibility; authenticate the human and bind the answer to
 the intended pending call. For per-call approval, use `step_requires_gate` with
-`target_kinds: [step.exec]`, `gate_kind: human`, and `max_steps_since_gate: 1`.
-The completed gate records `tool_call_id` immediately before evaluating that
-call. The engine gate rule is task-wide: without the bound, a gate also
-satisfies later actions in the same task; it does not match call IDs.
+`target_kinds: [step.exec]`, `gate_kind: human`, and `bind: action`.
+The gate records `properties.approves` equal to the host `tool_call_id`; the
+action records it as `properties.call_id`. The engine checks their equality
+under `bind: action`, so parallel calls cannot borrow another call's approval.
 Run/model gates cannot defer and stay blocked. Final dispatch guards authorize
 ordinary hook replacements; hard denials survive host error recovery. Custom
 toolset/provider implementations and later innermost wrappers remain trusted

@@ -308,6 +308,7 @@ class Kyvvu:
         # Multiple concurrent tasks are allowed (one per user/session).
         # The ContextVar is a per-context cache; this set is authoritative.
         self._active_tasks: set[str] = set()
+        self._hard_blocks: Dict[str, KyvvuBlockedError] = {}
         # Ended task ids (bounded, oldest forgotten first). A task_id is never
         # reused: start_task refuses one this client has ended.
         self._closed_tasks: OrderedDict[str, None] = OrderedDict()
@@ -1129,6 +1130,7 @@ class Kyvvu:
         closing task B from a context that is working on task A leaves A alone.
         """
         self._active_tasks.discard(task_id)
+        self._hard_blocks.pop(task_id, None)
         self._remember_closed(task_id)
         if _current_task_id.get() == task_id:
             _current_task_id.set(None)
@@ -1292,6 +1294,17 @@ class Kyvvu:
             recorded_properties=_marker_props(behavior.properties, error=error),
         )
 
+    def evaluate_step(self, behavior: Behavior, context: EvalContext) -> EvalResult:
+        """Keep a hard denial until the task closes, even if its caller catches it."""
+        from kyvvu_engine.agent_decision import agent_decision
+
+        try:
+            return self.runner.evaluate(behavior, context)
+        except KyvvuBlockedError as exc:
+            if agent_decision(exc.result.action, exc.result.policies, can_show_warning=True) != "ask":
+                self._hard_blocks.setdefault(behavior.task_id, exc)
+            raise
+
     def _close_task(
         self,
         behavior: Behavior,
@@ -1306,6 +1319,10 @@ class Kyvvu:
         shape and one order whichever API emits it.
         """
         tid = behavior.task_id
+        blocked = self._hard_blocks.get(tid)
+        if behavior.kind is ActionKind.task_end and blocked is not None:
+            self.flush_task_error(tid, blocked)
+            raise blocked
         self.runner.evaluate(behavior, self.make_eval_context(behavior.agent_id, tid))
         # After the evaluation, so a blocked boundary leaves the task as it was.
         self.runner.abandon_open_intents(tid)
@@ -1372,7 +1389,7 @@ class Kyvvu:
     # Ad-hoc step recording
     # ------------------------------------------------------------------
 
-    def start_gate(self, name: str) -> Behavior:
+    def start_gate(self, name: str, *, properties: Optional[Dict[str, Any]] = None) -> Behavior:
         """Evaluate a pending human gate before the host interrupts for an answer."""
         task_id = self.current_task_id
         if task_id is None:
@@ -1380,7 +1397,7 @@ class Kyvvu:
         self.require_open_task(task_id)
         intended = Behavior(
             agent_id=self.agent_id or "", task_id=task_id, action_id=str(uuid4()),
-            kind=ActionKind.step_gate, step_name=name, properties={"kind": "human"},
+            kind=ActionKind.step_gate, step_name=name, properties={**(properties or {}), "kind": "human"},
         )
         result = self.runner.evaluate(intended, self.make_eval_context(intended.agent_id, task_id))
         return intended.model_copy(update={"action_id": result.action_id})
@@ -1394,7 +1411,7 @@ class Kyvvu:
             self.runner.record(intended.model_copy(update={"output": output}))
         else:
             # A resumed invoke may own a new root task after suspension ended.
-            self.add_step(ActionKind.step_gate, intended.step_name, properties={"kind": "human"}, output=output)
+            self.add_step(ActionKind.step_gate, intended.step_name, properties=intended.properties, output=output)
 
     def add_step(
         self,
@@ -1570,7 +1587,7 @@ class Kyvvu:
 
         # A block raises KyvvuBlockedError to the caller; the engine has
         # already recorded the blocked step, with its evaluation.
-        eval_result = self.runner.evaluate(behavior, eval_ctx)
+        eval_result = self.evaluate_step(behavior, eval_ctx)
 
         completed_output = output if output is not None else {"status": "success"}
         if output is None and _kind is ActionKind.step_gate:

@@ -38,6 +38,9 @@ steps:
   11: [tests/test_task_isolation.py]
   12: [tests/test_sidecar_failure.py] # agent kind only
   13: [tests/test_standalone_command.py] # agent kind only
+  14: [tests/test_final_arguments.py]
+  15: [tests/test_bound_approval.py]
+  16: [tests/test_recovered_block.py]
 ```
 
 Every selected test must run and pass. The tests must prove the whole named
@@ -72,7 +75,8 @@ root pin. An unavailable source is a step 4 failure, never a silent skip.
 for the repository's existing tests.
 
 Statuses are generated facts. A complete framework path has steps 1–11; an
-agent path has steps 1–13. Missing or failing steps yield contributed. Passing
+agent path has steps 1–13. Both kinds additionally require steps 14–16
+(final arguments, action-bound approval and hard-block recovery). Missing or failing steps yield contributed. Passing
 all steps yields verified, or certified if the protected metadata flag is true.
 The certification approval workflow checks changes against the trusted base's
 Kyvvu owner list and requires approval of the latest PR head. Claude Code and

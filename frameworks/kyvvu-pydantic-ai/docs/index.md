@@ -200,20 +200,19 @@ A denied approval never executes the body. Approval provenance is the
 application's responsibility: callers supply `DeferredToolResults` and must
 authenticate and bind each approval to the intended pending call. Fabricated
 history plus caller-supplied approvals is not authenticated by this integration.
-For per-call approval, set `max_steps_since_gate: 1` on `step_requires_gate`:
+For per-call approval, set `bind: action` on `step_requires_gate`:
 
 ```yaml
 params:
   target_kinds: [step.exec]
   gate_kind: human
-  max_steps_since_gate: 1
+  bind: action
 ```
 
-The completed gate records the approved `tool_call_id`, and that call is the
-immediately following evaluated step. The engine's gate rule is task-wide and
-does not match call IDs: without this bound a gate also satisfies later actions
-in the same task. A later unapproved call with the bound above is deferred
-before its body runs.
+The completed gate records `properties.approves` equal to the host
+`tool_call_id`, while the action records it as `properties.call_id`. The engine
+matches those values under `bind: action`, including interleaved calls.
+A later unapproved call is deferred before its body runs.
 
 Gates on run/model boundaries cannot defer and remain hard blocks. Guardrail
 gates are not converted to human approvals. Once a body has run, completion
