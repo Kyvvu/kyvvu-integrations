@@ -61,6 +61,8 @@ class _LocalClient(ServeClient):
                 'properties': {**request.step.properties, 'error': 'hard policy block recovered by host'},
             })})
         result = self._invoke(record, request)
+        if (request.step.output or {}).get('status') == 'blocked' and request.step.properties.get('input_unverifiable'):
+            self._hard_blocks.add(request.step.task_id)
         return RecordResult(result.seq, result.task_id)
 
     def end_task(self, task_id: str, agent_id: str, *, timeout: float = 2.0) -> None:

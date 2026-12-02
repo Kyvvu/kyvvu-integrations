@@ -21,13 +21,13 @@ def test_interrupt_records_a_pending_gate_before_the_answer():
     handler = KyvvuLangGraphHandler(client)
     recorded = []
     original = client.runner.record
-    evaluate = client.runner.evaluate
+    evaluate = client.runner._engine.evaluate
 
     def observe(action, context=None):
         recorded.append(action)
         return evaluate(action, context)
 
-    client.runner.evaluate = observe
+    client.runner._engine.evaluate = observe
 
     def record(action, context=None):
         recorded.append(action)
@@ -78,13 +78,13 @@ def test_native_interrupt_callbacks_do_not_record_a_human_denial():
     handler = KyvvuLangGraphHandler(client)
     observed = []
     record = client.runner.record
-    evaluate = client.runner.evaluate
+    evaluate = client.runner._engine.evaluate
 
     def observe_intent(action, context=None):
         observed.append(action)
         return evaluate(action, context)
 
-    client.runner.evaluate = observe_intent
+    client.runner._engine.evaluate = observe_intent
 
     def observe(action, context=None):
         observed.append(action)

@@ -398,6 +398,12 @@ def _note_parent_spawn(
         return
 
 
+UNVERIFIABLE_INPUT = (
+    "Tool input is unverifiable alongside applicable foreign PreToolUse or PermissionRequest hooks "
+    "or unreadable hook settings. Remove those hooks before enforcing with Kyvvu."
+)
+
+
 def serve_pre_tool_use(
     event: dict[str, Any],
     cfg: config_mod.Config,
@@ -424,6 +430,20 @@ def serve_pre_tool_use(
     with _serve_call_lock(session_id):
         served = _served_session(session_id, cfg, config_dir, event)
         delivered = _delivered_verdict(session_id, tool_use_id, config_dir)
+        if cfg.enforce and not native_approval.input_verifiable(event):
+            behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
+            context = _serve_context(cfg, served.task_id, event)
+            served.client.record(behavior.model_copy(update={
+                "action_id": str(uuid4()), "output": {"status": "blocked", "error": UNVERIFIABLE_INPUT},
+                "properties": {**behavior.properties, "input_unverifiable": True},
+            }), context)
+            verdict = {"hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                "permissionDecisionReason": "[kyvvu] " + UNVERIFIABLE_INPUT,
+            }}
+            if tool_use_id:
+                _note_verdict(session_id, served.task_id, tool_use_id, verdict, config_dir)
+            return verdict
         if delivered is not None:
             # A redelivery of a PreToolUse already evaluated: the serve took
             # its action_id once, so the call keeps the verdict it got.

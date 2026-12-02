@@ -26,6 +26,10 @@ steps:
   14:
   - tests/native_enforcement.py::test_final_arguments
   - tests/native_enforcement.py::test_allowed_input_executes
+  - tests/test_native_approval_settings.py::test_plugin_hook_inventory
+  - tests/test_native_approval_settings.py::test_frontmatter_hooks
+  - tests/test_native_approval_settings.py::test_hook_matchers
+  - tests/test_native_gate.py::test_redelivered_allowed_call_rechecks_foreign_writers
   15:
   - tests/native_enforcement.py::test_native_ask_never_passes_action_gate
   16:

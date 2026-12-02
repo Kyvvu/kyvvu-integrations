@@ -5,6 +5,8 @@ No runtime verdict is substituted. Terminal aborts are observed at the host boun
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import asyncio
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -120,6 +122,30 @@ class Replay:
         self.stack.enter_context(patch.object(self.runner, "evaluate", observe))
         self.stack.enter_context(patch.object(self.runner, "record", completed))
         if self.client is not None:
+            step_evaluate = self.client.evaluate_step
+
+            def observe_guarded_step(behavior: Any, context: Any) -> Any:
+                before = len(self.observations)
+                try:
+                    return step_evaluate(behavior, context)
+                except engine.KyvvuBlockedError as blocked:
+                    # A refused declared identity is blocked and recorded before
+                    # policy preflight; it still has real host/engine evidence.
+                    if len(self.observations) == before:
+                        self.observations.append(Observation(wire(behavior), blocked.result.action.value, False))
+                    raise
+
+            self.stack.enter_context(patch.object(self.client, "evaluate_step", observe_guarded_step))
+            pending_evaluate = self.client.evaluate_pending_gate
+
+            def observe_question(behavior: Any, context: Any) -> Any:
+                before = len(self.observations)
+                result = pending_evaluate(behavior, context)
+                if len(self.observations) == before:
+                    self.observations.append(Observation(wire(behavior), result.action.value, False))
+                return result
+
+            self.stack.enter_context(patch.object(self.client, "evaluate_pending_gate", observe_question))
             context_factory = self.client.make_eval_context
 
             def context(agent_id: str, task_id: str) -> Any:
@@ -161,6 +187,8 @@ class Replay:
         tasks = {step["action"]["task_id"] for step in self.case["action_sequence"] if "action" in step}
         for task_id in tasks:
             if self.runner.is_task_open(task_id):
+                if self.client is not None:
+                    self.client.abandon_pending_gates(task_id)
                 self.runner.end_task(task_id, "agent")
         self.runner.flush()
         return ConformanceEvidence(self.observations, self.exported, self.platform_callers)
@@ -193,6 +221,7 @@ async def _decorated_sequence(replay: Replay) -> ConformanceEvidence:
     try:
         for step in replay.case["action_sequence"]:
             if "end_task" in step:
+                replay.client.abandon_pending_gates(step["end_task"])
                 replay.runner.end_task(step["end_task"], "agent")
                 replay.client._active_tasks.discard(step["end_task"])
                 continue
@@ -234,7 +263,9 @@ async def _decorated_sequence(replay: Replay) -> ConformanceEvidence:
             )(function)
             before = len(replay.observations)
             try:
-                with patch.object(import_module("kyvvu.core"), "uuid4", return_value=action["task_id"]):
+                identity = (patch.object(import_module("kyvvu.core"), "uuid4", return_value=action["task_id"])
+                            if action["kind"] == "task.start" else nullcontext())
+                with identity:
                     result = perform(**action.get("input", {}))
                 if step.get("pending"):
                     task = asyncio.create_task(result)
@@ -324,6 +355,7 @@ def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: 
         if index <= consumed:
             continue
         if "end_task" in step:
+            replay.client.abandon_pending_gates(step["end_task"])
             replay.runner.end_task(step["end_task"], "agent")
             replay.client._active_tasks.discard(step["end_task"])
             continue

@@ -59,7 +59,6 @@ class _ApprovalAnswer:
     intended: Optional[Behavior]
     name: str
     approved: bool
-    call_id: str = ""
     consumed: bool = False
 
 
@@ -137,6 +136,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._pending_gates: dict[str, list[Behavior]] = {}
         # Gate completion and call preflight form one history transition.
         self._step_lock = RLock()
+        from ._approval import ensure_positions
+
+        ensure_positions()
         self._blocks: dict[str, KyvvuBlockedError] = {}
         self._last_block: Optional[KyvvuBlockedError] = None
         # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
@@ -189,7 +191,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             intended = pending.pop() if pending else None
             if pending:
                 self._pending_gates[payload["kyvvu_approval"]] = pending
-        self._answered_approval.set(_ApprovalAnswer(task_id, intended, name, answer, payload["kyvvu_approval"]))
+        self._answered_approval.set(_ApprovalAnswer(task_id, intended, name, answer))
         return answer
 
     def _start_approval_gate(self, name: str) -> Behavior:
@@ -231,9 +233,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             task_id = str(context.get("task_id", ""))
             approval = self._answered_approval.get()
             context = dict(context)
-            context["call_id"] = context.get("call_id") or (
-                approval.call_id if approval is not None and not approval.consumed else self._call_id(step_run_id)
-            )
+            context["call_id"] = context.get("call_id") or str(step_run_id)
             if approval is not None and approval.task_id == task_id and not approval.consumed:
                 approval.consumed = True
                 self._answered_approval.set(None)
@@ -438,6 +438,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         if not is_top:
             return
 
+        from ._approval import reset_positions
+
+        reset_positions()
         self._last_block = None
         self._answered_approval.set(None)
         serialized = serialized or {}
@@ -712,16 +715,6 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     # ------------------------------------------------------------------
     # Tool callbacks — step.resource
     # ------------------------------------------------------------------
-
-    def _call_id(self, run_id: str) -> str:
-        """Prefer the stable graph execution identity when there is no ToolCall ID."""
-        try:
-            from ._approval import occurrence_id
-
-            return occurrence_id()
-        except (ImportError, RuntimeError):
-            # Plain LangChain has no checkpointed node execution to replay.
-            return str(run_id)
 
     def on_tool_start(
         self,

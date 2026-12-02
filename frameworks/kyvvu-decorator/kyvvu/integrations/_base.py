@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import time
+from uuid import uuid4
 from importlib import resources
 from typing import Any, Callable, ClassVar, Dict, Mapping, Optional, Sequence
 
@@ -301,10 +302,11 @@ class FrameworkAdapter:
         task. Otherwise settle the original intent, so it cannot hide the gate
         from a history-window policy as a second, still-pending step.
         """
-        properties = {"kind": "human", "approved_run_id": call_run_id, "approves": call_id or call_run_id}
+        properties = {"kind": "human", "approved_run_id": call_run_id, "approves": call_id or call_run_id,
+                      "call_id": intended.properties.get("call_id") or intended.action_id or str(uuid4())}
         output = {"decision": "pass" if approved else "deny"}
         if intended.task_id == task_id:
-            self.kv.runner.record(intended.model_copy(update={"properties": properties, "output": output}))
+            self.kv.finish_gate(intended.model_copy(update={"properties": properties}), approved)
         else:
             self.kv.add_step(
                 ActionKind.step_gate, intended.step_name, task_id=task_id,
@@ -443,7 +445,8 @@ class FrameworkAdapter:
         eval_ctx = self.kv.make_eval_context(agent_id, task_id)
         logger.debug("kyvvu: emit step run_id=%s kind=%s", step_run_id, kind.value)
         try:
-            eval_result = self.kv.runner.evaluate(behavior, eval_ctx)
+            eval_result = (self.kv.evaluate_pending_gate(behavior, eval_ctx) if kind is ActionKind.step_gate
+                           else self.kv.runner.evaluate(behavior, eval_ctx))
         except KyvvuBlockedError as exc:
             # The engine has recorded the blocked step, with its evaluation:
             # recording it here too would be refused as a duplicate.

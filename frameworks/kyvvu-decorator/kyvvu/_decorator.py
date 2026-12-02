@@ -23,7 +23,6 @@ import inspect
 import logging
 import time
 from functools import wraps
-from uuid import uuid4
 from typing import Any, Callable, Dict, Optional, Union
 
 from kyvvu_engine import ActionKind, Behavior, EvalContext, Verb, capture_step_name, to_ijson_capture
@@ -498,7 +497,6 @@ def _build_step(
     # own ``properties`` were checked strictly at decoration time, so coercion
     # leaves them unchanged.
     resolved_properties = dict(to_ijson_capture(merged.get("properties") or {}))
-    resolved_properties.setdefault("call_id", uuid4().hex)
     if resolved_kind is ActionKind.step_gate:
         if "guard" in resolved_properties:
             raise ValueError("step.gate uses properties.kind and output.decision, not properties.guard")

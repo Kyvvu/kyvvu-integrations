@@ -10,7 +10,7 @@ def test_final_arguments(async_call):
 
 
 @pytest.mark.parametrize('mode', ['parallel', 'send', 'subgraph', 'sequential', 'interleaved',
-                                  'parallel-valid', 'send-valid', 'subgraph-valid'])
+                                  'nested', 'parallel-valid', 'send-valid', 'subgraph-valid'])
 def test_bound_approval(mode):
     check_parallel_approval(True, mode)
 
@@ -18,3 +18,9 @@ def test_bound_approval(mode):
 def test_recovered_block():
     check_fallback_block(True)
     check_toolnode_block()
+
+
+@pytest.mark.parametrize('model_ids', [False, True])
+def test_parallel_children_have_distinct_call_ids(model_ids):
+    from kyvvu_integration_tests.enforcement import check_parallel_call_ids
+    check_parallel_call_ids(True, model_ids)

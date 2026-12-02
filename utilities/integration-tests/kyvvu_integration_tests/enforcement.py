@@ -48,7 +48,7 @@ def check_parallel_approval(graph: bool, mode: str) -> None:
         if mode == 'interleaved':
             assert ready.wait(5)
         operation_tool.invoke({'value': state['value']}, config)
-        if mode == 'sequential':
+        if mode in {'sequential', 'nested'}:
             handler.approval('Approve?', requested_call={'name': 'operation', 'args': {'value': 'same'}})
             operation_tool.invoke({'value': 'second'}, config)
         return {}
@@ -60,8 +60,25 @@ def check_parallel_approval(graph: bool, mode: str) -> None:
         builder.add_node('operation', node)
         builder.add_conditional_edges(START, lambda s: [Send('operation', {'value': 'same'}) for _ in range(2)])
         builder.add_edge('operation', END)
-    elif layout == 'sequential':
-        builder.add_node('operation', node)
+    elif layout in {'sequential', 'nested'}:
+        if mode == 'nested':
+            RunnableLambda = import_module('langchain_core.runnables').RunnableLambda
+
+            def approve_child(state: ParallelState, config: Any) -> None:
+                handler.approval('Approve?')
+                operation_tool.invoke({'value': 'same'}, config)
+
+            child_run = RunnableLambda(approve_child)
+
+            def nested(state: ParallelState, config: Any) -> dict[str, Any]:
+                child_run.invoke(state, config)
+                child_run.invoke(state, config)
+                return {}
+
+            nested.__annotations__['config'] = RunnableConfig
+            builder.add_node('operation', nested)
+        else:
+            builder.add_node('operation', node)
         builder.add_edge(START, 'operation')
         builder.add_edge('operation', END)
     else:
@@ -95,7 +112,7 @@ def check_parallel_approval(graph: bool, mode: str) -> None:
             item = next(i for i in items if i.value['name'] != 'a')
             app.invoke(Command(resume={item.id: approval_answer(item.value, True)}), config)
             assert bodies == ['b']
-        elif mode == 'sequential':
+        elif mode in {'sequential', 'nested'}:
             answer = approval_answer(items[0].value, True)
             second = app.invoke(Command(resume=answer), config)
             assert bodies == ['same']
@@ -168,5 +185,54 @@ def check_validator(graph: bool, async_call: bool) -> None:
                 chain.invoke({'value': 'safe'}, {'callbacks': [handler]})
         assert bodies == []
         assert handler.is_blocked
+    finally:
+        kv.runner.stop()
+
+
+def check_parallel_call_ids(graph: bool, model_ids: bool = False) -> None:
+    kyvvu = import_module('kyvvu')
+    api = import_module('langgraph.graph')
+    runnables = import_module('langchain_core.runnables')
+    tool = import_module('langchain_core.tools').tool
+    from .recovery import Sink
+    module = import_module('kyvvu_langgraph' if graph else 'kyvvu_langchain')
+    Handler = module.KyvvuLangGraphHandler if graph else module.KyvvuLangChainHandler
+    kv = kyvvu.Kyvvu(agent_id='parallel', api_key='', log_location='none', policies=[{
+        'name': 'safe', 'rule_type': 'not', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {'condition': {
+            'rule_type': 'current_is', 'params': {'kind': 'step.credential'},
+        }},
+    }])
+    sink = Sink()
+    kv.runner._exporters.append(sink)
+
+    def operation(value: str) -> str:
+        """Local operation."""
+        return value
+
+    operation_tool = tool(operation)
+    parallel = runnables.RunnableParallel(**{
+        name: runnables.RunnableLambda(lambda x, config, label=name: operation_tool.invoke(
+            {'type': 'tool_call', 'id': label, 'name': 'operation', 'args': x} if model_ids else x, config,
+        )) for name in ('a', 'b')
+    })
+
+    def node(state: ParallelState, config: Any) -> ParallelState:
+        parallel.invoke(state, config)
+        return state
+
+    node.__annotations__['config'] = runnables.RunnableConfig
+    builder = api.StateGraph(ParallelState)
+    builder.add_node('operation', node)
+    builder.add_edge(api.START, 'operation')
+    builder.add_edge('operation', api.END)
+    try:
+        builder.compile().invoke({'value': 'safe'}, {'callbacks': [Handler(kv)]})
+        kv.runner.flush()
+        actions = [step for step in sink.steps if step['kind'] == 'step.resource']
+        assert len(actions) == 2
+        assert len({step['properties']['call_id'] for step in actions}) == 2
+        if model_ids:
+            assert {step['properties']['call_id'] for step in actions} == {'a', 'b'}
     finally:
         kv.runner.stop()

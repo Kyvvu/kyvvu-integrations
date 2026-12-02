@@ -134,8 +134,11 @@ content. Do not read secrets or make external account calls to build fixtures.
     Required verification steps, declared in `tests/verification.yaml`, run with
     real host objects for every framework and agent integration:
 
-    - Step 14 (A): the arguments passed to the body equal those evaluated, or
-      the call is blocked. Include validators and later input-changing hooks.
+    - Step 14 (A): the arguments passed to the governed callable equal those
+      evaluated, or the call is blocked. For the decorator this is the callable
+      Kyvvu directly wraps; transformers inside it belong to the governed body.
+      Put Kyvvu innermost relative to input transformers. Include validators
+      and later input-changing hooks.
     - Step 15 (B): under `step_requires_gate` with `bind: action` and
       `gate_kind: human`, approval satisfies only the call named by
       `properties.approves`, matching its non-empty `properties.call_id`.

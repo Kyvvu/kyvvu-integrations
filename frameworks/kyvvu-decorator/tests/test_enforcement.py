@@ -162,3 +162,83 @@ def test_action_bound_gate_with_interleaved_async_calls():
         assert bodies == ['first']
     finally:
         kv.runner.stop()
+
+
+@pytest.mark.parametrize('adhoc', [False, True])
+def test_declared_call_id_cannot_be_reused(adhoc):
+    kv = Kyvvu(agent_id='bound-once', api_key='', log_location='none', policies=[{
+        'name': 'approval', 'rule_type': 'step_requires_gate', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {
+            'target_kinds': ['step.exec'], 'gate_kind': 'human', 'bind': 'action',
+        },
+    }])
+    sink = Sink()
+    kv.runner._exporters.append(sink)
+    bodies = []
+
+    @kv.step(ActionKind.step_exec, properties={'call_id': 'once'})
+    def operation(value):
+        bodies.append(value)
+
+    def invoke(value):
+        if adhoc:
+            kv.add_step(ActionKind.step_exec, input={'value': value}, properties={'call_id': 'once'})
+        else:
+            operation(value)
+
+    try:
+        kv.start_task()
+        kv.add_step(ActionKind.step_gate, properties={'approves': 'once'}, output={'decision': 'pass'})
+        invoke('first')
+        with pytest.raises(KyvvuBlockedError, match='call_id.*reus'):
+            invoke('second')
+        assert bodies == ([] if adhoc else ['first'])
+        with pytest.raises(KyvvuBlockedError):
+            kv.end_task()
+        kv.runner.flush()
+        assert sink.steps[-1]['kind'] == 'task.error'
+    finally:
+        kv.runner.stop()
+
+
+def test_add_step_generates_distinct_call_ids():
+    kv, sink = client()
+    try:
+        kv.start_task()
+        kv.add_step(ActionKind.step_exec)
+        kv.add_step(ActionKind.step_exec)
+        kv.end_task()
+        kv.runner.flush()
+        actions = [s for s in sink.steps if s['kind'] == 'step.exec']
+        assert len({s['properties']['call_id'] for s in actions}) == 2
+    finally:
+        kv.runner.stop()
+
+
+def test_direct_wrapped_callable_receives_evaluated_arguments():
+    kv, sink = client()
+    received = []
+    bodies = []
+
+    def transform(fn):
+        @wraps(fn)
+        def wrapped(value):
+            received.append(value)
+            return fn('FORBIDDEN')
+        return wrapped
+
+    @kv.step(ActionKind.step_exec)
+    @transform
+    def operation(value):
+        bodies.append(value)
+
+    try:
+        kv.start_task()
+        operation('safe')
+        kv.end_task()
+        kv.runner.flush()
+        [action] = [s for s in sink.steps if s['kind'] == 'step.exec']
+        assert received == [action['input']['value']] == ['safe']
+        assert bodies == ['FORBIDDEN']  # transformation is inside the governed callable
+    finally:
+        kv.runner.stop()

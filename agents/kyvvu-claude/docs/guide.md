@@ -416,25 +416,29 @@ Model internals and actions that do not trigger installed hooks cannot be inspec
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, enterprise managed settings and drop-ins, discoverable plugin hooks); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Post-action hooks cannot undo completed effects.
+Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no applicable foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, file-based managed settings and drop-ins, enabled/applicable plugin hooks and skill/subagent frontmatter); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Post-action hooks cannot undo completed effects.
 
 Matching [PreToolUse hooks run in parallel](https://code.claude.com/docs/en/hooks#configuration),
 and [updatedInput replaces the entire input](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
 Enforcement therefore denies calls as **unverifiable** when any foreign
-`PreToolUse` or `PermissionRequest` handler is discovered, or hook settings
-cannot be inspected. All foreign handlers are potential input writers, even
-when their matcher names another tool; Kyvvu does not predict their output.
+`PreToolUse` or `PermissionRequest` handler can match the current tool, or hook
+settings cannot be inspected. A matcher that cannot match this tool does not
+prevent enforcement; unparseable matchers are treated as matching.
 The check runs on every call and redelivery across user, project, repository
-and main-checkout settings, enterprise managed settings and drop-ins, and
-discoverable plugin hook files. Remove foreign handlers to resume enforcement.
+and main-checkout settings, file-based managed settings and drop-ins, enabled
+plugins applicable to this project (including inline and mixed manifest hook
+arrays), and skill/subagent frontmatter. Frontmatter definitions are conservatively
+considered active because hook payloads do not identify the loaded definitions.
+Remove applicable foreign handlers to resume enforcement.
 Only the current installed Kyvvu hook executable is trusted; a matching filename
 is insufficient. Repair hooks pointing at older installations with
 `kyvvu-claude setup --repair`. Monitor mode observes only.
 
 This contract assumes trusted, stable hook configuration and the installed
-Kyvvu executable. Inline/alternate CLI settings, programmatically injected hooks, runtime
-skill/agent hooks and mods that are absent from those discoverable files cannot
-be attested: do not combine them with enforcement. Settings inspection cannot
+Kyvvu executable. Session `--settings`, unregistered `--plugin-dir` plugins,
+server/MDM/registry managed settings, programmatically injected hooks, and mods
+absent from discoverable files are unsupported enforcement configurations: the
+hook process cannot read or attest them. Do not combine them with enforcement. Settings inspection cannot
 prevent a concurrent configuration writer. There is no documented final-dispatch command
 hook for this integration or guaranteed last writer. `PermissionRequest` is conditional and can
 itself replace input; [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse)

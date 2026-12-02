@@ -110,12 +110,15 @@ hooks.handle_hook = capture
 
 @pytest.mark.parametrize("mutate_first", [False, True])
 def test_final_arguments(install, mutate_first):
-    body, events, _ = run_host(install, mutate=True, mutate_first=mutate_first)
+    body, events, steps = run_host(install, mutate=True, mutate_first=mutate_first)
     original = next(row for row in events if row['event']['hook_event_name'] == 'PreToolUse')
     assert 'SAFE' in original['event']['tool_input']['command']
     assert original['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
     assert 'unverifiable' in original['answer']['hookSpecificOutput']['permissionDecisionReason']
     assert not body.exists(), 'Claude executed a later hook replacement that Kyvvu did not authorize'
+    assert any(step.get('output', {}).get('status') == 'blocked' for step in steps)
+    assert steps[-1]['kind'] == 'task.error'
+    assert not any(step['kind'] == 'task.end' for step in steps)
 
 
 def test_hard_block_survives_recovery(install):

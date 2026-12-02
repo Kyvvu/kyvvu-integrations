@@ -79,6 +79,11 @@ host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`
 `kv.end_task()` instead records `task.error` and raises the retained denial.
 A gate-only refusal may still be resolved by approval and a retry.
 
+Kyvvu guarantees that the callable it directly wraps receives exactly the
+arguments Kyvvu evaluated. Input transformers inside that callable are part of
+the governed body. A declared `call_id` may be used only once per task; reuse
+denies the invocation. Calls without a declared ID receive a unique ID.
+
 When stacking input-transforming decorators, place Kyvvu innermost, next to the
 function body, so it checks the transformed arguments. For example,
 `@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known

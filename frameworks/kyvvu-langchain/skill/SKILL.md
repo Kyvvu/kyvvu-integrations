@@ -163,6 +163,9 @@ no approval pause; this method requires the LangGraph interrupt runtime.
 
 For per-call approval, set `bind: action` in the `step_requires_gate`
 policy parameters with `gate_kind: human` and the protected `target_kinds`.
+A governed call uses the model's tool-call ID when present, otherwise the
+LangChain run ID. Child runnables share approval occurrence counters within
+their node execution, including when a parent invokes the same child again.
 Every governed call has a non-empty `properties.call_id`; its passed human gate
 records the same value in `properties.approves`. The engine checks that equality,
 so another branch's approval cannot authorize this call. Parallel nodes, `Send`,

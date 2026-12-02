@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import shlex
 import shutil
@@ -10,6 +11,8 @@ import sysconfig
 import sys
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from kyvvu_claude import session
 
@@ -49,44 +52,99 @@ def _project_roots(cwd: Path) -> set[Path]:
     return roots
 
 
-def _plugin_paths(user_dir: Path) -> list[Path]:
+def _frontmatter_paths(root: Path) -> list[Path]:
+    return [*sorted((root / "skills").glob("**/SKILL.md")), *sorted((root / "agents").glob("**/*.md"))]
+
+
+def _base_settings_paths(cwd: Path, user_dir: Path) -> list[Path]:
+    managed = _managed_directory()
+    return [
+        user_dir / "settings.json",
+        *(root / ".claude" / name for root in sorted(_project_roots(cwd))
+          for name in ("settings.json", "settings.local.json")),
+        managed / "managed-settings.json",
+        *(path for path in sorted(_children(managed / "managed-settings.d"))
+          if path.suffix == ".json" and not path.name.startswith(".")),
+    ]
+
+
+def _plugin_paths(user_dir: Path, cwd: Path, settings_paths: list[Path]) -> list[Path]:
+    enabled: dict[str, bool] = {}
+    for path in settings_paths:
+        try:
+            enabled.update(json.loads(path.read_text()).get("enabledPlugins", {}))
+        except FileNotFoundError:
+            continue
     registry = user_dir / "plugins/installed_plugins.json"
     paths = [registry]
     try:
         plugins = json.loads(registry.read_text())["plugins"]
     except FileNotFoundError:
         plugins = {}
-    roots = {Path(entry["installPath"]) for entries in plugins.values() for entry in entries}
+    projects = _project_roots(cwd)
+    roots = {
+        Path(entry["installPath"]) for name, entries in plugins.items() if enabled.get(name) is True
+        for entry in entries if entry.get("scope", "user") == "user"
+        or Path(entry.get("projectPath", "")) in projects
+    }
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
         roots.add(Path(os.environ["CLAUDE_PLUGIN_ROOT"]))
-    for root in roots:
+    for root in sorted(roots):
         paths.append(root / "hooks/hooks.json")
+        paths.extend(_frontmatter_paths(root))
         manifest = root / ".claude-plugin/plugin.json"
         paths.append(manifest)
         try:
-            hooks = json.loads(manifest.read_text()).get("hooks", [])
+            config = json.loads(manifest.read_text())
         except FileNotFoundError:
             continue
+        hooks = config.get("hooks", [])
         for hook in hooks if isinstance(hooks, list) else [hooks]:
             if isinstance(hook, str):
                 referenced = root / hook.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
-                referenced.stat()  # a declared hook source must exist and be readable
+                referenced.stat()
                 paths.append(referenced)
             elif not isinstance(hook, dict):
                 raise ValueError("invalid plugin hooks")
+        for field in ("skills", "agents"):
+            declared = config.get(field, [])
+            for value in declared if isinstance(declared, list) else [declared]:
+                source = root / value.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
+                source.stat()
+                paths.extend(sorted(source.glob("**/*.md")) if source.is_dir() else [source])
     return paths
 
 
 def _settings_paths(cwd: Path, user_dir: Path) -> list[Path]:
-    managed = _managed_directory()
-    return [
-        user_dir / "settings.json", managed / "managed-settings.json",
-        *(path for path in _children(managed / "managed-settings.d")
-          if path.suffix == ".json" and not path.name.startswith(".")),
-        *(root / ".claude" / name for root in sorted(_project_roots(cwd))
-          for name in ("settings.json", "settings.local.json")),
-        *_plugin_paths(user_dir),
-    ]
+    paths = _base_settings_paths(cwd, user_dir)
+    return [*paths, *_plugin_paths(user_dir, cwd, paths), *_frontmatter_paths(user_dir),
+            *(path for root in sorted(_project_roots(cwd)) for path in _frontmatter_paths(root / ".claude"))]
+
+
+def _hook_maps(path: Path) -> list[dict[str, Any]]:
+    text = path.read_text()
+    if path.suffix == ".md":
+        if not text.startswith("---\n"):
+            return []
+        settings = yaml.safe_load(text.split("---", 2)[1]) or {}
+    else:
+        settings = json.loads(text)
+    hooks = settings.get("hooks", {})
+    if isinstance(hooks, str):
+        return []  # referenced files are inspected separately
+    if isinstance(hooks, list):
+        return [hook for hook in hooks if isinstance(hook, dict)]
+    return [hooks]
+
+
+def _matches(entry: dict[str, Any], tool: str) -> bool:
+    matcher = entry.get("matcher")
+    if not matcher or matcher == "*" or not isinstance(matcher, str):
+        return True
+    try:
+        return re.search(matcher, tool) is not None
+    except re.error:
+        return True
 
 
 def refresh(event: dict[str, Any], root: Path) -> bool:
@@ -113,21 +171,20 @@ def refresh(event: dict[str, Any], root: Path) -> bool:
                     signatures[str(path)] = []
                 else:
                     signatures[str(path)] = [info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+            signatures['tool:' + str(event.get('tool_name', ''))] = []
             if signatures == state.approval_settings:
                 return state.approval_prompt_safe
             safe = True
             for path in paths:
                 if signatures[str(path)]:
-                    settings = json.loads(path.read_text())
-                    hooks = settings.get('hooks', {})
-                    if path.name == 'plugin.json' and isinstance(hooks, (str, list)):
-                        continue  # referenced hook files are inspected separately
-                    if hooks.get('PermissionRequest'):
-                        safe = False
+                    for hooks in _hook_maps(path):
+                        if any(_matches(entry, str(event.get('tool_name', ''))) for entry in
+                               hooks.get('PermissionRequest', [])):
+                            safe = False
             state.approval_settings = signatures
             state.approval_prompt_safe = safe
             return safe
-        except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        except (OSError, ValueError, AttributeError, KeyError, TypeError, yaml.YAMLError):
             state.approval_prompt_safe = False
             state.approval_settings = {}
             return False
@@ -160,29 +217,26 @@ def _installed_pre_tool_handler(handler: dict[str, Any]) -> bool:
 
 
 def input_verifiable(event: dict[str, Any]) -> bool:
-    """Foreign pre/permission hooks can replace input after our evaluation.
+    """Refuse foreign writers whose matcher can apply to this tool.
 
-    Inspect every discovered source on each call, including redeliveries. All
-    foreign handlers are treated as potential writers, irrespective of matcher
-    or handler type: their future output cannot be inferred from configuration.
+    Frontmatter hooks are conservatively considered active: the hook payload
+    does not attest which skill or subagent definitions are currently loaded.
     """
     try:
         cwd = Path(event.get("cwd") or Path.cwd())
         user_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
         for path in _settings_paths(cwd, user_dir):
             try:
-                settings = json.loads(path.read_text())
+                maps = _hook_maps(path)
             except FileNotFoundError:
                 continue
-            hooks = settings.get("hooks", {})
-            if path.name == "plugin.json" and isinstance(hooks, (str, list)):
-                continue
-            if hooks.get("PermissionRequest"):
-                return False
-            for matcher in hooks.get("PreToolUse", []):
-                for handler in matcher["hooks"]:
-                    if not _installed_pre_tool_handler(handler):
-                        return False
+            for hooks in maps:
+                for name in ("PreToolUse", "PermissionRequest"):
+                    for entry in hooks.get(name, []):
+                        if _matches(entry, str(event.get("tool_name", ""))):
+                            for handler in entry["hooks"]:
+                                if name == "PermissionRequest" or not _installed_pre_tool_handler(handler):
+                                    return False
         return True
-    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+    except (OSError, ValueError, AttributeError, KeyError, TypeError, yaml.YAMLError):
         return False

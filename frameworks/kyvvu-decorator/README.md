@@ -82,3 +82,9 @@ The Python client is Apache-2.0 licensed. Its runtime dependency `kyvvu-engine` 
 source-available under BSL 1.1; the Python client's license does not extend to the engine.
 See [licensing](https://docs.kyvvu.com/reference/licensing) for the terms and
 [pricing](https://kyvvu.com/pricing) for commercial use.
+
+Kyvvu guarantees that the callable it directly wraps receives exactly the
+arguments it evaluated. Transformers inside that callable are part of the
+governed body. Place Kyvvu innermost relative to input transformers, including
+`validate_call`. A declared `call_id` may be used only once per task; reuse
+denies the invocation. Calls without a declared ID receive a unique ID.

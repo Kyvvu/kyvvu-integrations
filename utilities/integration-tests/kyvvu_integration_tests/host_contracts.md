@@ -167,6 +167,9 @@ and all worktree changes were left uncommitted for the operator.
 
 For per-call approval, set `bind: action` in the `step_requires_gate`
 policy parameters with `gate_kind: human` and the protected `target_kinds`.
+A governed call uses the model's tool-call ID when present, otherwise the
+LangChain run ID. Child runnables share approval occurrence counters within
+their node execution, including when a parent invokes the same child again.
 Every governed call has a non-empty `properties.call_id`; its passed human gate
 records the same value in `properties.approves`. The engine checks that equality,
 so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
@@ -212,12 +215,15 @@ identify observations in this exact binary, not a supported public API.
 Chosen fix: preference **3**, refuse unverifiable configurations rather than
 claiming a final-input checkpoint or winning `updatedInput`. Under enforcement,
 every discovered foreign PreToolUse or PermissionRequest handler denies the
-call before execution, regardless of policy allow, handler type or matcher.
+call before execution when its matcher can match the current tool, regardless
+of policy allow or handler type. Unparseable matchers count as matching.
 Unreadable settings also deny. Recheck every delivery; recognize only the current installed
 console executable by file identity. Uninstall's basename recognizer is not a
 trust check; a foreign executable with the same filename also denies. Discovery has the same
 user/project/repository/main-checkout/managed/plugin scope as native permission
-inspection. It cannot attest invisible CLI/programmatic/runtime hooks or mods, nor lock
+inspection, including enabled/applicable plugins and skill/subagent frontmatter.
+Session --settings, unregistered --plugin-dir plugins and server/MDM/registry
+managed settings are unsupported. It cannot attest invisible programmatic hooks or mods, nor lock
 out concurrent settings changes. These are unsupported enforcement configurations,
 explicitly documented in the package; trusted stable configuration is required.
 

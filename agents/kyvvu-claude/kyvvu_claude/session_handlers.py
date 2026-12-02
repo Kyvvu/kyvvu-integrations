@@ -1301,15 +1301,11 @@ def handle_pre_tool_use(
 
     from kyvvu_claude import native_approval
 
-    if cfg.enforce and not native_approval.input_verifiable(event):
-        return _failure_deny(
-            "Tool input is unverifiable alongside foreign PreToolUse or PermissionRequest hooks "
-            "or unreadable hook settings. Remove those hooks before enforcing with Kyvvu."
-        )
-
     session_id: str = event.get("session_id", "unknown")
     if serve_hooks.resident_client is not None or _served_session_active(session_id, config_dir):
         return _serve_pre_tool_use(event, cfg, session_id, config_dir, log_file)
+    if cfg.enforce and not native_approval.input_verifiable(event):
+        return _failure_deny(serve_hooks.UNVERIFIABLE_INPUT)
     return _headless_pre_tool_use(cfg, event, config_dir, log_file)
 
 

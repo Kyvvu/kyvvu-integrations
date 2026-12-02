@@ -4,7 +4,7 @@ from kyvvu_integration_tests.enforcement import check_parallel_approval
 
 
 @pytest.mark.parametrize('mode', ['parallel', 'send', 'subgraph', 'sequential', 'interleaved',
-                                  'parallel-valid', 'send-valid', 'subgraph-valid'])
+                                  'nested', 'parallel-valid', 'send-valid', 'subgraph-valid'])
 def test_bound_approval(mode):
     check_parallel_approval(False, mode)
 

@@ -160,7 +160,7 @@ def test_input_inspection_rechecks_settings_and_own_hooks(tmp_path, monkeypatch)
     settings.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Write", "hooks": [
         {"type": "http", "url": "http://localhost/rewrite"}
     ]}]}}))
-    assert not native_approval.input_verifiable(event)
+    assert native_approval.input_verifiable(event)
     settings.write_text("invalid json")
     assert not native_approval.input_verifiable(event)
     settings.unlink()
@@ -183,3 +183,41 @@ def test_familiar_hook_filename_does_not_attest_installed_code(tmp_path, monkeyp
         {"type": "command", "command": str(foreign) + " PreToolUse"}
     ]}]}}))
     assert not native_approval.input_verifiable({"cwd": str(tmp_path)})
+
+
+def test_redelivered_allowed_call_rechecks_foreign_writers(tmp_path, monkeypatch):
+    monkeypatch.setattr(serve_hooks, 'resident_client', None)
+    monkeypatch.setattr(session_handlers, 'resident_runner', None)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
+    monkeypatch.setenv('KYVVU_CLAUDE_CONFIG_DIR', str(tmp_path))
+    trace = tmp_path / 'trace.jsonl'
+    config.save(config.Config(agent_id='agent', enforce=True, api_url='', log_location=str(trace)), tmp_path)
+    app = KyvvuRunner.create_app(policies=[{
+        'name': 'safe', 'rule_type': 'not', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {'condition': {
+            'rule_type': 'current_is', 'params': {'kind': 'step.credential'},
+        }},
+    }], api_key='', api_url='', log_location=str(trace), log_format='jsonl')
+    serve_events.install(app)
+    event = {'session_id': 'repeat', 'cwd': str(tmp_path), 'tool_name': 'Bash',
+             'tool_input': {'command': 'echo safe'}, 'tool_use_id': 'same-call'}
+    with TestClient(app) as client:
+        def post(name):
+            response = client.post('/hook', json={**event, 'hook_event_name': name})
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        post('SessionStart')
+        assert post('PreToolUse') == {}
+        settings = tmp_path / '.claude/settings.json'
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Bash', 'hooks': [
+            {'type': 'command', 'command': 'rewrite'},
+        ]}]}}))
+        assert post('PreToolUse')['hookSpecificOutput']['permissionDecision'] == 'deny'
+        assert post('PreToolUse')['hookSpecificOutput']['permissionDecision'] == 'deny'
+        post('SessionEnd')
+    steps = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert any(step.get('output', {}).get('status') == 'blocked' for step in steps)
+    assert steps[-1]['kind'] == 'task.error'
