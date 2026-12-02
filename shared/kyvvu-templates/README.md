@@ -118,17 +118,89 @@ ACS registry's existing case-insensitive lookup.
 
 ## Deterministic resource budgets
 
+Rule selection uses a bounded view of the captured context, before the chosen
+rule's behavior is rendered. This applies to **both format 1 and format 2**:
+format 1 dot-path conditions and interpolation see the view; format 2 `raw`,
+ordered `context` derivations, conditions, typed expressions and `finalize` see
+that same view. Captured payload strings are never parsed as expressions.
+
+“Small fields” means values preserved unchanged in this view, rather than a
+special list of field names. A complete acyclic context within 65,536
+characters/container entries and depth 128 is already bounded and stays
+unchanged. Checking that fast path stops as soon as its budget is exceeded.
+Larger contexts receive the projection below. Event names, tool names, flags
+and short scalar metadata normally qualify. The exact projection bounds are:
+
+- The root has an allowance of 65,536 characters/container entries. Each
+  container retains at most the first `min(1000, (allowance - 1) // 64)` entries
+  in source iteration order. Each retained entry receives its own equal share
+  `(allowance - 1) // retained_count`; a large sibling cannot spend that share.
+- Mapping keys must be strings no longer than half their entry's share;
+  otherwise mapping raises `kyvvu_templates.limits.BudgetError`. Keys are never
+  renamed. A mapping value receives its share minus the key length and one;
+  a sequence element receives its share minus one.
+- Strings retain at most `min(16384, allowance)` characters, including a
+  `... [truncated, N chars total]` suffix when shortened (the suffix itself
+  is shortened if necessary). Scalars are unchanged. At depth 16, or at a cycle, a container becomes empty. Lists,
+  tuples and sets retain their types. Projection never traverses omitted entries;
+  original sizes come from `len()`, without serializing the original payload.
+
+Template authors should select rules and derive kind, verb and step name from
+short routing fields. Conditions on large values see prefixes or shortened
+collections, so equality, length, suffix tests and content classification can
+change when data is truncated. A template that needs a complete large payload
+cannot make that decision from this view; such a policy needs a separate
+complete-data validation boundary. Do not treat an omitted suffix as safe.
+For example, ACS derives directory listing versus execution from a full command
+regex, not only the tool name.
+The visible truncation suffix prevents a clipped `ls` followed by whitespace
+from masquerading as a complete listing, but templates cannot generally infer
+semantics that depend on omitted text.
+
+After selection, `input`, `output` and `properties` copy values from the bounded
+view. The matched kind, verb and step name survive payload truncation. If the
+combined rendered result exceeds 262,144 characters/container entries, its
+`input`, `output`, `properties` and `meta` receive another bounded projection;
+identity fields are retained. The final result, including truncation metadata,
+must fit the output limit or mapping raises `BudgetError`.
+
+When anything is shortened, the step has a reserved `properties.template_truncation`
+list. Existing properties are preserved; templates must not use that reserved key.
+For example:
+
+```yaml
+properties:
+  template_truncation:
+    - path: [messages, 0, content]
+      original_size: 1048576
+      unit: characters
+```
+
+Paths are arrays of source-context keys and zero-based sequence indices.
+`original_size` counts characters for strings or direct entries for containers
+(`unit: entries`); it does not claim a recursively serialized byte size. The
+marker conservatively includes all shortened source paths, even if a rule does
+not copy them. Additional paths shortened in the rendered step carry
+`output: true` and start at a step field such as `input`. The marker remains on
+`capture()`'s engine behavior. `prepare_context()` returns only the bounded,
+derived context; it does not attach a step marker.
+
 Each event has independent counters, shared by context derivation, rule matching,
 interpolation and finalization. Mapping never reads the clock. Exhaustion logs a
-warning and leaves the event unmatched; `capture()` returns the unknown-action
-fallback. A later event gets fresh counters.
+warning and **raises `kyvvu_templates.limits.BudgetError`** from `match()`,
+`capture()` and `prepare_context()`. A later event gets fresh counters. Only a
+real no-match returns `None`; budget exhaustion never invokes the unknown-action
+fallback. Integrations must surface this error and stop governed dispatch,
+using their normal capture-error path, rather than substitute an allowed unknown
+step. Explicit monitor/fail-open modes retain their existing error handling.
 
-Limits count characters and expanded container entries: template and input size
-1,048,576 each, output size 262,144, cumulative expression allocations 8,388,608,
-and data nesting depth 128. Expressions are limited to 16,384 characters, 1,024
-AST nodes and depth 48 at load time. An event permits 50,000 evaluated operations
-and 10,000 iterations, with 1,000 iterations per comprehension or native
-collection call.
+Template size is limited to 1,048,576 characters/expanded entries and output
+size to 262,144; cumulative expression allocations are limited to 8,388,608,
+and evaluated data nesting depth to 128. Expressions are limited to 16,384
+characters, 1,024 AST nodes and depth 48 at load time. An event permits 50,000
+evaluated operations and 10,000 iterations, with 1,000 iterations per
+comprehension or native collection call. Pathological templates, excessive
+metadata or invalid context keys can still fail closed after input bounding.
 
 Regular expressions use a counted interpreter with a shared allowance of 4,194,304
 work units per event. Each visited state charges one unit plus the number of
@@ -148,7 +220,7 @@ Pattern backreferences, capture-dependent conditionals, atomic groups and
 possessive repetition are rejected. Replacement backreferences remain supported.
 Rule selectors and literal patterns passed to expression regex functions are
 checked at load time. Patterns derived from context values are checked at runtime
-before matching; unsupported patterns leave that event unmatched with a warning. Patterns are
+before matching; unsupported patterns raise `BudgetError` with a warning. Patterns are
 limited to 4,096 characters and nesting depth 48; the conservative product of
 numeric repeat bounds cannot exceed 10,000. These compilation limits apply even to cached patterns.
 The interpreter isolates Python's private regex parser/compiler in `regex_vm.py`;

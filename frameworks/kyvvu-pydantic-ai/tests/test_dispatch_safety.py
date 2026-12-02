@@ -119,7 +119,13 @@ def test_oversized_provider_output_settles_authorised_action(size):
             assert len(asyncio.run(agent.run('go')).output) == size
         completed = next(c.args[0] for c in recorded.call_args_list if c.args[0].kind.value == 'step.model')
         assert completed.output is not None
-        assert completed.properties['output_truncated'] is True
+        if size == 300_000:
+            entries = completed.properties['template_truncation']
+            assert any(entry['path'][0] == 'result' and entry['original_size'] == size
+                       and entry['unit'] == 'characters' for entry in entries), entries
+            assert completed.output != {'capture_failed': True}
+        else:
+            assert completed.properties['output_truncated'] is True
     finally:
         runner.stop()
 
@@ -154,7 +160,8 @@ def test_mapping_failure_blocks_dispatch(tmp_path, target, failure):
         return 'done'
 
     try:
-        with pytest.raises(RuntimeError, match='template did not map'):
+        reason = r'capture failed \(BudgetError\)' if failure == 'expression_budget' else 'template did not map'
+        with pytest.raises(RuntimeError, match=reason):
             asyncio.run(agent.run('go'))
         assert called == ([] if target == 'model' else [True])
         assert executed == []

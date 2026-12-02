@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from kyvvu_templates import BehaviorTemplate, TemplateError
+from kyvvu_templates import BehaviorTemplate, TemplateError, limits
 
 
 @pytest.mark.parametrize('module', ['re._parser', 're._compiler'])
@@ -79,7 +79,8 @@ def test_unknown_flags_defer_literal_validation_to_runtime(caplog):
             },
         },
     }]})
-    assert template.match({'flags': 0}) is None
+    with pytest.raises(limits.BudgetError):
+        template.match({'flags': 0})
     assert 'bounded subset' in caplog.text
 
 
@@ -155,7 +156,8 @@ def test_regex_steps_are_shared_across_calls_and_reset_per_event(caplog, monkeyp
             'value': {'$expr': "search('z', raw['text']) + search('z', raw['text']) + search('z', raw['text'])"},
         }},
     }]})
-    assert template.match({'text': text}) is None
+    with pytest.raises(limits.BudgetError):
+        template.match({'text': text})
     assert 'budget' in caplog.text.lower()
     assert template.match({'text': 'short'})['properties']['value'] == ''
 
@@ -173,7 +175,8 @@ def test_queued_alternatives_consume_budget_before_first_match(monkeypatch, capl
     }]})
     context = {'name': 'a0' + 'x' * 10}
     monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 2500)
-    assert template.match(context) is None
+    with pytest.raises(limits.BudgetError):
+        template.match(context)
     assert 'regex step budget' in caplog.text.lower()
     monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 10000)
     assert template.match(context) == {'kind': 'step.unknown'}
@@ -337,6 +340,7 @@ def test_context_pattern_remains_runtime_validated(caplog):
             'kind': 'step.unknown', 'properties': {'value': {'$expr': "fullmatch(raw['pattern'], 'a')"}},
         },
     }]})
-    assert template.match({'pattern': '(?>a)'}) is None
+    with pytest.raises(limits.BudgetError):
+        template.match({'pattern': '(?>a)'})
     assert 'bounded subset' in caplog.text
     assert template.match({'pattern': 'a'})['properties']['value'] is True

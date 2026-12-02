@@ -58,6 +58,6 @@ def test_overlay_preserves_rule_format_and_colliding_id(format_version):
     assert result.properties['items'] == ([literal] if format_version == 1 else [7])
 
 
-def test_trigger_context_budget_does_not_escape_the_hook(caplog):
+def test_oversized_trigger_keeps_its_small_routing_fields():
     assert mapper.is_message_trigger({'text': 'a' * 1_100_000}) is False
-    assert 'budget' in caplog.text.lower()
+    assert mapper.is_message_trigger({'trigger_type': 'user_message', 'text': 'a' * 1_100_000}) is True
