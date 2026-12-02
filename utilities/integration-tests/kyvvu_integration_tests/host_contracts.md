@@ -51,7 +51,9 @@ A local executor follows the documented host contract and runs a tool subprocess
 only after allow; file side effects establish whether its body ran. Clocks and
 generated identities are fixed for the case. Policy evaluation, recording,
 exports, hook transport and decisions are real. This verifies the integration's
-hook contract; it does not claim that a live agent was exercised.
+hook contract; those replays alone do not claim that a real agent executable was
+exercised. Claude's required A/B/C tests separately invoke its real native
+executable with a local provider, as described below.
 
 For agent integrations, **certified** additionally requires a live run with the real
 agent demonstrating enforcement. Certification of Claude Code or ACS requires a successful manual
@@ -163,13 +165,17 @@ and all worktree changes were left uncommitted for the operator.
 
 ### Native approval scope and recovered denial
 
-`step_requires_gate` accepts a passed gate anywhere earlier in the same task
-unless its history search is bounded. Use `max_steps_since_gate: 1` for native
-per-call approval. LangChain, LangGraph and CrewAI complete each approval gate
-immediately before its action and record that action's ID in
-`properties.approved_run_id`. The ID is audit evidence; the policy's history
-bound restricts reuse. The real-host regression drivers assert that one approval
-allows its own call and blocks a second, unapproved call under this policy.
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+A governed call uses the model's tool-call ID when present, otherwise the
+LangChain run ID. Child runnables share approval occurrence counters within
+their node execution, including when a parent invokes the same child again.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
 
 LangChain and LangGraph retain a hard block through runnable fallback or
 `ToolNode(handle_tool_errors=True)` recovery: root completion records
@@ -177,5 +183,66 @@ LangChain and LangGraph retain a hard block through runnable fallback or
 `is_blocked` and `blocked_exception`. CrewAI's direct `crew.kickoff()` collects
 completion-listener exceptions and may return a blocked answer, but Kyvvu still
 records `task.error`; `listener.kickoff()` withholds that answer and raises
-`HookAborted`. The decorator leaves task disposition to its caller; a caught
-block should be followed by `kv.error_task(error=exc)`.
+`HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
+and raises the original denial.
+
+Named binding fixtures use the public split-phase gate API (`start_gate` with
+`properties.approves`, then `finish_gate`) around actual LangGraph interrupts
+or CrewAI human-input hooks. This preserves a fixture's deliberately named or
+unbound gate independently of its next operation. The convenience native
+`approval()` APIs bind their next captured call; required step 15 separately
+exercises those APIs with identical requests, replay and parallel branches.
+The fixture expectations and conformance checker are unchanged.
+
+
+### Claude Code final input and native approval review (2026-12-02)
+
+Reviewed installed native Claude Code **2.1.333** at
+`~/.local/share/claude/versions/2.1.333`, SHA-256
+`d8b4eb85b7df544a72d690779048ec5eff60c1475f00cdd4f73d0c473634967b`,
+and the [hooks reference](https://code.claude.com/docs/en/hooks) snapshot on
+2026-12-02. The executable contains its bundled JavaScript; byte offsets below
+identify observations in this exact binary, not a supported public API.
+
+| Contract question | Finding and evidence |
+| --- | --- |
+| Ordering | Matching settings hooks run concurrently, not in configuration order ([configuration](https://code.claude.com/docs/en/hooks#configuration)). Bundled `x_i` constructs one original `tool_input` for settings dispatch (`Lje` at byte 354044519). An array position is not a last-hook privilege. |
+| Conflicting updates | `updatedInput` replaces the whole object ([PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)). Bundled `Jce` at byte 349793404 combines results with later defined fields overwriting earlier ones; the dispatch consumer at byte 354240111 validates and yields successive input replacements. Conflicts do not automatically deny. Which result is consumed last is not a documented stable registration-order guarantee. |
+| Decisions | `deny` dominates other permission decisions ([decision precedence](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)); it does not reserve the arguments for one hook. Real-host A originally allowed SAFE and executed a foreign FORBIDDEN replacement. |
+| Final input visibility or locking | Ordinary command hooks receive the original settings-dispatch input; there is no documented final merged-input command event, last-handler guarantee, or output field that locks input. Bundled dispatch consumes replacements after settings-hook invocation. Returning our evaluated input cannot safely select it as the winner. |
+| Other events | [PermissionRequest](https://code.claude.com/docs/en/hooks#permissionrequest) can see a permission request before execution, but is conditional, can auto-allow and can replace input. [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) includes input after success, too late to prevent execution. PostToolUseFailure is also after the attempt. Neither is a final pre-execution checkpoint. |
+
+Chosen fix: preference **3**, refuse unverifiable configurations rather than
+claiming a final-input checkpoint or winning `updatedInput`. Under enforcement,
+every discovered foreign PreToolUse or PermissionRequest handler denies the
+call before execution when its matcher can match the current tool, regardless
+of policy allow or handler type. Unparseable matchers count as matching.
+Unreadable settings also deny. Recheck every delivery; recognize only the current installed
+console executable by file identity. Uninstall's basename recognizer is not a
+trust check; a foreign executable with the same filename also denies. Discovery has the same
+user/project/repository/main-checkout/managed/plugin scope as native permission
+inspection, including enabled/applicable plugins and skill/subagent frontmatter.
+Session --settings, unregistered --plugin-dir plugins and server/MDM/registry
+managed settings are unsupported. It cannot attest invisible programmatic hooks or mods, nor lock
+out concurrent settings changes. These are unsupported enforcement configurations,
+explicitly documented in the package; trusted stable configuration is required.
+
+A acceptance still checks the original SAFE input and absence of the FORBIDDEN
+side effect. It now requires an explicit unverifiable denial, tests the mutator
+on either side of Kyvvu's configuration entry, and includes an independent SAFE
+execution control. It does not remove the mutation or treat replay as execution.
+
+B acceptance uses the real executable's streaming permission-control protocol
+with a synthetic permission client and local Messages provider. A native ask is
+allowed for one call; after its completion annotation is recorded, two sibling
+calls both ask again under `step_requires_gate` with `bind: action`. The client
+denies both. All three original intents remain blocked in the engine trace,
+all three annotations have kind `agent_native_unverified` and no decision, and
+only the first tool body executes. No authenticated Kyvvu approval helper exists
+in this package, so it emits no passed human approval or `approves` assertion.
+This proves conservative native handling, not human authentication. See the
+[permission decision contract](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+
+Action log and validation evidence are maintained with the task's external run
+artifacts. No engine fixtures, strict checker, A/B/C requirements or expected
+policy verdicts were changed.

@@ -134,3 +134,20 @@ class VerificationTests:
     def test_step_13_own_command_and_config(self) -> None:
         if read_yaml(self.package / "integration.yaml")["kind"] == "agent":
             native_tests(self.package, 13)
+
+    def test_step_14_final_arguments(self) -> None:
+        """A: authorize what the real host passes to its body."""
+        native_tests(self.package, 14)
+
+    def test_step_15_action_bound_approval(self) -> None:
+        """B: a passed gate authorizes only the action it names."""
+        native_tests(self.package, 15)
+
+    def test_step_16_hard_block_survives_recovery(self) -> None:
+        """C: host recovery cannot produce a successful task terminal."""
+        native_tests(self.package, 16)
+
+
+    def test_step_17_oversized_events(self) -> None:
+        """D: oversized native events retain meaning with truncation, or deny."""
+        native_tests(self.package, 17)

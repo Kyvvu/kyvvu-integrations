@@ -35,7 +35,7 @@ import os
 import threading
 from collections import OrderedDict
 from contextvars import Token
-from typing import Any, Callable, Dict, List, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, NoReturn, Optional, Sequence, Union
 from uuid import uuid4
 
 from kyvvu_engine import KyvvuRunner, KyvvuSettings
@@ -308,6 +308,10 @@ class Kyvvu:
         # Multiple concurrent tasks are allowed (one per user/session).
         # The ContextVar is a per-context cache; this set is authoritative.
         self._active_tasks: set[str] = set()
+        self._hard_blocks: Dict[str, KyvvuBlockedError] = {}
+        self._call_ids: Dict[str, set[str]] = {}
+        self._call_id_lock = threading.Lock()
+        self._pending_gate_intents: Dict[str, Dict[str, Behavior]] = {}
         # Ended task ids (bounded, oldest forgotten first). A task_id is never
         # reused: start_task refuses one this client has ended.
         self._closed_tasks: OrderedDict[str, None] = OrderedDict()
@@ -1129,6 +1133,9 @@ class Kyvvu:
         closing task B from a context that is working on task A leaves A alone.
         """
         self._active_tasks.discard(task_id)
+        self._hard_blocks.pop(task_id, None)
+        self._call_ids.pop(task_id, None)
+        self._pending_gate_intents.pop(task_id, None)
         self._remember_closed(task_id)
         if _current_task_id.get() == task_id:
             _current_task_id.set(None)
@@ -1292,6 +1299,84 @@ class Kyvvu:
             recorded_properties=_marker_props(behavior.properties, error=error),
         )
 
+    def deny_unverifiable_input(self, behavior: Behavior, reason: str) -> NoReturn:
+        """Record and retain a hard denial when full-input evaluation is impossible."""
+        from kyvvu_engine import Action, PolicyResult
+
+        result = EvalResult(action=Action.block, risk_score=1.0,
+                            action_id=behavior.action_id or str(uuid4()), policies=[PolicyResult(
+            policy_id=None, name="full input required", severity="critical", violated=True,
+            violation_details={"reason": reason},
+        )])
+        exc = KyvvuBlockedError(result, step_name=behavior.step_name)
+        self._hard_blocks.setdefault(behavior.task_id, exc)
+        recorded = self.runner.record(behavior.model_copy(update={
+            "action_id": result.action_id, "output": {"status": "blocked", "error": reason},
+        }))
+        exc.result = result.model_copy(update={"recorded_seq": recorded.seq})
+        raise exc
+
+    def require_full_input(self, behavior: Behavior) -> None:
+        """Never pass an incomplete captured payload to policy evaluation."""
+        from kyvvu_templates.limits import MappingError, require_policy_payload
+
+        try:
+            require_policy_payload(behavior.input, behavior.properties)
+        except MappingError as exc:
+            self.deny_unverifiable_input(behavior, str(exc))
+
+    def preview_step(self, intended: Behavior, context: EvalContext) -> EvalResult:
+        """Check capture before validation without staging a second action.
+
+        The actual dispatch is evaluated and staged by the runner after host
+        validation. Refusals still use the runner's normal denial path.
+        """
+        self.require_full_input(intended)
+        status = self.runner.ensure_policies()
+        if status.registration_blocked or (
+            status.load_state is PolicyLoadState.unavailable and self._settings.fail_mode == "closed"
+        ):
+            return self.evaluate_step(intended, context)
+        result = self.runner._engine.evaluate(intended, context)
+        if result.action.value == "block":
+            return self.evaluate_step(intended, context)
+        return result.model_copy(update={"action_id": intended.action_id or str(uuid4())})
+
+    def evaluate_step(self, behavior: Behavior, context: EvalContext) -> EvalResult:
+        """Keep a hard denial until the task closes, even if its caller catches it."""
+        from kyvvu_engine.agent_decision import agent_decision
+
+        from kyvvu_engine import Action, PolicyResult
+
+        properties = dict(behavior.properties)
+        properties.setdefault("call_id", str(uuid4()))
+        behavior.properties = properties
+        self.require_full_input(behavior)
+        call_id = str(properties["call_id"])
+        with self._call_id_lock:
+            used = self._call_ids.setdefault(behavior.task_id, set())
+            reused = call_id in used
+            used.add(call_id)
+        if reused:
+            action_id = behavior.action_id or str(uuid4())
+            result = EvalResult(action=Action.block, risk_score=1.0, action_id=action_id, policies=[PolicyResult(
+                policy_id=None, name="call_id reuse refused", severity="critical", violated=True,
+                violation_details={"reason": f"call_id {call_id!r} cannot be reused within a task"},
+            )])
+            exc = KyvvuBlockedError(result, step_name=behavior.step_name)
+            self._hard_blocks.setdefault(behavior.task_id, exc)
+            recorded = self.runner.record(behavior.model_copy(update={
+                "action_id": action_id, "output": {"status": "blocked", "error": str(exc)},
+            }))
+            exc.result = result.model_copy(update={"recorded_seq": recorded.seq})
+            raise exc
+        try:
+            return self.runner.evaluate(behavior, context)
+        except KyvvuBlockedError as exc:
+            if agent_decision(exc.result.action, exc.result.policies, can_show_warning=True) != "ask":
+                self._hard_blocks.setdefault(behavior.task_id, exc)
+            raise
+
     def _close_task(
         self,
         behavior: Behavior,
@@ -1306,9 +1391,14 @@ class Kyvvu:
         shape and one order whichever API emits it.
         """
         tid = behavior.task_id
+        blocked = self._hard_blocks.get(tid)
+        if behavior.kind is ActionKind.task_end and blocked is not None:
+            self.flush_task_error(tid, blocked)
+            raise blocked
         self.runner.evaluate(behavior, self.make_eval_context(behavior.agent_id, tid))
         # After the evaluation, so a blocked boundary leaves the task as it was.
         self.runner.abandon_open_intents(tid)
+        self.abandon_pending_gates(tid)
         if recorded_properties is not None:
             behavior = behavior.model_copy(update={"properties": recorded_properties})
         self.runner.record(behavior)
@@ -1361,6 +1451,7 @@ class Kyvvu:
                     step_name="blocked",
                     properties=_marker_props(None, error=exc),
                 )
+            self.abandon_pending_gates(task_id)
             self.runner.record(error_behavior)
             self.runner.end_task(task_id)
         except Exception:
@@ -1372,7 +1463,7 @@ class Kyvvu:
     # Ad-hoc step recording
     # ------------------------------------------------------------------
 
-    def start_gate(self, name: str) -> Behavior:
+    def start_gate(self, name: str, *, properties: Optional[Dict[str, Any]] = None) -> Behavior:
         """Evaluate a pending human gate before the host interrupts for an answer."""
         task_id = self.current_task_id
         if task_id is None:
@@ -1380,21 +1471,37 @@ class Kyvvu:
         self.require_open_task(task_id)
         intended = Behavior(
             agent_id=self.agent_id or "", task_id=task_id, action_id=str(uuid4()),
-            kind=ActionKind.step_gate, step_name=name, properties={"kind": "human"},
+            kind=ActionKind.step_gate, step_name=name, properties={**(properties or {}), "kind": "human"},
         )
-        result = self.runner.evaluate(intended, self.make_eval_context(intended.agent_id, task_id))
+        intended.properties.setdefault("call_id", intended.action_id)
+        result = self.evaluate_pending_gate(intended, self.make_eval_context(intended.agent_id, task_id))
         return intended.model_copy(update={"action_id": result.action_id})
+
+    def evaluate_pending_gate(self, intended: Behavior, context: EvalContext) -> EvalResult:
+        """Check a question without putting an unanswered intent in rule history."""
+        result = self.preview_step(intended, context)
+        action_id = result.action_id or str(uuid4())
+        self._pending_gate_intents.setdefault(intended.task_id, {})[action_id] = intended.model_copy(
+            update={"action_id": action_id},
+        )
+        return result.model_copy(update={"action_id": action_id})
+
+    def abandon_pending_gates(self, task_id: str) -> None:
+        """Export unanswered questions only after the task's last evaluation."""
+        for intended in self._pending_gate_intents.pop(task_id, {}).values():
+            self.runner.record(intended.model_copy(update={"output": {"status": "abandoned"}}))
 
     def finish_gate(self, intended: Behavior, approved: bool) -> None:
         """Settle a pending gate from an explicit host answer."""
         if type(approved) is not bool:
             raise ValueError("Native approval requires a boolean resume answer")
         output = {"decision": "pass" if approved else "deny"}
+        self._pending_gate_intents.get(intended.task_id, {}).pop(intended.action_id or "", None)
         if self.runner.is_task_open(intended.task_id):
             self.runner.record(intended.model_copy(update={"output": output}))
         else:
             # A resumed invoke may own a new root task after suspension ended.
-            self.add_step(ActionKind.step_gate, intended.step_name, properties={"kind": "human"}, output=output)
+            self.add_step(ActionKind.step_gate, intended.step_name, properties=intended.properties, output=output)
 
     def add_step(
         self,
@@ -1570,7 +1677,7 @@ class Kyvvu:
 
         # A block raises KyvvuBlockedError to the caller; the engine has
         # already recorded the blocked step, with its evaluation.
-        eval_result = self.runner.evaluate(behavior, eval_ctx)
+        eval_result = self.evaluate_step(behavior, eval_ctx)
 
         completed_output = output if output is not None else {"status": "success"}
         if output is None and _kind is ActionKind.step_gate:

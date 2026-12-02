@@ -17,7 +17,7 @@ import yaml
 from kyvvu_engine import KyvvuSettings
 from pydantic import ValidationError
 
-from kyvvu import Kyvvu
+from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu.schemas import ActionKind, Behavior, Verb
 
 AAG = engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag"
@@ -672,8 +672,10 @@ def test_oversized_payload_and_provenance_obey_export_privacy(mode):
 
     try:
         kv.start_task(task_id='oversize-privacy')
-        assert execute(value) == len(value)
-        kv.end_task()
+        with pytest.raises(KyvvuBlockedError):
+            execute(value)
+        with pytest.raises(KyvvuBlockedError):
+            kv.end_task()
         assert kv.runner.flush()
         steps = [step for batch in sink.batches for step in batch.steps]
         step = next(s for s in steps if s['kind'] == 'step.exec')

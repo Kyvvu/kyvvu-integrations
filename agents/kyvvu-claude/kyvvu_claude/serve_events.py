@@ -21,6 +21,7 @@ from kyvvu_claude.serve_client import EvaluateResult, RecordResult, ServeClient,
 class _LocalClient(ServeClient):
     def __init__(self, runner: Any) -> None:
         self.runner = runner
+        self._hard_blocks: set[str] = set()
 
     def health(self, *, timeout: float = 2.0) -> Any:
         return self.runner.policy_status()
@@ -31,6 +32,12 @@ class _LocalClient(ServeClient):
         result = self._invoke(
             evaluate, EvaluateRequest.model_validate({"intended": behavior, "context": _jsonable(context)}),
         )
+        from kyvvu_engine import Action, PolicyResult, agent_decision
+
+        policies = [PolicyResult.model_validate(policy) for policy in result.policies]
+        if result.blocked and agent_decision(Action(result.action), policies, can_show_warning=True) == 'deny':
+            task_id = behavior.task_id if hasattr(behavior, 'task_id') else behavior['task_id']
+            self._hard_blocks.add(task_id)
         return EvaluateResult(
             result.action,
             result.risk_score,
@@ -43,17 +50,26 @@ class _LocalClient(ServeClient):
     def record(self, step: Any, context: Any = None, *, timeout: float = 2.0) -> RecordResult:
         from kyvvu_engine.serve import RecordRequest, record
 
-        result = self._invoke(
-            record, RecordRequest.model_validate({
-                "step": step, "context": _jsonable(context) if context is not None else None,
-            })
-        )
+        request = RecordRequest.model_validate({
+            "step": step, "context": _jsonable(context) if context is not None else None,
+        })
+        if request.step.kind.value == 'task.end' and request.step.task_id in self._hard_blocks:
+            from kyvvu_engine import ActionKind
+
+            request = request.model_copy(update={'step': request.step.model_copy(update={
+                'kind': ActionKind.task_error,
+                'properties': {**request.step.properties, 'error': 'hard policy block recovered by host'},
+            })})
+        result = self._invoke(record, request)
+        if (request.step.output or {}).get('status') == 'blocked' and request.step.properties.get('input_unverifiable'):
+            self._hard_blocks.add(request.step.task_id)
         return RecordResult(result.seq, result.task_id)
 
     def end_task(self, task_id: str, agent_id: str, *, timeout: float = 2.0) -> None:
         from kyvvu_engine.serve import EndTaskRequest, end_task
 
         self._invoke(end_task, EndTaskRequest(task_id=task_id, agent_id=agent_id))
+        self._hard_blocks.discard(task_id)
 
     def _invoke(self, route: Any, request: Any) -> Any:
         from fastapi import HTTPException

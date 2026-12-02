@@ -74,14 +74,14 @@ def run() -> list[str]:
         read_record()
         try:
             read_payroll()
-        except KyvvuBlockedError:
+        except KyvvuBlockedError as exc:
+            client.error_task(error=exc)
             print("ALLOWED: read_record")
             print("BLOCKED: read_payroll (body did not run)")
         else:
             raise AssertionError("the example manifest must block the undeclared tool")
         if executed != ["read_record"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
-        client.end_task()
     finally:
         client.runner.stop()
     return executed
@@ -127,7 +127,18 @@ evaluation before the action body and propagate a block instead of catching it a
 continuing. The bundled manifest is a first enforcement check; review policies and host
 event coverage for the real project.
 
-The decorator leaves task disposition to the caller. If application code or a
-host fallback catches `KyvvuBlockedError`, end that task with
-`kv.error_task(error=exc)` rather than `kv.end_task()`. A recovered return value does
-not turn the blocked action into a successful task.
+The decorator retains a hard policy denial even if application code or a
+host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+`kv.end_task()` instead records `task.error` and raises the retained denial.
+A gate-only refusal may still be resolved by approval and a retry.
+
+Kyvvu guarantees that the callable it directly wraps receives exactly the
+arguments Kyvvu evaluated. Input transformers inside that callable are part of
+the governed body. A declared `call_id` may be used only once per task; reuse
+denies the invocation. Calls without a declared ID receive a unique ID.
+
+When stacking input-transforming decorators, place Kyvvu innermost, next to the
+function body, so it checks the transformed arguments. For example,
+`@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known
+Pydantic validation wrapper in the opposite order. After a caught hard block,
+`kv.end_task()` records `task.error` and raises the retained denial.

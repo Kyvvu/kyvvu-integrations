@@ -95,4 +95,54 @@ Model internals and actions that do not trigger installed hooks cannot be inspec
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, enterprise managed settings and drop-ins, discoverable plugin hooks); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Template mapping budget failures always deny the action, including in open or monitor mode. Post-action hooks cannot undo completed effects.
+Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no applicable foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, file-based managed settings and drop-ins, enabled/applicable plugin hooks and skill/subagent frontmatter); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Template mapping failures always deny the action, including in open or monitor mode. Post-action hooks cannot undo completed effects.
+
+Matching [PreToolUse hooks run in parallel](https://code.claude.com/docs/en/hooks#configuration),
+and [updatedInput replaces the entire input](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+Enforcement therefore denies calls as **unverifiable** when any foreign
+`PreToolUse` or `PermissionRequest` handler can match the current tool, or hook
+settings cannot be inspected. A matcher that cannot match this tool does not
+prevent enforcement; unparseable matchers are treated as matching.
+The check runs on every call and redelivery across user, project, repository
+and main-checkout settings, file-based managed settings and drop-ins, enabled
+plugins applicable to this project (including inline and mixed manifest hook
+arrays and registered marketplace entries), and skill/subagent frontmatter. Frontmatter definitions are conservatively
+considered active because hook payloads do not identify the loaded definitions.
+Remove applicable foreign handlers to resume enforcement.
+Only the current installed Kyvvu hook executable is trusted; a matching filename
+is insufficient. Repair hooks pointing at older installations with
+`kyvvu-claude setup --repair`. Monitor mode observes only.
+
+This contract assumes trusted, stable hook configuration and the installed
+Kyvvu executable. Session `--settings`, unregistered `--plugin-dir` plugins,
+server/MDM/registry managed settings, programmatically injected hooks, and mods
+absent from discoverable files are unsupported enforcement configurations: the
+hook process cannot read or attest them. Do not combine them with enforcement. Settings inspection cannot
+prevent a concurrent configuration writer. There is no documented final-dispatch command
+hook for this integration or guaranteed last writer. `PermissionRequest` is conditional and can
+itself replace input; [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse)
+sees the executed input only after effects have occurred.
+
+Native permission responses are never authenticated Kyvvu approvals. An offered
+ask and any subsequent execution produce `agent_native_unverified` annotations
+without `output.decision`; they cannot satisfy a human gate, including
+`bind: action`. There is no separate Kyvvu approval API in this package.
+
+A hard policy denial is retained by the session sidecar: even if Claude
+recovers and finishes its response, session closure records `task.error`.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Hook matchers follow [Claude Code's documented matcher contract](https://code.claude.com/docs/en/hooks#matcher-patterns):
+plain tool names and comma/pipe lists match exactly with optional surrounding whitespace;
+`*`, empty and omitted matchers apply to every tool. The supported regex subset uses
+unanchored matching; `^` and `$` anchor explicitly. Syntax whose JavaScript meaning
+cannot be established conservatively counts as matching.
+Enabled installed plugins require a readable marketplace entry, resolved through
+`plugins/known_marketplaces.json` or the default `plugins/marketplaces/<name>` cache.
+Marketplace inline hooks and referenced skill/agent definitions are inspected alongside
+installed components. Conflicting or overridden manifest hooks are conservatively retained
+in the inventory. Missing, unreadable or unsupported entry definitions make input unverifiable.
+See [marketplace and manifest merging](https://code.claude.com/docs/en/plugins/manifest-reference#marketplace-entries-and-the-manifest).
+
+Claude rejects oversized raw tool inputs before template classification so the hook can retain the denial within its deadline and close recovered tasks with `task.error`.

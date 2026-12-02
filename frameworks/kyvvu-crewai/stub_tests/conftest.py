@@ -240,6 +240,18 @@ def _ensure_crewai_stubs() -> None:
     crewai_events.LLMCallFailedEvent = LLMCallFailedEvent  # type: ignore[attr-defined]  # stub injection
     crewai_events.FlowStartedEvent = FlowStartedEvent  # type: ignore[attr-defined]  # stub injection
 
+    # Adapter-only tests still import the structured dispatch surface. Native
+    # argument enforcement is tested separately against the real host package.
+    class StructuredTool:
+        def _parse_args(self, raw_args: Any) -> Any:
+            return raw_args
+
+    crewai_tools = ModuleType("crewai.tools")
+    crewai_structured = ModuleType("crewai.tools.structured_tool")
+    crewai_structured.CrewStructuredTool = StructuredTool  # type: ignore[attr-defined]
+    sys.modules["crewai.tools"] = crewai_tools
+    sys.modules["crewai.tools.structured_tool"] = crewai_structured
+
     crewai_mod.events = crewai_events  # type: ignore[attr-defined]  # stub injection
     crewai_mod.hooks = crewai_hooks  # type: ignore[attr-defined]
     crewai_mod.utilities = crewai_utilities  # type: ignore[attr-defined]
@@ -278,7 +290,7 @@ for name in list(sys.modules):
 import_module("kyvvu_crewai")
 _stub_names = {
     "crewai", "crewai.events", "crewai.hooks", "crewai.utilities",
-    "crewai.utilities.string_utils",
+    "crewai.utilities.string_utils", "crewai.tools", "crewai.tools.structured_tool",
 }
 _module_sets["stub"] = {
     name: module for name, module in _loaded_crewai_modules().items()

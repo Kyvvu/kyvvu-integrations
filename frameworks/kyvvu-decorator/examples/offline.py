@@ -27,14 +27,14 @@ def run() -> list[str]:
         read_record()
         try:
             read_payroll()
-        except KyvvuBlockedError:
+        except KyvvuBlockedError as exc:
+            client.error_task(error=exc)
             print("ALLOWED: read_record")
             print("BLOCKED: read_payroll (body did not run)")
         else:
             raise AssertionError("the example manifest must block the undeclared tool")
         if executed != ["read_record"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
-        client.end_task()
     finally:
         client.runner.stop()
     return executed

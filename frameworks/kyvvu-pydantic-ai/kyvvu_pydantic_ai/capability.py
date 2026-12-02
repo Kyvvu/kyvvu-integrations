@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, NoReturn
 from uuid import uuid4
 
+from kyvvu_templates.limits import require_policy_payload
+
 from kyvvu_engine import (
     Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision,
 )
@@ -62,10 +64,15 @@ class KyvvuCapability(AbstractCapability[Any]):
         return CombinedCapability([bound, DispatchBoundary(bound)])
 
     def _capture(self, context: dict[str, Any], action_id: str | None = None) -> Behavior:
-        return self.mapper.capture(
+        action = self.mapper.capture(
             context, agent_id=self.agent_id, task_id=self.task_id,
             action_id=action_id or str(uuid4()),
         )
+        if action.kind.value.startswith("step."):
+            action = action.model_copy(update={"properties": {
+                "call_id": action.action_id, **action.properties,
+            }})
+        return action
 
     def _fail_closed(self, reason: str) -> NoReturn:
         self._denial = RuntimeError(f'Kyvvu dispatch blocked: {reason}')
@@ -93,6 +100,7 @@ class KyvvuCapability(AbstractCapability[Any]):
 
     def _submit(self, action: Behavior, *, can_defer: bool = False) -> None:
         try:
+            require_policy_payload(action.input, action.properties)
             self.runner.evaluate(action, EvalContext(agent_id=action.agent_id, task_id=action.task_id))
         except KyvvuBlockedError as error:
             if can_defer and agent_decision(

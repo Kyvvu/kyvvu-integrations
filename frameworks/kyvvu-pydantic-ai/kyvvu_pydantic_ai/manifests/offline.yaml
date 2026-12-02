@@ -11,3 +11,13 @@ policies:
           values: [forbidden]
     severity: critical
     enforcement_point: step_execution
+  - name: Warn on unclassified steps
+    description: Unclassified events need template review; they remain allowed with a warning.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
+    enforcement_point: step_execution

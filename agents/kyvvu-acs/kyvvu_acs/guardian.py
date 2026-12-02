@@ -45,7 +45,7 @@ from kyvvu_engine import __version__ as _ENGINE_VERSION
 from kyvvu_engine.agent_decision import agent_decision
 from kyvvu_engine.io.exceptions import KyvvuBlockedError
 from kyvvu_templates import BehaviorTemplate
-from kyvvu_templates.limits import MappingError
+from kyvvu_templates.limits import MappingError, require_policy_payload
 
 from kyvvu_acs import register_client_once
 from kyvvu_acs.acs.decider import AcsDecision, AskDetails, DecisionMetadata, Hook
@@ -280,7 +280,8 @@ class KyvvuGuardian:
             kind=ActionKind.step_gate, verb=None, step_name="approval", input=None,
             output={"decision": decision} if decision else None,
             timestamp=datetime.fromisoformat(hook.timestamp),
-            properties={"kind": "human", "acs": {"agent_id": hook.agent_id}}, action_id=f"{request_id}.gate",
+            properties={"kind": "human", "approves": request_id, "acs": {"agent_id": hook.agent_id}},
+            action_id=f"{request_id}.gate",
         )
 
     def _open(self, hook: Hook, child: str, agent_id: str) -> AcsDecision:
@@ -326,10 +327,13 @@ class KyvvuGuardian:
         """Evaluate a decision-eligible step and record its outcome."""
         behavior = to_behavior(hook, self._template, agent_id=agent_id, task_id=state.task_id, seq=state.next_seq())
         behavior = behavior.model_copy(
-            update={"action_id": hook.request_id or None}
+            update={"action_id": hook.request_id or None, "properties": {
+                **behavior.properties, "call_id": hook.request_id or behavior.action_id,
+            }}
         )
         context = self._context(agent_id, state.task_id)
         started = time.monotonic()
+        require_policy_payload(behavior.input, behavior.properties)
         try:
             result = self._runner.evaluate(behavior, context)
         except KyvvuBlockedError as blocked:

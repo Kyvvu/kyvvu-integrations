@@ -218,7 +218,8 @@ def test_add_step_blocked_step_preserves_input() -> None:
     assert recorded_kinds == ["task.start"]
     intended = kv.runner.evaluate.call_args.args[0]  # type: ignore[union-attr]
     assert intended.input == {"prompt": "test"}
-    assert intended.properties == {"model": "gpt-4"}
+    assert intended.properties == {"model": "gpt-4", "call_id": intended.properties["call_id"]}
+    assert intended.properties["call_id"]
 
 
 # ---------------------------------------------------------------------------

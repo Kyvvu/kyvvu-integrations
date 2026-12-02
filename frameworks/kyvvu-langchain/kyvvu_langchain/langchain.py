@@ -122,6 +122,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         """Bind LangChain callbacks to the client and behavior template."""
         FrameworkAdapter.__init__(self, kyvvu, template)
         BaseCallbackHandler.__init__(self)
+        from ._dispatch import install
+
+        install()
         # Chain nesting depth tracker — only top-level chains open tasks.
         self._chain_depth: Dict[str, int] = {}
         # Permission lives only in this execution context until the next call.
@@ -133,6 +136,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._pending_gates: dict[str, list[Behavior]] = {}
         # Gate completion and call preflight form one history transition.
         self._step_lock = RLock()
+        from ._approval import ensure_positions
+
+        ensure_positions()
         self._blocks: dict[str, KyvvuBlockedError] = {}
         self._last_block: Optional[KyvvuBlockedError] = None
         # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
@@ -152,7 +158,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         the next captured action. Changed names, questions or call fingerprints
         raise ValueError before approval. Supply JSON-compatible
         ``requested_call`` (tool name and arguments) to bind its fingerprint.
-        Use max_steps_since_gate: 1 for per-call policy scope.
+        Use bind: action and gate_kind: human for per-call policy scope.
         Install ``kyvvu-langchain[approval]`` for this runtime.
         """
         from importlib import import_module
@@ -161,12 +167,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             runtime = import_module("langgraph.types")
         except ImportError as exc:
             raise ImportError("Native approval requires kyvvu-langchain[approval]") from exc
-        from ._approval import approval_request, validate_answer
+        from ._approval import approval_request, validate_answer, occurrence_id
 
         # A new request supersedes any unused answer in this node execution,
         # including when the caller recovers a refused answer.
         self._answered_approval.set(None)
-        payload = approval_request(name, question, requested_call)
+        payload = approval_request(name, question, requested_call, occurrence_id())
         try:
             resume_value = runtime.interrupt(payload)
         except import_module("langgraph.errors").GraphInterrupt:
@@ -226,13 +232,15 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         with self._step_lock:
             task_id = str(context.get("task_id", ""))
             approval = self._answered_approval.get()
+            context = dict(context)
+            context["call_id"] = context.get("call_id") or str(step_run_id)
             if approval is not None and approval.task_id == task_id and not approval.consumed:
                 approval.consumed = True
                 self._answered_approval.set(None)
                 try:
                     self.complete_approval(
                         approval.intended or self._start_approval_gate(approval.name), approval.approved,
-                        task_id=task_id, call_run_id=step_run_id,
+                        task_id=task_id, call_run_id=step_run_id, call_id=context["call_id"],
                     )
                 except KyvvuBlockedError as exc:
                     self.on_block(task_id, exc)
@@ -430,6 +438,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         if not is_top:
             return
 
+        from ._approval import reset_positions
+
+        reset_positions()
         self._last_block = None
         self._answered_approval.set(None)
         serialized = serialized or {}
@@ -728,10 +739,14 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+            call_id=kwargs.get("tool_call_id"),
         )
         self.enter_tool(str(tool_name), str(run_id))
         try:
             self.emit_step(context, input_data={"input": input_str}, step_run_id=str(run_id))
+            from ._dispatch import watch
+
+            watch(self, str(run_id))
         except Exception:
             # The tool will not run, so it is not "current".
             self.exit_tool(str(run_id))

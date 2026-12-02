@@ -97,4 +97,4 @@ def test_public_build_properties_hook_changes_the_emitted_step() -> None:
         step_run_id="step-1",
         evaluate=False,
     )
-    assert adapter.pending_steps["step-1"].properties == {"hook": "public"}
+    assert adapter.pending_steps["step-1"].properties == {"hook": "public", "call_id": "step-1"}

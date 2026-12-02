@@ -47,3 +47,12 @@ def test_large_and_empty_inputs_remain_required_after_capture_regression(monkeyp
     assert evidence.not_applicable is None
     with pytest.raises(AssertionError):
         check_case(path, evidence)
+
+
+@pytest.mark.parametrize('name', ['bound-parallel.yaml', 'bound-window.yaml'])
+def test_bound_gate_cases_include_refused_call_id_reuse(name):
+    root = Path(__file__).resolve().parents[3]
+    path = engine_source(root) / 'conformance/policies/step_requires_gate' / name
+    evidence = decorator(path)
+    assert evidence.not_applicable is None
+    check_case(path, evidence)

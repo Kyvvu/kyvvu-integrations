@@ -163,6 +163,8 @@ def create_step_decorator(
                     f"ran. Decorate the function that consumes the generator "
                     f"instead (for example one that returns list(gen()))."
                 )
+            if hasattr(func, "raw_function") and getattr(func, "__wrapped__", None) is func.raw_function:
+                raise TypeError("Place @kv.step inside @validate_call so Kyvvu sees validated arguments")
             # Decide once at decoration time whether to use async or sync wrapper.
             if inspect.iscoroutinefunction(func):
                 @wraps(func)
@@ -201,7 +203,7 @@ def create_step_decorator(
                     # the engine has recorded the blocked step, and the caller
                     # chooses (error_task, end_task, or an approval gate and a
                     # retry in the same task).
-                    eval_result = kyvvu_instance.runner.evaluate(intended, context)
+                    eval_result = kyvvu_instance.evaluate_step(intended, context)
                     intended = intended.model_copy(update={"action_id": eval_result.action_id})
                     logger.debug("step %r: evaluate returned action=%s", intended.step_name, eval_result.action.value)
 
@@ -285,7 +287,7 @@ def create_step_decorator(
                     # the engine has recorded the blocked step, and the caller
                     # chooses (error_task, end_task, or an approval gate and a
                     # retry in the same task).
-                    eval_result = kyvvu_instance.runner.evaluate(intended, context)
+                    eval_result = kyvvu_instance.evaluate_step(intended, context)
                     intended = intended.model_copy(update={"action_id": eval_result.action_id})
                     logger.debug("step %r: evaluate returned action=%s", intended.step_name, eval_result.action.value)
 

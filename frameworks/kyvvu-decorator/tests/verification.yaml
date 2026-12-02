@@ -10,3 +10,17 @@ steps:
   11:
   - tests/test_task_context_isolation.py
   - tests/test_task_boundary_lifecycle.py
+  14:
+  - tests/test_enforcement.py::test_transforming_decorator_must_be_outside_kyvvu
+  - tests/test_enforcement.py::test_direct_wrapped_callable_receives_evaluated_arguments
+  - tests/test_enforcement.py::test_validate_call_order_is_checked
+  15:
+  - tests/test_enforcement.py::test_action_bound_gate
+  - tests/test_enforcement.py::test_action_bound_gate_with_interleaved_async_calls
+  - tests/test_enforcement.py::test_declared_call_id_cannot_be_reused
+  - tests/test_enforcement.py::test_add_step_generates_distinct_call_ids
+  16:
+  - tests/test_enforcement.py::test_caught_hard_block_cannot_end_as_success
+  17:
+  - tests/test_enforcement.py::test_transforming_decorator_must_be_outside_kyvvu
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind

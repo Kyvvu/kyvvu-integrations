@@ -52,3 +52,12 @@ def test_pending_and_lifecycle_cases_observe_host_execution():
         assert all(item.body_executed == (item.decision != "block") for item in evidence.observations)
         if "parallel-pair" in case:
             assert "output" not in evidence.observations[0].intended
+
+
+def test_bound_gate_cases_preserve_named_calls():
+    root = Path(__file__).resolve().parents[3]
+    for name in ('bound-action.yaml', 'bound-parallel.yaml', 'bound-window.yaml'):
+        path = engine_source(root) / 'conformance/policies/step_requires_gate' / name
+        evidence = langgraph(path)
+        assert evidence.not_applicable is None
+        check_case(path, evidence)

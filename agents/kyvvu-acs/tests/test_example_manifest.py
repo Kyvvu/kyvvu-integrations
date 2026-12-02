@@ -453,3 +453,17 @@ def test_credential_gate_prompts_with_ask(tmp_path: Path) -> None:
     result = _credential_decision(approver_capable=True, tmp_path=tmp_path)
     _assert_decision(result, "ask", "Credential access requires a preceding gate")
     assert result["ask_details"]["approver"]["type"] == "human"
+
+
+@pytest.mark.covers_policy('Warn on unclassified steps')
+def test_unclassified_step_warns_without_blocking(tmp_path: Path) -> None:
+    overlay = tmp_path / 'unknown.yaml'
+    overlay.write_text(yaml.safe_dump({'rules': [{
+        'id': 'unclassified', 'match': {'name_pattern': '^unclassified$'},
+        'behavior': {'kind': 'step.unknown', 'step_name': 'unclassified'},
+    }]}))
+    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path, template_path=overlay)
+    with hooks.client:
+        result = _tool(hooks, {'tool': {'name': 'unclassified'}, 'arguments': {}})
+        _assert_decision(result, 'allow', 'Warn on unclassified steps')
+        assert result['reason_codes'] == ['kyvvu_warn']

@@ -330,7 +330,8 @@ mandatory and run separately from the optional verification path.
 
 The [suite README](integration-tests/README.md) defines native acceptance-test
 selection and conformance replay evidence. Frameworks take steps 1–11; agents
-also take steps 12–13. A skip never grants verification. Only verified
+also take steps 12–13. Both kinds additionally require steps 14–17 (final
+arguments, action-bound approval, hard-block recovery and oversized events). A skip never grants verification. Only verified
 integrations can set `certified: true`, with current-head Kyvvu owner approval.
 Engine source conformance files are read from the exact root uv source pin;
 there is no vendored copy to drift. Set `KYVVU_ENGINE_SOURCE` to a checkout of
@@ -362,15 +363,35 @@ flags; it executes framework Python fences with network access denied and runs
 agent replay examples. Console flags are checked against the installed command's
 help; existing setup tests exercise configuration and mocked registration.
 
+The bundled/example manifests and factory skeletons include a baseline warning
+for `step.unknown`. This highlights events needing template review while allowing
+the action; mapping failures still deny dispatch independently of manifest policy.
+
 ## Approval scope and task failure
 
-A passed human `step.gate` satisfies later actions in the same task unless the
-`step_requires_gate` policy bounds its history search. Use
-`max_steps_since_gate: 1` for per-call approval. Record the approved call's ID
-in `properties.approved_run_id`, and complete the gate immediately before that
-action. This property alone does not restrict the engine's history search.
-Integrations that own task lifecycle must retain hard blocks through host
-recovery and close the task with `task.error`. The decorator leaves that
-terminal choice to its caller, who should use `kv.error_task(error=exc)` for a caught
-block. CrewAI's completion event bus cannot withhold a direct kickoff result;
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
+
+Required native verification steps 14, 15, 16 and 17 prove final-argument
+input enforcement, action-bound approval, hard-block recovery and oversized-event
+meaning respectively.
+Declare their test targets in `tests/verification.yaml`; missing, skipped or
+failed evidence cannot grant verified status.
+
+Integrations retain hard blocks through host recovery and close the task with
+`task.error`. The decorator refuses successful closure after a caught hard block.
+CrewAI's completion event bus cannot withhold a direct kickoff result;
 use `listener.kickoff()` to raise a final-response block to the caller.
+
+Step 17 (D) requires native small/oversized event comparisons: preserve kind,
+verb and classification with `properties.template_truncation`, or deny dispatch.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Required A evidence includes oversized transformed tool input (A+D) and validation after an action-bound human gate with `max_steps_since_gate: 1` (A+B). The corresponding cases are also selected by B and D so isolated checks cannot miss those interactions.

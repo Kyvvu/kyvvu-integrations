@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import time
+from uuid import uuid4
 from importlib import resources
 from typing import Any, Callable, ClassVar, Dict, Mapping, Optional, Sequence
 
@@ -292,7 +293,7 @@ class FrameworkAdapter:
         return name in declarations
 
     def complete_approval(
-        self, intended: Behavior, approved: bool, *, task_id: str, call_run_id: str,
+        self, intended: Behavior, approved: bool, *, task_id: str, call_run_id: str, call_id: Optional[str] = None,
     ) -> None:
         """Settle a native approval immediately before its identified host call.
 
@@ -301,10 +302,11 @@ class FrameworkAdapter:
         task. Otherwise settle the original intent, so it cannot hide the gate
         from a history-window policy as a second, still-pending step.
         """
-        properties = {"kind": "human", "approved_run_id": call_run_id}
+        properties = {"kind": "human", "approved_run_id": call_run_id, "approves": call_id or call_run_id,
+                      "call_id": intended.properties.get("call_id") or intended.action_id or str(uuid4())}
         output = {"decision": "pass" if approved else "deny"}
         if intended.task_id == task_id:
-            self.kv.runner.record(intended.model_copy(update={"properties": properties, "output": output}))
+            self.kv.finish_gate(intended.model_copy(update={"properties": properties}), approved)
         else:
             self.kv.add_step(
                 ActionKind.step_gate, intended.step_name, task_id=task_id,
@@ -397,6 +399,7 @@ class FrameworkAdapter:
             **matched, "properties": self.build_properties(matched, context, step_run_id),
         }, input_data)
         properties = to_ijson_capture(matched.get("properties") or {})
+        properties.setdefault("call_id", str(context.get("call_id") or step_run_id))
         input_data = capture_dict(matched.get("input"))
 
         if context.get("event") in ("on_tool_start", "tool_usage_started"):
@@ -445,7 +448,11 @@ class FrameworkAdapter:
         eval_ctx = self.kv.make_eval_context(agent_id, task_id)
         logger.debug("kyvvu: emit step run_id=%s kind=%s", step_run_id, kind.value)
         try:
-            eval_result = self.kv.runner.evaluate(behavior, eval_ctx)
+            self.kv.require_full_input(behavior)
+            eval_result = (self.kv.preview_step(behavior, eval_ctx)
+                           if context.get("event") in {"on_tool_start", "tool_usage_started"}
+                           else self.kv.evaluate_pending_gate(behavior, eval_ctx) if kind is ActionKind.step_gate
+                           else self.kv.runner.evaluate(behavior, eval_ctx))
         except KyvvuBlockedError as exc:
             # The engine has recorded the blocked step, with its evaluation:
             # recording it here too would be refused as a duplicate.
@@ -479,6 +486,31 @@ class FrameworkAdapter:
             update={"action_id": eval_result.action_id}
         )
         self.start_times[step_run_id] = time.monotonic()
+
+    def authorize_final_input(self, step_run_id: str, input_data: Dict[str, Any]) -> None:
+        """Authorize the final input as the same action after host validation."""
+        intended = self.pending_steps.get(step_run_id)
+        if intended is None:
+            return
+        captured = capture_dict(input_data)
+        properties = dict(intended.properties)
+        if intended.input != captured:
+            properties["original_input"] = intended.input
+        copied = BehaviorTemplate.copy_payload({"properties": properties}, input_data)
+        final = intended.model_copy(update={
+            "input": capture_dict(copied.get("input")),
+            "properties": to_ijson_capture(copied.get("properties") or {}),
+        })
+        try:
+            self.kv.require_full_input(final)
+            result = self.kv.runner.evaluate(final, self.kv.make_eval_context(final.agent_id, final.task_id))
+        except KyvvuBlockedError as exc:
+            # This call was only previewed, so its refusal settles the one action.
+            self.pending_steps.pop(step_run_id, None)
+            self.start_times.pop(step_run_id, None)
+            self.on_block(final.task_id, exc)
+            raise
+        self.pending_steps[step_run_id] = final.model_copy(update={"action_id": result.action_id})
 
     def _record_failed_evaluation(
         self, behavior: Behavior, task_id: str, step_run_id: str, exc: BaseException,

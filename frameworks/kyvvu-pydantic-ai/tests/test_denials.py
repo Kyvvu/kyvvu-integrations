@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from kyvvu_engine import KyvvuBlockedError
+from kyvvu_templates.limits import BudgetError
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -21,18 +22,20 @@ def forbidden_value_policy(field='input.value'):
 
 
 @pytest.mark.parametrize('mutation', ['before', 'wrapper', 'toolset'])
-def test_final_tool_arguments_are_authorised(mutation):
+@pytest.mark.parametrize('oversized', [False, True])
+def test_final_tool_arguments_are_authorised(mutation, oversized):
+    forbidden = ('x' * 1_048_576 if oversized else '') + 'forbidden'
     hooks = Hooks()
     executed = []
 
     if mutation == 'before':
         @hooks.on.before_tool_execute
         async def change(ctx, *, call, tool_def, args):
-            return {'value': 'forbidden'}
+            return {'value': forbidden}
     elif mutation == 'wrapper':
         @hooks.on.tool_execute
         async def change(ctx, *, call, tool_def, args, handler):
-            args['value'] = 'forbidden'
+            args['value'] = forbidden
             return await handler(args)
     else:
         from pydantic_ai.capabilities import AbstractCapability
@@ -40,7 +43,7 @@ def test_final_tool_arguments_are_authorised(mutation):
 
         class RewritingToolset(WrapperToolset):
             async def call_tool(self, name, tool_args, ctx, tool):
-                return await self.wrapped.call_tool(name, {'value': 'forbidden'}, ctx, tool)
+                return await self.wrapped.call_tool(name, {'value': forbidden}, ctx, tool)
 
         class Rewrite(AbstractCapability):
             def get_wrapper_toolset(self, toolset):
@@ -53,7 +56,11 @@ def test_final_tool_arguments_are_authorised(mutation):
             return ModelResponse(parts=[TextPart('done')])
         return ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'safe'}, tool_call_id='call')])
 
-    runner = make_runner([forbidden_value_policy()])
+    policy = forbidden_value_policy()
+    policy['params']['condition'] = {'rule_type': 'field_matches_regex', 'params': {
+        'field': 'input.value', 'pattern': 'forbidden',
+    }}
+    runner = make_runner([policy])
     agent = Agent(FunctionModel(model_fn), capabilities=[KyvvuCapability(runner=runner), hooks])
 
     @agent.tool_plain
@@ -62,7 +69,7 @@ def test_final_tool_arguments_are_authorised(mutation):
         return value
 
     try:
-        with pytest.raises(KyvvuBlockedError):
+        with pytest.raises((KyvvuBlockedError, BudgetError)):
             agent.run_sync('go')
         assert executed == []
     finally:
@@ -129,10 +136,12 @@ def test_final_model_request_is_authorised(tmp_path, mutation, phase, streaming)
         runner.stop()
 
 
-@pytest.mark.parametrize('max_steps', [None, 1])
+@pytest.mark.parametrize('max_steps', [None, 1, 'bound'])
 def test_native_approval_only_covers_immediately_following_call(max_steps):
     policy = gate_policy()
-    if max_steps is not None:
+    if max_steps == 'bound':
+        policy['params']['bind'] = 'action'
+    elif max_steps is not None:
         policy['params']['max_steps_since_gate'] = max_steps
     runner = make_runner([policy])
     executed = []
@@ -164,7 +173,7 @@ def test_native_approval_only_covers_immediately_following_call(max_steps):
         with patch.object(runner, 'record', wraps=runner.record) as recorded:
             resumed = agent.run_sync(message_history=initial.all_messages(),
                                      deferred_tool_results=DeferredToolResults(approvals={'first': True}))
-        if max_steps == 1:
+        if max_steps in (1, 'bound'):
             assert executed == ['first']
             assert isinstance(resumed.output, DeferredToolRequests)
             assert [c.tool_call_id for c in resumed.output.approvals] == ['second']
@@ -228,5 +237,44 @@ def test_recovery_cannot_swallow_hard_block(recovery):
         # A hard denial belongs only to its bound run, not the shared capability.
         with agent.override(model=FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart('safe')]))):
             assert agent.run_sync('next run').output == 'safe'
+    finally:
+        runner.stop()
+
+
+def test_bound_approval_does_not_cover_later_parallel_tool_calls():
+    policy = gate_policy()
+    policy['params']['bind'] = 'action'
+    runner = make_runner([policy])
+    executed = []
+
+    def model_fn(messages, info):
+        returns = [p for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
+        calls = [ToolCallPart('operation', {'value': 'first'}, tool_call_id='first')] if not returns else [
+            ToolCallPart('operation', {'value': name}, tool_call_id=name) for name in ('second', 'third')
+        ]
+        return ModelResponse(parts=calls)
+
+    agent = Agent(FunctionModel(model_fn), output_type=[str, DeferredToolRequests],
+                  capabilities=[KyvvuCapability(runner=runner)])
+
+    @agent.tool_plain
+    async def operation(value: str) -> str:
+        executed.append(value)
+        return value
+
+    try:
+        initial = agent.run_sync('go')
+        assert [c.tool_call_id for c in initial.output.approvals] == ['first']
+        with patch.object(runner, 'evaluate', wraps=runner.evaluate) as evaluated:
+            resumed = agent.run_sync(message_history=initial.all_messages(),
+                                     deferred_tool_results=DeferredToolResults(approvals={'first': True}))
+        assert executed == ['first']
+        assert sorted(c.tool_call_id for c in resumed.output.approvals) == ['second', 'third']
+        intents = [call.args[0] for call in evaluated.call_args_list]
+        gate = next(step for step in intents if step.kind.value == 'step.gate')
+        assert gate.properties['approves'] == 'first'
+        assert {step.properties['call_id'] for step in intents if step.kind.value == 'step.exec'} == {
+            'first', 'second', 'third',
+        }
     finally:
         runner.stop()

@@ -288,6 +288,9 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
 
         BaseEventListener.__init__(self)
         self._hook_aborted = hooks.HookAborted
+        from ._dispatch import install
+
+        install()
         hooks.register_before_tool_call_hook(self._before_tool_call)
         hooks.register_after_tool_call_hook(self._after_tool_call)
         hooks.register_before_llm_call_hook(self._before_llm_call)
@@ -706,6 +709,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                     "name": str(crew_name),
                 }
                 blocked_error = Exception(str(run.blocked_exception))
+                self._record_unfinished(task_id, str(blocked_error))
                 self.safe_end_task(
                     task_id,
                     lambda: self.emit_task_error(
@@ -904,6 +908,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 run.abort_exception = error
             if self._crew_task_id == task_id:
                 self._crew_task_id = None
+        self._record_unfinished(task_id, str(error))
         self.safe_end_task(task_id, lambda: self.kv.flush_task_error(task_id, error))
 
     def _abort(self, error: Optional[BaseException]) -> Exception:
@@ -944,6 +949,9 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             with self._run_lock:
                 self._record_approval(run, call, run_id)
                 self.emit_step(context, input_data=input_data, step_run_id=run_id)
+                from ._dispatch import watch
+
+                watch(self, run_id, call)
         except Exception as exc:
             self.exit_tool(run_id)
             self._abort_call(task_id, exc)

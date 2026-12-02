@@ -141,7 +141,7 @@ Saved as `agent.py` and run with `python agent.py`, it prints (timestamps and wa
 
 <!-- sample: langchain/offline-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 15 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='agent_response' action=warn risk=0.75 (2 violations)
 UserWarning: Policy warning on 'agent_response': risk_score=0.75
 kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
@@ -863,21 +863,17 @@ Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.
 Plain LangChain callbacks have no interrupt/resume approval path; `handler.approval()`
 requires a LangGraph node and uses the same token-answer contract in both packages.
 
-For per-call approval, set `max_steps_since_gate: 1` in the
-`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
-protected `target_kinds`. Without that bound, a passed gate satisfies later
-actions in the same task. The gate's `properties.approved_run_id` identifies the
-next captured action's action ID; that property is audit evidence, while the history
-bound enforces per-call scope. The completed gate is recorded immediately before
-the approved action. Invoke the protected action directly after approval;
-request a fresh approval for each subsequent call. This binding relies on the approval being the step directly before its call
-in the task's history, so it holds only when approvals and their calls run one
-after another. With parallel branches (parallel nodes, `Send` or subgraphs),
-another branch's steps can come between them: a correctly approved call may then
-be blocked, and an answer to one approval is accepted by another approval with
-the same name, question and call. Until the engine can bind a gate to a specific
-action, keep approval-protected calls out of parallel branches and give each
-approval a distinct name.
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+A governed call uses the model's tool-call ID when present, otherwise the
+LangChain run ID. Child runnables share approval occurrence counters within
+their node execution, including when a parent invokes the same child again.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
 
 LangGraph checkpoints approval answers, so resumption also works with a fresh
 handler. Resuming a node replays its code from the beginning, including calls
@@ -903,3 +899,7 @@ still catch that exception; callers must treat the retained block as failure.
 The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.

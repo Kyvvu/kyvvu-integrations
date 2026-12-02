@@ -13,6 +13,9 @@ from kyvvu_integration_tests.host_conformance import crewai
     "step_directly_preceded_by/scenario-09-intervening-model.yaml",
     "step_forbidden_for_classification/scenario-06-classification.yaml",
     "usage_budget/decisions.yaml",
+    "step_requires_gate/bound-action.yaml",
+    "step_requires_gate/bound-parallel.yaml",
+    "step_requires_gate/bound-window.yaml",
     "working_hours_only/scenario-06-recorded-hours.yaml",
 ])
 def test_real_crew_reaches_actions_after_model_and_gate(case):

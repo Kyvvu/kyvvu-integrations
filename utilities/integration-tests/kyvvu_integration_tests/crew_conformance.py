@@ -84,7 +84,20 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
             replay.current = step
             action = step['action']
             with patch('builtins.input', return_value='approve' if action['output']['decision'] == 'pass' else 'deny'):
-                listener.approval(call, f"Approve {action['step_name']}?", name=action['step_name'])
+                if replay.case['policy'].get('params', {}).get('bind') == 'action':
+                    # Named engine fixtures intentionally target calls other
+                    # than the next one. Use the same public gate lifecycle,
+                    # with the decision still obtained from CrewAI itself.
+                    run = listener._run_for_hook(call)
+                    token = replay.client.push_task_context(run.task_id)
+                    try:
+                        intended = replay.client.start_gate(action['step_name'], properties=action.get('properties'))
+                        answer = call.request_human_input(prompt=f"Approve {action['step_name']}?")
+                        replay.client.finish_gate(intended, answer == 'approve')
+                    finally:
+                        replay.client.pop_task_context(token)
+                else:
+                    listener.approval(call, f"Approve {action['step_name']}?", name=action['step_name'])
             bodies.add(action['action_id'])
         queued_gates.clear()
         replay.current = current

@@ -1,13 +1,17 @@
 """Bind human answers to request content using public interrupt values only."""
+from contextvars import ContextVar
 import hashlib
 import json
 from typing import Any
 
 
-def approval_request(name: str, question: str, requested_call: dict[str, Any] | None) -> dict[str, Any]:
+def approval_request(
+    name: str, question: str, requested_call: dict[str, Any] | None, occurrence: str = "",
+) -> dict[str, Any]:
     """Build a stable, JSON-compatible request and its content token."""
     fingerprint = None if requested_call is None else _digest(requested_call)
-    payload = {"kind": "kyvvu.approval", "name": name, "question": question, "call_fingerprint": fingerprint}
+    payload = {"kind": "kyvvu.approval", "name": name, "question": question,
+               "call_fingerprint": fingerprint, "occurrence": occurrence}
     return {**payload, "kyvvu_approval": _digest(payload)}
 
 
@@ -39,3 +43,38 @@ def validate_answer(answer: Any, payload: dict[str, Any]) -> bool:
             "Kyvvu approval answer must echo the current approval request token and a boolean approved value",
         )
     return bool(answer["approved"])
+
+
+# Root callbacks install this mutable namespace before children copy context.
+# Runtime objects differ on replay, so each execution starts its ordinals at zero.
+_positions: ContextVar[dict[int, tuple[Any, Any]] | None] = ContextVar('kyvvu_approval_positions', default=None)
+
+
+def ensure_positions() -> None:
+    """Install the shared holder before a caller dispatches child runnables."""
+    if _positions.get() is None:
+        reset_positions()
+
+
+def reset_positions() -> None:
+    """Start a root execution's shared node counters before runnable forks."""
+    _positions.set({})
+
+
+def occurrence_id() -> str:
+    """Use a node/checkpoint namespace and a shared execution-local ordinal."""
+    from itertools import count
+    from langgraph.runtime import get_runtime
+
+    runtime = get_runtime()
+    if runtime is None:
+        raise RuntimeError("No LangGraph node execution")
+    info = runtime.execution_info
+    if info is None or not info.task_id:
+        raise RuntimeError('Native approval requires a LangGraph node execution identity')
+    positions = _positions.get()
+    if positions is None:
+        raise RuntimeError('Native approval requires a root callback execution')
+    _, counter = positions.setdefault(id(runtime), (runtime, count()))
+    index = next(counter)
+    return _digest({'namespace': info.checkpoint_ns, 'task_id': info.task_id, 'index': index})

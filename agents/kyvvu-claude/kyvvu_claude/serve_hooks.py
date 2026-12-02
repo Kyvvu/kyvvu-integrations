@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from kyvvu_engine import Action, ActionKind, Behavior, EvalContext, PolicyResult, compliant_action_id
+from kyvvu_engine import Action, ActionKind, Behavior, EvalContext, PolicyResult, capture_step_name, compliant_action_id
 from kyvvu_engine import agent_decision
 
 from kyvvu_claude import config as config_mod
@@ -26,6 +26,9 @@ from kyvvu_claude import evaluation, native_approval
 from kyvvu_claude import serve_process
 from kyvvu_claude import session as session_mod
 from kyvvu_claude.agent import declared_tools
+from kyvvu_templates import limits
+from kyvvu_templates.limits import MappingError
+
 from kyvvu_claude.mapper import make_llm_call_behavior, map_tool_to_behavior
 from kyvvu_claude import subagent as subagent_mod
 from kyvvu_claude.serve_client import ServeClient, ServeError, ServeRejected, ServeUnreachable
@@ -223,8 +226,8 @@ def _note_verdict(
         with session_mod.mutate_session(session_id, config_dir, create_if_missing=False) as state:
             if state.task_id == task_id:
                 state.note_verdict(tool_use_id, verdict)
-    except FileNotFoundError:
-        return
+    except Exception as exc:  # noqa: BLE001 - bookkeeping must not replace a decided verdict
+        print(f"[kyvvu] could not cache the tool verdict: {exc}", file=sys.stderr)
 
 
 def _settle_verdict(session_id: str, tool_use_id: str, config_dir: Path | None) -> None:
@@ -337,9 +340,11 @@ def _map_call(
         agent_id=cfg.agent_id or "",
         template_path=cfg.template_file.strip() or None,
     )
-    return behavior.model_copy(
-        update={"action_id": compliant_action_id(tool_use_id) if tool_use_id else uuid4().hex}
-    )
+    call_id = tool_use_id or uuid4().hex
+    return behavior.model_copy(update={
+        "action_id": compliant_action_id(call_id),
+        "properties": {**behavior.properties, "call_id": call_id},
+    })
 
 
 def _stamp_subagent(behavior: Any, session_id: str, transcript_path: Any, config_dir: Path | None) -> Any:
@@ -396,6 +401,33 @@ def _note_parent_spawn(
         return
 
 
+UNVERIFIABLE_INPUT = (
+    "Tool input is unverifiable alongside applicable foreign PreToolUse or PermissionRequest hooks "
+    "or unreadable hook settings. Remove those hooks before enforcing with Kyvvu."
+)
+
+
+def _input_denial(
+    served: _ServedSession, event: dict[str, Any], cfg: config_mod.Config, config_dir: Path | None,
+    behavior: Behavior, reason: str,
+) -> dict[str, Any]:
+    """Return the refusal even if retaining it for recovery fails."""
+    verdict = {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": "[kyvvu] " + reason,
+    }}
+    try:
+        served.client.record(behavior.model_copy(update={
+            "action_id": str(uuid4()), "output": {"status": "blocked", "error": reason},
+            "properties": {**behavior.properties, "input_unverifiable": True},
+        }), _serve_context(cfg, served.task_id, event))
+    except Exception as exc:  # noqa: BLE001 - recording must not replace an input denial
+        print(f"[kyvvu] could not record the input denial: {exc}", file=sys.stderr)
+    if event.get("tool_use_id"):
+        _note_verdict(event["session_id"], served.task_id, event["tool_use_id"], verdict, config_dir)
+    return verdict
+
+
 def serve_pre_tool_use(
     event: dict[str, Any],
     cfg: config_mod.Config,
@@ -422,6 +454,20 @@ def serve_pre_tool_use(
     with _serve_call_lock(session_id):
         served = _served_session(session_id, cfg, config_dir, event)
         delivered = _delivered_verdict(session_id, tool_use_id, config_dir)
+        try:
+            # Bound full input before expensive template classification. The
+            # hook deadline must not expire before its refusal is retained.
+            limits.data_size(tool_input)
+        except MappingError as exc:
+            behavior = Behavior(
+                agent_id=cfg.agent_id or "", task_id=served.task_id, kind=ActionKind.step_unknown,
+                step_name=capture_step_name(tool_name or "tool"),
+                properties={"call_id": tool_use_id or uuid4().hex},
+            )
+            return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
+        if cfg.enforce and not native_approval.input_verifiable(event):
+            behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
+            return _input_denial(served, event, cfg, config_dir, behavior, UNVERIFIABLE_INPUT)
         if delivered is not None:
             # A redelivery of a PreToolUse already evaluated: the serve took
             # its action_id once, so the call keeps the verdict it got.
@@ -438,13 +484,15 @@ def serve_pre_tool_use(
         behavior = _stamp_subagent(behavior, session_id, transcript_path, config_dir)
         context = _serve_context(cfg, served.task_id, event)
         try:
-            result = served.client.evaluate(behavior, context, timeout=10.0)
+            result = evaluation.evaluate_behavior(served.client, behavior, context, timeout=10.0)
+        except MappingError as exc:
+            return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
         except ServeUnreachable:
             # A reused serve that had gone away: its respawned engine is
             # empty. Re-record the session's task and try the call once more.
             try:
                 _reprime_task(served, cfg, event)
-                result = served.client.evaluate(behavior, context, timeout=10.0)
+                result = evaluation.evaluate_behavior(served.client, behavior, context, timeout=10.0)
             except ServeError as exc:
                 raise _governance_failure(exc, session_id, config_dir) from exc
         except ServeError as exc:
@@ -461,7 +509,7 @@ def serve_pre_tool_use(
                 return verdict
             if not tool_use_id:
                 raise ServeGovernanceFailed("an approval requires a tool_use_id")
-            gate_result = served.client.evaluate(native_gate(behavior), context)
+            gate_result = evaluation.evaluate_behavior(served.client, native_gate(behavior), context)
             if gate_result.action == "block":
                 verdict = _verdict_response(cfg, gate_result, config_dir)
                 verdict["hookSpecificOutput"]["permissionDecision"] = "deny"

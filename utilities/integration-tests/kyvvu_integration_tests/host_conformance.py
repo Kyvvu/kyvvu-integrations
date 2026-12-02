@@ -5,6 +5,8 @@ No runtime verdict is substituted. Terminal aborts are observed at the host boun
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import asyncio
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -120,6 +122,30 @@ class Replay:
         self.stack.enter_context(patch.object(self.runner, "evaluate", observe))
         self.stack.enter_context(patch.object(self.runner, "record", completed))
         if self.client is not None:
+            step_evaluate = self.client.evaluate_step
+
+            def observe_guarded_step(behavior: Any, context: Any) -> Any:
+                before = len(self.observations)
+                try:
+                    return step_evaluate(behavior, context)
+                except engine.KyvvuBlockedError as blocked:
+                    # A refused declared identity is blocked and recorded before
+                    # policy preflight; it still has real host/engine evidence.
+                    if len(self.observations) == before:
+                        self.observations.append(Observation(wire(behavior), blocked.result.action.value, False))
+                    raise
+
+            self.stack.enter_context(patch.object(self.client, "evaluate_step", observe_guarded_step))
+            pending_evaluate = self.client.evaluate_pending_gate
+
+            def observe_question(behavior: Any, context: Any) -> Any:
+                before = len(self.observations)
+                result = pending_evaluate(behavior, context)
+                if len(self.observations) == before:
+                    self.observations.append(Observation(wire(behavior), result.action.value, False))
+                return result
+
+            self.stack.enter_context(patch.object(self.client, "evaluate_pending_gate", observe_question))
             context_factory = self.client.make_eval_context
 
             def context(agent_id: str, task_id: str) -> Any:
@@ -161,6 +187,8 @@ class Replay:
         tasks = {step["action"]["task_id"] for step in self.case["action_sequence"] if "action" in step}
         for task_id in tasks:
             if self.runner.is_task_open(task_id):
+                if self.client is not None:
+                    self.client.abandon_pending_gates(task_id)
                 self.runner.end_task(task_id, "agent")
         self.runner.flush()
         return ConformanceEvidence(self.observations, self.exported, self.platform_callers)
@@ -193,6 +221,7 @@ async def _decorated_sequence(replay: Replay) -> ConformanceEvidence:
     try:
         for step in replay.case["action_sequence"]:
             if "end_task" in step:
+                replay.client.abandon_pending_gates(step["end_task"])
                 replay.runner.end_task(step["end_task"], "agent")
                 replay.client._active_tasks.discard(step["end_task"])
                 continue
@@ -234,7 +263,9 @@ async def _decorated_sequence(replay: Replay) -> ConformanceEvidence:
             )(function)
             before = len(replay.observations)
             try:
-                with patch.object(import_module("kyvvu.core"), "uuid4", return_value=action["task_id"]):
+                identity = (patch.object(import_module("kyvvu.core"), "uuid4", return_value=action["task_id"])
+                            if action["kind"] == "task.start" else nullcontext())
+                with identity:
                     result = perform(**action.get("input", {}))
                 if step.get("pending"):
                     task = asyncio.create_task(result)
@@ -324,6 +355,7 @@ def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: 
         if index <= consumed:
             continue
         if "end_task" in step:
+            replay.client.abandon_pending_gates(step["end_task"])
             replay.runner.end_task(step["end_task"], "agent")
             replay.client._active_tasks.discard(step["end_task"])
             continue
@@ -340,7 +372,8 @@ def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: 
             consumed = end
             _callback_lifecycle(replay, handler, base_template, steps[index:end + 1], graph, pool, releases)
             continue
-        if kind == "step.gate" and not step.get("pending"):
+        if (kind == "step.gate" and not step.get("pending")
+                and replay.case["policy"].get("params", {}).get("bind") != "action"):
             # Native per-call approval and the protected callback must run in
             # the same resumed node's execution context.
             def remaining() -> None:
@@ -594,7 +627,22 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any], *,
     types = import_module("langgraph.types")
     memory = import_module("langgraph.checkpoint.memory")
 
+    named = replay.case["policy"].get("params", {}).get("bind") == "action"
+    intended = replay.client.start_gate(action["step_name"], properties=action.get("properties")) if named else None
+
     def approve(state: dict[str, Any]) -> dict[str, Any]:
+        if intended is not None:
+            # This fixture deliberately approves a named, possibly later call.
+            # The public split-phase gate API preserves that relation; the
+            # convenience approval() API instead identifies its next call.
+            for index, observed in enumerate(replay.observations):
+                if observed.intended.get("action_id") == intended.action_id:
+                    replay.observations[index] = replace(observed, body_executed=True)
+            answer = types.interrupt({
+                "name": action["step_name"], "approves": action.get("properties", {}).get("approves"),
+            })
+            replay.client.finish_gate(intended, answer)
+            return state
         before = len(replay.observations)
         try:
             handler.approval("Conformance human decision", name=action["step_name"])
@@ -615,8 +663,9 @@ def native_gate(replay: Replay, handler: Any, action: dict[str, Any], *,
     if not result.get("__interrupt__"):
         raise AssertionError("native approval did not interrupt the host")
     if not replay.current.get("pending"):
-        application.invoke(types.Command(resume=import_module("kyvvu_langchain").approval_answer(
-            result["__interrupt__"][0].value, action["output"]["decision"] == "pass")), config=config)
+        answer = action["output"]["decision"] == "pass"
+        application.invoke(types.Command(resume=answer if named else import_module("kyvvu_langchain").approval_answer(
+            result["__interrupt__"][0].value, answer)), config=config)
 
 
 def crew_applicability(steps: list[dict[str, Any]]) -> str | None:

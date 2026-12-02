@@ -147,21 +147,14 @@ Direct work inside tools and unsupported event families (including independent f
 
 Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
 
-For per-call approval, set `max_steps_since_gate: 1` in the
-`step_requires_gate` policy parameters, alongside `gate_kind: human` and the
-protected `target_kinds`. Without that bound, a passed gate satisfies later
-actions in the same task. The gate's `properties.approved_run_id` identifies the
-approved call's action ID; that property is audit evidence, while the history
-bound enforces per-call scope. The completed gate is recorded immediately before
-the approved action. Invoke the protected action directly after approval;
-request a fresh approval for each subsequent call. This binding relies on the approval being the step directly before its call
-in the task's history, so it holds only when approvals and their calls run one
-after another. With parallel branches (tasks run with `async_execution`),
-another branch's steps can come between them: a correctly approved call may then
-be blocked, and an answer to one approval is accepted by another approval with
-the same name, question and call. Until the engine can bind a gate to a specific
-action, keep approval-protected calls out of parallel branches and give each
-approval a distinct name.
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. CrewAI hook contexts keep approvals
+separate even when asynchronous tasks ask identical questions.
 
 For final-response blocks, only `listener.kickoff(crew)` raises CrewAI's
 `HookAborted` to the caller, with the original `KyvvuBlockedError` as its cause.
@@ -169,3 +162,7 @@ Direct `crew.kickoff()` collects completion-listener exceptions and can return
 the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
 exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
 returned answer. Completion-listener exceptions cannot change the direct kickoff return path.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.

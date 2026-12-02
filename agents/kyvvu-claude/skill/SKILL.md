@@ -31,6 +31,24 @@ release version; until publication it may not be available on PyPI.
 uv pip install kyvvu-claude==2.0.0
 ```
 
+## Check for other hooks first
+
+Claude Code runs matching `PreToolUse` hooks in parallel, and any of them may
+replace a tool call's input after Kyvvu has checked it; no hook sees the final
+input before the call runs. Under enforcement, Kyvvu therefore denies tool calls
+as unverifiable while any other `PreToolUse` or `PermissionRequest` handler is
+configured and its matcher can match the current tool, or while hook settings
+cannot be read. Nonmatching hooks do not prevent enforcement; unparseable
+matchers count as matching. Before setup, look for such handlers in the user,
+project and local settings, file-based managed settings, enabled/applicable
+plugin files and inline/mixed hook arrays, and skill/subagent frontmatter.
+Frontmatter definitions are conservatively considered active. Session
+`--settings`, unregistered `--plugin-dir` plugins, and server/MDM/registry managed
+settings are unsupported: the hook process cannot read or attest those sources.
+Do not combine them with enforcement.
+If any exist, tell the user that enforcement will deny tool calls until those
+handlers are removed, or that monitor mode only observes.
+
 ## Make the first local step block
 
 Run setup in the target project. Setup installs hooks; they forward events to a separate
@@ -83,3 +101,11 @@ committed settings. Do not copy the CLI credential file into an integration. Kee
 evaluation before the action body and propagate a block instead of catching it and
 continuing. The bundled manifest is a first enforcement check; review policies and host
 event coverage for the real project.
+
+Per-call human-gate policies should use `bind: action` and `gate_kind: human`.
+Claude native prompts remain unverified annotations and cannot establish a
+passed human policy gate. Because other `PreToolUse` hooks may replace arguments
+after Kyvvu's check and the host exposes no final-dispatch hook to re-check them,
+enforcement denies calls as unverifiable while such handlers are configured.
+Remove them to resume enforcement; repair hooks that point at an older Kyvvu
+installation with `kyvvu-claude setup --repair`.

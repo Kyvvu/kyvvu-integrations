@@ -183,7 +183,7 @@ except KyvvuBlockedError as exc:
 
 The caller decides what comes next:
 
-- **Give up on the task**: `kv.error_task(task_id)` records `task.error` and closes it, or `kv.end_task(task_id)` closes it normally. `error_task` on a task that is already closed raises.
+- **Give up on the task**: `kv.error_task(task_id)` records `task.error` and closes it, `kv.end_task(task_id)` after a hard denial records `task.error` and raises that denial. `error_task` on a task that is already closed raises.
 - **Get approval and retry in the same task**: record a `step.gate` (a decorated gate, or `kv.add_step(kind="step.gate", ...)`), then call the action again. The blocked attempt stays in the history but is ignored by `step_requires_gate` and `step_requires_predecessor`, and `step_directly_preceded_by` looks past it.
 - **Do nothing**: a task nobody closes is evicted by the stale-task sweeper after `KV_TASK_MAX_AGE_SECONDS`.
 
@@ -286,7 +286,20 @@ Undecorated functions, direct I/O inside a decorated body, and model internals h
 
 A block raises KyvvuBlockedError before the body runs. Warnings are logged and execution continues. A gate is an explicitly decorated function; it is not an automatic approval prompt.
 
-The decorator leaves task disposition to the caller. If application code or a
-host fallback catches `KyvvuBlockedError`, end that task with
-`kv.error_task(error=exc)` rather than `kv.end_task()`. A recovered return value does
-not turn the blocked action into a successful task.
+The decorator retains a hard policy denial even if application code or a
+host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+`kv.end_task()` instead records `task.error` and raises the retained denial.
+A gate-only refusal may still be resolved by approval and a retry.
+
+Kyvvu guarantees that the callable it directly wraps receives exactly the
+arguments Kyvvu evaluated. Input transformers inside that callable are part of
+the governed body. A declared `call_id` may be used only once per task; reuse
+denies the invocation. Calls without a declared ID receive a unique ID.
+
+When stacking input-transforming decorators, place Kyvvu innermost, next to the
+function body, so it checks the transformed arguments. For example,
+`@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known
+Pydantic validation wrapper in the opposite order. After a caught hard block,
+`kv.end_task()` records `task.error` and raises the retained denial.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.

@@ -135,7 +135,8 @@ def test_policy_blocked_gate_records_a_deny_decision(tmp_path: Path) -> None:
 
         with pytest.raises(KyvvuBlockedError):
             approve()
-        kv.end_task()
+        with pytest.raises(KyvvuBlockedError):
+            kv.end_task()
         assert kv.flush(timeout=5)
     finally:
         kv.runner.stop()

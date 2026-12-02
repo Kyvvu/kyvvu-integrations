@@ -24,7 +24,7 @@ def test_native_tool_approval_records_only_explicit_permission(listener_factory,
     completed_gates = []
     pending_gates = []
     record = kv.runner.record
-    evaluate = kv.runner.evaluate
+    evaluate = kv.runner._engine.evaluate
 
     def recorded(action, context=None):
         if action.kind.value == "step.gate":
@@ -37,7 +37,7 @@ def test_native_tool_approval_records_only_explicit_permission(listener_factory,
         return evaluate(action, context)
 
     monkeypatch.setattr(kv.runner, "record", recorded)
-    monkeypatch.setattr(kv.runner, "evaluate", evaluated)
+    monkeypatch.setattr(kv.runner._engine, "evaluate", evaluated)
 
     def approve(call):
         listener.approval(call, "Allow this deletion?", name="approve_deletion")

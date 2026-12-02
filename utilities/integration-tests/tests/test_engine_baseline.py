@@ -56,7 +56,7 @@ def test_unreleased_engine_label_is_in_published_status():
     from datetime import date
     from kyvvu_integration_tests.status import Result, render
 
-    result = Result('host', 'framework', False, 'abc (unreleased)', {step: [] for step in range(1, 12)})
+    result = Result('host', 'framework', False, 'abc (unreleased)', {step: [] for step in (*range(1, 12), 14, 15, 16)})
     assert 'Checked against engine abc (unreleased).' in render([result], date.today())
 
 

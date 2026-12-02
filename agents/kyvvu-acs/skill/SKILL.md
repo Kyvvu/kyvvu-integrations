@@ -83,3 +83,9 @@ committed settings. Do not copy the CLI credential file into an integration. Kee
 evaluation before the action body and propagate a block instead of catching it and
 continuing. The bundled manifest is a first enforcement check; review policies and host
 event coverage for the real project.
+
+For per-call approval use `step_requires_gate` with `gate_kind: human` and
+`bind: action`. Governed requests record their host request ID as
+`properties.call_id`; the matching human gate records `properties.approves`.
+The engine compares those values, so interleaved requests cannot borrow a gate.
+The host remains responsible for obtaining a human decision before execution.

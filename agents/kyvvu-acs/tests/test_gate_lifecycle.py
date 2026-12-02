@@ -59,6 +59,7 @@ def _manifest(tmp_path: Path, *, extra: list[dict[str, Any]] | None = None) -> P
     for policy in data["policies"]:
         if policy["name"] == CREDENTIAL_GATE:
             policy["params"].pop("max_steps_since_gate", None)
+            policy["params"].pop("bind", None)
     data["policies"].extend(extra or [])
     path = tmp_path / "manifest.yaml"
     path.write_text(yaml.safe_dump(data, sort_keys=False))
@@ -221,3 +222,24 @@ def test_incompatible_gate_policies_deny(tmp_path, requirements):
         denied = hooks.post('steps/toolCallRequest', _credential())
         assert denied['decision'] == 'deny', denied
         assert 'pass' not in _gate_decisions(hooks.trace())
+
+
+def test_bound_gate_approves_only_its_request(tmp_path):
+    data = yaml.safe_load(ACS_GUARDIAN_MANIFEST.read_text())
+    for policy in data['policies']:
+        if policy['name'] == CREDENTIAL_GATE:
+            policy['params'].pop('max_steps_since_gate', None)
+            policy['params']['bind'] = 'action'
+    manifest = tmp_path / 'bound.yaml'
+    manifest.write_text(yaml.safe_dump(data))
+    hooks = _hooks(manifest, tmp_path, ask=True)
+    with hooks.client:
+        request_id = _ask_credential(hooks)
+        hooks.post('steps/toolCallResult', _result(request_id))
+        assert hooks.post('steps/toolCallRequest', _credential())['decision'] == 'ask'
+        trace = hooks.trace()
+    approved = next(step for step in trace if step.get('action_id') == request_id + '.approved')
+    gate = next(step for step in trace if step.get('action_id') == request_id + '.gate')
+    assert approved['output']['exit_status'] == 'success'
+    assert gate['output']['decision'] == 'pass'
+    assert gate['properties']['approves'] == approved['properties']['call_id'] == request_id

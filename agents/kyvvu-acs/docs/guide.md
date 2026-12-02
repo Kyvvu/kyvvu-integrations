@@ -383,14 +383,12 @@ runs the tool without prompting anyone, and then sends a successful result,
 creates a passing gate. That is the same trust the Guardian places in every
 hook a harness signs, and ACS gives it no stronger signal.
 
-**How far an approval reaches is set by the policy, not by the Guardian.**
-`step_requires_gate` allows a step if any passing gate lies within its window,
-and a later `deny` gate does not withdraw an earlier pass. The Guardian cannot
-limit an approval to the one request it was asked for; the policy's
-`max_steps_since_gate` does. The bundled manifest's credential gate sets
-`max_steps_since_gate: 1`, so an approval covers exactly the access it was
-asked for and the next credential read asks again. Without it, one approval
-lets every later step that policy targets through for the rest of the task.
+For per-call approval, use `step_requires_gate` with `gate_kind: human` and
+`bind: action`, as in the bundled credential policy. Each action records the
+host request ID as `properties.call_id`; its approval gate records that ID as
+`properties.approves`. The engine checks equality even when requests interleave,
+so a different request requires its own approval. Without `bind: action`, a
+policy may intentionally allow task-wide gate reuse.
 
 ## Version support
 
@@ -482,7 +480,7 @@ the mechanism while preserving the effect: four destructive-shell patterns
 (`not(field_matches_regex)` on `properties.command`), an egress allowlist
 (`domain_allowlist`, a listed domain covering its subdomains), secret patterns
 that **deny** where AGT would redact, information-flow control
-(`tainted_path_block`), a credential gate (`step_requires_gate` with `max_steps_since_gate: 1`,
+(`tainted_path_block`), a credential gate (`step_requires_gate` with `bind: action`,
 so each credential read asks again) and per-task
 budgets (`usage_budget`, `execution_max_steps`). Regex over an opaque command
 string cannot catch quoting, env indirection or semantic equivalents; pair it
@@ -542,3 +540,11 @@ An agent that bypasses ACS hooks is invisible. The Guardian cannot inspect model
 Template mapping budget failures deny before action dispatch, including with `on_decision_failure=proceed`.
 
 Decision-eligible hooks can deny before execution. Audit-only hooks record completed effects and cannot undo them. Warnings are shown without denial; gate-only blocks ask when an approver is configured, and otherwise deny. ACS modify/defer are not emitted.
+
+For per-call approval use `step_requires_gate` with `gate_kind: human` and
+`bind: action`. Governed requests record their host request ID as
+`properties.call_id`; the matching human gate records `properties.approves`.
+The engine compares those values, so interleaved requests cannot borrow a gate.
+The host remains responsible for obtaining a human decision before execution.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.

@@ -48,9 +48,10 @@ description: |
   AGT rules that have no Kyvvu counterpart (confidence, content_hash, drift)
   are intentionally omitted and documented in the kyvvu-acs integration docs.
 
-  Behavioural policies are severity: critical (= block), matching AGT's
+  Safety policies are severity: critical (= block), matching AGT's
   fail-closed posture. Teams may downgrade individual policies to high
-  (= warn) for softer enforcement.
+  (= warn) for softer enforcement. The unclassified-step baseline warns
+  so template review does not block otherwise permitted events.
 
 version: "1.0.0"
 
@@ -278,13 +279,13 @@ policies:
     description: |
       AGT approval_escalate: any credential access (step.credential) must be
       preceded by a passing human approval gate (step.gate, properties.kind:
-      human) immediately before it. The window is one step, so an approval
-      covers exactly the access it was asked for, and the next one asks again.
+      human) bound to that access by matching properties.approves to its
+      properties.call_id. Another request asks for its own approval.
     rule_type: step_requires_gate
     params:
       target_kinds: ["step.credential"]
       gate_kind: human
-      max_steps_since_gate: 1
+      bind: action
     severity: critical
     enforcement_point: step_execution
   # ==========================================================================
@@ -315,4 +316,14 @@ policies:
       kind: step.exec
       max_steps: 50
     severity: critical
+    enforcement_point: step_execution
+  - name: Warn on unclassified steps
+    description: Unclassified events need template review; they remain allowed with a warning.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
     enforcement_point: step_execution

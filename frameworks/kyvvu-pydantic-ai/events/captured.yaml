@@ -84,6 +84,7 @@ cases:
       value: hello
     properties:
       tool_call_id: call-1
+      call_id: call-1
     output: null
 - id: success-run_finished
   event: run_finished
@@ -181,6 +182,7 @@ cases:
       value: hello
     properties:
       tool_call_id: call-1
+      call_id: call-1
     output: null
 - id: tool-failure-run_failed
   event: run_failed
@@ -276,6 +278,7 @@ cases:
     step_name: tool-approval
     properties:
       kind: human
+      approves: call-1
       tool_call_id: call-1
     output: null
 - id: approval-wrap_tool_execute
@@ -333,6 +336,7 @@ cases:
       value: hello
     properties:
       tool_call_id: call-1
+      call_id: call-1
     output: null
 - id: approval-wrap_model_request
   event: wrap_model_request

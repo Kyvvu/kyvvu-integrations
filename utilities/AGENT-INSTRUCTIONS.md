@@ -131,14 +131,28 @@ content. Do not read secrets or make external account calls to build fixtures.
     edge cases. Verify template replacement changes the mapper's returned
     action, including properties. Follow TDD for behaviour changes.
 
-    Author checklist (guidance pending a product decision, not additional required
-    shared-suite steps): test with real host objects that:
+    Required verification steps, declared in `tests/verification.yaml`, run with
+    real host objects for every framework and agent integration:
 
-    - The arguments the host passes to the body after Kyvvu's check are the ones
-      evaluated by that check.
-    - A native approval is bound to its call (`max_steps_since_gate: 1`).
-    - Host recovery cannot turn a hard block into success.
-    - Capture failure or oversize keeps the action's kind or fails closed.
+    - Step 14 (A): the arguments passed to the governed callable equal those
+      evaluated, or the call is blocked. For the decorator this is the callable
+      Kyvvu directly wraps; transformers inside it belong to the governed body.
+      Put Kyvvu innermost relative to input transformers. Include validators
+      and later input-changing hooks.
+    - Step 15 (B): under `step_requires_gate` with `bind: action` and
+      `gate_kind: human`, approval satisfies only the call named by
+      `properties.approves`, matching its non-empty `properties.call_id`.
+      Exercise parallel interleaving wherever the host supports parallelism.
+    - Step 16 (C): recovery of a hard block cannot produce a successful
+      `task.end`. Assert both the executed bodies and terminal trace; the
+      guarded host entry point must withhold a blocked action's result. Missing
+      native evidence leaves the integration contributed.
+    - Step 17 (D): compare small and oversized events (for example 1 MiB model
+      input/history or tool arguments) through real host objects. The large
+      event keeps the small event's kind, verb and classification, with copied
+      payload truncation marked in `properties.template_truncation`, or is
+      denied before its body runs. Check recorded payloads and executed bodies;
+      an allowed `step.unknown` fallback is not oversized-event evidence.
 
 15. Run `uv sync --all-packages --all-extras`. Packaging edits require
     `make lock`, `make lock-check` and `make version-check`. Run

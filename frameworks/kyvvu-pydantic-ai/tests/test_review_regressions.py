@@ -119,17 +119,15 @@ def test_oversized_metadata_classified_before_copying(tmp_path, metadata, blocke
     if metadata == 'parameters':
         agent.tool_plain(local_tool, description=value)
     try:
-        with patch.object(runner, 'evaluate', wraps=runner.evaluate) as evaluated:
-            if blocked:
-                with pytest.raises(KyvvuBlockedError):
-                    asyncio.run(agent.run('go'))
-            else:
-                assert asyncio.run(agent.run('go')).output == 'done'
-        action = next(c.args[0] for c in evaluated.call_args_list if c.args[0].kind.value == 'step.model')
+        with patch.object(KyvvuCapability, '_submit', autospec=True,
+                          side_effect=KyvvuCapability._submit) as submitted:
+            with pytest.raises(limits.BudgetError):
+                asyncio.run(agent.run('go'))
+        action = next(c.args[1] for c in submitted.call_args_list if c.args[1].kind.value == 'step.model')
         assert action.properties['classification'] == 'forbidden'
         assert action.properties['template_truncation']
         assert limits.data_size(action.input) < 65_536
-        assert entered == ([] if blocked else [value])
+        assert entered == []
     finally:
         runner.stop()
 

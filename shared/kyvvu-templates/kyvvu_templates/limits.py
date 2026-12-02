@@ -49,6 +49,17 @@ def mapping_errors() -> Iterator[None]:
         raise MappingError(f"{type(exc).__name__}: {exc}") from exc
 
 
+def require_policy_payload(input_data: Any, properties: dict[str, Any]) -> None:
+    """Authorize full payloads only; truncated trace copies are not policy inputs.
+
+    Policy payloads share the mapping output budget. A marker means mapping
+    already discarded data, even when the remaining copy fits that budget.
+    """
+    if properties.get('template_truncation'):
+        raise BudgetError('Full policy payload exceeds the evaluation budget')
+    data_size({'input': input_data, 'properties': properties})
+
+
 def check_size(size: int, maximum: int = MAX_OUTPUT) -> None:
     if size > maximum:
         raise BudgetError('Template size budget exceeded')
