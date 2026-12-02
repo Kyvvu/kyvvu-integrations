@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import shutil
+import sysconfig
 import sys
 from pathlib import Path
 from typing import Any
@@ -133,3 +136,53 @@ def refresh(event: dict[str, Any], root: Path) -> bool:
 def available(event: dict[str, Any], root: Path) -> bool:
     """Only default permission mode with inspected settings can ask."""
     return event.get('permission_mode') == 'default' and refresh(event, root)
+
+
+def _installed_pre_tool_handler(handler: dict[str, Any]) -> bool:
+    """Only the current installed console script can attest our input check.
+
+    Uninstall's basename recognition is intentionally insufficient here: a
+    foreign executable can share the filename or use a retired hook spelling.
+    """
+    if handler.get("type") != "command":
+        return False
+    command = handler.get("command")
+    if not isinstance(command, str):
+        return False
+    argv = shlex.split(command)
+    if not argv or len(argv) > 2 or len(argv) == 2 and argv[1] != "PreToolUse":
+        return False
+    if command != shlex.join(argv):
+        return False  # require literal shell arguments, without expansion or extra syntax
+    executable = shutil.which(argv[0])
+    installed = Path(sysconfig.get_path("scripts")) / "kyvvu-claude-hook"
+    return executable is not None and Path(executable).samefile(installed)
+
+
+def input_verifiable(event: dict[str, Any]) -> bool:
+    """Foreign pre/permission hooks can replace input after our evaluation.
+
+    Inspect every discovered source on each call, including redeliveries. All
+    foreign handlers are treated as potential writers, irrespective of matcher
+    or handler type: their future output cannot be inferred from configuration.
+    """
+    try:
+        cwd = Path(event.get("cwd") or Path.cwd())
+        user_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
+        for path in _settings_paths(cwd, user_dir):
+            try:
+                settings = json.loads(path.read_text())
+            except FileNotFoundError:
+                continue
+            hooks = settings.get("hooks", {})
+            if path.name == "plugin.json" and isinstance(hooks, (str, list)):
+                continue
+            if hooks.get("PermissionRequest"):
+                return False
+            for matcher in hooks.get("PreToolUse", []):
+                for handler in matcher["hooks"]:
+                    if not _installed_pre_tool_handler(handler):
+                        return False
+        return True
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return False

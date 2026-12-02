@@ -5,7 +5,7 @@ from threading import Thread
 
 
 class Provider:
-    def __init__(self, command):
+    def __init__(self, command, *, repeat=False):
         owner = self
         self.requests = 0
 
@@ -16,14 +16,17 @@ class Provider:
             def do_POST(self):
                 data = json.loads(self.rfile.read(int(self.headers['content-length'])))
                 owner.requests += 1
-                used = any(isinstance(m.get('content'), list) and any(
+                results = sum(isinstance(m.get('content'), list) and sum(
                     p.get('type') == 'tool_result' for p in m['content']
                 ) for m in data.get('messages', []))
-                part = {'type': 'text', 'text': 'recovered'} if used else {
-                    'type': 'tool_use', 'id': 'native-call', 'name': 'Bash', 'input': {'command': command},
-                }
+                used = results >= (3 if repeat else 1)
+                ids = ['parallel-left', 'parallel-right'] if repeat and results else ['native-call']
+                parts = [{'type': 'text', 'text': 'recovered'}] if used else [
+                    {'type': 'tool_use', 'id': call_id, 'name': 'Bash', 'input': {'command': command}}
+                    for call_id in ids
+                ]
                 message = {'id': 'native-message', 'type': 'message', 'role': 'assistant', 'model': data['model'],
-                           'content': [part], 'stop_reason': 'end_turn' if used else 'tool_use', 'stop_sequence': None,
+                           'content': parts, 'stop_reason': 'end_turn' if used else 'tool_use', 'stop_sequence': None,
                            'usage': {'input_tokens': 10, 'output_tokens': 10}}
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream' if data.get('stream') else 'application/json')
@@ -39,13 +42,14 @@ class Provider:
                 emit('message_start', {'type': 'message_start', 'message': {
                     **message, 'content': [], 'stop_reason': None,
                 }})
-                empty = {**part, **({'input': {}} if not used else {'text': ''})}
-                emit('content_block_start', {'type': 'content_block_start', 'index': 0, 'content_block': empty})
-                delta = {'type': 'text_delta', 'text': part['text']} if used else {
-                    'type': 'input_json_delta', 'partial_json': json.dumps(part['input']),
-                }
-                emit('content_block_delta', {'type': 'content_block_delta', 'index': 0, 'delta': delta})
-                emit('content_block_stop', {'type': 'content_block_stop', 'index': 0})
+                for index, part in enumerate(parts):
+                    empty = {**part, **({'input': {}} if not used else {'text': ''})}
+                    emit('content_block_start', {'type': 'content_block_start', 'index': index, 'content_block': empty})
+                    delta = {'type': 'text_delta', 'text': part['text']} if used else {
+                        'type': 'input_json_delta', 'partial_json': json.dumps(part['input']),
+                    }
+                    emit('content_block_delta', {'type': 'content_block_delta', 'index': index, 'delta': delta})
+                    emit('content_block_stop', {'type': 'content_block_stop', 'index': index})
                 emit('message_delta', {'type': 'message_delta', 'delta': {
                     'stop_reason': message['stop_reason'], 'stop_sequence': None,
                 }, 'usage': {'output_tokens': 10}})

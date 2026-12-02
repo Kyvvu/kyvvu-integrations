@@ -1,7 +1,7 @@
 # kyvvu-claude
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../STATUS.md)).
+Status: **verified** ([suite results](../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 The `kind` field identifies the AAG action: `task.*` marks task boundaries,
@@ -266,6 +266,35 @@ kyvvu-claude governs Claude Code on macOS and Linux. It works with every Claude 
 - **Tool blocks deny the tool call but do not stop the session** — Claude Code continues reasoning and may try alternatives. This is consistent with how Claude Code handles permission denials.
 - **LLM calls are observed, not blocked** — read from the session transcript (model name, token usage), so no policy can intercept one before inference.
 - **LLM call capture may miss very short sessions** — the transcript is written asynchronously by Claude Code; in sessions under ~10 seconds, LLM calls may not appear in the trace.
+
+### Input and approval enforcement contract
+
+Matching [PreToolUse hooks run in parallel](https://code.claude.com/docs/en/hooks#configuration),
+and [updatedInput replaces the entire input](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+Enforcement therefore denies calls as **unverifiable** when any foreign
+`PreToolUse` or `PermissionRequest` handler is discovered, or hook settings
+cannot be inspected. All foreign handlers are potential input writers, even
+when their matcher names another tool; Kyvvu does not predict their output.
+The check runs on every call and redelivery across user, project, repository
+and main-checkout settings, enterprise managed settings and drop-ins, and
+discoverable plugin hook files. Remove foreign handlers to resume enforcement.
+Only the current installed Kyvvu hook executable is trusted; a matching filename
+is insufficient. Repair hooks pointing at older installations with
+`kyvvu-claude setup --repair`. Monitor mode observes only.
+
+This contract assumes trusted, stable hook configuration and the installed
+Kyvvu executable. Inline/alternate CLI settings, programmatically injected hooks, runtime
+skill/agent hooks and mods that are absent from those discoverable files cannot
+be attested: do not combine them with enforcement. Settings inspection cannot
+prevent a concurrent configuration writer. There is no documented final-dispatch command
+hook for this integration or guaranteed last writer. `PermissionRequest` is conditional and can
+itself replace input; [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse)
+sees the executed input only after effects have occurred.
+
+Native permission responses are never authenticated Kyvvu approvals. An offered
+ask and any subsequent execution produce `agent_native_unverified` annotations
+without `output.decision`; they cannot satisfy a human gate, including
+`bind: action`. There is no separate Kyvvu approval API in this package.
 
 ## Uninstalling
 

@@ -1,7 +1,7 @@
 # Claude Code
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../../STATUS.md)).
+Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 The `kind` field identifies the AAG action: `task.*` marks task boundaries,
@@ -418,8 +418,32 @@ Model internals and actions that do not trigger installed hooks cannot be inspec
 
 Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, enterprise managed settings and drop-ins, discoverable plugin hooks); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Post-action hooks cannot undo completed effects.
 
-A later `PreToolUse` hook may replace tool inputs after Kyvvu evaluates them.
-Claude Code exposes no hook at final tool dispatch for a second check, so
-those replacements are outside this integration's enforcement boundary.
+Matching [PreToolUse hooks run in parallel](https://code.claude.com/docs/en/hooks#configuration),
+and [updatedInput replaces the entire input](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+Enforcement therefore denies calls as **unverifiable** when any foreign
+`PreToolUse` or `PermissionRequest` handler is discovered, or hook settings
+cannot be inspected. All foreign handlers are potential input writers, even
+when their matcher names another tool; Kyvvu does not predict their output.
+The check runs on every call and redelivery across user, project, repository
+and main-checkout settings, enterprise managed settings and drop-ins, and
+discoverable plugin hook files. Remove foreign handlers to resume enforcement.
+Only the current installed Kyvvu hook executable is trusted; a matching filename
+is insufficient. Repair hooks pointing at older installations with
+`kyvvu-claude setup --repair`. Monitor mode observes only.
+
+This contract assumes trusted, stable hook configuration and the installed
+Kyvvu executable. Inline/alternate CLI settings, programmatically injected hooks, runtime
+skill/agent hooks and mods that are absent from those discoverable files cannot
+be attested: do not combine them with enforcement. Settings inspection cannot
+prevent a concurrent configuration writer. There is no documented final-dispatch command
+hook for this integration or guaranteed last writer. `PermissionRequest` is conditional and can
+itself replace input; [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse)
+sees the executed input only after effects have occurred.
+
+Native permission responses are never authenticated Kyvvu approvals. An offered
+ask and any subsequent execution produce `agent_native_unverified` annotations
+without `output.decision`; they cannot satisfy a human gate, including
+`bind: action`. There is no separate Kyvvu approval API in this package.
+
 A hard policy denial is retained by the session sidecar: even if Claude
 recovers and finishes its response, session closure records `task.error`.

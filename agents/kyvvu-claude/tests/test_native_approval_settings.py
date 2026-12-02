@@ -51,8 +51,9 @@ def test_unreadable_settings_cannot_prove_human_approval(tmp_path, monkeypatch):
     assert not native_approval.available(event, tmp_path)
 
 
+@pytest.mark.parametrize("hook_event", ["PreToolUse", "PermissionRequest"])
 @pytest.mark.parametrize('scope', ['managed', 'dropin', 'repo', 'main', 'plugin', 'plugin_custom'])
-def test_additional_hook_sources_deny_ask(tmp_path, monkeypatch, scope):
+def test_additional_hook_sources_deny_ask(tmp_path, monkeypatch, scope, hook_event):
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     managed = tmp_path / 'managed'
     monkeypatch.setattr(native_approval, '_managed_directory', lambda: managed)
@@ -89,10 +90,13 @@ def test_additional_hook_sources_deny_ask(tmp_path, monkeypatch, scope):
     settings.write_text('{}')
     event = {'session_id': 'session', 'cwd': str(project / 'nested'), 'permission_mode': 'default'}
     assert native_approval.available(event, tmp_path)
-    settings.write_text(json.dumps({'hooks': {'PermissionRequest': [
+    assert native_approval.input_verifiable(event)
+    settings.write_text(json.dumps({'hooks': {hook_event: [
         {'hooks': [{'type': 'command', 'command': 'yes'}]}
     ]}}))
-    assert not native_approval.available(event, tmp_path)
+    assert not native_approval.input_verifiable(event)
+    if hook_event == "PermissionRequest":
+        assert not native_approval.available(event, tmp_path)
     if scope == 'plugin_custom':
         settings.unlink()
         assert not native_approval.available(event, tmp_path)

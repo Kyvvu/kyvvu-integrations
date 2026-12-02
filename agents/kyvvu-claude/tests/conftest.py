@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,6 +15,15 @@ import pytest
 from kyvvu_claude import session_log
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+
+@pytest.fixture(autouse=True)
+def _isolate_host_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Host-hook inspection must not depend on the developer's hook config."""
+    # Nested native suites still need the exact engine source in uv's cache.
+    monkeypatch.setenv("UV_CACHE_DIR", os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
 @pytest.fixture(autouse=True)

@@ -25,10 +25,8 @@ steps:
 
   14:
   - tests/native_enforcement.py::test_final_arguments
+  - tests/native_enforcement.py::test_allowed_input_executes
+  15:
+  - tests/native_enforcement.py::test_native_ask_never_passes_action_gate
   16:
   - tests/native_enforcement.py::test_hard_block_survives_recovery
-
-missing_evidence:
-  15: >-
-    Native prompts produce unverified annotations, not authenticated passed-human gates.
-    No real host acceptance driver proves approval-to-call isolation under bind: action.
