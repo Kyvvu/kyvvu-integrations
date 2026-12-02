@@ -49,8 +49,14 @@ def interpolate(template_str: str, context: dict[str, Any]) -> str:
     Returns:
         Fully interpolated string.
     """
+    with limits.event_budget(context=context):
+        return str(limits.current().result(_interpolate(template_str, context)))
+
+
+def _interpolate(template_str: str, context: dict[str, Any]) -> str:
+    limits.current().result(template_str)
     if "{{" not in template_str:
-        limits.check_size(len(template_str))
+        limits.current().check_allocation(len(template_str))
         return template_str
     parts: list[str] = []
     start = size = 0
@@ -58,10 +64,10 @@ def interpolate(template_str: str, context: dict[str, Any]) -> str:
         literal = template_str[start:match.start()]
         replacement = _resolve((match.group(1) or "").strip(), context)
         size += len(literal) + len(replacement)
-        limits.check_size(size)
+        limits.current().allocate(len(literal) + len(replacement))
         parts.extend((literal, replacement))
         start = match.end()
-    limits.check_size(size + len(template_str) - start)
+    limits.current().check_allocation(size + len(template_str) - start)
     parts.append(template_str[start:])
     return "".join(parts)
 
@@ -83,6 +89,13 @@ def interpolate_dict(
     Returns:
         New dict with all string values interpolated.
     """
+    with limits.event_budget(context=context):
+        return _interpolate_dict(d, context, typed_expressions=typed_expressions)
+
+
+def _interpolate_dict(
+    d: dict[str, Any], context: dict[str, Any], *, typed_expressions: bool,
+) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in d.items():
         if typed_expressions and isinstance(v, dict) and "$expr" in v:
@@ -136,7 +149,7 @@ def _resolve(expr: str, context: dict[str, Any]) -> str:
         expr = path.strip()
 
     val = _dotget(context, expr)
-    return str(val) if val is not None else fallback
+    return limits.stringify(val) if val is not None else fallback
 
 
 def _dotget(context: dict[str, Any], dotpath: str) -> Any:

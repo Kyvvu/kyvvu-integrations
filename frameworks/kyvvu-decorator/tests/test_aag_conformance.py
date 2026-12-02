@@ -659,3 +659,30 @@ def test_exported_task_boundaries_carry_agent_context_without_redundant_task_fie
                 "risk_classification": "minimal",
                 "environment": "production",
             }
+
+
+@pytest.mark.parametrize('mode', ['full', 'metadata_only'])
+def test_oversized_payload_and_provenance_obey_export_privacy(mode):
+    kv, sink = _client(mode)
+    value = 'private-payload-' * 100_000
+
+    @kv.step(kind='step.exec')
+    def execute(value):
+        return len(value)
+
+    try:
+        kv.start_task(task_id='oversize-privacy')
+        assert execute(value) == len(value)
+        kv.end_task()
+        assert kv.runner.flush()
+        steps = [step for batch in sink.batches for step in batch.steps]
+        step = next(s for s in steps if s['kind'] == 'step.exec')
+        if mode == 'full':
+            assert len(step['input']['value']) < 65_536
+            assert step['input']['value'].startswith('private-payload-')
+            assert step['properties']['template_truncation']
+        else:
+            assert 'private-payload-' not in str(step)
+            assert 'template_truncation' not in step.get('properties', {})
+    finally:
+        kv.runner.stop()

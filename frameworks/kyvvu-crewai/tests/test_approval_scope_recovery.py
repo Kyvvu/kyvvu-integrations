@@ -87,3 +87,48 @@ def test_direct_kickoff_collects_final_block_but_wrapper_raises(listener_factory
         assert listener.blocked_exception is not None
     finally:
         kv.runner.stop()
+
+
+@pytest.mark.parametrize('exhausted', [False, True, 'invalid'])
+def test_native_tool_mapping_budget_and_copied_payload(listener_factory, monkeypatch, exhausted, caplog):
+    from unittest.mock import patch
+    from kyvvu_templates import limits
+
+    kv = Kyvvu(agent_id='mapping', api_key='', log_location='none', policies=[])
+    crew, bodies = _tool_crew()
+    listener_factory(kv)
+    structured = crew.agents[0].tools[0].to_structured_tool()
+    try:
+        crewai_event_bus.emit(crew, CrewKickoffStartedEvent(crew_name='mapping', inputs={}))
+        assert crewai_event_bus.flush(timeout=10)
+        call = ToolCallHookContext(tool_name='delete_record', tool_input={'record': 'x' * 1_048_576},
+                                   tool=structured, agent=crew.agents[0], task=crew.tasks[0], crew=crew)
+        if exhausted:
+            if exhausted == 'invalid':
+                from kyvvu_templates import BehaviorTemplate
+                original = BehaviorTemplate.match
+                def match(template, context, **kwargs):
+                    template = template.overlay({'format_version': 2, 'context': {
+                        'invalid': {'$expr': 'int("echo unsafe")'},
+                    }, 'rules': []})
+                    return original(template, context, **kwargs)
+                monkeypatch.setattr(BehaviorTemplate, 'match', match)
+            else:
+                monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
+                monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+            refusal = run_before_tool_call_hooks(call)
+            assert refusal
+            assert bodies == []
+            assert run_before_tool_call_hooks(call)
+            assert ('invalid literal' if exhausted == 'invalid' else 'mapping failed') in caplog.text
+        else:
+            with patch.object(kv.runner, 'evaluate', wraps=kv.runner.evaluate) as evaluated:
+                assert not run_before_tool_call_hooks(call)
+            action = next(c.args[0] for c in evaluated.call_args_list if c.args[0].kind.value == 'step.resource')
+            assert limits.data_size(action.input) < 65_536
+            assert action.properties['template_truncation']
+            call.tool_result = structured.invoke(call.tool_input)
+            run_after_tool_call_hooks(call)
+            assert bodies == ['x' * 1_048_576]
+    finally:
+        kv.runner.stop()

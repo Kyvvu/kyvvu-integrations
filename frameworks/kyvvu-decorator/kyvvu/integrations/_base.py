@@ -393,8 +393,11 @@ class FrameworkAdapter:
 
         # Everything below is captured from the framework: coerce to I-JSON
         # so an unrepresentable value never fails the host's callback.
-        properties = to_ijson_capture(self.build_properties(matched, context, step_run_id))
-        input_data = capture_dict(input_data)
+        matched = BehaviorTemplate.copy_payload({
+            **matched, "properties": self.build_properties(matched, context, step_run_id),
+        }, input_data)
+        properties = to_ijson_capture(matched.get("properties") or {})
+        input_data = capture_dict(matched.get("input"))
 
         if context.get("event") in ("on_tool_start", "tool_usage_started"):
             tool_name = str(context.get("name") or "tool")
