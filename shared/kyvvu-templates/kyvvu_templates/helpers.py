@@ -54,6 +54,7 @@ def interpolate(template_str: str, context: dict[str, Any]) -> str:
 
 
 def _interpolate(template_str: str, context: dict[str, Any]) -> str:
+    limits.current().result(template_str)
     if "{{" not in template_str:
         limits.current().check_allocation(len(template_str))
         return template_str
@@ -63,7 +64,7 @@ def _interpolate(template_str: str, context: dict[str, Any]) -> str:
         literal = template_str[start:match.start()]
         replacement = _resolve((match.group(1) or "").strip(), context)
         size += len(literal) + len(replacement)
-        limits.current().check_allocation(size)
+        limits.current().allocate(len(literal) + len(replacement))
         parts.extend((literal, replacement))
         start = match.end()
     limits.current().check_allocation(size + len(template_str) - start)
@@ -148,7 +149,7 @@ def _resolve(expr: str, context: dict[str, Any]) -> str:
         expr = path.strip()
 
     val = _dotget(context, expr)
-    return str(val) if val is not None else fallback
+    return limits.stringify(val) if val is not None else fallback
 
 
 def _dotget(context: dict[str, Any], dotpath: str) -> Any:

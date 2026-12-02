@@ -130,7 +130,7 @@ def test_oversized_provider_output_settles_authorised_action(size):
 
 
 @pytest.mark.parametrize('target', ['model', 'tool'])
-@pytest.mark.parametrize('failure', ['unmatched', 'expression_budget'])
+@pytest.mark.parametrize('failure', ['unmatched', 'expression_budget', 'invalid'])
 def test_mapping_failure_blocks_dispatch(tmp_path, target, failure, monkeypatch):
     from kyvvu_templates import limits
     if failure == "expression_budget":
@@ -143,6 +143,8 @@ def test_mapping_failure_blocks_dispatch(tmp_path, target, failure, monkeypatch)
     rule = next(r for r in data['rules'] if r['id'] == ('model-request' if target == 'model' else 'tool-execute'))
     if failure == 'unmatched':
         rule['match']['event'] = 'never'
+    elif failure == 'invalid':
+        rule['behavior']['input'] = {'$expr': 'int("echo unsafe")'}
     else:
         rule['behavior']['input'] = {'$expr': "[a for a in 'abcdefghijklmnopqrstuvwxyz' for b in 'abcdefghijklmnopqrstuvwxyz' for c in 'abcdefghijklmnopqrstuvwxyz']"}
     path = tmp_path / 'template.yaml'
@@ -163,7 +165,8 @@ def test_mapping_failure_blocks_dispatch(tmp_path, target, failure, monkeypatch)
         return 'done'
 
     try:
-        reason = r'capture failed \(BudgetError\)' if failure == 'expression_budget' else 'template did not map'
+        reason = {'expression_budget': r'capture failed \(BudgetError\)', 'invalid': r'capture failed \(ValueError\)',
+                  'unmatched': 'template did not map'}[failure]
         with pytest.raises(RuntimeError, match=reason):
             asyncio.run(agent.run('go'))
         assert called == ([] if target == 'model' else [True])

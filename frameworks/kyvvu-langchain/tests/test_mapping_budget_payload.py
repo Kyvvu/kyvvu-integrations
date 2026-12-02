@@ -10,7 +10,7 @@ from langchain_core.runnables import RunnableLambda
 from kyvvu_langchain import KyvvuLangChainHandler
 
 
-@pytest.mark.parametrize('exhausted', [False, True])
+@pytest.mark.parametrize('exhausted', [False, True, 'invalid'])
 def test_native_tool_mapping_boundary(monkeypatch, exhausted):
     kv = Kyvvu(agent_id='agent', api_key='', policies=[], log_location='none')
     runner = MagicMock()
@@ -26,7 +26,16 @@ def test_native_tool_mapping_boundary(monkeypatch, exhausted):
         return str(len(value))
 
     def dispatch(value, config):
-        if exhausted:
+        if exhausted == 'invalid':
+            from kyvvu_templates import BehaviorTemplate
+            original = BehaviorTemplate.match
+            def match(template, context, **kwargs):
+                template = template.overlay({'format_version': 2, 'context': {
+                    'invalid': {'$expr': 'int("echo unsafe")'},
+                }, 'rules': []})
+                return original(template, context, **kwargs)
+            monkeypatch.setattr(BehaviorTemplate, 'match', match)
+        elif exhausted:
             monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
             monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
         return local_tool.invoke(value, config=config)
@@ -34,7 +43,7 @@ def test_native_tool_mapping_boundary(monkeypatch, exhausted):
     governed = RunnableLambda(dispatch)
 
     if exhausted:
-        with pytest.raises(limits.BudgetError):
+        with pytest.raises(ValueError, match='invalid literal' if exhausted == 'invalid' else 'budget'):
             governed.invoke({'value': 'x' * 1_048_576}, config={'callbacks': [handler]})
         assert executed == []
     else:

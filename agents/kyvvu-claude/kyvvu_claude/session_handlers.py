@@ -9,7 +9,7 @@ single resident runner and client before dispatching any event.
 
 from __future__ import annotations
 
-from kyvvu_templates.limits import BudgetError
+from kyvvu_templates.limits import MappingError
 
 import json
 import os
@@ -704,7 +704,7 @@ def _evaluate_headless_effect(
             agent_allowed_tools=declared_tools(cfg),
         )
         _result, verdict = evaluation.evaluate_tool_call(runner, behavior, context, enforce=cfg.enforce)
-    except BudgetError:
+    except MappingError:
         raise
     except Exception as exc:  # noqa: BLE001 -- one failed evaluation is the governed verdict
         # ``enforce`` decides, as it does for every unenforced call: a governed
@@ -1564,7 +1564,7 @@ def handle_hook(
 
         return result
 
-    except BudgetError as exc:
+    except MappingError as exc:
         print(f"[kyvvu] mapping failed: {exc}", file=sys.stderr)
         if hook_name == "PreToolUse":
             return _failure_deny("template mapping failed.")

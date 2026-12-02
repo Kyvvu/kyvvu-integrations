@@ -94,6 +94,12 @@ The available functions are:
 - `truncate(value, max_length=2000)` bounds strings with the original-length
   marker and leaves other values intact.
 
+`set(values)` and set literals deduplicate in insertion order and return lists,
+so iteration and work counts are independent of the process hash seed. Dictionary
+views are materialized and charged. Membership scans, sorting comparisons,
+string expansion and numeric conversions spend the same event work budget;
+exhaustion stops mapping before dispatch.
+
 Read-only data methods are allowed: dict `get/keys/values/items`; string
 `lower/upper/strip/rstrip/split/rsplit/rpartition/startswith/endswith/`
 `removeprefix/removesuffix/join/replace`. Calls cannot mutate captured values.

@@ -5,7 +5,8 @@ An event owns its counters; nested rendering shares them through a ContextVar.
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
+import logging
+from collections.abc import ItemsView, Iterator, KeysView, ValuesView
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -27,8 +28,24 @@ WORK_PER_BYTE = 1024
 ALLOCATION_PER_BYTE = 256
 
 
-class BudgetError(ValueError):
+class MappingError(ValueError):
+    """An event could not be mapped; governed dispatch must stop."""
+
+
+class BudgetError(MappingError):
     """Mapping cannot continue within its resource budget."""
+
+
+@contextmanager
+def mapping_errors() -> Iterator[None]:
+    """Keep mapper faults distinct from policy/platform unavailability."""
+    try:
+        yield
+    except MappingError:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Template mapping failed: %s: %s", type(exc).__name__, exc)
+        raise MappingError(f"{type(exc).__name__}: {exc}") from exc
 
 
 def check_size(size: int, maximum: int = MAX_OUTPUT) -> None:
@@ -45,9 +62,10 @@ def data_size(value: Any, maximum: int = MAX_OUTPUT) -> int:
         nonlocal size
         if depth > MAX_DEPTH:
             raise BudgetError('Template data depth budget exceeded')
-        size += 1 + (len(item.encode("utf-8", errors="surrogatepass")) if isinstance(item, str) else 0)
+        size += 1 + (len(item.encode("utf-8", errors="surrogatepass")) if isinstance(item, str)
+                     else (item.bit_length() + 7) // 8 if isinstance(item, int) else 0)
         check_size(size, maximum)
-        if isinstance(item, (dict, list, tuple, set)):
+        if isinstance(item, (dict, list, tuple, set, KeysView, ValuesView, ItemsView)):
             if id(item) in active:
                 raise BudgetError('Template data cycle rejected')
             active.add(id(item))
@@ -115,6 +133,28 @@ def current() -> Budget:
     if budget is None:
         raise RuntimeError('Expression evaluation requires an event budget')
     return budget
+
+
+def stringify(value: Any = "") -> str:
+    """Charge representation expansion and decimal conversion before str()."""
+    budget = current()
+
+    def charge(item: Any) -> None:
+        if isinstance(item, int):
+            budget.allocate(max(1, item.bit_length()) ** 2)
+        elif isinstance(item, dict):
+            for key, child in item.items():
+                charge(key)
+                charge(child)
+        elif isinstance(item, (list, tuple, set)):
+            for child in item:
+                charge(child)
+
+    # Bounds depth/cycles before recursion. Escaping and punctuation expand
+    # JSON-like representations by a constant factor.
+    budget.allocate(8 * data_size(value, budget.allocation_limit))
+    charge(value)
+    return str(value)
 
 
 @contextmanager

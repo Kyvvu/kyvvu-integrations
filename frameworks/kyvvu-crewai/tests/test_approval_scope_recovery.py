@@ -89,7 +89,7 @@ def test_direct_kickoff_collects_final_block_but_wrapper_raises(listener_factory
         kv.runner.stop()
 
 
-@pytest.mark.parametrize('exhausted', [False, True])
+@pytest.mark.parametrize('exhausted', [False, True, 'invalid'])
 def test_native_tool_mapping_budget_and_copied_payload(listener_factory, monkeypatch, exhausted, caplog):
     from unittest.mock import patch
     from kyvvu_templates import limits
@@ -104,13 +104,23 @@ def test_native_tool_mapping_budget_and_copied_payload(listener_factory, monkeyp
         call = ToolCallHookContext(tool_name='delete_record', tool_input={'record': 'x' * 1_048_576},
                                    tool=structured, agent=crew.agents[0], task=crew.tasks[0], crew=crew)
         if exhausted:
-            monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
-            monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+            if exhausted == 'invalid':
+                from kyvvu_templates import BehaviorTemplate
+                original = BehaviorTemplate.match
+                def match(template, context, **kwargs):
+                    template = template.overlay({'format_version': 2, 'context': {
+                        'invalid': {'$expr': 'int("echo unsafe")'},
+                    }, 'rules': []})
+                    return original(template, context, **kwargs)
+                monkeypatch.setattr(BehaviorTemplate, 'match', match)
+            else:
+                monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
+                monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
             refusal = run_before_tool_call_hooks(call)
             assert refusal
             assert bodies == []
             assert run_before_tool_call_hooks(call)
-            assert 'mapping failed' in caplog.text
+            assert ('invalid literal' if exhausted == 'invalid' else 'mapping failed') in caplog.text
         else:
             with patch.object(kv.runner, 'evaluate', wraps=kv.runner.evaluate) as evaluated:
                 assert not run_before_tool_call_hooks(call)

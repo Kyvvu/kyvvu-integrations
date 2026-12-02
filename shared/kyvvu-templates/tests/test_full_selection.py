@@ -138,3 +138,20 @@ def test_native_collection_views_charge_the_values_they_scan():
     context = {'mapping': {'x' * 1000 + str(i): 1 for i in range(20)}, 'items': list(range(5000))}
     with pytest.raises(limits.BudgetError):
         template.match(context)
+
+
+@pytest.mark.parametrize('path', TEMPLATES, ids=lambda p: p.stem)
+def test_all_captured_classifications_survive_padding(path):
+    template = BehaviorTemplate.from_path(path)
+    cases = yaml.safe_load((path.parents[2] / 'events/captured.yaml').read_text())['cases']
+
+    def classification(result):
+        if result is None:
+            return None
+        data = (result.get('properties') or {}).get('data') or {}
+        return result.get('kind'), result.get('verb'), data.get('classification')
+
+    for case in cases:
+        raw = case['context']
+        large = {**{f'padding{i}': 'x' * 100 for i in range(1000)}, **raw}
+        assert classification(template.match(raw)) == classification(template.match(large)), case['id']

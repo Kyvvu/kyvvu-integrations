@@ -331,8 +331,9 @@ def test_handshake_advertises_approver_when_capable(tmp_path: Path, stub: StubDe
     assert result["approver_types_supported"] == ["human"]
 
 
+@pytest.mark.parametrize('failure', ['budget', 'value'])
 @pytest.mark.parametrize('mode', ['deny', 'proceed'])
-def test_mapping_budget_error_always_returns_deny(tmp_path, mode, monkeypatch):
+def test_mapping_budget_error_always_returns_deny(tmp_path, mode, monkeypatch, failure):
     from unittest.mock import MagicMock
     from kyvvu_acs.guardian import KyvvuGuardian
     from kyvvu_templates import limits
@@ -343,8 +344,14 @@ def test_mapping_budget_error_always_returns_deny(tmp_path, mode, monkeypatch):
     client = TestClient(create_app(guardian, wire_config(
         allow_unsigned=True, log_root=tmp_path, on_decision_failure=mode,
     )))
-    monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
-    monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+    if failure == 'budget':
+        monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
+        monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+    else:
+        from kyvvu_templates import BehaviorTemplate
+        guardian._template = BehaviorTemplate({'format_version': 2, 'context': {
+            'parsed': {'$expr': 'int(raw["payload"]["tool"]["name"])'},
+        }, 'rules': [{'id': 'exec', 'match': {}, 'behavior': {'kind': 'step.exec'}}]})
     response = _post(client, make_request('steps/toolCallRequest', VALID_PAYLOADS['steps/toolCallRequest']))
     assert response['result']['decision'] == 'deny'
     assert response['result']['reason_codes'] == ['mapping_error']

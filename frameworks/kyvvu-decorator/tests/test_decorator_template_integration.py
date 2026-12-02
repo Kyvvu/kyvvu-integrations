@@ -200,7 +200,8 @@ def test_oversized_input_is_truncated_in_evaluated_step():
     assert intended.properties['template_truncation']
 
 
-def test_mapping_budget_failure_prevents_decorated_body(monkeypatch):
+@pytest.mark.parametrize('failure', ['budget', 'invalid'])
+def test_mapping_budget_failure_prevents_decorated_body(monkeypatch, failure):
     from kyvvu_templates import limits
 
     kv = _make_kv()
@@ -211,8 +212,18 @@ def test_mapping_budget_failure_prevents_decorated_body(monkeypatch):
     def execute():
         executed.append(True)
 
-    monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
-    monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
-    with pytest.raises(limits.BudgetError):
+    if failure == 'invalid':
+        from kyvvu_templates import BehaviorTemplate
+        original = BehaviorTemplate.match
+        def match(template, context, **kwargs):
+            template = template.overlay({'format_version': 2, 'context': {
+                'invalid': {'$expr': 'int("echo unsafe")'},
+            }, 'rules': []})
+            return original(template, context, **kwargs)
+        monkeypatch.setattr(BehaviorTemplate, 'match', match)
+    else:
+        monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
+        monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+    with pytest.raises(ValueError, match='invalid literal' if failure == 'invalid' else 'budget'):
         execute()
     assert executed == []
