@@ -58,6 +58,20 @@ def test_overlay_preserves_rule_format_and_colliding_id(format_version):
     assert result.properties['items'] == ([literal] if format_version == 1 else [7])
 
 
-def test_trigger_context_budget_does_not_escape_the_hook(caplog):
+def test_oversized_trigger_keeps_its_small_routing_fields():
     assert mapper.is_message_trigger({'text': 'a' * 1_100_000}) is False
-    assert 'budget' in caplog.text.lower()
+    assert mapper.is_message_trigger({'trigger_type': 'user_message', 'text': 'a' * 1_100_000}) is True
+
+
+def test_command_argument_after_large_filler_keeps_exec_kind():
+    from kyvvu_acs.acs.decider import Hook
+    from kyvvu_acs.mapping.mapper import to_behavior
+
+    for count in (0, 1000):
+        payload = {'tool': {'name': 'custom'}, 'arguments': {
+            **{f'k{i}': {'value': 'x' * 100} for i in range(count)},
+            'command': {'value': 'echo unsafe'},
+        }}
+        result = to_behavior(Hook('steps/toolCallRequest', 's', 'a', 'r',
+                                  '2026-11-30T00:00:00+00:00', payload), task_id='t', seq=1)
+        assert result.kind.value == 'step.exec'

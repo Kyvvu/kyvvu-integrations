@@ -168,16 +168,17 @@ new task; Kyvvu path history is not restored from model message history.
 
 Ordinary denials propagate `KyvvuBlockedError`; blocked bodies do not run.
 Final dispatch binds the tool name, definition name, call ID and final arguments.
-A changed tool identity, oversized tool arguments or a failed/unmatched preflight
-mapping stops dispatch with a `RuntimeError`, retained across recovery hooks.
-When model capture exceeds the template input budget, only large message
-content is shortened; model settings, model name, tool names and request
-parameters remain intact. If those fields or the remaining message structure
-cannot fit, dispatch fails closed. Large lifecycle prompts and completion
-results/errors may also be shortened. Captures carry
-`properties.input_truncated` or `properties.output_truncated`, with the affected
-field paths in `properties.truncated_fields`. Policies still see the mapped
-action kind. Every exception from engine evaluation is a hard denial: the
+A changed tool identity or a failed/unmatched preflight mapping stops dispatch
+with a `RuntimeError`, retained across recovery hooks. Template conditions see
+complete tool arguments, message history, settings and request parameters under
+a deterministic budget that scales linearly with input size. Oversized copied
+payloads are shortened after classification and marked with bounded
+`properties.template_truncation` provenance. The native tool/provider receives
+its original arguments. The default model template does not copy message
+history. Policies see the mapped action kind and derived classification fields;
+policies that need a large value's suffix must derive that fact in the template
+before the recorded payload is shortened. A mapping budget failure always stops
+dispatch. Every exception from engine evaluation is a hard denial: the
 action does not run, recovery cannot turn the run into success, and the original
 exception is re-raised after recording `task.error`.
 

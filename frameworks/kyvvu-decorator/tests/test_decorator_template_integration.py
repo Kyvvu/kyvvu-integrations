@@ -184,3 +184,46 @@ def test_task_boundary_context_carries_name(tmp_path):
     intended: Behavior = kv.runner.evaluate.call_args_list[-1][0][0]
     assert intended.kind == ActionKind.task_start
     assert intended.step_name == "begin_run"
+
+
+def test_oversized_input_is_truncated_in_evaluated_step():
+    kv = _make_kv()
+    kv.start_task()
+
+    @kv.step(ActionKind.step_exec)
+    def execute(command):
+        return len(command)
+
+    assert execute('x' * 1_048_576) == 1_048_576
+    intended = kv.runner.evaluate.call_args_list[-1].args[0]
+    assert len(intended.input['command']) < 65_536
+    assert intended.properties['template_truncation']
+
+
+@pytest.mark.parametrize('failure', ['budget', 'invalid'])
+def test_mapping_budget_failure_prevents_decorated_body(monkeypatch, failure):
+    from kyvvu_templates import limits
+
+    kv = _make_kv()
+    kv.start_task()
+    executed = []
+
+    @kv.step(ActionKind.step_exec)
+    def execute():
+        executed.append(True)
+
+    if failure == 'invalid':
+        from kyvvu_templates import BehaviorTemplate
+        original = BehaviorTemplate.match
+        def match(template, context, **kwargs):
+            template = template.overlay({'format_version': 2, 'context': {
+                'invalid': {'$expr': 'int("echo unsafe")'},
+            }, 'rules': []})
+            return original(template, context, **kwargs)
+        monkeypatch.setattr(BehaviorTemplate, 'match', match)
+    else:
+        monkeypatch.setattr(limits, 'MAX_REGEX_STEPS', 0)
+        monkeypatch.setattr(limits, 'WORK_PER_BYTE', 0)
+    with pytest.raises(ValueError, match='invalid literal' if failure == 'invalid' else 'budget'):
+        execute()
+    assert executed == []

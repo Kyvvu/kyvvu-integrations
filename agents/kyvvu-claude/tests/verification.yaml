@@ -34,3 +34,5 @@ steps:
   - tests/native_enforcement.py::test_native_ask_never_passes_action_gate
   16:
   - tests/native_enforcement.py::test_hard_block_survives_recovery
+  17:
+  - tests/native_enforcement.py::test_oversized_event_keeps_kind

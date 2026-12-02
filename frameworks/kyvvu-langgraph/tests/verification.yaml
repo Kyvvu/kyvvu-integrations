@@ -18,3 +18,5 @@ steps:
   - tests/test_recovered_blocks.py::test_replayed_approval_stays_bound_to_one_call
   16:
   - tests/test_enforcement.py::test_recovered_block
+  17:
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind

@@ -48,9 +48,10 @@ description: |
   AGT rules that have no Kyvvu counterpart (confidence, content_hash, drift)
   are intentionally omitted and documented in the kyvvu-acs integration docs.
 
-  Behavioural policies are severity: critical (= block), matching AGT's
+  Safety policies are severity: critical (= block), matching AGT's
   fail-closed posture. Teams may downgrade individual policies to high
-  (= warn) for softer enforcement.
+  (= warn) for softer enforcement. The unclassified-step baseline warns
+  so template review does not block otherwise permitted events.
 
 version: "1.0.0"
 
@@ -315,4 +316,14 @@ policies:
       kind: step.exec
       max_steps: 50
     severity: critical
+    enforcement_point: step_execution
+  - name: Warn on unclassified steps
+    description: Unclassified events need template review; they remain allowed with a warning.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
     enforcement_point: step_execution

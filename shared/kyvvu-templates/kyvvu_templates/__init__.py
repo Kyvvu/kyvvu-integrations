@@ -31,9 +31,10 @@ from typing import Any
 
 from kyvvu_engine import Behavior
 
-from kyvvu_templates import expressions, limits
+from kyvvu_templates import expressions, limits, projection
+from kyvvu_templates.helpers import interpolate_dict
 from kyvvu_templates.loader import load_yaml
-from kyvvu_templates.matcher import _first_match
+from kyvvu_templates.matcher import _select_rule
 from kyvvu_templates.mcp import derive_mcp_verb
 from kyvvu_templates.merge import deep_merge
 from kyvvu_templates.schema import TemplateError, validate_rules
@@ -126,40 +127,60 @@ class BehaviorTemplate:
         Returns:
             Dict with behavior fields (``kind``, ``verb``, ``step_name``,
             ``properties``, ...), or ``None`` when no rule matches.
+            Truncated source/output paths are recorded in
+            ``properties.template_truncation``.
+
+        Raises:
+            limits.BudgetError: Evaluation cannot finish within the event budget.
         """
         return self._map(context)
 
     def _map(self, context: dict[str, Any], *, finalize_unmatched: bool = False) -> dict[str, Any] | None:
         try:
-            with limits.event_budget():
+            with limits.event_budget(limits.data_size(context, 2**63 - 1)):
                 prepared = self._prepare_context(context)
-                matched = _first_match(self._rules, prepared, rule_formats=self._rule_formats)
-                if matched is None and not finalize_unmatched:
+                rule = _select_rule(self._rules, prepared)
+                if rule is None and not finalize_unmatched:
                     return None
-                scope = {**prepared, "matched": matched or {}}
-                result = {**(matched or {}), **expressions.render(self._data.get("finalize", {}), scope)}
+                matched = interpolate_dict(
+                    rule['behavior'], prepared, typed_expressions=self._rule_formats[rule['id']] == 2,
+                ) if rule is not None else {}
+                scope = {**prepared, "matched": matched}
+                result = {**matched, **expressions.render(self._data.get("finalize", {}), scope)}
+                result = projection.payload(result)
                 limits.data_size(result)
                 return result
         except limits.BudgetError as exc:
             self._warn_budget(exc)
-            return None
+            raise
+
+    @staticmethod
+    def copy_payload(fields: dict[str, Any], input_data: Any) -> dict[str, Any]:
+        """Bound a separately captured input using the same payload contract.
+
+        Frameworks supplying input outside the template must use the returned
+        input and properties when constructing the recorded step.
+        """
+        fields = {**fields, "input": input_data}
+        with limits.event_budget(limits.data_size(fields, 2**63 - 1)):
+            return projection.payload(fields)
 
     def _warn_budget(self, exc: Exception) -> None:
         logging.getLogger("kyvvu.templates").warning(
-            "Template %s evaluation budget exceeded (%s); event unmatched", self.name, str(exc),
+            "Template %s evaluation budget exceeded (%s); mapping failed", self.name, str(exc),
         )
 
     def prepare_context(self, context: dict[str, Any]) -> dict[str, Any]:
-        """Derive declared values; a budget breach warns and leaves facts unset."""
+        """Derive values over the full event; budget failures propagate."""
         try:
-            with limits.event_budget():
+            with limits.event_budget(limits.data_size(context, 2**63 - 1)):
                 return self._prepare_context(context)
         except limits.BudgetError as exc:
             self._warn_budget(exc)
-            return dict.fromkeys(self._data.get("context", {}))
+            raise
 
     def _prepare_context(self, context: dict[str, Any]) -> dict[str, Any]:
-        limits.data_size(context, limits.MAX_INPUT)
+        limits.current().tick()
         if self._data.get("format_version", 1) == 1:
             return dict(context)
         scope = {**context, "raw": context}

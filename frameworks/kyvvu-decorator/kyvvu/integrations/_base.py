@@ -395,9 +395,12 @@ class FrameworkAdapter:
 
         # Everything below is captured from the framework: coerce to I-JSON
         # so an unrepresentable value never fails the host's callback.
-        properties = to_ijson_capture(self.build_properties(matched, context, step_run_id))
+        matched = BehaviorTemplate.copy_payload({
+            **matched, "properties": self.build_properties(matched, context, step_run_id),
+        }, input_data)
+        properties = to_ijson_capture(matched.get("properties") or {})
         properties.setdefault("call_id", str(context.get("call_id") or step_run_id))
-        input_data = capture_dict(input_data)
+        input_data = capture_dict(matched.get("input"))
 
         if context.get("event") in ("on_tool_start", "tool_usage_started"):
             tool_name = str(context.get("name") or "tool")
@@ -492,7 +495,13 @@ class FrameworkAdapter:
         if intended is None or intended.input == captured:
             return
         self.record_step(step_run_id, output={"status": "superseded", "reason": "arguments changed before dispatch"})
-        final = intended.model_copy(update={"action_id": None, "input": captured})
+        # Dispatch uses the full final arguments; only their recorded copy is
+        # bounded. Retain the host call/approval identity across reauthorization.
+        copied = BehaviorTemplate.copy_payload({"properties": intended.properties}, input_data)
+        final = intended.model_copy(update={
+            "action_id": None, "input": capture_dict(copied.get("input")),
+            "properties": to_ijson_capture(copied.get("properties") or {}),
+        })
         try:
             result = self.kv.runner.evaluate(final, self.kv.make_eval_context(final.agent_id, final.task_id))
         except KyvvuBlockedError as exc:

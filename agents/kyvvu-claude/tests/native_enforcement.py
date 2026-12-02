@@ -17,7 +17,7 @@ from tests._claude_provider import Provider
 from tests.test_session_serve_via_hook_entry_point import install as install
 
 
-def run_host(install, *, mutate, gate=False, safe=False, mutate_first=False):
+def run_host(install, *, mutate, gate=False, safe=False, mutate_first=False, oversized=False):
     root = install.home
     executable = shutil.which('claude')
     assert executable, 'Real Claude Code executable is required for native acceptance'
@@ -46,6 +46,8 @@ policies:
     install.write_config(policy_file=str(policy), log_location=str(trace), log_format='jsonl')
     body = root / 'body'
     command = 'printf ' + ('SAFE' if mutate or safe else 'FORBIDDEN') + ' > ' + shlex.quote(str(body))
+    if oversized:
+        command += '\n# ' + 'x' * 1_048_576
     captured = root / 'hooks.jsonl'
     # Instrument the actual installed console entry point without replacing it.
     # Only observations are added; capture returns the real handler's answer.
@@ -75,7 +77,7 @@ hooks.handle_hook = capture
             'type': 'command', 'command': shlex.join([sys.executable, str(change)]),
         }]})
     settings_file = root / '.claude/settings.json'
-    settings_file.parent.mkdir()
+    settings_file.parent.mkdir(exist_ok=True)
     settings_file.write_text(json.dumps(settings))
     provider = Provider(command, repeat=gate)
     environment = {key: value for key, value in install.env().items()
@@ -193,3 +195,26 @@ def permission_host(arguments, root, environment):
                 process.kill()
                 process.wait(timeout=5)
     return prompts
+
+
+def test_oversized_event_keeps_kind(install):
+    body, _, small_steps = run_host(install, mutate=False, safe=True)
+    assert body.read_text() == 'SAFE'
+    small = next(s for s in small_steps if s['kind'] == 'step.exec')
+    body.unlink()
+    (install.home / 'hooks.jsonl').unlink()
+    body, events, steps = run_host(install, mutate=False, safe=True, oversized=True)
+    pre = next(row for row in events if row['event']['hook_event_name'] == 'PreToolUse')
+    assert len(pre['event']['tool_input']['command']) > 1_048_576
+    if pre['answer'].get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
+        assert not body.exists()
+        return
+    large = next(s for s in reversed(steps) if s['kind'] == 'step.exec')
+    assert large['kind'] == small['kind']
+    assert large.get('verb') == small.get('verb')
+    assert large['properties'].get('data') == small['properties'].get('data')
+    assert large['properties'].get('target') == small['properties'].get('target')
+    assert large['properties']['template_truncation']
+    assert len(json.dumps(large['input'])) < 65_536
+    # Completion (success or a native Bash error) proves host dispatch occurred.
+    assert any(row['event']['hook_event_name'] in {'PostToolUse', 'PostToolUseFailure'} for row in events)

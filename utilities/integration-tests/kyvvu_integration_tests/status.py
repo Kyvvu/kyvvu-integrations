@@ -28,7 +28,7 @@ class Result:
 
     @property
     def required(self) -> tuple[int, ...]:
-        return (*range(1, 12 if self.kind == "framework" else 14), 14, 15, 16)
+        return (*range(1, 12 if self.kind == "framework" else 14), 14, 15, 16, 17)
 
     @property
     def missing(self) -> list[int]:
@@ -60,11 +60,12 @@ def render(results: list[Result], checked: date) -> str:
         failures = "; ".join(result.failures).replace("|", "\\|").replace("\n", " ") or "—"
         lines.append(f"| {result.name} | {result.kind} | {status(result)} | {result.engine} | {checked} | {failures} |")
     lines.extend(["", "Required enforcement evidence (native host tests selected by tests/verification.yaml):", "",
-                  "| Integration | A: final arguments (14) | B: bound approval (15) | C: block recovery (16) |",
-                  "| --- | --- | --- | --- |"])
+                  "| Integration | A: final arguments (14) | B: bound approval (15) | "
+                  "C: block recovery (16) | D: oversized events (17) |",
+                  "| --- | --- | --- | --- | --- |"])
     for result in results:
         cells = ["passed" if step in result.steps and not result.steps[step] else "missing or failed"
-                 for step in (14, 15, 16)]
+                 for step in (14, 15, 16, 17)]
         lines.append("| " + " | ".join([result.name, *cells]) + " |")
     for engine in sorted({result.engine for result in results if "(unreleased)" in result.engine}):
         lines.extend(["", f"Checked against engine {engine}."])

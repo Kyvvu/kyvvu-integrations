@@ -209,7 +209,7 @@ Saved as `crew.py` and run with `python crew.py`, it prints (timestamps and warn
 
 <!-- sample: crewai/offline-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 15 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='crew_output' action=warn risk=0.75 (2 violations)
 UserWarning: Policy warning on 'crew_output': risk_score=0.75
 kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
@@ -240,7 +240,7 @@ catches:
 
 <!-- sample: crewai/blocked-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 15 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='search_web' action=block risk=1.00 (1 violations)
 kyvvu_engine.io.runner INFO task <task-id> ended — 5 steps (task.start×1, step.message×1, step.model×1, step.resource×1, task.error×1)
 Policy blocked: Step 'search_web' blocked (risk_score=1.00): Tool calls must be in the declared allowlist (manifest CrewAI example)
@@ -379,7 +379,7 @@ Saved as `crew_gate.py` and run with `python crew_gate.py`, it prints
 
 <!-- sample: crewai/disclosure-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 15 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO task <task-id> ended — 6 steps (task.start×1, step.message×2, step.model×1, step.gate×1, task.end×1)
 Article 50 sets transparency obligations.
 

@@ -224,9 +224,12 @@ only when the template's literal rule registry declares them; an event cannot
 declare its own trusted name. The `kyvvu-templates` package README documents
 the complete expression syntax.
 
-Template evaluation has per-event budgets for input and output size, expression
-work, collections and regular expressions. A budget breach logs a warning and
-leaves the event unmatched; capture uses the unknown-action fallback. Keep
+Template conditions evaluate full event values under deterministic work budgets
+that scale linearly with input size. Only copied payloads receive size limits;
+expression work, collections and regular expressions share the event budget. Oversized payloads
+are truncated with provenance in `properties.template_truncation`, keeping the matched
+kind. A budget breach logs a warning and raises a mapping error; integrations
+must stop governed dispatch rather than substitute an allowed unknown action. Keep
 context derivations ordered and preserve that order when serializing overlays.
 The limits are defined by `kyvvu-templates` and exercised by its mapping-limit tests.
 
@@ -327,8 +330,8 @@ mandatory and run separately from the optional verification path.
 
 The [suite README](integration-tests/README.md) defines native acceptance-test
 selection and conformance replay evidence. Frameworks take steps 1–11; agents
-also take steps 12–13. Both kinds additionally require steps 14–16 (final
-arguments, action-bound approval and hard-block recovery). A skip never grants verification. Only verified
+also take steps 12–13. Both kinds additionally require steps 14–17 (final
+arguments, action-bound approval, hard-block recovery and oversized events). A skip never grants verification. Only verified
 integrations can set `certified: true`, with current-head Kyvvu owner approval.
 Engine source conformance files are read from the exact root uv source pin;
 there is no vendored copy to drift. Set `KYVVU_ENGINE_SOURCE` to a checkout of
@@ -360,6 +363,10 @@ flags; it executes framework Python fences with network access denied and runs
 agent replay examples. Console flags are checked against the installed command's
 help; existing setup tests exercise configuration and mocked registration.
 
+The bundled/example manifests and factory skeletons include a baseline warning
+for `step.unknown`. This highlights events needing template review while allowing
+the action; mapping failures still deny dispatch independently of manifest policy.
+
 ## Approval scope and task failure
 
 For per-call approval, set `bind: action` in the `step_requires_gate`
@@ -371,8 +378,9 @@ subgraphs and asynchronous tasks may interleave without borrowing approval.
 Request a fresh approval for each call. LangGraph checkpoints a unique request
 occurrence, so identical questions in different branches accept different answers.
 
-Required native verification steps 14, 15 and 16 prove final-argument
-input enforcement, action-bound approval and hard-block recovery respectively.
+Required native verification steps 14, 15, 16 and 17 prove final-argument
+input enforcement, action-bound approval, hard-block recovery and oversized-event
+meaning respectively.
 Declare their test targets in `tests/verification.yaml`; missing, skipped or
 failed evidence cannot grant verified status.
 
@@ -380,3 +388,6 @@ Integrations retain hard blocks through host recovery and close the task with
 `task.error`. The decorator refuses successful closure after a caught hard block.
 CrewAI's completion event bus cannot withhold a direct kickoff result;
 use `listener.kickoff()` to raise a final-response block to the caller.
+
+Step 17 (D) requires native small/oversized event comparisons: preserve kind,
+verb and classification with `properties.template_truncation`, or deny dispatch.

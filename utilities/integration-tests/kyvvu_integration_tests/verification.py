@@ -146,3 +146,8 @@ class VerificationTests:
     def test_step_16_hard_block_survives_recovery(self) -> None:
         """C: host recovery cannot produce a successful task terminal."""
         native_tests(self.package, 16)
+
+
+    def test_step_17_oversized_events(self) -> None:
+        """D: oversized native events retain meaning with truncation, or deny."""
+        native_tests(self.package, 17)

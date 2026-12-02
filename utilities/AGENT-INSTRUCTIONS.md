@@ -147,6 +147,12 @@ content. Do not read secrets or make external account calls to build fixtures.
       `task.end`. Assert both the executed bodies and terminal trace; the
       guarded host entry point must withhold a blocked action's result. Missing
       native evidence leaves the integration contributed.
+    - Step 17 (D): compare small and oversized events (for example 1 MiB model
+      input/history or tool arguments) through real host objects. The large
+      event keeps the small event's kind, verb and classification, with copied
+      payload truncation marked in `properties.template_truncation`, or is
+      denied before its body runs. Check recorded payloads and executed bodies;
+      an allowed `step.unknown` fallback is not oversized-event evidence.
 
 15. Run `uv sync --all-packages --all-extras`. Packaging edits require
     `make lock`, `make lock-check` and `make version-check`. Run

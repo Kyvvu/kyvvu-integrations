@@ -13,6 +13,8 @@ steps:
   - tests/test_gate_lifecycle.py
   13:
   - tests/test_setup.py
+  17:
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind
 missing_evidence:
   10: The installed hook has no reversible host setup/uninstall acceptance evidence.
   12: The hook fails closed, but has no configurable open/closed fail-mode acceptance evidence.

@@ -10,7 +10,6 @@ from uuid import uuid4
 from kyvvu_engine import (
     Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision,
 )
-from kyvvu_templates.limits import BudgetError, MAX_INPUT, data_size
 from pydantic_ai import RunContext, ToolDefinition
 from pydantic_ai.capabilities import (
     AbstractCapability, CapabilityOrdering, CombinedCapability, ValidatedToolArgs,
@@ -21,7 +20,6 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.run import AgentRunResult
 
-from .capture import bound_context
 from .config import Config
 from .dispatch import DispatchBoundary
 from .mapper import Mapper
@@ -64,11 +62,6 @@ class KyvvuCapability(AbstractCapability[Any]):
         return CombinedCapability([bound, DispatchBoundary(bound)])
 
     def _capture(self, context: dict[str, Any], action_id: str | None = None) -> Behavior:
-        truncated_fields: list[str] = []
-        try:
-            data_size(context, MAX_INPUT)
-        except BudgetError:
-            context, truncated_fields = bound_context(context)
         action = self.mapper.capture(
             context, agent_id=self.agent_id, task_id=self.task_id,
             action_id=action_id or str(uuid4()),
@@ -76,11 +69,6 @@ class KyvvuCapability(AbstractCapability[Any]):
         if action.kind.value.startswith("step."):
             action = action.model_copy(update={"properties": {
                 "call_id": action.action_id, **action.properties,
-            }})
-        if truncated_fields:
-            marker = 'output_truncated' if 'result' in context or 'error' in context else 'input_truncated'
-            action = action.model_copy(update={'properties': {
-                **action.properties, marker: True, 'truncated_fields': truncated_fields,
             }})
         return action
 

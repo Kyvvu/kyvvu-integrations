@@ -18,7 +18,7 @@ def test_breaking_prerelease_opens_issue_with_steps_and_owners(monkeypatch):
     from kyvvu_integration_tests.status import Result, compare, render
 
     module = load_script()
-    before = Result('decorator', 'framework', False, '2.0.0', {step: [] for step in (*range(1, 12), 14, 15, 16)})
+    before = Result('decorator', 'framework', False, '2.0.0', {step: [] for step in (*range(1, 12), 14, 15, 16, 17)})
     after = Result('decorator', 'framework', False, '2.1.0rc1', {**before.steps, 4: ['blocked body executed']})
     regressions = compare(render([before], date(2026, 11, 30)), [after])
     issues = []
@@ -108,7 +108,7 @@ def test_installed_breaking_engine_prerelease_downgrades_and_creates_issue(tmp_p
     shutil.copyfile(ROOT / '.github/CODEOWNERS', root / '.github/CODEOWNERS')
     baseline = tmp_path / 'previous.md'
     baseline.write_text(render([Result('decorator', 'framework', False, '2.0.0',
-                                       {step: [] for step in (*range(1, 12), 14, 15, 16)})], date(2026, 11, 30)))
+                                       {step: [] for step in (*range(1, 12), 14, 15, 16, 17)})], date(2026, 11, 30)))
     regressions = tmp_path / 'regressions.json'
     environment = {**os.environ, 'PYTHONPATH': str(overlay)}
     subprocess.run([sys.executable, '-m', 'kyvvu_integration_tests.status', str(root),

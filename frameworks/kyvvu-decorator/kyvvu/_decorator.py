@@ -488,6 +488,9 @@ def _build_step(
         if properties:
             merged["properties"] = properties
 
+    merged = BehaviorTemplate.copy_payload(merged, input_data)
+    input_data = merged.get("input")
+
     resolved_kind = ActionKind(merged.get("kind", _kind.value))
     raw_verb = merged.get("verb")
     resolved_verb = Verb(raw_verb) if raw_verb else _verb

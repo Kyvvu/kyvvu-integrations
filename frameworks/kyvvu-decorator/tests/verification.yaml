@@ -21,3 +21,5 @@ steps:
   - tests/test_enforcement.py::test_add_step_generates_distinct_call_ids
   16:
   - tests/test_enforcement.py::test_caught_hard_block_cannot_end_as_success
+  17:
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind

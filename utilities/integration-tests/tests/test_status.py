@@ -10,12 +10,12 @@ from kyvvu_integration_tests.status import Result, compare, render, status
 def test_missing_steps_are_contributed_and_named() -> None:
     result = Result("example", "framework", False, "2.0.0", {1: []})
     assert status(result) == "contributed"
-    assert result.missing == [*range(2, 12), 14, 15, 16]
+    assert result.missing == [*range(2, 12), 14, 15, 16, 17]
     assert "step 4" in render([result], date(2026, 12, 1))
 
 
 def test_certification_requires_every_step() -> None:
-    complete = {step: [] for step in range(1, 17)}
+    complete = {step: [] for step in range(1, 18)}
     assert status(Result("agent", "agent", True, "2.0.0", complete)) == "certified"
     from kyvvu_integration_tests.status import validate_certification
 
@@ -26,7 +26,7 @@ def test_certification_requires_every_step() -> None:
 
 
 def test_failing_step_downgrades_and_reports_regression(tmp_path: Path) -> None:
-    passing = Result("host", "framework", False, "2.0.0", {step: [] for step in (*range(1, 12), 14, 15, 16)})
+    passing = Result("host", "framework", False, "2.0.0", {step: [] for step in (*range(1, 12), 14, 15, 16, 17)})
     previous = render([passing], date(2026, 11, 30))
     failing = Result("host", "framework", False, "2.1.0rc1", {**passing.steps, 4: ["block ran body"]})
     assert status(failing) == "contributed"
@@ -246,5 +246,16 @@ def test_a_parametrized_step_passes_only_when_every_variant_passes():
 def test_enforcement_guarantees_are_required_for_verification(kind, old_steps):
     previous = {step: [] for step in range(1, old_steps + 1)}
     result = Result('host', kind, False, '2.0.0', previous)
-    assert result.missing == [14, 15, 16]
+    assert result.missing == [14, 15, 16, 17]
     assert status(result) == 'contributed'
+
+
+@pytest.mark.parametrize('kind', ['framework', 'agent'])
+def test_oversized_event_evidence_is_required(kind):
+    complete_before_d = {step: [] for step in range(1, 17)}
+    result = Result('host', kind, False, '2.0.0', complete_before_d)
+    assert result.missing == [17]
+    assert status(result) == 'contributed'
+    passing = Result('host', kind, False, '2.0.0', {**complete_before_d, 17: []})
+    assert status(passing) == 'verified'
+    assert 'D: oversized events (17)' in render([passing], date(2026, 12, 2))

@@ -141,7 +141,7 @@ Saved as `agent.py` and run with `python agent.py`, it prints (timestamps and wa
 
 <!-- sample: langchain/offline-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 15 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='agent_response' action=warn risk=0.75 (2 violations)
 UserWarning: Policy warning on 'agent_response': risk_score=0.75
 kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)

@@ -82,6 +82,8 @@ An agent that bypasses ACS hooks is invisible. The Guardian cannot inspect model
 
 ### Decisions that cannot be enforced and fallback behaviour
 
+Template mapping budget failures deny before action dispatch, including with `on_decision_failure=proceed`.
+
 Decision-eligible hooks can deny before execution. Audit-only hooks record completed effects and cannot undo them. Warnings are shown without denial; gate-only blocks ask when an approver is configured, and otherwise deny. ACS modify/defer are not emitted.
 
 For per-call approval use `step_requires_gate` with `gate_kind: human` and
