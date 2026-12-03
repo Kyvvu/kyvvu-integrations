@@ -35,7 +35,7 @@ uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offlin
 This loads the manifest packaged inside `kyvvu_pydantic_ai/manifests`, executes
 `safe`, and prints `ALLOWED: safe` and `BLOCKED: forbidden before execution`.
 It uses the framework's local `TestModel`; no credentials, downloads or IP
-connections are needed. Pass `template_path=` to replace the behaviour template;
+connections are needed. Pass `template_path=` to replace the behavior template;
 use `BehaviorTemplate.overlay()` to prepare extensions and save the resulting
 format-2 YAML. Retain the run-boundary rules when extending a live template.
 

@@ -1,4 +1,4 @@
-# ACS Guardian
+# ACS
 
 <!-- BEGIN GENERATED STATUS -->
 Status: **contributed** ([suite results](../../../STATUS.md)).
@@ -12,7 +12,7 @@ An ACS-emitting harness — a Claude Code or OpenCode shim, for example — post
 its lifecycle hooks as JSON-RPC to `POST /acs`, and the Guardian decides each
 action against your Kyvvu policies before it runs. A framework that does not
 emit ACS natively needs a thin shim that posts these envelopes;
-`kyvvu-acs/examples/claude-code/` is the template. It ships as the `kyvvu-acs`
+`agents/kyvvu-acs/examples/claude-code/` is the template. It ships as the `kyvvu-acs`
 package and adds the `kyvvu acs`
 commands to the `kyvvu` command line.
 
@@ -64,7 +64,7 @@ repository:
 ```bash
 kyvvu-acs serve --allow-unsigned
 # in a second shell, from a checkout of the Kyvvu platform repository:
-python kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
+python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
 ```
 <!-- /sample -->
 
@@ -77,7 +77,7 @@ denied. The credential read needs a preceding human approval gate, so it is
 denied with `reason_codes: ["kyvvu_block"]`; start the Guardian with `--ask` as
 well and it is answered `ask` instead (see [Decisions](#decisions)).
 
-**In platform mode you get the platform's default, not this set.** A Guardian
+In platform mode you get the platform's default, not this set. A Guardian
 started with only `--api-key` enforces whatever the platform assigns to the
 agent it registers. Registration assigns nothing. Assign a manifest explicitly before relying on enforcement. To use the ACS Guardian example on the platform, publish your copy in a manifest repository, connect that repository and assign it to the agent.
 
@@ -137,7 +137,7 @@ Start a Guardian on it and drive it with the same harness:
 ```bash
 # from a checkout of the Kyvvu platform repository:
 kyvvu-acs serve --policy-file my-policies.yaml --allow-unsigned
-python kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
+python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
 ```
 <!-- /sample -->
 
@@ -145,31 +145,37 @@ python kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scena
 
 ## Wire up an ACS harness
 
-- **URL.** The harness posts to `POST /acs` (default `http://127.0.0.1:8787`);
+- URL. The harness posts to `POST /acs` (default `http://127.0.0.1:8787`);
   the reference shims read it from `ACS_GUARDIAN_URL`.
-- **Signing.** ACS's v0.1 baseline is a shared-secret HMAC. Set
+
+- Signing. ACS's v0.1 baseline is a shared-secret HMAC. Set
   `KV_ACS_HMAC_SECRETS` to one or more `key_id=hex` pairs (two or more lets you
   rotate: add the new key, roll the harness, drop the old). The signing
   procedure — JCS of the envelope without `signature`, HKDF-SHA256 per session,
   HMAC-SHA256, replay rules, response signing and `chain_hash` — is in
   `kyvvu_acs/acs/README.md` (in the repository).
-- **`--allow-unsigned`.** The reference shims emit no signature, so they need
+
+- `--allow-unsigned`. The reference shims emit no signature, so they need
   this; under it the Guardian signs nothing back. Without a secret and without
   `--allow-unsigned`, the Guardian refuses to start rather than reject every
   request as unsigned.
-- **`--ask`.** Off by default, so `ask` is opt-in. A policy that requires a
+
+- `--ask`. Off by default, so `ask` is opt-in. A policy that requires a
   human approval gate produces an `ask` only when `--ask` is set; otherwise the
   Guardian answers `deny` with `reason_codes: ["kyvvu_block"]`, like any other
   block, and nothing waits for an approval. Set it only for a harness that
   really prompts a person on `ask`: the Guardian infers the approval from the
   harness's `toolCallResult` (see [Decisions](#decisions)).
-- **Fail-closed posture.** `--on-decision-failure` defaults to `deny` — the
+
+- Fail-closed posture. `--on-decision-failure` defaults to `deny` — the
   **opposite** of the reference Guardian — so a Guardian that cannot reach a
   verdict blocks rather than waving the action through.
-- **Log files.** Every request/response pair is appended to
+
+- Log files. Every request/response pair is appended to
   `<log-root>/.acs/envelopes.jsonl`, and every ContextEntry to
   `<log-root>/.acs/session-context.jsonl`.
-- **Where the recorded trace goes.** With a platform source (`--api-key`) the
+
+- Where the recorded trace goes. With a platform source (`--api-key`) the
   Guardian ships every recorded step to your workspace, under the agent it
   registered (named by `--agent-key`) — the steps appear on that agent's Logs
   page, like any other integration — in addition to the local `.acs/` files.
@@ -179,17 +185,19 @@ python kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scena
   stays in `.acs/` only. A session that never sends its end boundary is not
   lost: the Guardian flushes buffered steps when it stops, and the engine's
   background sweeper flushes idle/abandoned sessions.
-- **Claude Code (an ACS-interop example, not the recommended integration).** A
-  worked shim is in `kyvvu-acs/examples/claude-code/`:
+
+- Claude Code (an ACS-interop example, not the recommended integration). A
+  worked shim is in `agents/kyvvu-acs/examples/claude-code/`:
   start the Guardian with `--ask`, copy the hook snippet, run Claude Code, and a
   `rm -rf /` is denied, a benign command allowed, and a file write prompted. It
   demonstrates that this Guardian governs Claude Code *over ACS*. To govern
   Claude Code in production, prefer the first-class
   [`kyvvu-claude`](https://docs.kyvvu.com/integrations/claude-code/) integration,
   which covers more of Claude Code's surface than a lifecycle-hook shim can.
-- **Agent identity — you govern a Guardian, not the harness directly.** In ACS
+
+- Agent identity — you govern a Guardian, not the harness directly. In ACS
   terms a harness talks to a *Guardian*. That Guardian is itself registered as
-  **one Kyvvu agent, tied to your API key**, and every decision and log line is
+  one Kyvvu agent, tied to your API key, and every decision and log line is
   recorded under it — so the trace lands in the right workspace under the right
   agent. You name that agent with `--agent-key` (default `acs-<host>-<user>`),
   which is the name it shows up under on the platform. The `agent_id` an ACS
@@ -207,18 +215,17 @@ python kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scena
   letters, digits and `. _ : -`; an empty or malformed id is refused with
   `SESSION_REFUSED` before anything is bound.)
 
-The pipeline is tested on captured events in `kyvvu-acs/tests/`, end to end in
+The pipeline is tested on captured events in `agents/kyvvu-acs/tests/`, end to end in
 `tests/test_e2e.py`, and the Claude Code shim in `examples/claude-code/`.
 
 An API key selects platform mode: local files and the integration example are ignored. Without a key, `--policy-file` selects your local manifest, or the Guardian uses its packaged example. A successful empty platform set reports `none_configured`. If the platform cannot be reached, the last good cache reports `stale_cache`; without a cache, startup fails.
-
 
 ## How ACS events map to AAG
 
 Each ACS hook is flattened into a match context (`event` = the method tail,
 `name` = the tool name, plus the capability, command, target host, MCP facts
-and so on) and run through the bundled behaviour template, which produces the
-AAG `Behavior` your policies evaluate. That behaviour's `kind` field names the
+and so on) and run through the bundled behavior template, which produces the
+AAG `Behavior` your policies evaluate. That behavior's `kind` field names the
 action type — `step.exec` for a command, `step.resource` for a file or network
 access, `step.message` for a message, `task.start`/`task.end` for a session
 boundary — and is what a rule's `target_kinds` match against.
@@ -280,10 +287,10 @@ One row per template rule, generated from `acs.template.yaml`:
 
 <!-- END GENERATED MAPPING TABLE -->
 
-ACS defines 19 lifecycle methods; four carry no AAG step and are ignored, each
+ACS defines 19 lifecycle methods; four carry no behavior and are ignored, each
 with a reason from the AAG ↔ ACS mapping document:
 
-| Method | Why it carries no AAG step |
+| Method | Why it carries no behavior |
 |---|---|
 | `turnStart` | AAG has no turn level between task and step. A user-message turn is already visible as the `step.message` that received it. |
 | `turnEnd` | No AAG turn level. AAG carries taint across the whole task, so "deny consequential actions after an untrusted turn" already holds; what AAG cannot express is a per-turn count. |
@@ -292,7 +299,7 @@ with a reason from the AAG ↔ ACS mapping document:
 
 ### Complete mapping in the template
 
-The behaviour template derives capabilities, arguments, network hosts, secret
+The behavior template derives capabilities, arguments, network hosts, secret
 classification and MCP verbs from the unchanged hook. It also builds task
 boundaries, chooses `task.end` or `task.error`, and concatenates and truncates
 result output at 2000 characters. These use format 2 context expressions and
@@ -375,6 +382,7 @@ ACS v0.1.0 has no hook that carries an approval outcome, so the Guardian
   passed (`output.decision: pass`) and then the approved step, completed. If it
   is not, it records the gate `deny` and the step's block, and never leaves a
   passing gate for a step that was blocked.
+
 - With `blocked`, `failure` or `timeout` the gate is recorded `deny`, and the
   step is not recorded, because it did not run.
 
@@ -393,9 +401,9 @@ policy may intentionally allow task-wide gate reuse.
 
 ## Version support
 
-- **ACS spec:** v0.1.0
-- **ACS release:** 0.1.4
-- **Pinned commit:** `834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8` of
+- ACS spec: v0.1.0
+- ACS release: 0.1.4
+- Pinned commit: `834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8` of
   [`GenAI-Security-Project/agent-control-standard`](https://github.com/GenAI-Security-Project/agent-control-standard)
 
 The ACS JSON schemas are vendored into the package and pinned by SHA-256 in
@@ -409,10 +417,11 @@ integration.
 
 ### AAG kinds and verbs the Guardian never emits
 
-- **`step.model`.** ACS has no model-call hook, so a policy targeting
+- `step.model`. ACS has no model-call hook, so a policy targeting
   `step.model` — a token budget, a model gate — never fires through the Guardian
   (upstream ACS issues 122 and 321).
-- **`step.gate` other than through `ask`.** The only `step.gate` the Guardian
+
+- `step.gate` other than through `ask`. The only `step.gate` the Guardian
   records is the one it synthesises when it answers `ask` (see
   [Decisions](#decisions)). A harness
   cannot emit a gate hook of its own for the Guardian to evaluate.
@@ -434,36 +443,41 @@ not change the path. The per-method reasons are in the
 
 ### Things the Guardian does not see
 
-- **Every destination in a shell command.** The Guardian reads one destination
+- Every destination in a shell command. The Guardian reads one destination
   from a shell command's text: the host of its first URL or, with none, the
   first bare host after `curl` or `wget`. A second destination, or one built
   when the command runs (a variable, `eval`, a script), is not checked by the
   egress policy.
-- **Task boundaries from the reference Claude Code shim.** The reference shim
+
+- Task boundaries from the reference Claude Code shim. The reference shim
   sends no `sessionStart` / `sessionEnd`, so the Guardian's tasks stay open; it
   is wired as a `PreToolUse` / `PostToolUse` hook only.
 
 ### Decisions that cannot be enforced as such
 
-- **No `modify`.** AGT's **redact** has no Kyvvu counterpart — Kyvvu has no
+- No `modify`. AGT's **redact** has no Kyvvu counterpart — Kyvvu has no
   payload-modifying action — so a secret-pattern policy **denies** the step
   instead of redacting. AGT's confidence gating, content-hash pinning and drift
   detection likewise have no Kyvvu rule and are documented as inexpressible
   rather than faked.
-- **No `defer`.** The Guardian has no way to pause an action for later
+
+- No `defer`. The Guardian has no way to pause an action for later
   resolution.
-- **`ask` is recorded after the fact and rests on harness trust.** A gate passed
+
+- `ask` is recorded after the fact and rests on harness trust. A gate passed
   through `ask` is recorded **after** the action ran, because ACS v0.1.0 gives
   the Guardian no earlier signal than the result. The record rests on the
   harness only running an action it was told to approve; a harness that runs
   it without prompting creates the passing gate all the same
   ([Decisions](#decisions)).
-- **Warnings continue the action.** A `warn` at any severity becomes `allow`
+
+- Warnings continue the action. A `warn` at any severity becomes `allow`
   with `reason_codes: ["kyvvu_warn"]`, human-readable reasoning and
   `policy_references` in the ACS response. The harness displays this warning
   in its own interface. A gate-only block asks for native human approval
   when an approver is available; every other block denies.
-- **After-the-fact hooks are recorded and allowed, not evaluated.**
+
+- After-the-fact hooks are recorded and allowed, not evaluated.
   `knowledgeRetrieval`, `memoryContextRetrieval` and `toolCallResult` fire once
   the read or call has already happened, so the Guardian writes them to the
   chain and allows them; it cannot deny what is already done.
@@ -475,7 +489,7 @@ takes effect on the next restart.
 
 ## The bundled ACS manifest
 
-`kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml` ships in the package and is loaded by
+`agents/kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml` ships in the package and is loaded by
 its packaged example manifest. It re-expresses AGT's stock bundle as Kyvvu policies, changing
 the mechanism while preserving the effect: four destructive-shell patterns
 (`not(field_matches_regex)` on `properties.command`), an egress allowlist
@@ -487,8 +501,7 @@ budgets (`usage_budget`, `execution_max_steps`). Regex over an opaque command
 string cannot catch quoting, env indirection or semantic equivalents; pair it
 with OS-level controls.
 
-The bundled behaviour template is `kyvvu_acs/templates/acs.template.yaml`.
-
+The bundled behavior template is `kyvvu_acs/templates/acs.template.yaml`.
 
 ## Event coverage and limitations
 
@@ -531,7 +544,7 @@ The default template emits no step.model. Explicit human answers use the Guardia
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behaviour template as operation contexts.
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
 
 ### Operations with no event
 

@@ -1,16 +1,11 @@
-# LangChain / LangGraph
-
+# LangChain
 <!-- BEGIN GENERATED STATUS -->
 Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
-**What you'll learn:** How to instrument LangChain and LangGraph agents using the `KyvvuLangChainHandler` callback handler.
-
----
-
 ## Setup
 
-The same handler works for both LangChain and LangGraph — LangGraph uses `langchain_core` callbacks under the hood.
+This is the LangChain callback handler. The [LangGraph integration](https://docs.kyvvu.com/integrations/langgraph/) extends it — LangGraph uses `langchain_core` callbacks under the hood — so the two share tool declarations, templates and callback behavior.
 
 <!-- sample: framework-install/langchain -->
 ```bash
@@ -74,7 +69,7 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
-The handler is a pure adapter. It doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. Without `environment=` an agent registers as `KV_ENVIRONMENT` says, and as `production` when that is unset; the snippet registers a development agent. A graph you build yourself with LangGraph's `StateGraph` takes the handler the same way (see [LangGraph-specific notes](#langgraph-specific-notes)).
+The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. Without `environment=` an agent registers as `KV_ENVIRONMENT` says, and as `production` when that is unset; the snippet registers a development agent. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
 
 ### Offline, with no account
 
@@ -149,7 +144,7 @@ Customer c-1 has 2 open orders.
 ```
 <!-- /sample -->
 
-The declared tool ran and the agent answered. The warning is explained [below](#why-every-run-warns-on-agent_response).
+The declared tool ran and the agent answered. The warning is explained [below](#org-wide-behavior-template-base-layer).
 
 You can set `KV_DECLARED_TOOLS=search_orders` instead of passing `declared_tools=` to `Kyvvu()`. The constructor argument wins over the environment variable; `register_agent(declared_tools=...)` wins over either when registration is used. Undeclared tool calls are blocked by the example manifest. Separately, `read_only_tools=["search_orders"]` classifies the tool's callback steps as `GET`; this option is constructor-only and has no environment variable.
 
@@ -158,9 +153,8 @@ For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` (comma-separat
 Other offline settings:
 
 - The trace defaults to `stdout`; set `KV_LOG_LOCATION` to a file path to keep it.
-
-- **`agent_id` is required.** `Kyvvu(agent_key="x")` alone fails on the first callback with `KyvvuConfigError: no agent_id`, because the only other way to get an id is `register_agent()`, which needs an API key. `agent_key` is not needed offline.
-- A policy source is required. Pass `policies=`, set `KV_POLICY_FILE`, or configure platform credentials; a client with none raises `KyvvuConfigError` on first use.
+- `agent_id` is required. `Kyvvu(agent_key="x")` alone fails on the first callback with `KyvvuConfigError: no agent_id`, because the only other way to get an id is `register_agent()`, which needs an API key. `agent_key` is not needed offline.
+- Without platform credentials or an explicit policy source, the client loads its bundled example manifest. Pass `policies=` or set `KV_POLICY_FILE` for your own local policies. An API key selects the platform's assigned policies instead.
 - Registration-time policies in the example manifest are inert when nothing registers; step policies still enforce.
 
 ### Why every run warns on `agent_response`
@@ -238,7 +232,7 @@ step.resource POST send_email properties={"target":{"resource_type":"tool"}} act
 ```
 <!-- /sample -->
 
-and **a policy that targets `step.message` does not see it.** A manifest written for the decorator, where `@kv.step(ActionKind.step_message, Verb.POST)` makes the send a `step.message`, therefore never fires on the same tool under the handler. What it does see is the handler's own `step.message` steps: `user_input` (GET) and, at the end of the chain, `agent_response` (POST). A "no outbound message after a PII read" policy then blocks the **final answer** after the email has already gone out, which is the wrong step at the wrong time.
+and a policy that targets `step.message` does not see it. A manifest written for the decorator, where `@kv.step(ActionKind.step_message, Verb.POST)` makes the send a `step.message`, therefore never fires on the same tool under the handler. What it does see is the handler's own `step.message` steps: `user_input` (GET) and, at the end of the chain, `agent_response` (POST). A "no outbound message after a PII read" policy then blocks the **final answer** after the email has already gone out, which is the wrong step at the wrong time.
 
 The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_default`. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
 
@@ -256,7 +250,6 @@ The kind and properties come from the template, so customize it there. Copy the 
     properties:
       data:
         classification: pii
-
 - id: send_tool
   description: Tools named send_* send a message
   match:
@@ -282,8 +275,8 @@ Without the template, even when the tool carries the PII label as `metadata["kyv
 
 Two limits of what the handler knows about a tool call:
 
-- **The tool's arguments arrive as one string**, in `input`: `{"input": "{'recipient': 'customer@example.com', 'body': 'hi'}"}`. There is no `message.recipient` property, because the template context has only the tool's name, not its arguments. A recipient policy therefore matches the string, with `field: input.input` (see [Field and property paths](https://docs.kyvvu.com/reference/generated/rules#field-and-property-paths)); a fixed classification can instead travel with the tool as `metadata["kyvvu"]` (below).
-- **`agent_response` is a `step.message` POST too.** A policy on `step.message` POST also covers it. Scope a policy to sends by adding a `step_name` condition (`field_matches_regex` on `step_name`, pattern `^send_`), as here, which blocks a `send_*` tool whose recipient is not on an approved domain:
+- The tool's arguments arrive as one string, in `input`: `{"input": "{'recipient': 'customer@example.com', 'body': 'hi'}"}`. There is no `message.recipient` property, because the template context has only the tool's name, not its arguments. A recipient policy therefore matches the string, with `field: input.input` (see [Field and property paths](https://docs.kyvvu.com/reference/generated/rules#field-and-property-paths)); a fixed classification can instead travel with the tool as `metadata["kyvvu"]` (below).
+- `agent_response` is a `step.message` POST too. A policy on `step.message` POST also covers it. Scope a policy to sends by adding a `step_name` condition (`field_matches_regex` on `step_name`, pattern `^send_`), as here, which blocks a `send_*` tool whose recipient is not on an approved domain:
 
 <!-- sample: langchain/recipient-policy -->
 ```yaml
@@ -491,7 +484,7 @@ Above that line you will also see LangChain's `Error in KyvvuLangChainHandler.on
 
 ## Nested chain resolution
 
-LangChain/LangGraph agents often produce deeply nested chain callbacks. The handler resolves nested chains to keep the behavioral trace readable:
+LangChain agents often produce deeply nested chain callbacks. The handler resolves nested chains to keep the behavioral trace readable:
 
 - Top-level chain events produce Behaviors.
 - Deeply nested internal chains are collapsed unless they represent distinct logical steps.
@@ -502,9 +495,13 @@ LangChain/LangGraph agents often produce deeply nested chain callbacks. The hand
 When a policy blocks a step during a LangChain callback:
 
 1. The engine records the blocked step (`output.status` is `blocked`, with `meta["kyvvu.eval"]`) and the handler raises `KyvvuBlockedError`.
+
 2. With `raise_error=True` (default), the error propagates up through the LangChain callback chain, halting execution.
-3. LangChain logs the block at **WARNING**, for example `Error in KyvvuLangChainHandler.on_tool_start callback: KyvvuBlockedError("Step 'send_email' blocked (risk_score=1.00): ...")`. **That line is expected**: it is LangChain reporting the exception the handler raised on purpose, not a second failure. Your code gets the same `KyvvuBlockedError` from `invoke()`.
+
+3. LangChain logs the block at **WARNING**, for example `Error in KyvvuLangChainHandler.on_tool_start callback: KyvvuBlockedError("Step 'send_email' blocked (risk_score=1.00): ...")`. **That line is expected**: it is LangChain reporting the exception the handler raised, not a second failure. Your code gets the same `KyvvuBlockedError` from `invoke()`.
+
 4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If host code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
+
 5. The agent code can catch `KyvvuBlockedError` at the top level.
 
 <!-- sample: langchain/blocks -->
@@ -519,6 +516,86 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
+### Human approval
+
+For checkpointed human approval, call `handler.approval("Perform this operation?")`
+inside an agent node before its protected operation. The host interrupts first.
+Import `approval_answer` from `kyvvu_langchain` (also exported by
+`kyvvu_langgraph`), then resume with
+`Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
+from `langgraph.types`; pass `False` to deny. For multiple pending interrupts,
+resume by ID: `Command(resume={item.id: approval_answer(item.value, True)})`.
+The helper returns `{"kyvvu_approval": <request token>, "approved": bool}`.
+Only an answer echoing the current request token records a completed human gate.
+Bare booleans, mismatched tokens and non-boolean decisions raise `ValueError`
+before authorisation. An answer to an unrelated native interrupt is refused.
+
+The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
+SHA-256 token), the gate name, human-readable question, and optional call
+fingerprint. The token binds the name, question and fingerprint. Changing any
+of these during resumption refuses the old answer. After a mismatch, start a
+new task and obtain a new approval for the changed request. A checkpoint with a bare boolean answer requires a new task. Approval uses only public
+`interrupt()` values and answers, with no checkpoint reads; async execution,
+`durability="exit"` and delayed checkpoint savers are supported.
+
+When the intended call is known, pass JSON-compatible tool identity and arguments:
+`handler.approval("Perform this operation?", requested_call={"name": "operation", "args": {"value": "local"}})`.
+The fingerprint uses SHA-256 over canonical JSON with sorted object keys;
+non-JSON values and non-finite numbers are refused. Without `requested_call`,
+only the name and question are bound. The application must pass the described
+arguments to the protected call; the handler cannot infer a future call.
+
+A denied gate cannot satisfy a policy that requires
+approval, so the protected tool raises before its body runs.
+Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.
+Plain LangChain callbacks have no interrupt/resume approval path; `handler.approval()`
+requires a LangGraph node and uses the same token-answer contract in both packages.
+
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+A governed call uses the model's tool-call ID when present, otherwise the
+LangChain run ID. Child runnables share approval occurrence counters within
+their node execution, including when a parent invokes the same child again.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
+
+LangGraph checkpoints approval answers, so resumption also works with a fresh
+handler. Resuming a node replays its code from the beginning, including calls
+before later interrupts. Each re-executed call runs and records a new step with
+one completed gate immediately before it; the handler does not deduplicate
+side effects or trace records across invocations. Keep approval and call order
+stable during resumption because LangGraph matches answers by interrupt order.
+Replay re-runs earlier calls with whatever arguments the current application
+code passes. An already-approved call can therefore run with changed arguments
+if application code changes between invocations without changing its approval
+request identity. Binding approvals to the actual arguments of these earlier
+replayed calls is not enforced. Deploy code changes only between tasks.
+Put each approval and its protected operation together in a separate
+checkpointed node or LangGraph task to avoid replaying that pair.
+
+### Recovery after a hard block
+
+If a host recovery path such as `with_fallbacks` catches a hard block, the
+handler retains it. When the root run completes, the handler records `task.error`
+and raises the original `KyvvuBlockedError` from the root completion callback,
+so a normal `invoke()` raises even if an inner fallback produced a result.
+`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
+they reset when a new root task starts. Recovery outside the root invocation can
+still catch that exception; callers must treat the retained block as failure.
+The blocked action's body never runs. LangGraph's
+`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
+`ToolMessage`; the root completion still records `task.error` and raises.
+
+### Final input enforcement
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.
+
 ### When a policy warns instead of blocking
 
 A violated policy of severity `high`, `medium` or `low` does not stop the step. The handler lets it run, records the verdict in the trace (`meta["kyvvu.eval"].action` is `warn`), logs `policy violation: ... action=warn` at INFO, and raises a Python `UserWarning` (`Policy warning on 'send_email': risk_score=0.75`). The warning names the line in **your** code that started the run, for example your `agent.invoke(...)` call, not a line inside Kyvvu. Python shows it once per location; filter or escalate it with the `warnings` module (`warnings.simplefilter("error", UserWarning)` turns a warn into an exception, which is a quick way to see where in a test a policy warns).
@@ -526,11 +603,12 @@ A violated policy of severity `high`, `medium` or `low` does not stop the step. 
 ## Task lifecycle
 
 The handler owns the task it opens, and manages the whole lifecycle:
+
 - A task starts when the top-level chain starts (`on_chain_start`). Nested chains open no task.
 - The task ends when the top-level chain completes (`on_chain_end`).
 - If the chain raises an exception, `on_chain_error` closes it as `task.error`.
 
-Because the handler opens the task, **do not call `kv.start_task()` around it.** If a task is already active in the current context when the handler tries to start one, it raises `KyvvuConfigError` telling you to drop the explicit `start_task()` (and, if an earlier step was blocked and left its task open, to end that task first with `kv.end_task()` or `kv.error_task()`). The handler closes only the tasks it opened: a task you ended yourself mid-chain gets no second `task.end`.
+Because the handler opens the task, do not call `kv.start_task()` around it. If a task is already active in the current context when the handler tries to start one, it raises `KyvvuConfigError` telling you to drop the explicit `start_task()` (and, if an earlier step was blocked and left its task open, to end that task first with `kv.end_task()` or `kv.error_task()`). The handler closes only the tasks it opened: a task you ended yourself mid-chain gets no second `task.end`.
 
 The decorator and the handler build steps differently. The decorator records a step from its own arguments when its template has no rule for it, whereas an unmatched callback event is recorded as `step.unknown`.
 
@@ -555,6 +633,8 @@ There are two first-class ways to attach them, and they compose.
 
 ### Org-wide behavior template (base layer)
 
+Templates declare `context_keys`, the context root names available to rules. Match dot paths are checked by root; regex selectors need no declaration. An undeclared match key logs one warning per key per load, including its rule ID. Invalid declarations fail loading. Overlays inherit the base declaration and union additional keys, including when prepending rules.
+
 A **behavior template** is a shared YAML file (`.btmpl` / `.yaml`) that maps
 tools by name-pattern to Kyvvu properties. Give it to the handler with the
 `template=` constructor kwarg, or point every integration built with the default
@@ -565,7 +645,7 @@ copy. It must also contain the task boundary rules (`on_chain_start`,
 `on_chain_end`, `on_chain_error`), or the handler refuses to
 build. Because it lives in one file, it is the natural home for **fleet-wide
 policy**: one team owns it, every agent that loads it inherits the same
-baseline, and you can add tool properties without changing the tool implementation. Tool verbs still need client declarations.
+rules, and you can add tool properties without changing the tool implementation. Tool verbs still need client declarations.
 
 <!-- sample: langchain/template -->
 ```python
@@ -636,7 +716,7 @@ models (`on_tool_start`, `on_retriever_start`, `on_llm_start` /
 ### Precedence
 
 Metadata deep-merges over template properties at each leaf, preserving template
-siblings. **Tool metadata wins on conflicts.** For example, if the org template
+siblings. Tool metadata wins on conflicts. For example, if the org template
 classifies `get_invoice` as `internal` and the tool declares `financial`, the
 emitted step records `financial` and logs a deduped conflict warning. For
 `step.model`, the invoked `model` and framework-reported `provider` remain
@@ -647,136 +727,24 @@ authoritative; run metadata cannot relabel them.
 - **Org template** — fleet-wide policy, consistent classification across many
   agents, and tools you don't own (third-party or vendor tools). One file, one
   owner.
+
 - **Per-tool metadata** — tools you own, or local attributes that belong next
   to the tool definition, including overrides of template values.
 
 ### Framework tags
 
 Framework `tags` on a run are forwarded into `properties.tags`, minus internal
-LangChain/LangGraph bookkeeping tags (those prefixed `seq:`, `graph:`, or
+LangChain bookkeeping tags (those prefixed `seq:`, `graph:`, or
 `langsmith:`). With no metadata and no tags, step properties are unchanged from
 the template match.
 
-## LangGraph-specific notes
-
-LangGraph agents use the same handler. This complete offline example passes it via `config` and governs a declared echo tool:
-
-<!-- sample: langchain/graph -->
-```python
-from typing import TypedDict
-
-from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
-from langgraph.graph import END, START, StateGraph
-
-from kyvvu import Kyvvu
-from importlib.resources import files
-from kyvvu_engine import load_manifest_policies
-from kyvvu_langchain import KyvvuLangChainHandler
-
-
-class State(TypedDict):
-    message: str
-
-
-@tool
-def echo(message: str) -> str:
-    """Return the input for this offline example."""
-    return f"Received {message}"
-
-
-def respond(state: State, config: RunnableConfig) -> State:
-    return {"message": echo.invoke(state["message"], config=config)}
-
-
-graph = StateGraph(State)
-graph.add_node("respond", respond)
-graph.add_edge(START, "respond")
-graph.add_edge("respond", END)
-app = graph.compile()
-
-kv = Kyvvu(
-    agent_id="echo-graph",
-    policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
-    declared_tools=["echo"],
-    read_only_tools=["echo"],
-    log_location="none",
-)
-input_data = {"message": "Hello"}
-handler = KyvvuLangChainHandler(kv)
-result = app.invoke(input_data, config={"callbacks": [handler]})
-print(result["message"])
-```
-<!-- /sample -->
-
-The behavioral trace stays flat — there are no node-transition pseudo-steps. Tool calls within nodes appear as `step.resource` events, and (with `KyvvuLangGraphHandler`) each step records its originating node under `properties.langgraph.node_name`.
-
-### Dedicated LangGraph handler
-
-For richer graph-aware tracing, use `KyvvuLangGraphHandler`
-(from `kyvvu_langgraph`), a subclass of `KyvvuLangChainHandler` that
-adds two things:
-
-- **Node metadata** — injects `properties.langgraph.node_name` from the
-  callback metadata, so the trace records which graph node each step ran in.
-- **Interrupt mapping** — maps LangGraph's `GraphInterrupt` (raised by
-  `interrupt()`) to a `step.gate` behavior, so human-in-the-loop breakpoints
-  are governable by gate policies.
-
-<!-- sample: langchain/langgraph -->
-```python
-from kyvvu_langgraph import KyvvuLangGraphHandler
-
-handler = KyvvuLangGraphHandler(kv)
-result = app.invoke(input_data, config={"callbacks": [handler]})
-```
-<!-- /sample -->
-
-The shared `KyvvuLangChainHandler` still works for LangGraph; the dedicated
-handler is opt-in when you want node metadata or HITL gate mapping.
-
-### Parallel tool calls within a step
+## Parallel tool calls within a step
 
 When the LLM emits multiple `tool_use` blocks and the runtime dispatches them concurrently (e.g., `asyncio.gather` in LangGraph), Kyvvu sees N sibling tool calls under the same parent `run_id`. Each step's `timestamp` is when the handler saw the call start. Each step also gets a `seq`, which is strictly increasing per (`agent_id`, `task_id`) and may have gaps, but says nothing about which of two concurrent siblings happened first. (The runner currently assigns it when a step is recorded; that is not a promise.) Neither field implies causality between concurrent siblings. The task is written by the handler that opened it.
 
-**Path policies operate across steps, not within them.** A policy like "must call X before Y" is well-defined when X and Y are in different steps (X in step 1, Y in step 2). It is ill-defined when X and Y are dispatched concurrently within the same step — their ordering is non-deterministic. Policy authors should specify ordering constraints across steps, not between parallel calls within one.
+Path policies operate across steps, not within them. A policy like "must call X before Y" is well-defined when X and Y are in different steps (X in step 1, Y in step 2). It is ill-defined when X and Y are dispatched concurrently within the same step — their ordering is non-deterministic. Policy authors should specify ordering constraints across steps, not between parallel calls within one.
 
-**Kyvvu evaluates the path; it does not serialise the dispatcher.** If a policy requires sequential execution, the developer must enforce it in the runtime — sequential awaits, or a single-tool-per-step constraint in the agent prompt. Kyvvu records what happened; it does not control dispatch order.
-
----
-
-## Integration status
-
-| Framework | Status | Notes |
-|-----------|--------|-------|
-| LangChain | Available | Full support via `KyvvuLangChainHandler`. |
-| LangGraph | Available | Shared `KyvvuLangChainHandler`, or `KyvvuLangGraphHandler` for node metadata and `GraphInterrupt` → `step.gate` mapping. |
-| CrewAI | Available | Native support via `KyvvuCrewAIListener` (`kyvvu_crewai`), using synchronous call hooks and the event bus. |
-
-### CrewAI
-
-Install the CrewAI listener package in the agent environment:
-
-<!-- sample: framework-install/crewai -->
-```bash
-pip install kyvvu-crewai
-```
-<!-- /sample -->
-
-`kyvvu-crewai` installs CrewAI and the `kyvvu` Python client together, into one environment, and they do not conflict. It needs Python 3.11 to 3.13, because CrewAI does not support Python 3.14 yet. Its range is `crewai>=1.15.21,<2` (`<2` is the next major), and the workspace lock records the release tested by this checkout. See [CrewAI](../../kyvvu-crewai/docs/guide.md) for the setup and a runnable offline example.
-
-The listener uses the `crewai` template and follows the same rules as the LangChain handler: a custom template replaces the built-in and must cover `crew_kickoff_started`, `crew_kickoff_completed` and `crew_kickoff_failed`; the listener owns the crew's task and refuses to start inside an active one. Synchronous CrewAI before-call hooks evaluate tools and model calls before execution. A block stops the call and aborts the crew; the engine records the blocked step and the listener closes the task with `task.error`. The listener refuses to start if these hooks are unavailable. CrewAI's event bus still carries task boundaries and messages; `listener.blocked_exception` retains the original policy block for callers.
-
-Interested in a framework not listed here? Contact us at support@kyvvu.com.
-
----
-
-## Next steps
-
-- [Python Decorator](../../kyvvu-decorator/docs/guide.md) — alternative integration for custom Python agents
-- [Writing a New Integration](https://docs.kyvvu.com/how-to/custom-integration) — build a handler for another framework
-- [Templates](../../kyvvu-decorator/docs/templates.md) — customize the event-to-Behavior mapping
-
+Kyvvu evaluates the path; it does not serialise the dispatcher. If a policy requires sequential execution, the developer must enforce it in the runtime — sequential awaits, or a single-tool-per-step constraint in the agent prompt. Kyvvu records what happened; it does not control dispatch order.
 
 ## Event coverage and limitations
 
@@ -818,7 +786,7 @@ The default template never emits step.exec, step.credential, step.self or step.g
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. For agent integrations, lifecycle paths outside the tool template are identified separately; this is a current limitation of template coverage.
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
 
 ### Operations with no event
 
@@ -826,80 +794,4 @@ Work performed outside callbacks, direct I/O inside tools, and model internals h
 
 ### Decisions that cannot be enforced and fallback behaviour
 
-A block raises KyvvuBlockedError from the callback before a model or tool runs. Warnings are emitted through Python warnings. Core callbacks alone provide no approval pause; the optional checkpoint runtime below provides one.
-
-
-For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The host interrupts first.
-Import `approval_answer` from `kyvvu_langchain` (also exported by
-`kyvvu_langgraph`), then resume with
-`Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
-from `langgraph.types`; pass `False` to deny. For multiple pending interrupts,
-resume by ID: `Command(resume={item.id: approval_answer(item.value, True)})`.
-The helper returns `{"kyvvu_approval": <request token>, "approved": bool}`.
-Only an answer echoing the current request token records a completed human gate.
-Bare booleans, mismatched tokens and non-boolean decisions raise `ValueError`
-before authorisation. An answer to an unrelated native interrupt is refused.
-
-The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
-SHA-256 token), the gate name, human-readable question, and optional call
-fingerprint. The token binds the name, question and fingerprint. Changing any
-of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. Old checkpoints
-with boolean answers must also start a new task. Approval uses only public
-`interrupt()` values and answers, with no checkpoint reads; async execution,
-`durability="exit"` and delayed checkpoint savers are supported.
-
-When the intended call is known, pass JSON-compatible tool identity and arguments:
-`handler.approval("Perform this operation?", requested_call={"name": "operation", "args": {"value": "local"}})`.
-The fingerprint uses SHA-256 over canonical JSON with sorted object keys;
-non-JSON values and non-finite numbers are refused. Without `requested_call`,
-only the name and question are bound. The application must pass the described
-arguments to the protected call; the handler cannot infer a future call.
-
-A denied gate cannot satisfy a policy that requires
-approval, so the protected tool raises before its body runs.
-Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.
-Plain LangChain callbacks have no interrupt/resume approval path; `handler.approval()`
-requires a LangGraph node and uses the same token-answer contract in both packages.
-
-For per-call approval, set `bind: action` in the `step_requires_gate`
-policy parameters with `gate_kind: human` and the protected `target_kinds`.
-A governed call uses the model's tool-call ID when present, otherwise the
-LangChain run ID. Child runnables share approval occurrence counters within
-their node execution, including when a parent invokes the same child again.
-Every governed call has a non-empty `properties.call_id`; its passed human gate
-records the same value in `properties.approves`. The engine checks that equality,
-so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
-subgraphs and asynchronous tasks may interleave without borrowing approval.
-Request a fresh approval for each call. LangGraph checkpoints a unique request
-occurrence, so identical questions in different branches accept different answers.
-
-LangGraph checkpoints approval answers, so resumption also works with a fresh
-handler. Resuming a node replays its code from the beginning, including calls
-before later interrupts. Each re-executed call runs and records a new step with
-one completed gate immediately before it; the handler does not deduplicate
-side effects or trace records across invocations. Keep approval and call order
-stable during resumption because LangGraph matches answers by interrupt order.
-Replay re-runs earlier calls with whatever arguments the current application
-code passes. An already-approved call can therefore run with changed arguments
-if application code changes between invocations without changing its approval
-request identity. Binding approvals to the actual arguments of these earlier
-replayed calls is not enforced. Deploy code changes only between tasks.
-Put each approval and its protected operation together in a separate
-checkpointed node or LangGraph task to avoid replaying that pair.
-
-If a host recovery path such as `with_fallbacks` catches a hard block, the
-handler retains it. When the root run completes, the handler records `task.error`
-and raises the original `KyvvuBlockedError` from the root completion callback,
-so a normal `invoke()` raises even if an inner fallback produced a result.
-`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
-they reset when a new root task starts. Recovery outside the root invocation can
-still catch that exception; callers must treat the retained block as failure.
-The blocked action's body never runs. LangGraph's
-`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
-`ToolMessage`; the root completion still records `task.error` and raises.
-
-Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
-
-Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.
+A block raises KyvvuBlockedError from the callback before a model or tool runs. Warnings are emitted through Python warnings. Core callbacks alone provide no approval pause; the optional checkpoint runtime documented under Human approval provides one.

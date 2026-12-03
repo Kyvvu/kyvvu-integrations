@@ -26,7 +26,70 @@ python examples/offline.py
 
 The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `write_record` before its body runs. Only the allowed operation appears in the returned execution list.
 
+This complete offline example passes the handler via `config` and governs a declared echo tool:
+
+<!-- sample: langchain/graph -->
+```python
+from typing import TypedDict
+
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
+from langgraph.graph import END, START, StateGraph
+
+from kyvvu import Kyvvu
+from importlib.resources import files
+from kyvvu_engine import load_manifest_policies
+from kyvvu_langgraph import KyvvuLangGraphHandler
+
+
+class State(TypedDict):
+    message: str
+
+
+@tool
+def echo(message: str) -> str:
+    """Return the input for this offline example."""
+    return f"Received {message}"
+
+
+def respond(state: State, config: RunnableConfig) -> State:
+    return {"message": echo.invoke(state["message"], config=config)}
+
+
+graph = StateGraph(State)
+graph.add_node("respond", respond)
+graph.add_edge(START, "respond")
+graph.add_edge("respond", END)
+app = graph.compile()
+
+kv = Kyvvu(
+    api_key="", agent_id="echo-graph", framework="langgraph",
+    policies=load_manifest_policies(str(files("kyvvu_langgraph") / "manifests" / "example.yaml")),
+    declared_tools=["echo"],
+    read_only_tools=["echo"],
+    log_location="none",
+)
+input_data = {"message": "Hello"}
+handler = KyvvuLangGraphHandler(kv)
+try:
+    result = app.invoke(input_data, config={"callbacks": [handler]})
+    assert result["message"] == "Received Hello"
+    print(result["message"])
+finally:
+    kv.runner.stop()
+```
+<!-- /sample -->
+
 ## What Kyvvu sees
+
+The behavioral trace stays flat — there are no node-transition pseudo-steps. The shared `KyvvuLangChainHandler` can also receive graph callbacks; use `KyvvuLangGraphHandler` for graph metadata and interrupt recording.
+
+| Graph detail | Trace |
+| --- | --- |
+| Originating node | `properties.langgraph.node_name`, when callback metadata supplies it. |
+| Checkpointer identity | Root `task.start` properties include `thread_id` and `checkpoint_ns`, when provided. |
+| `GraphInterrupt` | A pending `step.gate` without `output.decision`; unanswered intent becomes `abandoned` at normal task closure. |
+| Graph transitions and stream modes | No synthetic node-transition actions; stream modes are not subscribed to. |
 
 <!-- BEGIN GENERATED COVERAGE -->
 
@@ -83,7 +146,7 @@ The default template never emits step.exec, step.credential or step.self. Ordina
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. For agent integrations, lifecycle paths outside the tool template are identified separately; this is a current limitation of template coverage.
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
 
 ### Operations with no event
 
@@ -92,7 +155,6 @@ Internal graph state transitions and operations inside nodes that emit no callba
 ### Decisions that cannot be enforced and fallback behaviour
 
 Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
-
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
 inside an agent node before its protected operation. The host interrupts first.
@@ -110,8 +172,7 @@ The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
 SHA-256 token), the gate name, human-readable question, and optional call
 fingerprint. The token binds the name, question and fingerprint. Changing any
 of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. Old checkpoints
-with boolean answers must also start a new task. Approval uses only public
+new task and obtain a new approval for the changed request. A checkpoint with a bare boolean answer requires a new task. Approval uses only public
 `interrupt()` values and answers, with no checkpoint reads; async execution,
 `durability="exit"` and delayed checkpoint savers are supported.
 

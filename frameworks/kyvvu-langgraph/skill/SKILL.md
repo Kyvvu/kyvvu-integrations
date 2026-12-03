@@ -1,7 +1,6 @@
 ---
 name: langgraph
-description: Add Kyvvu policy enforcement to LangGraph projects; prove a local block
-  before connecting to the platform.
+description: "Add Kyvvu to a LangGraph agent with Kyvvu's graph callback handler, so every tool call and model call in a graph run is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a LangGraph agent with Kyvvu. For a plain LangChain agent, use the kyvvu-langchain skill instead."
 kind: framework
 framework: LangGraph
 recognition:
@@ -15,31 +14,32 @@ recognition:
   - graph.compile
 ---
 
-# Add Kyvvu to LangGraph
+# Add Kyvvu to a LangGraph agent
+
+Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For LangGraph, Kyvvu is the `KyvvuLangGraphHandler`, which extends the LangChain handler with graph node metadata, checkpointer thread identifiers and interrupt recording. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does.
 
 ## Recognise the project
 
 Look for the `langgraph` dependency, `StateGraph` or `ToolNode` imports and compiled
 graphs invoked with a state object.
 
-## Install
+## 1. Install
 
-Install the PyPI release package in the project environment. The version below is the
-release version; until publication it may not be available on PyPI.
+Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
 uv pip install kyvvu-langgraph==2.0.0
 ```
 
-## Make the first local step block
+## 2. Connect
 
-Import `KyvvuLangGraphHandler` from `kyvvu_langgraph` and pass it in the compiled graph
-invocation callbacks. Forward `RunnableConfig` from nodes to tool invocations. Classify
-read and write tools on the client so the manifest can block a write.
+Create the `Kyvvu` client, create the handler from its own package, and pass the handler to the compiled graph through `config["callbacks"]`. Use the explicit local identity and packaged manifest in the probe for a first run with no account or network. Registration is for platform mode.
 
-This complete local probe shows the integration points using the packaged example
-manifest. Save it as a Python file and run it in the installed environment. It needs no
-model account or API key.
+The handler opens the task when the graph run starts and ends it when the run finishes, so one invocation is one task — the whole graph, not one task per node. Each tool call and model call becomes a step the engine checks before it runs. Do not wrap it in an explicit `kv.start_task()`.
+
+Never put an API key in source code, prompts, traces or committed files. Use environment variables, an `.env.example` with the variable names, and a private `.env`.
+
+Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
 
 ```python
 """Run a real LangGraph graph locally; block a write before its body runs."""
@@ -53,10 +53,8 @@ from langgraph.graph import END, START, StateGraph
 from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu_langgraph import KyvvuLangGraphHandler
 
-
 class State(TypedDict):
     value: str
-
 
 def run() -> list[str]:
     """Return executed tool names; the write must never appear."""
@@ -106,10 +104,31 @@ def run() -> list[str]:
         raise AssertionError(f"unexpected tool execution: {executed}")
     return executed
 
-
 if __name__ == "__main__":
     run()
 ```
+
+## 3. Tools
+
+The handler shares the LangChain tool declarations, templates and callback behavior; see the `kyvvu-langchain` skill for declaring a tool's attributes and for a custom template. To see the mapping LangGraph uses:
+
+```text
+kyvvu template show langgraph
+```
+
+## 4. Show a blocked step
+
+Import `KyvvuLangGraphHandler` from `kyvvu_langgraph` and pass it in the compiled graph
+invocation callbacks. Forward `RunnableConfig` from nodes to tool invocations. Classify
+read and write tools on the client so the manifest can block a write.
+
+With a policy that blocks sending personal data to an outside address, make the graph read a customer and then email the summary out. The engine finds the earlier read in the task history, the policy fails, and the handler raises `KyvvuBlockedError` before the tool runs. The tool never runs. A hard denial is retained; root completion records `task.error` and raises the original block.
+
+## 5. Check
+
+With the optional platform CLI installed in the same environment, run `kyvvu doctor`. The offline probe and package tests below work with the integration alone.
+
+Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.
 
 ## Run the example and tests
 
@@ -164,8 +183,7 @@ The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
 SHA-256 token), the gate name, human-readable question, and optional call
 fingerprint. The token binds the name, question and fingerprint. Changing any
 of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. Old checkpoints
-with boolean answers must also start a new task. Approval uses only public
+new task and obtain a new approval for the changed request. A checkpoint with a bare boolean answer requires a new task. Approval uses only public
 `interrupt()` values and answers, with no checkpoint reads; async execution,
 `durability="exit"` and delayed checkpoint savers are supported.
 
@@ -200,3 +218,7 @@ still catch that exception; callers must treat the retained block as failure.
 The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.
