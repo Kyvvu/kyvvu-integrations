@@ -41,4 +41,4 @@ def test_in_page_fragments_exist(page):
 
 
 def test_a_renamed_heading_is_caught():
-    assert 'decisions-and-fallback-behavior' not in anchors('### Decisions and fallback behaviour\n')
+    assert 'decisions-and-fallback-behaviour' not in anchors('### Decisions and fallback behavior\n')

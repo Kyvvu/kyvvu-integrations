@@ -58,21 +58,6 @@ def test_coverage_depends_only_on_catalogue_template_and_ignore_list(tmp_path: P
     assert render_coverage(tmp_path) == render_coverage(source)
 
 
-def test_public_guides_keep_the_canonical_coverage_and_limitations() -> None:
-    root = Path(__file__).resolve().parents[3]
-    for folder in ("sdk", "langchain", "langgraph", "crewai", "claude", "acs"):
-        package = next(
-            path.parent for path in root.glob('*/*/integration.yaml')
-            if path.parent.name == ('kyvvu-decorator' if folder == 'sdk' else 'kyvvu-' + folder)
-        )
-        canonical = (package / "docs/index.md").read_text()
-        limitations = canonical.split("## Known limitations\n\n")[1]
-        for directory in (package / "docs",):
-            guide = (directory / "guide.md").read_text()
-            assert render_coverage(package) in guide
-            assert limitations in guide
-
-
 def test_shared_suite_supports_format_2_capture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Derived facts and finalized fields remain part of the shared contract."""
     from types import SimpleNamespace
@@ -109,3 +94,36 @@ finalize:
     checks = FormatTwo()
     checks.test_step_3_every_rule_maps_a_captured_event()
     checks.test_step_3_capture_uses_shared_template_functions(tmp_path)
+
+
+@pytest.mark.parametrize('variant', ['own-sections', 'misplaced-section', 'wrong-order', 'extra-limitation'])
+def test_docs_contract_preserves_section_order_and_scopes_limitations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variant: str,
+) -> None:
+    from kyvvu_integration_tests import suite
+
+    headings = list(suite.SECTIONS)
+    if variant == 'own-sections':
+        headings.insert(3, 'Human approval')
+    elif variant == 'misplaced-section':
+        headings.insert(1, 'Human approval')
+    elif variant == 'wrong-order':
+        headings[0], headings[1] = headings[1], headings[0]
+    page = '\n\n'.join(f'## {heading}\n\nDetails.' for heading in headings)
+    if variant == 'own-sections':
+        page = page.replace('## Human approval', '### Offline setup\n\nDetails.\n\n## Human approval')
+    page += '\n\n' + '\n\n'.join(f'### {heading}\n\nDetails.' for heading in suite.LIMITATIONS)
+    if variant == 'extra-limitation':
+        page += '\n\n### Another limitation\n\nDetails.\n'
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs/index.md').write_text(page)
+    monkeypatch.setattr(suite, 'render_coverage', lambda package: 'Details.')
+
+    class Docs(suite.IntegrationTests):
+        package = tmp_path
+
+    if variant == 'own-sections':
+        Docs().test_step_7_docs()
+    else:
+        with pytest.raises(AssertionError):
+            Docs().test_step_7_docs()

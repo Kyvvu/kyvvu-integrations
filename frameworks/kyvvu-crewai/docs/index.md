@@ -13,14 +13,6 @@ for the final response and `task.error` for a failed task.
 
 ## Install
 
-```bash
-pip install kyvvu-crewai
-```
-
-Without an API key, Kyvvu runs locally. For platform registration, construct `Kyvvu(api_key=..., framework="crewai")` and call `register_agent(name=...)`. The API key is the only credential. The URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden with `agent_key=`. Registration uses PlatformClient.register_agent with `metadata.integration` and assigns no manifest. Register before executing framework callbacks.
-
-#### Install
-
 <!-- sample: framework-install/crewai -->
 ```bash
 pip install kyvvu-crewai
@@ -32,7 +24,17 @@ kyvvu-crewai's range (`crewai>=1.15.21,<2`; the workspace lock records the teste
 one environment; they do not conflict. It needs **Python 3.11 to 3.13**,
 because CrewAI does not support Python 3.14 yet.
 
-#### With the platform
+## Example
+
+From this integration's source directory after installing its test extras:
+
+```bash
+python examples/offline.py
+```
+
+See the [crewai checkout example](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-crewai/README.md#run-the-example-and-tests) for its manifest and expected output.
+
+## With the platform
 
 Build the crew as usual. This one has one agent with one tool, `search_web`,
 and a real model (CrewAI reads the provider key, for example `OPENAI_API_KEY`,
@@ -118,17 +120,7 @@ explains. The value is checked whether or not the platform stores it
 registers a development agent, and a production deployment passes
 `Environment.PRODUCTION`.
 
-## Example
-
-From this integration's source directory after installing its test extras:
-
-```bash
-python examples/offline.py
-```
-
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.
-
-#### Offline, with no account
+## Offline, with no account
 
 No API key and no network are needed to enforce the example manifest. Give the
 client an `agent_id`, declare the crew's tools, and pass the example manifest as
@@ -227,7 +219,7 @@ clears it.
 - For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` instead of
   passing `policies=`.
 
-##### When a policy blocks a call
+### When a policy blocks a call
 
 Run the same script with `search_web` taken out of the list
 (`declared_tools=[]`), and the example manifest's allowlist blocks the tool before its
@@ -257,7 +249,32 @@ raises the model's own exception. On the
 quiet too, but the two pairing warnings still print, and CrewAI raises its own
 `HookAborted` with the same policy message.
 
-#### Recording a gate from inside the crew
+## Why every run warns on `crew_output`
+
+`listener.kickoff()` records the crew's final answer as a `step.message POST`
+named `crew_output`. Under the example manifest that step is a **compliance
+finding** unless the run records a gate before it: two EU AI Act Article 50
+policies warn (`high`, risk 0.75), because the model's answer reaches a person
+with no gate recorded after the model call. The content is not marked as
+AI-generated (Art. 50(2)), and the person was not told they are dealing with an
+AI (Art. 50(1)). It is a warning, not a block: the crew's result is returned,
+the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`),
+and with the platform each violated policy opens an incident.
+
+The remedy is a passing `step.gate` recorded after the last model call and
+before the answer is delivered: the point where your application marks the
+content and discloses that it comes from an AI. In a crew, record it with
+`listener.gate()` from a [task guardrail](#recording-a-gate-from-inside-the-crew),
+which CrewAI runs at exactly that point. The same warning on a decorator agent
+is explained in
+[Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings).
+
+The `UserWarning` names the line in **your** code that called
+`listener.kickoff()`, not a line inside Kyvvu or CrewAI. Python shows it once
+per location; `warnings.simplefilter("error", UserWarning)` turns it into an
+exception.
+
+## Recording a gate from inside the crew
 
 `listener.gate(name, *, decision, kind="human", **properties)` records a
 completed `step.gate` in the task of the kickoff that is running:
@@ -375,6 +392,84 @@ def review(output):
 ```
 <!-- /sample -->
 
+## Native human approval before a call
+
+CrewAI tool and model hook contexts provide `request_human_input()`. The
+listener's helper records a pending human gate while that prompt waits,
+passes only on the literal answer `approve`, and records a denial and raises
+`HookAborted` for every other answer. It must run before the listener's
+before-call governance hook, so register the approval hook first:
+
+```python
+from crewai.hooks import register_before_tool_call_hook
+from kyvvu_crewai import KyvvuCrewAIListener
+
+def approve_sensitive_call(context):
+    if context.tool_name == "delete_record":
+        listener.approval(context, "Allow this deletion?", name="approve_deletion")
+
+register_before_tool_call_hook(approve_sensitive_call)
+listener = KyvvuCrewAIListener(kv)
+result = listener.kickoff(crew)
+```
+
+This uses CrewAI's synchronous console prompt. It does not provide persisted
+resume of an interrupted kickoff. `listener.gate()` remains available for
+recording a decision already made by a task guardrail or application code.
+A policy block on the gate itself stops it before the question is asked.
+
+## How enforcement works
+
+`listener.kickoff()` runs the crew inside a Kyvvu run scope. It evaluates the
+complete final response as `step.message POST` in the calling thread before
+returning the original CrewAI output. A blocked response is recorded once as a
+blocked step, closes the task as `task.error`, and raises
+CrewAI's `HookAborted`. Tool and model calls are enforced earlier by CrewAI's
+synchronous before-call hooks, and a blocked tool or model call also reaches
+the caller as CrewAI’s `HookAborted`, with the policy error as its cause.
+
+### Calling `crew.kickoff()` directly
+
+Tool and model calls are enforced the same way, and **the final answer is
+evaluated too, but it cannot be withheld**. CrewAI's event bus delivers the
+answer to the caller of `crew.kickoff()` whatever the handler decides, so a
+blocking outbound message policy records the `crew_output` step as blocked,
+files an incident, ends the task with `task.error` and sets
+`listener.is_blocked`, while the caller still receives the answer. When a
+loaded step policy could apply to that message, the listener says so once per
+run:
+
+<!-- sample: crewai/direct-output -->
+```text
+kyvvu_crewai.crewai WARNING CrewAI's event bus cannot stop direct crew.kickoff() from delivering a blocked final answer; use listener.kickoff(crew, inputs=...) to withhold it
+```
+<!-- /sample -->
+
+Use `listener.kickoff()` whenever a blocked final answer must not reach the caller.
+
+## `mcp` and CVE-2026-59951
+
+CrewAI 1.15.29 and later require `mcp>=1.30.0,<2`, and the tested lock uses
+CrewAI 1.15.47 with `mcp` 1.30.0, which carries the 1.x fix for
+[CVE-2026-59951 (GHSA-84m7-p3x7-pcfv)](https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-84m7-p3x7-pcfv).
+The install above therefore needs no override: pip and uv resolve the fixed
+`mcp` from CrewAI's own metadata, and the environment checks clean:
+
+<!-- sample: framework-install/crewai-check -->
+```bash
+pip check
+```
+<!-- /sample -->
+
+which prints `No broken requirements found.`
+
+CrewAI 1.15.21 to 1.15.28, the older end of kyvvu-crewai's range, pin
+`mcp~=1.28.1`, which is affected: in those versions a stateful Streamable HTTP
+server can retain unlimited session state. An environment that already holds
+one of those releases keeps that `mcp` until CrewAI itself is upgraded to
+1.15.29 or later. If you added an `override-dependencies` entry or a
+post-install `mcp` upgrade to work around the old pin, you can remove it.
+
 ## What Kyvvu sees
 
 <!-- BEGIN GENERATED COVERAGE -->
@@ -473,109 +568,6 @@ Catalogue sources:
 
 <!-- END GENERATED COVERAGE -->
 
-#### `mcp` and CVE-2026-59951
-
-CrewAI 1.15.29 and later require `mcp>=1.30.0,<2`, and the tested lock uses
-CrewAI 1.15.47 with `mcp` 1.30.0, which carries the 1.x fix for
-[CVE-2026-59951 (GHSA-84m7-p3x7-pcfv)](https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-84m7-p3x7-pcfv).
-The install above therefore needs no override: pip and uv resolve the fixed
-`mcp` from CrewAI's own metadata, and the environment checks clean:
-
-<!-- sample: framework-install/crewai-check -->
-```bash
-pip check
-```
-<!-- /sample -->
-
-which prints `No broken requirements found.`
-
-CrewAI 1.15.21 to 1.15.28, the older end of kyvvu-crewai's range, pin
-`mcp~=1.28.1`, which is affected: in those versions a stateful Streamable HTTP
-server can retain unlimited session state. An environment that already holds
-one of those releases keeps that `mcp` until CrewAI itself is upgraded to
-1.15.29 or later. If you added an `override-dependencies` entry or a
-post-install `mcp` upgrade to work around the old pin, you can remove it.
-
-#### Why every run warns on `crew_output`
-
-`listener.kickoff()` records the crew's final answer as a `step.message POST`
-named `crew_output`. Under the example manifest that step is a **compliance
-finding** unless the run records a gate before it: two EU AI Act Article 50
-policies warn (`high`, risk 0.75), because the model's answer reaches a person
-with no gate recorded after the model call. The content is not marked as
-AI-generated (Art. 50(2)), and the person was not told they are dealing with an
-AI (Art. 50(1)). It is a warning, not a block: the crew's result is returned,
-the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`),
-and with the platform each violated policy opens an incident.
-
-The remedy is a passing `step.gate` recorded after the last model call and
-before the answer is delivered: the point where your application marks the
-content and discloses that it comes from an AI. In a crew, record it with
-`listener.gate()` from a [task guardrail](#recording-a-gate-from-inside-the-crew),
-which CrewAI runs at exactly that point. The same warning on a decorator agent
-is explained in
-[Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings).
-
-The `UserWarning` names the line in **your** code that called
-`listener.kickoff()`, not a line inside Kyvvu or CrewAI. Python shows it once
-per location; `warnings.simplefilter("error", UserWarning)` turns it into an
-exception.
-
-#### How enforcement works
-
-`listener.kickoff()` runs the crew inside a Kyvvu run scope. It evaluates the
-complete final response as `step.message POST` in the calling thread before
-returning the original CrewAI output. A blocked response is recorded once as a
-blocked step, closes the task as `task.error`, and raises
-CrewAI's `HookAborted`. Tool and model calls are enforced earlier by CrewAI's
-synchronous before-call hooks, and a blocked tool or model call also reaches
-the caller as CrewAI’s `HookAborted`, with the policy error as its cause.
-
-##### Calling `crew.kickoff()` directly
-
-Tool and model calls are enforced the same way, and **the final answer is
-evaluated too, but it cannot be withheld**. CrewAI's event bus delivers the
-answer to the caller of `crew.kickoff()` whatever the handler decides, so a
-blocking outbound message policy records the `crew_output` step as blocked,
-files an incident, ends the task with `task.error` and sets
-`listener.is_blocked`, while the caller still receives the answer. When a
-loaded step policy could apply to that message, the listener says so once per
-run:
-
-<!-- sample: crewai/direct-output -->
-```text
-kyvvu_crewai.crewai WARNING CrewAI's event bus cannot stop direct crew.kickoff() from delivering a blocked final answer; use listener.kickoff(crew, inputs=...) to withhold it
-```
-<!-- /sample -->
-
-Use `listener.kickoff()` whenever a blocked final answer must not reach the caller.
-
-#### Native human approval before a call
-
-CrewAI tool and model hook contexts provide `request_human_input()`. The
-listener's helper records a pending human gate while that prompt waits,
-passes only on the literal answer `approve`, and records a denial and raises
-`HookAborted` for every other answer. It must run before the listener's
-before-call governance hook, so register the approval hook first:
-
-```python
-from crewai.hooks import register_before_tool_call_hook
-from kyvvu_crewai import KyvvuCrewAIListener
-
-def approve_sensitive_call(context):
-    if context.tool_name == "delete_record":
-        listener.approval(context, "Allow this deletion?", name="approve_deletion")
-
-register_before_tool_call_hook(approve_sensitive_call)
-listener = KyvvuCrewAIListener(kv)
-result = listener.kickoff(crew)
-```
-
-This uses CrewAI's synchronous console prompt. It does not provide persisted
-resume of an interrupted kickoff. `listener.gate()` remains available for
-recording a decision already made by a task guardrail or application code.
-A policy block on the gate itself stops it before the question is asked.
-
 ## Version support
 
 - crewai: `>=1.15.21,<2`.
@@ -590,13 +582,15 @@ The default event template never emits step.exec, step.credential or step.self. 
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
+See the generated table above for individual events and reasons, and [LangChain capture conventions](https://docs.kyvvu.com/integrations/langchain/#captured-but-ignored-events-and-reasons).
 
 ### Operations with no event
 
 Direct work inside tools and unsupported event families (including independent flows, training, knowledge and memory activity) have no independently governed action.
 
-### Decisions that cannot be enforced and fallback behaviour
+### Decisions that cannot be enforced and fallback behavior
+
+Input above the engine's payload limit is denied before the action runs.
 
 Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
 
@@ -616,6 +610,4 @@ the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
 exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
 returned answer. Completion-listener exceptions cannot change the direct kickoff return path.
 
-Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
-
-Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.
+See [LangChain final input enforcement](https://docs.kyvvu.com/integrations/langchain/#final-input-enforcement).

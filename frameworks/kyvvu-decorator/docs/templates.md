@@ -69,7 +69,7 @@ When the client constructs a Behavior, it deep-merges two sources (in order of p
 
 ## Template properties vs. tool metadata
 
-For LangChain and LangGraph, a tool can declare its own Kyvvu attributes under `metadata["kyvvu"]`, co-located with the tool definition. Those attributes **deep-merge over the template-matched properties**: the tool's value wins on any leaf conflict, siblings from the template are preserved, and a runtime warning is logged when a tool overrides a template-set property. In short, code wins over the org baseline. See [LangChain / LangGraph — Attaching Kyvvu attributes to tools](../../kyvvu-langchain/docs/guide.md#attaching-kyvvu-attributes-to-tools-two-layers) for the full picture.
+For LangChain and LangGraph, a tool can declare its own Kyvvu attributes under `metadata["kyvvu"]`, co-located with the tool definition. Those attributes **deep-merge over the template-matched properties**: the tool's value wins on any leaf conflict, siblings from the template are preserved, and a runtime warning is logged when a tool overrides a template-set property. In short, code wins over the org baseline. See [LangChain / LangGraph — Attaching Kyvvu attributes to tools](https://docs.kyvvu.com/integrations/langchain/#attaching-kyvvu-attributes-to-tools-two-layers) for the full picture.
 
 ## Two tiers of developer effort
 
@@ -163,8 +163,8 @@ Rules are evaluated in order. The `fallback` rule with an empty `match` (`match:
 
 ## Next steps
 
-- [Python Decorator](guide.md) — how `@kv.step` uses templates
-- [LangChain / LangGraph](../../kyvvu-langchain/docs/guide.md) — the LangChain callback handler and its template
+- [Python Decorator](index.md) — how `@kv.step` uses templates
+- [LangChain / LangGraph](https://docs.kyvvu.com/integrations/langchain/) — the LangChain callback handler and its template
 - [Writing a New Integration](custom.md) — how to author templates for other frameworks
 
 ## Further reading

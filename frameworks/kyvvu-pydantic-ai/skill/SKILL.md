@@ -101,6 +101,7 @@ For platform operation obtain a key through `kyvvu connect`, supply `KV_API_KEY`
 or explicit `Config`, call `register(config)`, then assign platform policies.
 The only required credential is the key; agent identity is derived unless
 overridden, and the URL defaults to https://platform.kyvvu.com. Registration
-assigns no manifest. Keep secrets out of source, logs and fixtures. Never import
+assigns no manifest. Never put an API key in source code, prompts, traces or
+committed files. Never import
 or depend on `kyvvu-cli` in this integration. The engine owns network and trace
 handling. See `docs/index.md` for unsupported surfaces and task-resumption limits.

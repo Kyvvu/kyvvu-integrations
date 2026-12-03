@@ -158,7 +158,7 @@ def test_scheduled_status_is_published_through_a_pr():
     assert 'STATUS.md' in publication['with']['add-paths']
     assert 'status-regressions.json' not in publication['with']['add-paths']
     for folder in ('frameworks', 'agents'):
-        for page in ('README.md', 'docs/index.md', 'docs/guide.md'):
+        for page in ('README.md', 'docs/index.md'):
             assert f'{folder}/*/{page}' in publication['with']['add-paths']
 
 

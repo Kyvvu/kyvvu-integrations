@@ -217,7 +217,7 @@ class TestTheRefusalMapsOntoTheEnforceDecision:
 class TestTheTroubleshootingTableNamesTheTooOldStates:
     """#816: the docs table shows the strings these two states really print."""
 
-    _DOC = Path(__file__).resolve().parents[3] / "agents/kyvvu-claude/docs/guide.md"
+    _DOC = Path(__file__).resolve().parents[3] / "agents/kyvvu-claude/docs/index.md"
 
     def _outcome(self, config_dir: Path, *, cached: bool) -> policy_state.LoadOutcome:
         cfg = _config(config_dir, enforce=True)
