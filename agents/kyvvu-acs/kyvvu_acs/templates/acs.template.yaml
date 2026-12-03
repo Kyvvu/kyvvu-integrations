@@ -78,6 +78,8 @@ version: "1.1"
 format_version: 2
 replacement_rules: [native_gate]
 legacy_protected_rules: [task_boundary, native_gate]
+# The context key that is true when a hook is (or implies) a task boundary.
+boundary_key: is_boundary
 
 rules:
 
