@@ -191,11 +191,10 @@ class BehaviorTemplate:
         return scope
 
     def overlay(self, data: dict[str, Any] | BehaviorTemplate, *, extend: bool = False) -> BehaviorTemplate:
-        """Override mappings, inheriting capture context and unmapped events.
+        """Replace rules (or prepend them), inheriting the capture context.
 
-        User rules win, with base rules retained as fallbacks. ``extend`` is
-        accepted for compatibility; replacements also inherit missing mappings.
-        Explicit context/finalize values override defaults.
+        Replacements retain only explicitly declared replacement rules and
+        legacy protected rules. Explicit context/finalize values override defaults.
         """
         overlay_data = data._data if isinstance(data, BehaviorTemplate) else data
         keys = sorted(self.context_keys | validate_context_keys(overlay_data.get("context_keys", [])))
@@ -208,7 +207,8 @@ class BehaviorTemplate:
         merged["format_version"] = max(self._data.get("format_version", 1), source._data.get("format_version", 1))
         protected_ids = self._data.get("legacy_protected_rules", []) if source._data.get("format_version", 1) == 1 else []
         protected = [rule for rule in self.rules if rule["id"] in protected_ids]
-        inherited = self.rules
+        retained_ids = set(protected_ids) | set(self._data.get("replacement_rules", []))
+        inherited = self.rules if extend else [rule for rule in self.rules if rule["id"] in retained_ids]
         used = {rule["id"] for rule in inherited}
         formats = {rule["id"]: self._rule_formats[rule["id"]] for rule in inherited}
         user_rules = []

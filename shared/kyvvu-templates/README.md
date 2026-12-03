@@ -106,11 +106,13 @@ Read-only data methods are allowed: dict `get/keys/values/items`; string
 `removeprefix/removesuffix/join/replace`. Calls cannot mutate captured values.
 Names beginning with `_` and methods outside this list are forbidden.
 
-`base.overlay(data)` gives user rules precedence while inheriting context,
-finalization and base rules for events the user rules do not match. This keeps
-older replacement templates working when an integration emits a newly mapped
-event. An explicit user mapping (including a catch-all rule) still wins.
-`base.overlay(data, extend=True)` retains the same fallback behavior. Other mappings deep-merge.
+`base.overlay(data)` replaces the base rules while inheriting context and
+finalization. `base.overlay(data, extend=True)` prepends user rules to the base
+rules. Other mappings deep-merge. The template's `replacement_rules` lists the
+specific built-in rules retained after user rules even in a replacement. These
+cover events whose kinds previously came directly from integration code, such
+as native gates; ordinary omitted events remain unmapped. An explicit user
+mapping (including a catch-all rule) wins over these retained rules.
 This preserves the derived fields old user templates already received, while
 letting format 2 templates change those derivations. Claude uses replacement;
 ACS uses prepend, preserving their established configuration behavior.

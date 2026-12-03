@@ -191,19 +191,31 @@ def test_shipped_template_overlays_inherit_every_previous_context_kind():
         path = ROOT / f'frameworks/kyvvu-{name}/kyvvu_{name}/templates/{name}.template.yaml'
         base = BehaviorTemplate.from_path(path)
         for event, kind in events.items():
-            for extend in (False, True):
-                overlay = base.overlay({'rules': [{
-                    'id': 'existing-overlay', 'match': {'kind': kind},
-                    'behavior': {'kind': kind, 'step_name': 'overlay-won'},
-                }]}, extend=extend)
-                result = overlay.match({'event': event, 'name': 'operation'})
-                assert result is not None, (name, event, extend)
-                assert result['step_name'] == 'overlay-won', (name, event, extend)
+            context = {'event': event, 'name': 'operation'}
+            for version in (1, 2):
+                # On origin/main these callback kinds were context only: omitting
+                # their rules left them unmatched. Only native_gate bypassed it.
+                empty = base.overlay({'format_version': version, 'rules': []})
+                expected = base.match(context) if event == 'native_gate' else None
+                assert empty.match(context) == expected, (name, event, version)
+                for extend in (False, True):
+                    overlay = base.overlay({'format_version': version, 'rules': [{
+                        'id': 'existing-overlay', 'match': {'kind': kind},
+                        'behavior': {'kind': kind, 'step_name': 'overlay-won'},
+                    }]}, extend=extend)
+                    result = overlay.match(context)
+                    assert result is not None, (name, event, version, extend)
+                    assert result['step_name'] == 'overlay-won', (name, event, version, extend)
 
 
-def test_replacements_inherit_unmapped_events_for_every_integration():
+def test_replacements_keep_only_previously_untemplated_events():
     from kyvvu_templates import BehaviorTemplate
 
+    retained = {
+        'crewai': {'native_gate'},
+        'claude-code': {'native_gate', 'input_denial'},
+        'acs': {'native_gate'},
+    }
     for folder in ('agents', 'frameworks'):
         for path in (ROOT / folder).glob('*/**/templates/*.template.yaml'):
             base = BehaviorTemplate.from_path(path)
@@ -213,7 +225,9 @@ def test_replacements_inherit_unmapped_events_for_every_integration():
                 replacement = base.overlay({'format_version': version, 'rules': []})
                 for case in captures:
                     context = case['context']
-                    assert replacement.match(context) == base.match(context), (path, case['id'], version)
+                    kept = retained.get(base.name, set()) | (set(base._data.get('legacy_protected_rules', [])) if version == 1 else set())
+                    expected = base.match(context) if case['rule'] in kept else None
+                    assert replacement.match(context) == expected, (path, case['id'], version)
 
 
 def test_complete_legacy_replacement_keeps_the_native_gate_mapping():

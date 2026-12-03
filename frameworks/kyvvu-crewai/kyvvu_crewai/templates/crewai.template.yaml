@@ -8,6 +8,7 @@ context_keys:
 - outputs
 - task_id
 format_version: 2
+replacement_rules: [native_gate]
 context:
   kind:
     $expr: >-

@@ -76,6 +76,7 @@ context_keys:
 - url_host
 version: "1.1"
 format_version: 2
+replacement_rules: [native_gate]
 legacy_protected_rules: [task_boundary, native_gate]
 
 rules:
