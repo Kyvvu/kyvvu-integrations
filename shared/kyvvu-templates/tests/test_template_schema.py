@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""The template loader fails at load on a malformed rule (#572)."""
+"""The template loader fails at load on a malformed rule."""
 from __future__ import annotations
 
 import logging
@@ -42,7 +42,7 @@ def test_error_is_config_error_and_value_error() -> None:
 
 @pytest.mark.parametrize("bad", [None, "x", 3, ["a"]])
 def test_rule_not_a_mapping(bad: Any) -> None:
-    with pytest.raises(TemplateError, match="rule #1.*must be a mapping"):
+    with pytest.raises(TemplateError, match="rule [#]1.*must be a mapping"):
         _load(bad)
 
 
@@ -96,7 +96,7 @@ def test_missing_and_duplicate_id() -> None:
     del no_id["id"]
     with pytest.raises(TemplateError, match="missing 'id'"):
         _load(no_id)
-    with pytest.raises(TemplateError, match="duplicate id 'r1'.*#1.*#2"):
+    with pytest.raises(TemplateError, match="duplicate id 'r1'.*[#]1.*[#]2"):
         _load(_rule(), _rule())
     with pytest.raises(TemplateError, match="missing 'id'"):
         _load(_rule(id=""))

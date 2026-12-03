@@ -66,7 +66,7 @@ class SessionState:
             (``…/{sessionId}/subagents/agent-{agentId}.jsonl``). Each path
             advances independently, so the cursor must be keyed by path —
             applying a single shared offset across files silently skips or
-            double-counts ``step.model`` records (issue #237).
+            double-counts ``step.model`` records.
     """
 
     session_id: str
@@ -96,7 +96,7 @@ class SessionState:
     # history length.
     step_counter: int = 0
     transcript_cursors: dict[str, int] = field(default_factory=dict)
-    # Sub-agent partial-order stamping (issue #237). ``subagent_links`` maps a
+    # Sub-agent partial-order stamping. ``subagent_links`` maps a
     # sub-agent correlation tag -> the parent ``Agent``/``Task`` step that
     # spawned it (the parent->child back-reference). ``pending_spawn_steps`` is
     # a FIFO of spawn steps observed via ``SubagentStart`` that have not yet
@@ -113,7 +113,7 @@ class SessionState:
     # envelope said "the source has no policies" it would allow everything
     # under enforce, on the strength of a file we already knew was obsolete.
     # Carried here rather than in the cache file for the obvious reason -- the
-    # case worth carrying is the one where the cache file is unwritable (#414).
+    # case worth carrying is the one where the cache file is unwritable.
     policy_cache_untrusted: bool = False
     # The verdict each in-flight PreToolUse got, keyed by its ``tool_use_id``.
     # Claude Code can deliver one PreToolUse twice; the serve takes an
@@ -132,7 +132,7 @@ class SessionState:
 
         Ignores unknown keys (forward compatibility) and migrates the legacy
         single-int ``transcript_lines_read`` cursor from older session files
-        into the per-path ``transcript_cursors`` map (issue #237). The legacy
+        into the per-path ``transcript_cursors`` map. The legacy
         value, if present, is parked under the ``"__legacy__"`` key so it is
         never silently dropped; the first hook call with a real
         ``transcript_path`` re-keys it appropriately.
@@ -154,7 +154,7 @@ class SessionState:
         cursors = kwargs.get("transcript_cursors")
         if not isinstance(cursors, dict):
             cursors = {}
-        # Migrate legacy single-int cursor from pre-#237 session files.
+        # Migrate legacy single-int cursor from legacy session files.
         legacy = raw.get("transcript_lines_read")
         if isinstance(legacy, int) and "__legacy__" not in cursors:
             cursors["__legacy__"] = legacy
@@ -197,7 +197,7 @@ class SessionState:
         """Return the read cursor for *transcript_path* (0 if unseen).
 
         On first lookup of an unseen path, inherits a pending legacy cursor
-        (from a migrated pre-#237 session file) so resumed sessions don't
+        (from a migrated legacy session file) so resumed sessions don't
         re-replay the whole main transcript. The legacy value is consumed once.
 
         Args:
@@ -229,7 +229,7 @@ class SessionState:
         ``SubagentStart`` carries the agent's id/type but not the parent
         ``Agent``/``Task`` step number directly. Queue the most-recent parent
         spawn step, retaining the id for a child transcript tag match when
-        available (issues #237 and #421).
+        available (sub-agent correlation and concurrent fan-out).
 
         Args:
             spawn_step: The step number of the parent ``Agent``/``Task`` call
@@ -251,7 +251,7 @@ class SessionState:
         recorded when a parent ``Agent``/``Task`` step exists.
 
         When the lifecycle id does not match the transcript tag, FIFO assignment
-        remains best-effort under concurrent fan-out (issue #421).
+        remains best-effort under concurrent fan-out.
 
         Args:
             tag: The sub-agent correlation tag.

@@ -184,7 +184,7 @@ class TestEmitAndRecordStep:
         adapter.kv.runner.record.assert_not_called()
 
     def test_unmatched_context_is_recorded_as_step_unknown(self):
-        """#573: a step the template has no rule for is recorded, not dropped."""
+        """unknown-step recording: a step the template has no rule for is recorded, not dropped."""
         adapter = _make_adapter()
         adapter.emit_task_start({})
         adapter.kv.runner.reset_mock()
@@ -332,7 +332,7 @@ class TestDeclaredToolsInEvalContext:
 
 
 class TestBuildPropertiesHook:
-    """#233 P2.1: subclasses inject properties via _build_properties only."""
+    """the adapter contract P2.1: subclasses inject properties via _build_properties only."""
 
     def test_build_properties_hook_is_used(self):
         """A subclass overriding _build_properties enriches the emitted step."""
@@ -370,7 +370,7 @@ class TestBuildPropertiesHook:
 
 
 class TestOnBlockHook:
-    """#233 P2.1/P2.4: _on_block is invoked when a step is blocked."""
+    """the adapter contract P2.1/P2.4: _on_block is invoked when a step is blocked."""
 
     def test_on_block_called_on_block(self):
         from kyvvu.exceptions import KyvvuBlockedError
@@ -403,7 +403,7 @@ class TestOnBlockHook:
 
 
 class TestSafeEndTask:
-    """#233 P2.3: a benign flush failure must not crash the host framework."""
+    """the adapter contract P2.3: a benign flush failure must not crash the host framework."""
 
     def test_flush_failure_does_not_propagate(self):
         adapter = _make_adapter()
@@ -435,7 +435,7 @@ class TestSafeEndTask:
 
 
 class TestStepTypeParity:
-    """#233 P2.6: the decorator and the callback adapter agree on kind.
+    """the adapter contract P2.6: the decorator and the callback adapter agree on kind.
 
     ``kind`` is what policies match on, so the two code paths that can
     emit the same logical step must label it identically. Otherwise

@@ -1,4 +1,4 @@
-"""Tests for kyvvu_claude.subagent — partial-order stamping (issue #237).
+"""Tests for kyvvu_claude.subagent — partial-order stamping.
 
 These cover the tag derivation and stamp helpers in isolation, plus the
 hook-level behavior: parent vs sub-agent transcript_paths get distinct tags,
@@ -126,7 +126,7 @@ def _assistant_line(model: str, ts: str) -> str:
 
 
 class TestEnforcementStaysWholeTask:
-    """Replay must remain whole-task — tags never scope enforcement (#237)."""
+    """Replay must remain whole-task — tags never scope enforcement."""
 
     def test_secret_read_in_subagent_taints_exec_anywhere(
         self, tmp_config_dir: Path, bind_scripted_serve

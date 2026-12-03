@@ -1,6 +1,6 @@
 """``kyvvu claude setup`` removes the retired resident Claude service.
 
-Issues #1043/#1044 made one ``kyvvu-serve`` per Claude session -- started at
+The per-session design uses one ``kyvvu-serve`` per Claude session -- started at
 SessionStart, stopped at SessionEnd -- the owner of the engine runner, so the
 per-user launchd/systemd service an earlier release installed is retired.
 Setup (and the hook installer it calls) is the upgrade path: on a machine

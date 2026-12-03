@@ -49,7 +49,7 @@ include = ["kyvvu_templates", "kyvvu_templates.*"]
 kyvvu_templates = ["py.typed", "_build_info.json"]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 
@@ -62,7 +62,7 @@ strict = true
 module = "re2"
 ignore_missing_imports = true
 
-# The rule set is kyvvu-engine's, where this code lived until #940.
+# The rule set is kyvvu-engine's, where this code lived until the template package split.
 [tool.ruff]
 target-version = "py311"
 line-length = 160

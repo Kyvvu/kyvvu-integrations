@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""The opt-in local trial marker written by ``kyvvu try`` (#426, for #445).
+"""The opt-in local trial marker written by ``kyvvu try``.
 
-#445 needs to know that someone tried the engine offline before they signed
+Diagnostics need to know that someone tried the engine offline before they signed
 up, so the try → signup edge of the funnel can be measured without a network
 call anywhere in the free path. This module is that record: a small JSON file
 under ``~/.kyvvu/``, written **only** when the user asks for it, read by
@@ -25,7 +25,7 @@ run. :func:`read_marker` returning ``None`` is the normal case.
 
 **Local only.** Writing the file is the whole feature. Nothing in this module
 opens a socket, and nothing may be added here that does. A later stage that
-wants to *use* the marker — #445's signup attribution — has to ask the user
+wants to *use* the marker — signup attribution — has to ask the user
 again at that point, because consent to record locally is not consent to
 transmit.
 
@@ -122,7 +122,7 @@ def record_run(
             or ``"manifest"``. Never a path.
         decisions: Count of ``allow`` / ``warn`` / ``block`` verdicts.
         blocked: Whether the run reached a visible block, which is the funnel
-            event #445 actually cares about. The first run for which this is
+            event the local trial measures. The first run for which this is
             true also sets ``first_block_at``, which is never overwritten
             afterwards.
 
@@ -149,7 +149,7 @@ def record_run(
         "decisions": {key: int(decisions.get(key, 0)) for key in ("allow", "warn", "block")},
         "blocked": bool(blocked),
     }
-    # The first run that reached a block, preserved across later runs. #445's
+    # The first run that reached a block, preserved across later runs. Signup attribution
     # headline number is "time from `pip install` to first observed block", and
     # `first_run_at` alone cannot give it: a marker with run_count=4 and
     # blocked=True says only that the *latest* run blocked. Recorded as an

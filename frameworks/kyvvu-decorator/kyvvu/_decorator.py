@@ -421,7 +421,7 @@ def _refuse_framework_tool(func: Callable[..., Any]) -> None:
     """Raise if *func* is the framework tool a handler is currently running.
 
     A handler records every tool it runs, so ``@kv.step`` on the tool itself
-    would record the one call twice (#585). Matching is by name, because the
+    would record the one call twice. Matching is by name, because the
     framework hands the handler a name, not the function.
 
     Raises:

@@ -1,4 +1,4 @@
-"""``kv.flush()`` and ``kv.report_status()`` delegate to the runner (#570)."""
+"""``kv.flush()`` and ``kv.report_status()`` delegate to the runner."""
 from __future__ import annotations
 
 from kyvvu import Kyvvu

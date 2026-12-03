@@ -1,4 +1,4 @@
-"""Events resolve to their kickoff whatever order CrewAI handles them in (#800).
+"""Events resolve to their kickoff whatever order CrewAI handles them in.
 
 CrewAI runs synchronous handlers on a thread pool, so an agent's
 ``AgentExecutionStartedEvent`` can be handled before the ``TaskStartedEvent``

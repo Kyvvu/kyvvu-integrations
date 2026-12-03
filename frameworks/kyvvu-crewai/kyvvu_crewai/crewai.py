@@ -113,7 +113,7 @@ class _QuietUnwindConfig:
 
     A block aborts the crew from inside an agent step, and CrewAI then closes
     the task and crew scopes without the agent's own closing event, printing
-    ``[CrewAIEventsBus] Warning: Event pairing mismatch`` twice (#815). Those
+    ``[CrewAIEventsBus] Warning: Event pairing mismatch`` twice. Those
     lines follow from the block, which the caller already receives as
     CrewAI's ``HookAborted``, with the engine error as its cause. Before a block, and for any setting other than
     CrewAI's default ``WARN`` (``RAISE`` included), this answers exactly what
@@ -385,7 +385,6 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         return None
 
     def _run_for_event(self, event: Any, *, warn: bool = False) -> Optional[_CrewRun]:
-        # History: #800
         """Resolve an event through its kickoff or an already seen ancestor.
 
         CrewAI runs synchronous handlers on a thread pool, so an event can be
@@ -437,7 +436,6 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             return None
 
     def _run_in_caller(self, *, flush: bool) -> Optional[_CrewRun]:
-        # History: #800
         """The kickoff that synchronous code on this thread is running inside.
 
         Shared by the before-call hooks and :meth:`gate`: both are called by
@@ -912,7 +910,6 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         self.safe_end_task(task_id, lambda: self.kv.flush_task_error(task_id, error))
 
     def _abort(self, error: Optional[BaseException]) -> Exception:
-        # History: #815
         """Return the ``HookAborted`` that stops a CrewAI call for *error*.
 
         CrewAI's flow runtime logs every exception leaving an agent step at

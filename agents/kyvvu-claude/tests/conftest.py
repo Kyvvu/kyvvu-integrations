@@ -97,7 +97,7 @@ def _fresh_policy_signal_ledger() -> Iterator[None]:
     """Model what a hook actually is: a brand-new process every time.
 
     The engine's non-enforcement signal is deduplicated per *process* by an
-    outcome signature (#441), which is right for a long-lived SDK agent and
+    outcome signature, which is right for a long-lived SDK agent and
     wrong for this package — every hook invocation is its own subprocess, so a
     real session announces on each one. Left alone, the first test to reach an
     ungoverned state silences every later test that reaches the same one, and

@@ -1,4 +1,4 @@
-"""A policy block never ends the task, on any surface (#575, settles #566).
+"""A policy block never ends the task, on any surface.
 
 ``@kv.step`` (sync and async) and ``kv.add_step`` raise and leave the task
 open. The engine records the blocked step inside ``evaluate()`` (D1); the mock

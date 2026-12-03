@@ -1,4 +1,4 @@
-"""ACS chooses the local example only without platform credentials (#991)."""
+"""ACS chooses the local example only without platform credentials."""
 from unittest.mock import patch
 import urllib.error
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Building the runner on the enforcement path must never raise (#441, #427).
+"""Building the runner on the enforcement path must never raise.
 
 ``KyvvuRunner.__init__`` now refuses a configuration that names no policy
 source at all, so that a misconfiguration is reported where it is supplied
@@ -92,7 +92,7 @@ class TestMakeRunnerNeverRaises:
 
         What matters here is still that the verdict is reached through the
         reporting path rather than through ``handle_hook``'s catch-all. Since
-        #414 the verdict itself is a **deny**: ``_uncredentialed`` has
+        non-enforcement reporting the verdict itself is a **deny**: ``_uncredentialed`` has
         ``enforce=True`` and there is nothing to check against, so an
         unchecked tool call is refused rather than waved through. The
         catch-all's verdict would be ``{}``, so the two are still
@@ -126,7 +126,7 @@ class TestMakeRunnerNeverRaises:
 
 
 class TestTheRunnerHasPublicLoadAccessors:
-    """#414 dropped the private reach into ``_engine._store``; these pin the
+    """non-enforcement reporting dropped the private reach into ``_engine._store``; these pin the
     public replacements it now depends on."""
 
     def test_an_unloadable_set_raises_rather_than_loading_in_part(

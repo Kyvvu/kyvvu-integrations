@@ -1,4 +1,4 @@
-"""The issue's offline reproduction through the decorator (#579)."""
+"""The issue's offline reproduction through the decorator."""
 from __future__ import annotations
 
 import logging

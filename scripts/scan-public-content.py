@@ -17,6 +17,17 @@ def patterns(config: dict[str, list[str]]) -> list[re.Pattern[str]]:
         r'\b(?:[a-z0-9-]+\.)*(?:(?:platform-)?(?:dev|stage)|staging)\.kyvvu\.com\b',
         r'(?<![a-z0-9-])\d{12}(?![a-z0-9-])',
     ]
+    # Bare tracker numbers have no public destination. Numeric HTML entities,
+    # hex colours containing letters and the PKCS credential format are not trackers.
+    # Fully qualified third-party issue/PR URLs remain allowed by the
+    # repository rules below; they do not exempt other references on a line.
+    # Integrations is published with fresh history: its old tracker URLs also
+    # have no public destination, even though its repository URL is public.
+    rules += [
+        r'\b(?:private |Kyvvu )platform (?:repo(?:sitory)?|monorepo)\b',
+        r'(?<!&)#\d+\b(?![-\w])',
+        r'github\.com/Kyvvu/kyvvu-integrations/(?:issues|pull)/\d+\b',
+    ]
     rules += [re.escape(name) for name in config['customer_names'] + config['private_repositories']]
     allowed = '|'.join(re.escape(name) for name in config['public_repositories'])
     rules.append(r'(?:github\.com[/:])Kyvvu/(?!(?:' + allowed + r')(?:\.git)?(?![a-z0-9_.-]))[a-z0-9_.-]+')
@@ -36,7 +47,7 @@ def applicable(rules: list[re.Pattern[str]], relative: Path, vendored: list[str]
 
 
 def engine_source_line(line: str, relative: Path, pin: str) -> str:
-    """Permit only the pinned dependency URL until the engine export is available."""
+    """Allow only the pinned engine dependency URL; this exception is removed at G3."""
     if relative.as_posix() not in {'pyproject.toml', 'uv.lock'} or not re.fullmatch(r'[0-9a-f]{40}', pin):
         return line
     url = 'https://github.com/Kyvvu/' + 'platform'
@@ -70,6 +81,8 @@ def main() -> int:
         active = applicable(rules, path.relative_to(args.tree), vendored)
         for number, line in enumerate(data.decode('utf-8', errors='replace').splitlines(), 1):
             line = engine_source_line(line, path.relative_to(args.tree), config.get('engine_source_revision', ''))
+            # Only the exact PKCS credential format is exempt, not arbitrary numbers.
+            line = re.sub(r'\bPKCS[#]12\b', 'PKCS credential format', line, flags=re.IGNORECASE)
             if any(rule.search(line) for rule in active):
                 # Report location only: never copy potential secret values to logs.
                 print(f'{path.relative_to(args.tree)}:{number}: private content')

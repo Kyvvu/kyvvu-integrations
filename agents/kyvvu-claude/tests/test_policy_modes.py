@@ -1,4 +1,4 @@
-"""Claude uses its local example or platform policies, never both (#991)."""
+"""Claude uses its local example or platform policies, never both."""
 from unittest.mock import patch
 import urllib.error
 

@@ -75,11 +75,11 @@ __all__ = [
     "EvalResult",
     "PolicyResult",
     "Action",
-    # Policy load state (#441)
+    # Policy load state
     "PolicyStatus",
     "PolicyLoadState",
     "PolicySourceKind",
-    # Client/platform compatibility (#791)
+    # Client/platform compatibility
     "StaleCause",
     "register_client",
     # Offline policy source: a manifest of your own

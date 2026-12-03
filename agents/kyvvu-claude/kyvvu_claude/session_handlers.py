@@ -47,7 +47,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 # Claude Code tool names that spawn a sub-agent. A PostToolUse for one of these
 # on the parent transcript marks the most-recent spawn step, used to wire the
-# parent->child back-reference for sub-agent steps (issue #237).
+# parent->child back-reference for sub-agent steps.
 #
 # Spawn back-reference lifecycle (no direct spawn-step ref in the payload):
 #   1. PostToolUse(Agent/Task) sets state.last_spawn_step (persisted state field).
@@ -65,7 +65,7 @@ def _load_policy_cache(config_dir: Path | None = None) -> list[dict[str, Any]]:
     ``policies`` table and the registration-policy evaluation in the CLI).
     Anything deciding whether a session is *governed* wants the envelope, not
     this: a bare list cannot distinguish an empty source from a failed fetch,
-    which is the whole of #414.
+    which is the whole of non-enforcement reporting.
 
     A *missing* cache legitimately means "no policies yet" and returns ``[]``.
     An *unreadable or malformed* cache does not: it means the policies that
@@ -108,7 +108,7 @@ def _load_runner_policies(
 
     Returns a :class:`~kyvvu_claude.policy_state.LoadOutcome` rather than a count,
     because a count cannot tell an unassigned agent from a failed fetch from a
-    fully rejected policy set — see :mod:`kyvvu_claude.policy_state` (#414).
+    fully rejected policy set — see :mod:`kyvvu_claude.policy_state`.
 
     When *fetch_from_api* is ``True`` (used by ``SessionStart``), attempts a
     live API fetch, which also refreshes the on-disk cache, and **records the
@@ -116,7 +116,7 @@ def _load_runner_policies(
     that follow can tell "the source has no policies" from "the fetch failed".
     On a failed fetch it falls back to whatever the cache holds, marked stale.
     A successful fetch also records **which agent** the platform served the
-    set for (#853), and is reported unavailable when that is not *agent_id*:
+    set for, and is reported unavailable when that is not *agent_id*:
     the runner would refuse every evaluation under it, and the cache-only
     hooks that follow must refuse it too.
 
@@ -196,7 +196,7 @@ def _policy_outcome(
     Args:
         runner: The ``KyvvuRunner`` to populate.
         config_dir: Override for the config directory.
-        agent_id: The ``agent_id`` the config names (#853).
+        agent_id: The ``agent_id`` the config names.
         fetch_from_api: Whether to attempt a live API fetch.
         trusted: Whether the cache is believed to describe reality.
 
@@ -328,7 +328,7 @@ def _unenforced_verdict(
 
     - ``policies_unavailable`` with ``enforce=True`` — **deny.** The session
       cannot tell whether the call is permitted, so it refuses instead of
-      allowing it unchecked (#414's tie-in to #413).
+      allowing it unchecked (even when diagnostics fail).
     - ``policies_unavailable`` in monitor mode — allow, logged ``UNCHECKED``.
     - ``no_policies_configured`` — allow, logged ``UNCHECKED``, in **both**
       modes. Denying here would make a legitimately empty organisation
@@ -427,7 +427,7 @@ def _session_banner(
 
     The notice **leads**. Buried as one of four comma-separated fields, "0
     loaded" read as a fact about a healthy session rather than as the notice
-    that nothing at all is being checked (#414) — and "Compliance monitoring
+    that nothing at all is being checked — and "Compliance monitoring
     active" as the opening line of an ungoverned session is the precise
     reassurance this issue exists to remove, including for a legitimately
     empty organisation.
@@ -579,7 +579,7 @@ def _tool_summary(tool_name: str, tool_input: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Serve routing (#1043/#1044)
+# Serve routing
 # ---------------------------------------------------------------------------
 
 
@@ -709,7 +709,7 @@ def _evaluate_headless_effect(
     except Exception as exc:  # noqa: BLE001 -- one failed evaluation is the governed verdict
         # ``enforce`` decides, as it does for every unenforced call: a governed
         # session whose one evaluation failed cannot allow the call unchecked
-        # under enforce, and allows it UNCHECKED in monitor mode (#414).
+        # under enforce, and allows it UNCHECKED in monitor mode.
         reason = (
             "the session's kyvvu-serve is unavailable and its cached policies "
             "could not be applied to this call"
@@ -765,8 +765,7 @@ def _headless_pre_tool_use(
     fixture wrote directly has no session serve to ask and no journal to fall
     back on. What governs the call is the session's cached policy state: a
     governed set is applied to the call (``_evaluate_headless_effect``), an
-    empty source is UNCHECKED, and an unavailable one denies under ``enforce``
-    (#414).
+    empty source is UNCHECKED, and an unavailable one denies under ``enforce``.
     """
     tool_name = str(event.get("tool_name", ""))
     raw_input = event.get("tool_input", {})
@@ -993,7 +992,7 @@ def _close_out_task(
     ``/clear`` -- come through here, because they were previously two code
     paths and only one of them ended the task: ``rotate_session`` returned
     the outgoing state and its caller dropped it, so a ``/clear`` left an
-    orphan ``task.start`` server-side with no terminator (#416). Sharing the
+    orphan ``task.start`` server-side with no terminator. Sharing the
     path is what stops them drifting apart again.
 
     The engine owns the history and its export, so the whole close is one
@@ -1092,7 +1091,7 @@ def handle_session_start(
     #
     # SessionStart is the one hook that fetches, so it names the session's
     # metering instance; every other hook reads the disk cache and builds a
-    # runner with no session id (#8i4.13 / a3412579). The fetch also refreshes
+    # runner with no session id. The fetch also refreshes
     # the shared on-disk cache the serve reads its policies from, so the
     # engine this session's hooks govern through sees the same set.
     runner = resident_runner if resident_runner is not None else evaluation.build_runner(
@@ -1141,7 +1140,7 @@ def handle_session_start(
     # SessionStart(source="clear"), and the SessionEnd handler ends the
     # outgoing task on the serve before this runs. This branch's rotation is
     # the fallback for when it did not: the SessionEnd hook was not
-    # installed, timed out, or crashed (#416), and the outgoing task is
+    # installed, timed out, or crashed, and the outgoing task is
     # ended here instead -- after the replacement is published, so the
     # session never stands without a task, and outside the session lock, so
     # no network wait is held across it.
@@ -1209,12 +1208,12 @@ def handle_session_start(
     # the case worth carrying is precisely the one where the cache file could
     # not be written.
     #
-    # Not for a refusal as too old (#820). That cause is only diagnosed from
+    # Not for a refusal as too old. That cause is only diagnosed from
     # a cache that DID record it (an unrecorded one diagnoses as
     # no_usable_cache), so the file describes reality; marking it untrusted
     # made every PreToolUse deny with the "no cache recording a successful
     # fetch" reason instead of the upgrade, while deciding exactly the same.
-    # Nor for a set served for another agent (#853): the cache records whose
+    # Nor for a set served for another agent: the cache records whose
     # set it is, and the hooks that follow must name that, not a missing cache.
     # Nor when nothing was fetched here: a cache read teaches the session
     # nothing that the hooks after it do not diagnose for themselves.
@@ -1295,7 +1294,7 @@ def handle_pre_tool_use(
     cfg = config_mod.load(config_dir)
     if not cfg.is_initialized:
         # No agent_id: there is no agent to evaluate for, and nothing is ever
-        # evaluated under an empty one (#853). A config that asks to enforce
+        # evaluated under an empty one. A config that asks to enforce
         # is refused, as an unusable policy set is.
         if cfg.enforce or cfg.fail_mode == "closed":
             return _failure_deny(
@@ -1338,7 +1337,7 @@ def handle_post_tool_use(
 
     session_id: str = event.get("session_id", "unknown")
     if _served_session_active(session_id, config_dir):
-        # The session's serve owns the record (#1043/#1044): the completion
+        # The session's serve owns the record: the completion
         # settles the intent its PreToolUse registered, and the engine stamps
         # the export's provenance. A serve that cannot take it is a governance
         # failure worth logging -- PostToolUse never blocks, so the verdict is
@@ -1357,7 +1356,7 @@ def handle_subagent_start(
 ) -> dict[str, Any]:
     """Handle a ``SubagentStart`` hook event.
 
-    Establishes the parent->child back-reference for sub-agent steps (issue #237).
+    Establishes the parent->child back-reference for sub-agent steps.
 
     Payload note (confirmed against the Claude Code hooks reference):
     ``SubagentStart`` carries ``session_id`` (the parent's), ``transcript_path``
@@ -1386,7 +1385,6 @@ def handle_subagent_start(
         # The spawn link is a column of the session's state, not engine
         # history: the serve owns the history and knows no spawn linkage, so
         # the hook keeps the link itself; nothing here calls the serve
-        # (#1043/#1044).
         serve_hooks.serve_subagent_start(event, cfg, session_id, config_dir)
     session_log.log_session_event("subagent_start", f"agent={agent_id_val}", log_file)
     return {}
@@ -1451,7 +1449,7 @@ def handle_session_end(
         else None
     )
 
-    # One serve per session (#1044): SessionEnd ends its task on it and stops
+    # One serve per session: SessionEnd ends its task on it and stops
     # the process, BEFORE the state is claimed. The engine owns the history
     # and its export, so ending on the serve is the whole close; the claim
     # afterwards is only the exclusion that makes exactly one closer. A serve

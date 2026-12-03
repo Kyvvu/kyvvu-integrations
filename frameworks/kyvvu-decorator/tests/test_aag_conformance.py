@@ -48,7 +48,7 @@ SOURCE_BLOBS_BY_COMMIT = {
         "vocabulary.yaml": "c7d3505c2bca27753c60b4a5ab4a700cb70cb7f7",
         "otlp-mapping.md": "6059e1ce9ce753771a2286645460da9e7ba49b06",
     },
-    # Kyvvu/AAG#18 merged: the same three files, unchanged from its head above.
+    # The upstream AAG changes merged: the same three files, unchanged from its head above.
     "be0d286405f58d4d3972801ec0a4047fa3ae643c": {
         "action.schema.json": "1e81f9a16f8309a77d263aaa6996009c37e355e7",
         "vocabulary.yaml": "c7d3505c2bca27753c60b4a5ab4a700cb70cb7f7",
@@ -530,7 +530,7 @@ def test_allowed_differences_identify_the_fields_they_exempt(
     _load_contract()
     invalid = tmp_path / "allowed_differences.yaml"
     invalid.write_text(yaml.safe_dump([
-        {"id": "credential_verb_set", "field": "unrelated.field", "issue": "#593"},
+        {"id": "credential_verb_set", "field": "unrelated.field", "issue": "credential verb validation"},
     ]))
     monkeypatch.setitem(_load_contract.__globals__, "ALLOWED", invalid)
     with pytest.raises(AssertionError, match="must document field"):

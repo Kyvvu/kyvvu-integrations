@@ -131,7 +131,7 @@ def build_runner(
     # ``sweep_enabled`` is a runner keyword rather than a settings field so
     # that the runner records it as an explicit choice and does not warn that
     # task memory is unbounded: a hook is one process per call, and exits
-    # long before that matters (#798).
+    # long before that matters.
     #
     # A hook that knows its session names a stable metering instance derived
     # from it, so one session's fetches count as one window; a session-less
@@ -263,7 +263,7 @@ def load_runner_policies(
 
     Returns a :class:`~kyvvu_claude.policy_state.LoadOutcome` rather than a count,
     because a count cannot tell an unassigned agent from a failed fetch from a
-    fully rejected policy set — see :mod:`kyvvu_claude.policy_state` (#414).
+    fully rejected policy set — see :mod:`kyvvu_claude.policy_state`.
 
     When *fetch_from_api* is ``True`` (used by ``SessionStart``), attempts a
     live API fetch, which also refreshes the on-disk cache, and **records the
@@ -271,7 +271,7 @@ def load_runner_policies(
     that follow can tell "the source has no policies" from "the fetch failed".
     On a failed fetch it falls back to whatever the cache holds, marked stale.
     A successful fetch also records **which agent** the platform served the
-    set for (#853), and is reported unavailable when that is not *agent_id*:
+    set for, and is reported unavailable when that is not *agent_id*:
     the runner would refuse every evaluation under it, and the cache-only
     hooks that follow must refuse it too.
 
@@ -324,10 +324,10 @@ def load_runner_policies(
         try:
             persisted = runner.fetch_policies() is True
         except KyvvuClientUpgradeRequired:
-            # Not absorbed here (#791): the cache records it, and
+            # Not absorbed here: the cache records it, and
             # load_from_cache below decides -- the cached set keeps enforcing
             # (stale_cache), and with none the session is unavailable and
-            # denies under enforce. Nor printed here (#820): the exception was
+            # denies under enforce. Nor printed here: the exception was
             # raised before the cache was consulted, so it can only say
             # "nothing can be enforced", which a held cache then contradicts.
             # The runner announces the one upgrade line, naming what is really

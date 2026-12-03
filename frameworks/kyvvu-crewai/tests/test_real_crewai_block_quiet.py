@@ -1,4 +1,4 @@
-"""A blocked call ends a governed kickoff without CrewAI's ERROR noise (#815).
+"""A blocked call ends a governed kickoff without CrewAI's ERROR noise.
 
 When a policy blocked a tool, ``listener.kickoff()`` raised the documented
 ``KyvvuBlockedError``, but CrewAI first logged

@@ -68,7 +68,7 @@ def secure_tree(root: Path, *, sidecar_socket: Path) -> None:
     resident sidecar's, left behind by an earlier release beside the config
     and the token -- are made 0600; anything else (a symlink, a FIFO, a
     device, any other socket) is refused. The live per-session ``kyvvu-serve``
-    sockets (#1043) no longer live here: they bind under the per-user runtime
+    sockets no longer live here: they bind under the per-user runtime
     dir (``serve_process._runtime_socket_dir``), whose short path keeps them
     inside the AF_UNIX cap a deep state dir could overrun.
     """

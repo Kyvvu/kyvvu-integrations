@@ -63,7 +63,7 @@ class TestTemplateResolution:
 
 
 class TestEnvironmentPrecedence:
-    """#567: argument, then KV_ENVIRONMENT, then ``production`` everywhere."""
+    """environment selection: argument, then KV_ENVIRONMENT, then ``production`` everywhere."""
 
     def test_env_var_without_argument_is_used(self, monkeypatch):
         monkeypatch.setenv("KV_ENVIRONMENT", "staging")

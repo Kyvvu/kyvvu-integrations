@@ -1,6 +1,6 @@
 """One ``kyvvu-serve`` per Claude session: started at SessionStart, stopped at SessionEnd.
 
-Issues #1043/#1044 decided (option chosen 2026-11-12) that one ``kyvvu-serve``
+The per-session design specifies (option chosen 2026-11-12) that one ``kyvvu-serve``
 process runs **per Claude session/conversation** -- not a per-user
 launchd/systemd service: SessionStart spawns it on a per-session Unix socket
 under the per-user runtime dir (``$XDG_RUNTIME_DIR/kyvvu-claude/serve/

@@ -1,7 +1,7 @@
-"""The hook evaluates every tool call against the tools the agent declared (#786).
+"""The hook evaluates every tool call against the tools the agent declared.
 
 The bundled OWASP baseline's allowlist policy fails closed on an empty list.
-Before #786 the hook never passed the declared tools to the engine, so every
+Before declared-tool enforcement the hook never passed the declared tools to the engine, so every
 resource, exec and credential call was denied in enforce mode.
 """
 

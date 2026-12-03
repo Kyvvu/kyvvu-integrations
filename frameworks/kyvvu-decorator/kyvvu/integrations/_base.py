@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-# History: #584
 """Shared base class for framework integrations.
 
 :class:`FrameworkAdapter` provides the common machinery that every
@@ -125,7 +124,7 @@ class FrameworkAdapter:
         self.root_run_ids: Dict[str, str] = {}
         self.runs_by_root: Dict[str, set[str]] = {}
         self.ended_tasks: set[str] = set()
-        # Tasks this adapter opened. It closes only these (#584): a task that
+        # Tasks this adapter opened. It closes only these: a task that
         # someone else opened is refused at start, and one that user code has
         # already ended is not ended a second time.
         self.owned_tasks: set[str] = set()
@@ -671,7 +670,7 @@ class FrameworkAdapter:
             self.kv.clear_active_tools()
 
     # ------------------------------------------------------------------
-    # Current tool (read by @kv.step, #585)
+    # Current tool (read by @kv.step, tool-call ownership)
     # ------------------------------------------------------------------
 
     def enter_tool(self, name: str, run_id: str) -> None:
@@ -848,7 +847,7 @@ def _check_boundary_coverage(
     (``kind`` plus the event keys), so a template passes here exactly when
     it would match at run time. There is no fall-back to the built-in: a
     template that cannot do its job is a configuration error at construction,
-    not a warning mid-run (#560).
+    not a warning mid-run.
 
     Args:
         template: The template to validate.

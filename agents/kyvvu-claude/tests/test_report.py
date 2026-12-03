@@ -1,4 +1,4 @@
-"""Tests for ``kyvvu claude report`` — history replay (#987).
+"""Tests for ``kyvvu claude report`` — history replay.
 
 The report replays past Claude Code transcripts through the same mapper and
 engine the hooks use and prints what the bundled Claude Code Safety manifest

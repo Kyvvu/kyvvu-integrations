@@ -1,4 +1,4 @@
-"""A policy warning raised through the handler names the caller's line (#800).
+"""A policy warning raised through the handler names the caller's line.
 
 The engine skips its own frames and the frameworks' when it picks the line a
 ``UserWarning`` names, but ``kyvvu_langchain`` is not a submodule of ``kyvvu``,

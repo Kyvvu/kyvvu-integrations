@@ -1,4 +1,4 @@
-"""Claude Code Safety and the mapper share one definition of a secret file (#987).
+"""Claude Code Safety and the mapper share one definition of a secret file.
 
 The mapper classifies a file as a secret when a tool reads it, which arms the
 taint policies. Claude Code Safety's "No network command naming a secret file"

@@ -17,7 +17,7 @@ MANIFEST_DIRS = (
     ROOT / "agents/kyvvu-claude" / "kyvvu_claude" / "manifests",
 )
 RETIRED_PROPERTIES = ("tool_input", "proposed_tools")
-# The 2.0.0 safety manifest ships inside this package (#857), not in the
+# The 2.0.0 safety manifest ships inside this package, not in the
 # public catalogue or the API library.
 CLAUDE_SAFETY_MANIFESTS = (
     ROOT / "agents/kyvvu-claude" / "kyvvu_claude" / "manifests" / "claude-code-safety.yaml",

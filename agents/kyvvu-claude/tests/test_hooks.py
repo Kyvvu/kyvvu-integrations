@@ -365,7 +365,7 @@ class TestPreToolUseHook:
         self, tmp_config_dir: Path, initialized_config: config_mod.Config,
         scripted_serve: tuple[Path, ScriptedServe],
     ) -> None:
-        """A high warn becomes a Claude Code ``ask`` under enforce (#987)."""
+        """A high warn becomes a Claude Code ``ask`` under enforce."""
         _write_policy_cache(tmp_config_dir, _warn_policy())
         _, serve = scripted_serve
         serve.action = "warn"

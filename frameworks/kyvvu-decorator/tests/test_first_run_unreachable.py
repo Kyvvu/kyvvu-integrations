@@ -1,4 +1,4 @@
-"""What a first run does when the platform cannot be reached (#796).
+"""What a first run does when the platform cannot be reached.
 
 ``docs/getting-started/first-agent.md`` documents this behaviour, and these
 tests pin it:

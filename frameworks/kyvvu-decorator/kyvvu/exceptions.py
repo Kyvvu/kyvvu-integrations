@@ -35,7 +35,7 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 from typing import Optional
 
 from kyvvu_engine import PolicyLoadError  # noqa: F401 — re-export
-from kyvvu_engine import KyvvuClientUpgradeRequired  # noqa: F401 — re-export (#791)
+from kyvvu_engine import KyvvuClientUpgradeRequired  # noqa: F401 — re-export
 from kyvvu_engine import KyvvuBlockedError  # noqa: F401 — re-export
 from kyvvu_engine import TaskClosedError, TaskStateError  # noqa: F401 — re-export
 

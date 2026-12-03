@@ -26,7 +26,7 @@ CONFIG_DIR = Path(os.environ.get("KYVVU_CLAUDE_CONFIG_DIR", Path.home() / ".kyvv
 SIDECAR_SOCKET_NAME = "sidecar.sock"
 
 CONFIG_FILE = CONFIG_DIR / "config.json"
-# Where releases before #922 kept everything now under CONFIG_DIR.
+# Where releases before the state-directory migration kept everything now under CONFIG_DIR.
 LEGACY_CONFIG_DIR = Path.home() / ".kyvvu-claude"
 
 
@@ -61,11 +61,11 @@ class Config:
             denies those PreToolUse calls. Template mapping budget failures always deny.
         environment: Deployment environment (development/staging/production).
             A saved value wins; otherwise ``KV_ENVIRONMENT``, else ``production``
-            (the Python client and engine default, #567).
+            (the Python client and engine default, environment selection).
         risk_classification: EU AI Act risk tier for this agent.
         session_idle_timeout_seconds: Auto-close task after idle period.
         policy_sync_interval_seconds: Removed (the session's ``kyvvu-serve``
-            refreshes policies on its own schedule, #1043/#1044). Still
+            refreshes policies on its own schedule, per-session serving). Still
             accepted for compatibility with installs whose ``config.json``
             names it; ignored, and ``load`` names a non-default value on stderr.
         flush_threshold: Removed (the engine in the session's serve owns
@@ -112,7 +112,7 @@ class Config:
     risk_classification: str = "limited"
     session_idle_timeout_seconds: int = 300
     # Removed knobs of the retired hook-side journal and self-export
-    # (#1043/#1044): the session's ``kyvvu-serve`` owns policy sync, history
+    # The session's ``kyvvu-serve`` owns policy sync, history
     # and export now, so nothing reads these. They stay as fields so a
     # ``config.json`` written by ``kyvvu-claude setup`` before the removal
     # still loads; ``load`` names a non-default value on stderr.

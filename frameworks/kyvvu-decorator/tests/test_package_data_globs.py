@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Tests that every shipped data file is covered by a package-data glob (#442).
+"""Tests that every shipped data file is covered by a package-data glob.
 
 ``[tool.setuptools.package-data]`` globs are per-package and do **not**
 recurse, which produces two silent failure modes:
@@ -149,7 +149,7 @@ def test_the_template_system_still_ships_no_template_yaml() -> None:
     """Records *why* the engine's package-data glob was removed.
 
     The template system lives in ``kyvvu_templates/``, the kyvvu-templates
-    distribution (#940); the template YAML files live with their integrations.
+    distribution; the template YAML files live with their integrations.
     If that ever changes, this fails and a glob has to come back.
     """
     root = _repo_root()

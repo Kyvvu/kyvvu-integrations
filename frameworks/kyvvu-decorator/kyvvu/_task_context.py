@@ -22,7 +22,7 @@ _active_tools: ContextVar[tuple[tuple[str, str], ...]] = ContextVar(
 
 A stack of ``(tool_name, run_id)``, innermost last. A handler pushes on a tool's
 start callback and pops on its end or error callback. ``@kv.step`` reads the
-innermost entry and refuses to run under a function of the same name (#585):
+innermost entry and refuses to run under a function of the same name:
 the handler already records that tool, so a second record for one call is never
 wanted. A ContextVar, so it only reaches code running in the context the
 callback ran in.

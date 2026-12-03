@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""The ``ask`` → ``step.gate`` lifecycle, driven as real ACS hooks (decision 1, #896).
+"""The ``ask`` → ``step.gate`` lifecycle, driven as real ACS hooks (decision 1, the ACS mapping contract).
 
 An ``ask`` is approved only by the ``toolCallResult`` of the asked request, and
 only when it reports ``exit_status: success``. ``step_requires_gate`` lets a

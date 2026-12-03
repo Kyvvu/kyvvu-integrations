@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""SDK surface for policy load state and non-enforcement (#441, #427).
+"""SDK surface for policy load state and non-enforcement.
 
 An SDK user running ``python agent.py`` has no logging handler configured and
 would never see a ``logger.warning``. These tests pin the two ways they can
@@ -104,7 +104,7 @@ class TestPolicyStatusOnTheClient:
         assert kv.policy_load_state is PolicyLoadState.unavailable
 
     def test_a_refused_set_raises_and_names_the_policy(self) -> None:
-        """No "dropped" state (#582): the set is refused, whole, with a name."""
+        """No "dropped" state: the set is refused, whole, with a name."""
         kv = _client()
         with patch(
             "urllib.request.urlopen",
@@ -178,7 +178,7 @@ class TestConstructionRequiresAPolicySource:
 
         ``Kyvvu(api_key=..., agent_key=...)`` with ``KV_API_URL`` exported is
         the form the docs use. Passing the unsupplied arguments through as
-        ``None`` overrode ``KyvvuSettings``' env-var defaults, so #427's
+        ``None`` overrode ``KyvvuSettings``' env-var defaults, so construction-time validation's
         construction check named all three settings as missing while all three
         were in fact set.
         """

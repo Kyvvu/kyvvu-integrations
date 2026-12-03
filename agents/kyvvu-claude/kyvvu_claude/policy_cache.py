@@ -7,12 +7,12 @@ Every hook invocation is a fresh process, so this file carries policy state
 between them. The platform client now writes the fetch outcome and served
 agent in one envelope. This reader also accepts envelopes from older releases
 so a cache-only ``PreToolUse`` can distinguish a successful empty answer from
-a failed or never-attempted fetch (#414), and refuse a set served for another
-agent (#853).
+a failed or never-attempted fetch, and refuse a set served for another
+agent.
 
 Which agent the set is for
 --------------------------
-Since #853 the envelope also records ``agent_id`` -- the platform agent the
+The envelope also records ``agent_id`` -- the platform agent the
 policies were served for, from the fetch's ``X-Kyvvu-Agent-Id`` header or the
 runner's :attr:`~kyvvu_engine.PolicyStatus.agent_id` -- and the ``agent_key``
 they were fetched under. The cache is machine-wide and every hook evaluates
@@ -40,7 +40,7 @@ from kyvvu_claude import config as config_mod
 from kyvvu_claude.secure_storage import secure_write
 
 #: Envelope version. Bumped only if a future change stops being a superset of
-#: what both pre-#414 writers produced; readers must treat its absence as
+#: what both legacy writers produced; readers must treat its absence as
 #: "written by one of the original two writers" and infer, never fail.
 ENVELOPE_VERSION = 2
 
@@ -70,8 +70,8 @@ class FetchOutcome(str, Enum):
         failure for enforcement purposes, because "we never found out" must
         never read as "the source said none".
     client_upgrade_required:
-        The platform answered, refusing this client as too old to serve
-        (#791). A failure in every other respect -- any ``policies`` here are
+        The platform answered, refusing this client as too old to serve. A failure in every other respect -- any
+        ``policies`` here are
         the last set fetched before it, and keep enforcing -- but with its own
         remedy, which is an upgrade rather than the network or the key.
     """
@@ -99,7 +99,7 @@ class PolicyCacheEnvelope:
         etag: The ``ETag`` of the fetch that produced *policies*.
         api_url: The API the policies came from.
         agent_id: The platform ``agent_id`` the writer recorded the policies
-            as served for (#853), or ``None`` when it recorded none -- an
+            as served for, or ``None`` when it recorded none -- an
             envelope that predates the field, or a fetch that named no agent.
             Read :attr:`served_agent_id` rather than this to decide anything.
         agent_key: The ``agent_key`` the policies were fetched under, when
@@ -134,7 +134,7 @@ class PolicyCacheEnvelope:
         """The platform ``agent_id`` this set was served for, as best known.
 
         The recorded :attr:`agent_id` when the writer recorded one; otherwise
-        -- an envelope from before #853, or a fetch that named no agent -- the
+        -- an envelope from before served-agent binding, or a fetch that named no agent -- the
         single agent its policies name, which is the inference
         :class:`~kyvvu_engine.KyvvuRunner` makes for a cache it reads. ``None``
         when the set names no agent at all (only workspace-wide policies), in
@@ -219,7 +219,7 @@ def served_agent_id_of(policies: list[dict[str, Any]]) -> str | None:
 
     Every agent-specific policy the platform serves for an ``agent_key`` names
     the same agent, so the single distinct ``agent_id`` among them is that
-    agent's -- the same inference the engine's runner makes (#825).
+    agent's -- the same inference the engine's runner makes.
 
     Args:
         policies: Policy dicts in the shape the API returns.
@@ -342,7 +342,7 @@ def _outcome_of(payload: dict[str, Any]) -> FetchOutcome:
     """Determine the fetch outcome recorded by *payload*.
 
     An explicit ``fetch_outcome`` wins. Failing that, the envelope was written
-    by one of the two pre-#414 writers, and **both of them only wrote after a
+    by one of the two legacy writers, and **both of them only wrote after a
     fetch had succeeded** — the engine's ``write_disk_cache`` is called at the
     end of a successful ``fetch_policies``, and ``_refresh_policies`` wrote
     only after an HTTP 200. So a timestamp from either vocabulary is evidence
@@ -462,7 +462,7 @@ def _envelope_payload(
         attempted_at: When the last fetch was attempted, ISO-8601.
         etag: The ``ETag`` of the fetch that produced *policies*.
         api_url: The API the policies came from.
-        agent_id: The platform agent the policies were served for (#853), or
+        agent_id: The platform agent the policies were served for, or
             ``None`` when it is not known; written either way, so a reader can
             tell "recorded as unknown" from an envelope that predates it.
         agent_key: The ``agent_key`` the policies were fetched under.
@@ -475,7 +475,7 @@ def _envelope_payload(
             skips its age check when ``written_at`` is ``None`` — so an
             ``{"policies": [], "written_at": null}`` failure record read to the
             *engine* as a successful "the source has no policies", the exact
-            reassuring-but-wrong signal #414 exists to remove. Omitting both
+            reassuring-but-wrong signal non-enforcement reporting exists to remove. Omitting both
             makes that reader see an invalid cache and report nothing loaded,
             which agrees with this package.
 
@@ -484,15 +484,15 @@ def _envelope_payload(
     """
     payload: dict[str, Any] = {
         "schema": ENVELOPE_VERSION,
-        # New in #414: the fetch outcome, which is the whole point of the file
+        # New in non-enforcement reporting: the fetch outcome, which is the whole point of the file
         # for a cache-only reader.
         "fetch_outcome": outcome.value,
         "fetch_attempted_at": attempted_at,
-        # Read by this package (pre-#414 vocabulary).
+        # Read by this package (legacy vocabulary).
         "fetched_at": fetched_at,
         "etag": etag,
         "api_url": api_url,
-        # New in #853: which agent the policies are for. The hooks evaluate
+        # New in served-agent binding: which agent the policies are for. The hooks evaluate
         # under cfg.agent_id, and a set served for another agent enforces none
         # of its agent-specific policies.
         "agent_id": agent_id,
@@ -614,7 +614,7 @@ def record_fetch_outcome(
         config_dir: Override for the config directory.
         agent_id: For a success only: the platform agent the fetch served the
             policies for, normally the runner's ``policy_status().agent_id``
-            straight after it (#853). Ignored for a failure.
+            straight after it. Ignored for a failure.
         agent_key: For a success only: the ``agent_key`` fetched under.
 
     Returns:

@@ -1,6 +1,6 @@
 """The hook-to-``kyvvu-serve`` client, against the real server it talks to.
 
-Issues #1043/#1044 decided that ``kyvvu-serve`` owns the one long-lived
+The per-session design specifies that ``kyvvu-serve`` owns the one long-lived
 engine runner for a Claude session, and that the Claude hooks are short-lived
 AAG emitters: each hook maps its event to a Behaviour client-side and calls
 ``POST /evaluate``, ``/record`` and ``/end_task`` on ``kyvvu-serve`` over a

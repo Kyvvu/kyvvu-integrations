@@ -1,4 +1,4 @@
-"""The installed hook command names the script pip actually installed (#1014).
+"""The installed hook command names the script pip actually installed.
 
 A plain ``pip install`` without root falls back to the user scheme: the
 ``kyvvu-claude-hook`` script lands in ``~/.local/bin`` while the interpreter's

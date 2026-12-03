@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Published registration snippets survive the bundled baseline (#792).
+"""Published registration snippets survive the bundled baseline.
 
 Every agent registered on the platform gets the bundled baseline, and its
 allowlist policy fails closed: with ``declared_tools`` empty, every
@@ -42,7 +42,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Medium severity: a registration warning, not a block. The decorator and
 # add_step pages do not pass ``owner_id`` (first-agent.md shows that incident
-# on purpose); the LangChain and CrewAI platform snippets do (#815).
+# on purpose); the LangChain and CrewAI platform snippets do.
 _TOLERATED_REGISTRATION_WARNINGS = {"Agent must have a designated owner"}
 
 
@@ -219,7 +219,7 @@ def _keyword(call: ast.Call, name: str) -> Optional[ast.expr]:
 
 
 def test_the_published_register_calls_are_found() -> None:
-    """The scan below is not vacuous: it sees the pages #792 named."""
+    """The scan below is not vacuous: it sees the documented integration pages."""
     pages = {where.rsplit(":", 1)[0] for where, _ in _register_calls()}
     assert {
         "frameworks/kyvvu-decorator/docs/index.md",
@@ -261,7 +261,7 @@ _FRAMEWORK_PAGES = ("frameworks/kyvvu-langchain/docs/index.md", "frameworks/kyvv
 
 @pytest.mark.parametrize("page", _FRAMEWORK_PAGES)
 def test_the_framework_platform_snippets_name_an_owner(page: str) -> None:
-    """The LangChain and CrewAI platform snippets pass ``owner_id`` (#815).
+    """The LangChain and CrewAI platform snippets pass ``owner_id``.
 
     Without it every first run warned "Agent must have a designated owner" and
     opened an incident, which those pages never mentioned. Neither snippet
@@ -301,7 +301,7 @@ def _kyvvu_constructions(page: str) -> List[ast.Call]:
 
 @pytest.mark.parametrize("page", _FRAMEWORK_PAGES)
 def test_the_framework_platform_snippets_set_an_environment(page: str) -> None:
-    """A platform client on those pages names its environment (#815).
+    """A platform client on those pages names its environment.
 
     Left out, the agent registers as ``production`` (``KV_ENVIRONMENT``'s
     default); the CrewAI page did so while the LangChain one did not.

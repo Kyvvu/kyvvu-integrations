@@ -1,4 +1,4 @@
-"""Tests for log_location and log_format kwargs on Kyvvu.__init__ (#220, #222, #357)."""
+"""Tests for log_location and log_format kwargs on Kyvvu.__init__."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class TestLogLocationKwarg:
     def test_the_obviously_configured_client_sends_its_trace_to_the_platform(
         self,
     ) -> None:
-        """The #357 repro, as an assertion about where the steps go.
+        """The automatic trace destination selection repro, as an assertion about where the steps go.
 
         ``Kyvvu(api_url=..., api_key=..., agent_key=...)`` used to register the
         agent over HTTP and then print every step, so a user who completed

@@ -139,7 +139,7 @@ rules:
           mcp_server: "{{ mcp_server | omit_empty }}"
 
   - id: mcp_other
-    description: "any other protocols/MCP/* method -> resource GET (#896)"
+    description: "any other protocols/MCP/* method -> resource GET"
     match:
       is_mcp: true
     behavior:

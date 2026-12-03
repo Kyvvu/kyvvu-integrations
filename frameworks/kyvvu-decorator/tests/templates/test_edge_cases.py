@@ -83,7 +83,7 @@ class TestLangChainEdgeCases:
         )
         assert result is not None
         assert result["kind"] == "task.error"
-        # #233 P2.6: the match result classifies the behavior with kind
+        # the adapter contract P2.6: the match result classifies the behavior with kind
         # alone. Behavior forbids extra keys, so neither of these may appear.
         assert "scope" not in result
         assert "granularity" not in result

@@ -64,7 +64,7 @@ kyvvu_langchain = ["py.typed", "_build_info.json", "manifests/*.yaml"]
 "kyvvu_langchain.templates" = ["*.yaml"]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 addopts = "-v --strict-markers --tb=short --cov=kyvvu_langchain --cov-report=term-missing"

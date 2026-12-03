@@ -9,13 +9,13 @@
 - Move the bundled behaviour template into `templates/`, preserving template discovery names.
 - Use the shared engine decision rule. Warnings continue with ACS warning details; gate-only blocks request native approval when the harness supports it.
 
-- Integrations install and run independently of the CLI. Use `kyvvu-claude` or `kyvvu-acs`; the CLI plugins remain available when installed together (#1062).
+- Integrations install and run independently of the CLI. Use `kyvvu-claude` or `kyvvu-acs`; the CLI plugins remain available when installed together.
 
 ## [1.0.1] - 2026-11-30
 
-- Package the Guardian example in manifests/; platform mode never loads it and requires a live or cached policy set (#991).
+- Package the Guardian example in manifests/; platform mode never loads it and requires a live or cached policy set.
 
-- Allow CLI 2.0 after the engine launcher moves to `kyvvu-serve` (#1059).
+- Allow CLI 2.0 after the engine launcher moves to `kyvvu-serve`.
 
 All notable changes to `kyvvu-acs` are documented in this file.
 

@@ -1,4 +1,4 @@
-"""The CrewAI page's registration snippet survives the bundled baseline (#792).
+"""The CrewAI page's registration snippet survives the bundled baseline.
 
 The page used to register with ``register_agent(name="Research Crew")`` and
 nothing else. Every registered agent gets the bundled baseline, whose
@@ -30,7 +30,7 @@ from test_real_crewai_trace import ScriptedLLM
 
 _DOC = Path(__file__).resolve().parents[3] / "frameworks/kyvvu-crewai/docs/index.md"
 
-# The page passes ``owner_id`` (#815), so no registration policy may warn,
+# The page passes ``owner_id``, so no registration policy may warn,
 # "Agent must have a designated owner" included.
 _TOLERATED_REGISTRATION_WARNINGS: set[str] = set()
 
@@ -165,7 +165,7 @@ def test_the_crewai_snippet_runs_its_tool_under_the_baseline(
     assert result is not None
     violated = {p.name for p in result.policies if p.violated}
     assert violated <= _TOLERATED_REGISTRATION_WARNINGS, violated
-    # Left out, the agent would register as a production agent (#815).
+    # Left out, the agent would register as a production agent.
     assert kv.sent["environment"] == "development"
     assert kv.sent["owner_id"]
 
@@ -174,7 +174,7 @@ def test_the_offline_example_prints_what_the_page_shows(
     listener_factory: Callable[[Kyvvu], Any],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The page's offline script runs as written and its output block is true (#800)."""
+    """The page's offline script runs as written and its output block is true."""
     import warnings
 
     (script,) = [b for b in _python_blocks(_DOC) if b.startswith('"""Offline:')]
@@ -205,7 +205,7 @@ def test_the_gate_example_prints_what_the_page_shows(
     caplog: pytest.LogCaptureFixture,
     tmp_path: Path,
 ) -> None:
-    """The page's gate script clears the Art. 50 warning, as its output block says (#809)."""
+    """The page's gate script clears the Art. 50 warning, as its output block says."""
     import logging
     import re
     import warnings
@@ -247,7 +247,7 @@ def test_the_blocked_variant_prints_what_the_page_shows(
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """"When a policy blocks a call" shows the offline script with no tools declared (#815).
+    """"When a policy blocks a call" shows the offline script with no tools declared.
 
     The page says the block is reported once, without CrewAI's ERROR line and
     pairing warnings, so neither may appear in what the run prints or logs.

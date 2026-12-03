@@ -31,7 +31,7 @@ dependencies = [
     # spelled those `step.task_*`, so an older engine breaks at import. (kept
     # verbatim: it names the OLD spelling on purpose)
     #
-    # Raised to 0.11.0 for the release that carries #441/#427/#426: this
+    # Raised to 0.11.0 for the release that carries policy load reporting/construction-time validation/local policy support: this
     # package imports `PolicyLoadState`, `PolicySourceKind`, `announce_once`,
     # `AUTO_LOG_LOCATION`, `load_manifest_policies`, `ManifestError`,
     # `PATH_LIST_SEPARATOR` and `split_path_list`, none of which exist in
@@ -40,11 +40,11 @@ dependencies = [
     # at import rather than at resolution.
     #
     # 1.0.0: the release. The engine's logger computes the per-step `hash`
-    # (#860), and 1.0 is where the rule contract is frozen (#630); <2.0.0 is the
+    # The 1.0 release is where the rule contract is frozen; <2.0.0 is the
     # semver promise that contract carries.
     "kyvvu-engine>=2.0.0,<3.0.0",
     # The template system: `BehaviorTemplate`, `deep_merge` and template
-    # discovery left the engine for this package (#940).
+    # discovery left the engine for this package.
     "kyvvu-templates>=1.3.0,<2.0.0",
     "pyyaml>=6.0",
     "typer>=0.15",
@@ -111,7 +111,7 @@ kyvvu = [
 ]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 pythonpath = ["."]

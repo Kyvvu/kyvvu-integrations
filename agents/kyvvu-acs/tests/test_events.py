@@ -42,7 +42,7 @@ def test_every_step_method_has_a_fixture() -> None:
 
 
 def test_special_case_fixtures_present() -> None:
-    """The two special cases #896 names: a command with no raw_command, and a
+    """The two special cases the ACS mapping contract names: a command with no raw_command, and a
     user_message agentTrigger."""
     names = {p.name for p in _FILES}
     assert "toolCallRequest_command_no_raw.json" in names
