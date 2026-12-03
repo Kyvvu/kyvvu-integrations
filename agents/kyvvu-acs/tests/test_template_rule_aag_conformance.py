@@ -99,7 +99,11 @@ def _identity_overlay(path: Path) -> Path:
 def test_every_template_rule_has_a_mapping_fixture() -> None:
     """Each rule in acs.template.yaml has exactly one fixture named after its id."""
     fixtures = {path.stem for path in _RULE_FIXTURES.glob("*.json")}
-    missing = [rule_id for rule_id in _RULE_IDS if rule_id not in fixtures]
+    # Native approval is a synthetic transport context, not an ACS wire method.
+    # Its replay and schema validation live in the factory capture contract.
+    cases = yaml.safe_load((TEMPLATE_PATH.parents[2] / "events/captured.yaml").read_text())["cases"]
+    internal = {case["rule"] for case in cases if case["event"] == "native_gate"}
+    missing = [rule_id for rule_id in _RULE_IDS if rule_id not in fixtures | internal]
     stray = sorted(fixtures - set(_RULE_IDS))
     assert not missing, f"template rules with no mapping fixture in {_RULE_FIXTURES}: {missing}"
     assert not stray, f"mapping fixtures naming no template rule: {stray}"

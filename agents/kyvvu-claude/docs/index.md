@@ -16,6 +16,25 @@ pip install kyvvu-claude
 
 For platform mode, pass only an API key to the integration configuration. The API URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden. Registration uses PlatformClient.register_agent with integration metadata and assigns no manifest.
 
+#### Uninstall
+
+Remove hooks while the package is still installed. If hooks refer to an older
+installation, first run `kyvvu-claude setup --repair` from each affected project.
+Then remove the user hooks and any project hooks before uninstalling the package:
+
+```bash
+kyvvu-claude uninstall
+kyvvu-claude uninstall --project
+uv tool uninstall kyvvu-claude
+```
+
+Run the project command from each project where hooks were installed. For a pip
+installation, use `pip uninstall kyvvu-claude` for the final command.
+After the package is removed, its diagnostics and repair commands are unavailable;
+the platform CLI cannot diagnose dangling Claude hook commands without the plugin.
+If already uninstalled, reinstall the package to repair/remove hooks, or remove
+its hook commands from the affected Claude Code settings files manually.
+
 ## Example
 
 From this integration's source directory after installing its test extras:
@@ -67,6 +86,8 @@ The example loads a manifest shipped inside the integration package. It runs off
 | Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
 | ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
 | transcript/llm_call | `llm_call` → step.model | Captured |
+| native_gate | `native_gate` → step.gate | Captured |
+| input_denial | `input_denial` → step.unknown | Captured |
 
 Catalogue sources:
 - [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)

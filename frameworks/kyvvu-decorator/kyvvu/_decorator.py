@@ -370,9 +370,10 @@ def _check_caller_payloads(
             payloads["properties"] = properties
         if meta is not None:
             payloads["meta"] = meta
-        Behavior(
-            agent_id="", task_id="probe", kind=ActionKind.step_model,
-            step_name="probe", **payloads,
+        from kyvvu.templates import load
+
+        load("decorator").capture(
+            {"event": "payload_probe", "name": "probe"}, agent_id="", task_id="probe", **payloads,
         )
     except ValidationError as exc:
         raise KyvvuValidationError(

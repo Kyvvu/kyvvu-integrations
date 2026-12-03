@@ -1,5 +1,15 @@
 name: decorator
+context_keys:
+- event
+- kind
+- kwargs
+- name
+- verb
 version: "1.0"
+format_version: 2
+context:
+  kind:
+    $expr: "'step.gate' if raw.get('event') == 'native_gate' else 'step.model' if raw.get('event') == 'payload_probe' else raw.get('kind')"
 description: |
   Maps Python decorator annotations to Kyvvu atomic behaviors.
 
@@ -356,3 +366,24 @@ rules:
     behavior:
       kind: "step.unknown"
       step_name: "{{ name }}"
+
+demo_steps:
+- step_name: fetch_user_data
+  kind: step.resource
+  verb: GET
+  input:
+    user_id: user_123
+- step_name: call_llm
+  kind: step.model
+  input:
+    prompt: 'User Alice asks: What''s the weather?'
+- step_name: send_reply
+  kind: step.message
+  verb: POST
+  input:
+    to: alice@example.com
+    body: (mocked response)
+- step_name: run_script
+  kind: step.exec
+  input:
+    code: save_response('(mocked response)')

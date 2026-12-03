@@ -16,3 +16,6 @@ from kyvvu_acs.cli import doctor as doctor
 from kyvvu_acs.cli import status as status
 
 __all__ = ["app", "status", "doctor"]
+
+kind = 'host'
+install_hint = 'uv tool install kyvvu-acs'

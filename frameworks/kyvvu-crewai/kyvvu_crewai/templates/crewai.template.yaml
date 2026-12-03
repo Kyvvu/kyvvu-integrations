@@ -1,4 +1,24 @@
 name: crewai
+context_keys:
+- crewai_metadata
+- event
+- input
+- kind
+- name
+- outputs
+- task_id
+format_version: 2
+replacement_rules: [native_gate]
+context:
+  kind:
+    $expr: >-
+      {
+        'native_gate': 'step.gate',
+        'llm_call_started': 'step.model',
+        'tool_usage_started': 'step.resource',
+        'on_message_in': 'step.message',
+        'on_message_out': 'step.message',
+      }.get(raw.get('event'), raw.get('kind'))
 version: "1.0"
 description: |
   Maps CrewAI event bus events to Kyvvu atomic behaviors.
@@ -31,6 +51,15 @@ description: |
       tool_usage_error.
 
 rules:
+
+  - id: native_gate
+    description: Explicit host approval answer.
+    match: {event: native_gate}
+    behavior:
+      kind: step.gate
+      step_name: "{{ name }}"
+      properties: {kind: human}
+
 
   # -- Task lifecycle --------------------------------------------------------
 

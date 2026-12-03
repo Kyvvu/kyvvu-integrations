@@ -38,3 +38,6 @@ def try_cmd(
     )
 
 
+
+kind = 'library'
+install_hint = 'pip install kyvvu'

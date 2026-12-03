@@ -383,7 +383,6 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             gate_run_id = f"{run_id}__interrupt_gate"
             context: Dict[str, Any] = {
                 "event": self._event("on_interrupt"),
-                "kind": "step.gate",
                 "name": "interrupt",
                 "task_id": root_task_id,
             }

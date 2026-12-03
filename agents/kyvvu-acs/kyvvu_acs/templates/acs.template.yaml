@@ -6,11 +6,91 @@
 # Format 2 expressions are interpreted by kyvvu-templates, never executed.
 
 name: acs
+context_keys:
+- acs_props
+- agent_id
+- argument_names
+- arguments
+- boundary_kind
+- capability
+- capability_action
+- capability_domain
+- capability_resource_type
+- capability_verb
+- capability_verbs
+- capture_agent_id
+- classification
+- command
+- command_host
+- command_trust
+- command_words
+- decision
+- directory_listing_pattern
+- event
+- exec_kind
+- exec_verb
+- first_string_argument
+- has_capability_action
+- has_command_argument
+- has_path_argument
+- has_url_argument
+- is_boundary
+- is_credential_capability
+- is_mcp
+- lifecycle
+- mcp_method
+- mcp_server
+- mcp_tool
+- mcp_verb
+- mcp_words
+- mcp_write_words
+- message_trigger
+- method
+- name
+- operation
+- outcome
+- outputs
+- params
+- parent_task_id
+- path
+- payload
+- provenance_origins
+- raw_arguments
+- raw_command
+- reason
+- request_id
+- resource_host
+- result_output
+- result_raw
+- secret_path_pattern
+- session_id
+- skill
+- skill_id
+- skill_name
+- timestamp
+- tool
+- tool_id
+- tool_name
+- trigger_type
+- url
+- url_host
 version: "1.1"
 format_version: 2
-legacy_protected_rules: [task_boundary]
+replacement_rules: [native_gate]
+legacy_protected_rules: [task_boundary, native_gate]
 
 rules:
+
+  - id: native_gate
+    match: {event: native_gate}
+    behavior:
+      kind: step.gate
+      step_name: approval
+      output:
+        $expr: "{'decision': raw['decision']} if raw.get('decision') else None"
+      properties:
+        $expr: "{'kind': 'human', 'approves': raw['request_id'], 'acs': {'agent_id': raw['agent_id']}}"
+
   - id: task_boundary
     match:
       is_boundary: true
@@ -413,7 +493,7 @@ context:
   method:
     $expr: raw.get('method', '').removeprefix('steps/')
   event:
-    $expr: method
+    $expr: raw.get('event') or method
   payload:
     $expr: raw.get('payload', {}) if isinstance(raw.get('payload', {}), dict) else {}
   tool:
@@ -587,9 +667,9 @@ context:
     $expr: raw.get('agent_id', '')
 finalize:
   input:
-    $expr: None if is_boundary else payload
+    $expr: None if is_boundary or raw.get('event') == 'native_gate' else payload
   output:
-    $expr: result_output if method == 'toolCallResult' and not is_boundary else None
+    $expr: matched.get('output') if raw.get('event') == 'native_gate' else result_output if method == 'toolCallResult' and not is_boundary else None
   step_name:
     $expr: matched.get('step_name') or method or matched.get('kind', 'step.unknown')
   properties:

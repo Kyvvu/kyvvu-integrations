@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from kyvvu_engine import Action, ActionKind, Behavior, EvalContext, PolicyResult, capture_step_name, compliant_action_id
+from kyvvu_engine import Action, Behavior, EvalContext, PolicyResult, capture_step_name, compliant_action_id
 from kyvvu_engine import agent_decision
 
 from kyvvu_claude import config as config_mod
@@ -459,11 +459,11 @@ def serve_pre_tool_use(
             # hook deadline must not expire before its refusal is retained.
             limits.data_size(tool_input)
         except MappingError as exc:
-            behavior = Behavior(
-                agent_id=cfg.agent_id or "", task_id=served.task_id, kind=ActionKind.step_unknown,
-                step_name=capture_step_name(tool_name or "tool"),
-                properties={"call_id": tool_use_id or uuid4().hex},
-            )
+            from kyvvu_claude.mapper import make_internal_behavior
+
+            behavior = make_internal_behavior(
+                "input_denial", served.task_id, 0, cfg.agent_id or "", capture_step_name(tool_name or "tool"),
+            ).model_copy(update={"properties": {"call_id": tool_use_id or uuid4().hex}})
             return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
         if cfg.enforce and not native_approval.input_verifiable(event):
             behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
@@ -531,12 +531,10 @@ def _approval_denial(verdict: dict[str, Any]) -> dict[str, Any]:
 
 def native_gate(original: Behavior) -> Behavior:
     """Annotation only: Claude does not provide verified human answers."""
-    return Behavior(
-        task_id=original.task_id, agent_id=original.agent_id, seq=0,
-        kind=ActionKind.step_gate, step_name="approval", verb=None,
-        properties={"kind": "agent_native_unverified",
-                    "description": "Agent approval prompt offered; human answer not verified by Kyvvu."},
-        action_id=compliant_action_id(f"{original.action_id}.gate"),
+    from kyvvu_claude.mapper import make_internal_behavior
+
+    return make_internal_behavior("native_gate", original.task_id, 0, original.agent_id).model_copy(
+        update={"action_id": compliant_action_id(f"{original.action_id}.gate")},
     )
 
 

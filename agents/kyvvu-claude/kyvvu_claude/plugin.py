@@ -35,3 +35,6 @@ def doctor() -> dict[str, str]:
             remedy="Run kyvvu-claude hooks install.",
         )
     return dict(name="Claude", status="ok", detail=f"Agent {cfg.agent_id}; hooks installed")
+
+kind = 'host'
+install_hint = 'uv tool install kyvvu-claude'

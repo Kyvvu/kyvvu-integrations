@@ -1,4 +1,17 @@
 name: pydantic-ai
+context_keys:
+- approved
+- args
+- call
+- error
+- error_type
+- event
+- model_name
+- model_settings
+- prompt
+- result
+- streaming
+- tool_def
 version: '1.0'
 format_version: 2
 rules:

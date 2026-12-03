@@ -29,3 +29,6 @@ kyvvu-integration-tests = { workspace = true }
 
 [tool.mypy]
 mypy_path = ["../../shared/kyvvu-templates"]
+
+[project.entry-points."kyvvu.cli_plugins"]
+pydantic-ai = "kyvvu_pydantic_ai.plugin"

@@ -142,3 +142,44 @@ def test_read_only_methods_are_type_checked():
 def test_malformed_expression_node_is_rejected_at_load():
     with pytest.raises(TemplateError, match="exactly"):
         template(context={"value": {"$expr": "1", "extra": 2}})
+
+
+@pytest.mark.parametrize("format_version", [1, 2])
+@pytest.mark.parametrize("as_template", [False, True])
+def test_replacement_removes_unmatched_rules_and_preserves_user_precedence(format_version, as_template):
+    base = template(context={"path": "original"})
+    data = {"format_version": format_version, "rules": [{
+        "id": "read", "match": {"event": "custom"},
+        "behavior": {"kind": "step.model", "step_name": "user-won"},
+    }]}
+    replacement = base.overlay(BehaviorTemplate(data) if as_template else data)
+    assert replacement.match({"event": "read"}) is None
+    assert base.overlay(data, extend=True).match({"event": "read"}) == base.match({"event": "read"})
+    assert replacement.match({"event": "custom"}) == {"kind": "step.model", "step_name": "user-won"}
+    assert replacement.match({"event": "unknown"}) is None
+    # An explicit mapping for the original event still wins, even with the same ID.
+    data["rules"][0]["match"] = {"event": "read"}
+    assert base.overlay(data).match({"event": "read"})["step_name"] == "user-won"
+    data["rules"][0]["match"] = {}
+    assert base.overlay(data).match({"event": "read"})["step_name"] == "user-won"
+
+
+@pytest.mark.parametrize("format_version", [1, 2])
+@pytest.mark.parametrize("extend", [False, True])
+def test_replacement_retains_only_explicit_mappings(format_version, extend):
+    base = BehaviorTemplate({"format_version": 2,
+        "replacement_rules": ["gate"], "legacy_protected_rules": ["boundary"], "rules": [
+            {"id": "boundary", "match": {"event": "start"}, "behavior": {"kind": "task.start"}},
+            {"id": "gate", "match": {"event": "gate"}, "behavior": {"kind": "step.gate"}},
+            {"id": "exec", "match": {"event": "exec"}, "behavior": {"kind": "step.exec"}},
+        ]})
+    overlay = base.overlay({"format_version": format_version, "rules": []}, extend=extend)
+    assert overlay.match({"event": "gate"}) == {"kind": "step.gate"}
+    assert overlay.match({"event": "exec"}) == ({"kind": "step.exec"} if extend else None)
+    assert overlay.match({"event": "start"}) == ({"kind": "task.start"} if extend or format_version == 1 else None)
+    custom = {"format_version": format_version, "rules": [
+        {"id": "gate", "match": {}, "behavior": {"kind": "step.unknown"}},
+    ]}
+    assert base.overlay(custom, extend=extend).match({"event": "gate"}) == {"kind": "step.unknown"}
+    expected = "task.start" if format_version == 1 else "step.unknown"
+    assert base.overlay(custom, extend=extend).match({"event": "start"})["kind"] == expected

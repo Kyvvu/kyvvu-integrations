@@ -555,6 +555,7 @@ Use `listener.kickoff()` whenever a blocked final answer must not reach the call
 | ToolUsageFinishedEvent | Ignored: ToolUsageFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. | ToolUsageFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. |
 | ToolUsageStartedEvent | `tool_default` → step.resource POST | Captured |
 | ToolValidateInputErrorEvent | Ignored: ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. | ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. |
+| native_gate | `native_gate` → step.gate | Captured |
 
 Catalogue sources:
 - [CrewAI 1.15.47 event listener reference; snapshot 2026-12-01](https://docs.crewai.com/en/concepts/event-listener)
@@ -564,7 +565,7 @@ Catalogue sources:
 
 ### AAG action kinds and verbs never emitted
 
-The default event template never emits step.exec, step.credential, step.self or step.gate. Explicit listener.gate() and listener.approval() calls emit step.gate through the Python client. Tools default to resource POST; GET/PATCH/DELETE require declarations or a custom template. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default event template never emits step.exec, step.credential or step.self. Explicit listener.gate() and listener.approval() calls use its native_gate rule to emit step.gate. Tools default to resource POST; GET/PATCH/DELETE require declarations or a custom template. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 

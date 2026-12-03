@@ -57,3 +57,16 @@ def to_behavior(
             agent_id=hook.agent_id if agent_id is None else agent_id,
             timestamp=datetime.fromisoformat(hook.timestamp),
         )
+
+
+def to_gate(
+    hook: Hook, template: BehaviorTemplate | None = None, *, task_id: str, seq: int,
+    agent_id: str, request_id: str, decision: str | None,
+) -> Behavior:
+    """Capture the host's approval answer without assigning it an action kind."""
+    active = _TEMPLATE.overlay(template) if template is not None else _TEMPLATE
+    return active.capture(
+        {"event": "native_gate", "request_id": request_id, "agent_id": hook.agent_id, "decision": decision},
+        agent_id=agent_id, task_id=task_id, seq=seq,
+        timestamp=datetime.fromisoformat(hook.timestamp), action_id=f"{request_id}.gate",
+    )

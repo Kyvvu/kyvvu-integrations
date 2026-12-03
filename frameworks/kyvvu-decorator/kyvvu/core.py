@@ -63,13 +63,12 @@ from kyvvu_engine import (
     check_task_id,
     compliant_action_id,
     compliant_task_id,
-    register_client,
     to_ijson_capture,
 )
 from kyvvu_templates import BehaviorTemplate, deep_merge
 from pydantic import ValidationError
 
-from kyvvu.__version__ import __version__
+from kyvvu._registration import register_client
 from kyvvu._task_context import _active_tools, _current_task_id
 from kyvvu.exceptions import (
     KyvvuAPIError,
@@ -92,7 +91,7 @@ _DEFAULT_API_URL = "https://platform.kyvvu.com"
 # Every request the engine and this SDK make names the SDK (#791). An
 # integration built on it (kyvvu-langchain, kyvvu-crewai) registers itself
 # after this import and so takes the X-Kyvvu-Client name.
-register_client("kyvvu", __version__, sdk_version=__version__)
+register_client()
 
 #: How many ended task ids a client remembers, to refuse reopening them.
 _CLOSED_TASK_LIMIT = 100_000
@@ -1469,10 +1468,15 @@ class Kyvvu:
         if task_id is None:
             raise KyvvuConfigError("Native approval requires an active task")
         self.require_open_task(task_id)
-        intended = Behavior(
-            agent_id=self.agent_id or "", task_id=task_id, action_id=str(uuid4()),
-            kind=ActionKind.step_gate, step_name=name, properties={**(properties or {}), "kind": "human"},
-        )
+        from kyvvu.templates import load
+
+        mapped = load("decorator").match({"event": "native_gate", "name": name})
+        if mapped is None:
+            raise KyvvuConfigError("The decorator template must map native_gate")
+        intended = Behavior(**{
+            **mapped, "agent_id": self.agent_id or "", "task_id": task_id, "action_id": str(uuid4()),
+            "properties": {**mapped.get("properties", {}), **(properties or {}), "kind": "human"},
+        })
         intended.properties.setdefault("call_id", intended.action_id)
         result = self.evaluate_pending_gate(intended, self.make_eval_context(intended.agent_id, task_id))
         return intended.model_copy(update={"action_id": result.action_id})
@@ -1501,7 +1505,7 @@ class Kyvvu:
             self.runner.record(intended.model_copy(update={"output": output}))
         else:
             # A resumed invoke may own a new root task after suspension ended.
-            self.add_step(ActionKind.step_gate, intended.step_name, properties=intended.properties, output=output)
+            self.add_step(intended.kind, intended.step_name, properties=intended.properties, output=output)
 
     def add_step(
         self,

@@ -11,8 +11,8 @@ and ``mcp__github__add_comment`` are all writes, because ``add`` starts the
 name or follows a separator. A name with no word on the list is a read
 (``GET``). A manifest or template overlay can reclassify a specific tool.
 
-This is the one list: kyvvu-claude's and kyvvu-acs's mappers both call
-:func:`derive_mcp_verb`, so the two integrations classify a tool the same way.
+This is the one list: protocol mappers call
+:func:`derive_mcp_verb`, so callers classify a tool the same way.
 """
 
 from __future__ import annotations

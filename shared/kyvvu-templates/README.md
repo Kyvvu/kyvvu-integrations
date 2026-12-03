@@ -38,6 +38,7 @@ and `match()` results are unchanged for format 1 user templates.
 
 ```yaml
 name: example
+context_keys: [event, arguments, path]
 version: "1.1"
 format_version: 2
 context:
@@ -105,8 +106,13 @@ Read-only data methods are allowed: dict `get/keys/values/items`; string
 `removeprefix/removesuffix/join/replace`. Calls cannot mutate captured values.
 Names beginning with `_` and methods outside this list are forbidden.
 
-`base.overlay(data)` replaces rules while inheriting context and finalization;
-`base.overlay(data, extend=True)` prepends rules. Other mappings deep-merge.
+`base.overlay(data)` replaces the base rules while inheriting context and
+finalization. `base.overlay(data, extend=True)` prepends user rules to the base
+rules. Other mappings deep-merge. The template's `replacement_rules` lists the
+specific built-in rules retained after user rules even in a replacement. These
+cover events whose kinds previously came directly from integration code, such
+as native gates; ordinary omitted events remain unmapped. An explicit user
+mapping (including a catch-all rule) wins over these retained rules.
 This preserves the derived fields old user templates already received, while
 letting format 2 templates change those derivations. Claude uses replacement;
 ACS uses prepend, preserving their established configuration behavior.
@@ -258,3 +264,13 @@ It refuses truncated payloads and full policy inputs/properties exceeding `MAX_O
 (262,144 UTF-8 bytes plus container entries). Mapping and classification can still inspect
 larger events; bounded trace copies do not establish authorization. Catch the mapping
 failure and deny dispatch even when ordinary policy-service failures would fail open.
+
+### Context declarations
+
+Templates declare `context_keys`, a list of the context root names available to
+rules (raw capture fields and derived context). Match dot paths are checked by
+root; built-in regex selectors remain available without a declaration. Unknown
+match keys log one warning per key per load, including the rule ID. This retains
+compatibility with existing user templates that omit declarations. Invalid
+declarations are load errors. Overlays inherit the base declaration and union
+any additional declared keys, including when prepending rules.

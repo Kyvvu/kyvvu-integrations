@@ -66,6 +66,8 @@ Each Claude Code tool maps to one AAG action. The behaviour template derives the
 
 | Rule | Claude Code tool / event | AAG kind | Verb | Properties | Set by |
 |---|---|---|---|---|---|
+| `native_gate` | Native approval offered | step.gate | — | Unverified agent-native annotation | template |
+| `input_denial` | Oversized input refused | step.unknown | — | Refusal trace only; dispatch is denied | template |
 | `task_boundary` | Task lifecycle | task.start / task.end / task.error | — | Boundary properties | template |
 | `llm_call` | Transcript model call | step.model | — | Model, provider, usage | template |
 | `bash_write_secret` | Bash (writes a target, reads a secret) | step.exec | — | `command`, `target.host`, `target.resource_type=file`, `data.classification=secret` | template |
@@ -302,13 +304,22 @@ without `output.decision`; they cannot satisfy a human gate, including
 
 ## Uninstalling
 
-`kyvvu-claude uninstall` disconnects Claude Code, and removes the retired per-user sidecar service an earlier release installed:
+Remove hooks while the package is still installed. If hooks refer to an older
+installation, first run `kyvvu-claude setup --repair` from each affected project.
+Then remove the user hooks and any project hooks before uninstalling the package:
 
 ```bash
 kyvvu-claude uninstall
+kyvvu-claude uninstall --project
 uv tool uninstall kyvvu-claude
-rm -rf ~/.kyvvu/integrations/claude-code
 ```
+
+Run the project command from each project where hooks were installed. For a pip
+installation, use `pip uninstall kyvvu-claude` for the final command.
+After the package is removed, its diagnostics and repair commands are unavailable;
+the platform CLI cannot diagnose dangling Claude hook commands without the plugin.
+If already uninstalled, reinstall the package to repair/remove hooks, or remove
+its hook commands from the affected Claude Code settings files manually.
 
 A per-user service an older release installed is unloaded and deleted by the next `kyvvu-claude setup` or `kyvvu-claude uninstall`; there is nothing to remove by hand.
 

@@ -24,9 +24,9 @@ def register_client_once() -> None:
     global _client_registered
     if _client_registered:
         return
-    from kyvvu_engine import register_client
+    from kyvvu_acs._registration import register_client
 
-    register_client("kyvvu-acs", __version__)
+    register_client()
     _client_registered = True
 
 # Every public name is resolved lazily, so importing the package (and firing the

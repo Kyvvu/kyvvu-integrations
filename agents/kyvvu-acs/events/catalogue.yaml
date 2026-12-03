@@ -91,3 +91,7 @@ events:
   not_capturable: "AAG has no turn level between task and step (\xA75.4 Turns): a turn is one cycle of agent work\
     \ inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message\
     \ GET that received it; a per-turn boundary has no AAG type."
+- name: native_gate
+  description: Synthetic transport context captured by this integration.
+  rules:
+  - native_gate

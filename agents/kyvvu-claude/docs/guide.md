@@ -38,6 +38,25 @@ Repair preserves your registration and integration configuration, repoints exist
 user and current-project hooks, and is safe to repeat. Run it from each project
 that has its own `.claude/settings.json`.
 
+## Uninstall
+
+Remove hooks while the package is still installed. If hooks refer to an older
+installation, first run `kyvvu-claude setup --repair` from each affected project.
+Then remove the user hooks and any project hooks before uninstalling the package:
+
+```bash
+kyvvu-claude uninstall
+kyvvu-claude uninstall --project
+uv tool uninstall kyvvu-claude
+```
+
+Run the project command from each project where hooks were installed. For a pip
+installation, use `pip uninstall kyvvu-claude` for the final command.
+After the package is removed, its diagnostics and repair commands are unavailable;
+the platform CLI cannot diagnose dangling Claude hook commands without the plugin.
+If already uninstalled, reinstall the package to repair/remove hooks, or remove
+its hook commands from the affected Claude Code settings files manually.
+
 ## Getting started
 
 Install the integration and run setup:
@@ -85,6 +104,8 @@ Each Claude Code tool maps to one AAG action. The behaviour template derives the
 
 | Rule | Claude Code tool / event | AAG kind | Verb | Properties | Set by |
 |---|---|---|---|---|---|
+| `native_gate` | Native approval offered | step.gate | — | Unverified agent-native annotation | template |
+| `input_denial` | Oversized input refused | step.unknown | — | Refusal trace only; dispatch is denied | template |
 | `task_boundary` | Task lifecycle | task.start / task.end / task.error | — | Boundary properties | template |
 | `llm_call` | Transcript model call | step.model | — | Model, provider, usage | template |
 | `bash_write_secret` | Bash (writes a target, reads a secret) | step.exec | — | `command`, `target.host`, `target.resource_type=file`, `data.classification=secret` | template |
@@ -396,6 +417,8 @@ To also use `kyvvu claude setup` and plugin diagnostics, install both in one env
 | Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
 | ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
 | transcript/llm_call | `llm_call` → step.model | Captured |
+| native_gate | `native_gate` → step.gate | Captured |
+| input_denial | `input_denial` → step.unknown | Captured |
 
 Catalogue sources:
 - [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)

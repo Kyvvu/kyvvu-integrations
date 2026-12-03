@@ -247,6 +247,7 @@ One row per template rule, generated from `acs.template.yaml`:
 
 | Rule | Matches when | AAG behaviour |
 |---|---|---|
+| `native_gate` | `event` = `native_gate` | `step.gate` |
 | `task_boundary` | `is_boundary` = `True` | `{{ boundary_kind }}` |
 | `mcp_tools_call` | `mcp_method` = `tools/call` | `step.resource` `{{ mcp_verb }}` |
 | `mcp_resources_read` | `mcp_method` = `resources/read` | `step.resource` `GET` |
@@ -517,6 +518,7 @@ The bundled behaviour template is `kyvvu_acs/templates/acs.template.yaml`.
 | steps/toolCallResult | Ignored: Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. | Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. |
 | steps/turnEnd | Ignored: No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. | No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. |
 | steps/turnStart | Ignored: AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. | AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. |
+| native_gate | `native_gate` → step.gate | Captured |
 
 Catalogue sources:
 - [ACS 0.1.0; 19 steps methods plus protocols/MCP wrapper](https://github.com/GenAI-Security-Project/agent-control-standard)
@@ -525,7 +527,7 @@ Catalogue sources:
 
 ### AAG action kinds and verbs never emitted
 
-The default template emits no step.model or step.gate. Explicit human answers use the Guardian gate path. Resource and credential verbs depend on supplied capabilities and derived context; a missing capability cannot prove a semantic classification. Policies on absent kinds or verbs never fire under the default mapping.
+The default template emits no step.model. Explicit human answers use the Guardian gate path and its native_gate template rule. Resource and credential verbs depend on supplied capabilities and derived context; a missing capability cannot prove a semantic classification. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 

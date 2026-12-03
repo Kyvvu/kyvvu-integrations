@@ -54,6 +54,7 @@ The example loads a manifest shipped inside the integration package. It runs off
 | steps/toolCallResult | Ignored: Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. | Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. |
 | steps/turnEnd | Ignored: No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. | No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. |
 | steps/turnStart | Ignored: AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. | AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. |
+| native_gate | `native_gate` → step.gate | Captured |
 
 Catalogue sources:
 - [ACS 0.1.0; 19 steps methods plus protocols/MCP wrapper](https://github.com/GenAI-Security-Project/agent-control-standard)
@@ -70,7 +71,7 @@ These are the declared supported ranges. The event catalogue pins the reference 
 
 ### AAG action kinds and verbs never emitted
 
-The default template emits no step.model or step.gate. Explicit human answers use the Guardian gate path. Resource and credential verbs depend on supplied capabilities and derived context; a missing capability cannot prove a semantic classification. Policies on absent kinds or verbs never fire under the default mapping.
+The default template emits no step.model. Explicit human answers use the Guardian gate path and its native_gate template rule. Resource and credential verbs depend on supplied capabilities and derived context; a missing capability cannot prove a semantic classification. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 

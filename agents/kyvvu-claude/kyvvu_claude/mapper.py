@@ -111,3 +111,12 @@ def make_task_behavior(
 _SECRET_FILE = _template()._data["context"]["secret_file"]
 _ENV_FILE = _template()._data["context"]["env_file"]
 _ENV_TEMPLATE = _template()._data["context"]["env_template"]
+
+
+def make_internal_behavior(
+    event: str, task_id: str, seq: int, agent_id: str = "", name: str = "",
+) -> Behavior:
+    """Capture transport-only approval and refusal events through the template."""
+    return _template().capture(
+        {"event": event, "name": name}, task_id=task_id, seq=seq, agent_id=agent_id,
+    )
