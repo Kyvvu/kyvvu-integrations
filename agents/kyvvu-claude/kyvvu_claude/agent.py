@@ -59,10 +59,9 @@ class RegistrationError(Exception):
 
 def platform_client(config: Config, config_dir: Path | None = None) -> PlatformClient:
     """Build the shared client for Claude's registration and policy fetches."""
-    from kyvvu_claude import __version__
-    from kyvvu_engine import register_client
+    from kyvvu_claude._registration import register_client
 
-    register_client("kyvvu-claude", __version__)
+    register_client()
     return PlatformClient(KyvvuSettings(
         api_url=config.api_url,
         api_key=config.api_key,

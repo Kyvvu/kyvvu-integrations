@@ -124,10 +124,9 @@ def build_runner(
     """
     from kyvvu_engine import KyvvuRunner, PlatformClient
 
-    from kyvvu_claude import __version__
-    from kyvvu_engine import register_client
+    from kyvvu_claude._registration import register_client
 
-    register_client("kyvvu-claude", __version__)
+    register_client()
     settings = _runner_settings(config, config_dir)
     # ``sweep_enabled`` is a runner keyword rather than a settings field so
     # that the runner records it as an explicit choice and does not warn that

@@ -63,13 +63,12 @@ from kyvvu_engine import (
     check_task_id,
     compliant_action_id,
     compliant_task_id,
-    register_client,
     to_ijson_capture,
 )
 from kyvvu_templates import BehaviorTemplate, deep_merge
 from pydantic import ValidationError
 
-from kyvvu.__version__ import __version__
+from kyvvu._registration import register_client
 from kyvvu._task_context import _active_tools, _current_task_id
 from kyvvu.exceptions import (
     KyvvuAPIError,
@@ -92,7 +91,7 @@ _DEFAULT_API_URL = "https://platform.kyvvu.com"
 # Every request the engine and this SDK make names the SDK (#791). An
 # integration built on it (kyvvu-langchain, kyvvu-crewai) registers itself
 # after this import and so takes the X-Kyvvu-Client name.
-register_client("kyvvu", __version__, sdk_version=__version__)
+register_client()
 
 #: How many ended task ids a client remembers, to refuse reopening them.
 _CLOSED_TASK_LIMIT = 100_000

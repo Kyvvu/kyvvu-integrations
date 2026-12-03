@@ -47,21 +47,53 @@ def step_kind_settings(source):
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     errors = []
     step_members = {kind.name for kind in ActionKind if kind.value.startswith('step.')}
+    def kind_target(target):
+        if isinstance(target, ast.Name):
+            return target.id in ('kind', 'action_kind', 'step_kind')
+        if isinstance(target, ast.Attribute):
+            return target.attr == 'kind'
+        if isinstance(target, ast.Subscript):
+            return isinstance(target.slice, ast.Constant) and target.slice.value == 'kind'
+        if isinstance(target, (ast.List, ast.Tuple)):
+            return any(kind_target(item) for item in target.elts)
+        return False
+
     for node in ast.walk(tree):
         literal = isinstance(node, ast.Constant) and isinstance(node.value, str) and re.fullmatch(r'step\.[a-z]+', node.value)
         enum = isinstance(node, ast.Attribute) and node.attr in step_members
         if not (literal or enum):
             continue
-        parent = parents.get(node)
-        while isinstance(parent, (ast.Attribute, ast.List, ast.Tuple, ast.Set)):
-            parent = parents.get(parent)
-        if isinstance(parent, ast.Compare):
-            continue
-        if isinstance(parent, ast.Expr):  # Documentation strings.
-            continue
-        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Attribute) and parent.func.attr in ('startswith', 'endswith'):
-            continue
-        errors.append(node.lineno)
+        child = node
+        parent = parents.get(child)
+        while parent is not None:
+            write = False
+            if isinstance(parent, ast.Compare):
+                break
+            if isinstance(parent, ast.Dict):
+                # A context kind or an event-to-kind table, not a diagnostic message.
+                write = any(value is child and isinstance(key, ast.Constant)
+                            and isinstance(key.value, str)
+                            and (key.value == 'kind' or key.value.startswith('on_'))
+                            for key, value in zip(parent.keys, parent.values))
+                if not write:
+                    break
+            elif isinstance(parent, ast.keyword):
+                write = parent.arg == 'kind'
+                if not write:
+                    break
+            elif isinstance(parent, (ast.Assign, ast.AnnAssign)):
+                targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
+                write = any(kind_target(target) for target in targets)
+            elif isinstance(parent, ast.Call):
+                func = parent.func
+                name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ''
+                write = name == 'add_step' and bool(parent.args) and parent.args[0] is child
+                if not write:
+                    break
+            if write:
+                errors.append(node.lineno)
+                break
+            child, parent = parent, parents.get(parent)
     return errors
 
 
@@ -86,7 +118,10 @@ def test_guard_recognizes_kind_writes_and_allows_inspection():
                    'if action.kind is ActionKind.step_gate: pass',
                    '"""Example: step.model"""',
                    'context = {"kind": caller_kind}',
-                   'kind = template.match(context)["kind"]']:
+                   'kind = template.match(context)["kind"]',
+                   'logger.warning("step.model")',
+                   'message = "step.model"',
+                   'diagnostics = {"detail": "step.model"}']:
         assert not step_kind_settings(source), source
 
 
@@ -120,3 +155,47 @@ def test_identity_guard_discovers_new_integrations(tmp_path, monkeypatch):
         (shared / 'schema.py').write_text(f'# {name}\n')
         with pytest.raises(AssertionError, match=name.lower()):
             test_shared_templates_do_not_name_integrations()
+
+
+def test_kind_guard_detects_reintroduced_context_assignment(tmp_path, monkeypatch):
+    import pytest
+
+    source = tmp_path / 'adapter.py'
+    source.write_text('context = {"event": event, "kind": "step.model"}\n')
+    monkeypatch.setitem(test_integrations_set_step_kind_only_in_templates.__globals__, 'ROOT', tmp_path)
+    monkeypatch.setitem(test_integrations_set_step_kind_only_in_templates.__globals__,
+                        'integration_sources', lambda: [source])
+    with pytest.raises(AssertionError, match='adapter.py:1: step kind belongs in the template'):
+        test_integrations_set_step_kind_only_in_templates()
+
+
+def test_shipped_template_overlays_inherit_every_previous_context_kind():
+    from kyvvu_templates import BehaviorTemplate
+
+    common = {
+        'on_llm_start': 'step.model', 'on_chat_model_start': 'step.model',
+        'on_retriever_start': 'step.resource', 'on_tool_start': 'step.resource',
+        'on_custom_event': 'step.unknown',
+        'on_message_in': 'step.message', 'on_message_out': 'step.message',
+    }
+    cases = {
+        'langchain': common,
+        'langgraph': {**common, 'on_interrupt': 'step.gate'},
+        'crewai': {
+            'native_gate': 'step.gate',
+            'llm_call_started': 'step.model', 'tool_usage_started': 'step.resource',
+            'on_message_in': 'step.message', 'on_message_out': 'step.message',
+        },
+    }
+    for name, events in cases.items():
+        path = ROOT / f'frameworks/kyvvu-{name}/kyvvu_{name}/templates/{name}.template.yaml'
+        base = BehaviorTemplate.from_path(path)
+        for event, kind in events.items():
+            for extend in (False, True):
+                overlay = base.overlay({'rules': [{
+                    'id': 'existing-overlay', 'match': {'kind': kind},
+                    'behavior': {'kind': kind, 'step_name': 'overlay-won'},
+                }]}, extend=extend)
+                result = overlay.match({'event': event, 'name': 'operation'})
+                assert result is not None, (name, event, extend)
+                assert result['step_name'] == 'overlay-won', (name, event, extend)

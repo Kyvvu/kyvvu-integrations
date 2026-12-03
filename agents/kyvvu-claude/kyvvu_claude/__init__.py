@@ -4,7 +4,7 @@ from importlib import resources
 from pathlib import Path
 
 from kyvvu_claude.__version__ import __version__
-from kyvvu_engine import register_client
+from kyvvu_claude._registration import register_client
 
 _claude_code_template = resources.files(__package__) / "templates" / "claude-code.template.yaml"
 
@@ -16,6 +16,6 @@ def bundled_manifest_path() -> Path:
 
 # Names this package on every request to the platform, after the SDK (when
 # there is one) has registered itself, so the integration wins.
-register_client("kyvvu-claude", __version__)
+register_client()
 
 __all__ = ["__version__", "bundled_manifest_path"]

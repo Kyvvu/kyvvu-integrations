@@ -7,6 +7,17 @@ context_keys:
 - name
 - outputs
 - task_id
+format_version: 2
+context:
+  kind:
+    $expr: >-
+      {
+        'native_gate': 'step.gate',
+        'llm_call_started': 'step.model',
+        'tool_usage_started': 'step.resource',
+        'on_message_in': 'step.message',
+        'on_message_out': 'step.message',
+      }.get(raw.get('event'), raw.get('kind'))
 version: "1.0"
 description: |
   Maps CrewAI event bus events to Kyvvu atomic behaviors.
