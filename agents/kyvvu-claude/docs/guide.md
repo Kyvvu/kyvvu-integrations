@@ -240,7 +240,7 @@ Use OS controls alongside the hook: a read-only bind mount over protected paths,
 
 Before relying on enforcement, remove applicable foreign `PreToolUse` and `PermissionRequest` hooks. Kyvvu denies the call as unverifiable when another handler can change its input or answer its permission request, or settings cannot be inspected. Nonmatching handlers do not prevent enforcement. Only the current installed Kyvvu executable is trusted; use `kyvvu-claude setup --repair` to repair stale paths. Monitor mode observes only.
 
-The check covers user, project, repository-root and main-checkout settings, file-based managed settings and drop-ins, enabled applicable plugins and registered marketplaces, and skill/subagent frontmatter. Session `--settings`, unregistered `--plugin-dir`, server/MDM/registry managed settings, injected hooks and mods absent from discoverable files are unsupported enforcement sources. Configuration must remain trusted and stable; concurrent writers cannot be prevented. Full matcher and plugin inspection details appear under [Decisions that cannot be enforced](#decisions-that-cannot-be-enforced-and-fallback-behavior).
+The check covers user, project, repository-root and main-checkout settings, file-based managed settings and drop-ins, enabled applicable plugins and registered marketplaces, and skill/subagent frontmatter. Session `--settings`, unregistered `--plugin-dir`, server/MDM/registry managed settings, injected hooks and mods absent from discoverable files are unsupported enforcement sources. Configuration must remain trusted and stable; concurrent writers cannot be prevented. Full matcher and plugin inspection details appear under [Decisions that cannot be enforced](#decisions-that-cannot-be-enforced-and-fallback-behaviour).
 
 When a policy denies a tool call:
 
@@ -361,7 +361,7 @@ The generated table above lists each event without a template mapping and its in
 
 Model internals and actions that do not trigger installed hooks cannot be inspected. Tool inputs are intent; they cannot prove every operation a shell command actually performs.
 
-### Decisions that cannot be enforced and fallback behavior
+### Decisions that cannot be enforced and fallback behaviour
 
 Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no applicable foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, file-based managed settings and drop-ins, enabled/applicable plugin hooks and skill/subagent frontmatter); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Template mapping failures always deny the action, including in open or monitor mode. Post-action hooks cannot undo completed effects.
 
