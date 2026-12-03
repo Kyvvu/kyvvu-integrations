@@ -16,7 +16,7 @@ from kyvvu import Kyvvu
 @pytest.fixture
 def listener_factory(
     monkeypatch: pytest.MonkeyPatch,
-) -> Iterator[Callable[[Kyvvu], Any]]:
+) -> Iterator[Callable[..., Any]]:
     """Remove only the handlers and hooks installed by this test's listener."""
     from crewai.events.event_bus import crewai_event_bus
     from crewai.hooks import (
@@ -50,10 +50,10 @@ def listener_factory(
 
         return register
 
-    def make_listener(kv: Kyvvu) -> Any:
+    def make_listener(kv: Kyvvu, **kwargs: Any) -> Any:
         with monkeypatch.context() as scoped:
             scoped.setattr(crewai_event_bus, "on", tracking_on)
-            listener = KyvvuCrewAIListener(kv)
+            listener = KyvvuCrewAIListener(kv, **kwargs)
         assert type(listener).__module__.startswith("kyvvu_crewai")
         return listener
 

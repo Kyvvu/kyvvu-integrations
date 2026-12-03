@@ -199,3 +199,32 @@ def test_shipped_template_overlays_inherit_every_previous_context_kind():
                 result = overlay.match({'event': event, 'name': 'operation'})
                 assert result is not None, (name, event, extend)
                 assert result['step_name'] == 'overlay-won', (name, event, extend)
+
+
+def test_replacements_inherit_unmapped_events_for_every_integration():
+    from kyvvu_templates import BehaviorTemplate
+
+    for folder in ('agents', 'frameworks'):
+        for path in (ROOT / folder).glob('*/**/templates/*.template.yaml'):
+            base = BehaviorTemplate.from_path(path)
+            package = path.parents[2]
+            captures = yaml.safe_load((package / 'events/captured.yaml').read_text())['cases']
+            for version in (1, 2):
+                replacement = base.overlay({'format_version': version, 'rules': []})
+                for case in captures:
+                    context = case['context']
+                    assert replacement.match(context) == base.match(context), (path, case['id'], version)
+
+
+def test_complete_legacy_replacement_keeps_the_native_gate_mapping():
+    from kyvvu_templates import BehaviorTemplate
+
+    package = ROOT / 'frameworks/kyvvu-crewai'
+    base = BehaviorTemplate.from_path(package / 'kyvvu_crewai/templates/crewai.template.yaml')
+    # Copied verbatim from origin/main at 0a1c073d6d962958ee5ba74cdfca97bcb73baaf4.
+    legacy = BehaviorTemplate.from_path(package / 'tests/fixtures/origin-main.template.yaml')
+    for extend in (False, True):
+        replacement = base.overlay(legacy, extend=extend)
+        context = {'event': 'native_gate', 'name': 'approval'}
+        assert legacy.match(context) is None
+        assert replacement.match(context) == base.match(context)

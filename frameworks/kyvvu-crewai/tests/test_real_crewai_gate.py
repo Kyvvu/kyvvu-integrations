@@ -12,6 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Barrier
 from typing import Any
 
@@ -25,6 +26,7 @@ from crewai.tools import tool
 from kyvvu import Kyvvu, KyvvuConfigError
 from importlib.resources import files
 from kyvvu_engine import load_manifest_policies
+from kyvvu_templates import BehaviorTemplate
 
 from conformance.aag import check_batches
 
@@ -115,11 +117,18 @@ def _violated(step: dict[str, Any]) -> set[str]:
     return {p["name"] for p in step["meta"]["kyvvu.eval"]["policies"] if p["violated"]}
 
 
+@pytest.mark.parametrize("replacement", [False, True], ids=["shipped", "origin-main-v1"])
 def test_a_passing_guardrail_gate_clears_both_article_50_policies(
-    listener_factory: Callable[[Kyvvu], Any],
+    listener_factory: Callable[..., Any], replacement: bool,
 ) -> None:
     sink = _Sink()
-    listener = listener_factory(_kv(sink))
+    if replacement:
+        # Exact origin/main template at 0a1c073d6d962958ee5ba74cdfca97bcb73baaf4.
+        legacy = BehaviorTemplate.from_path(Path(__file__).parent / "fixtures/origin-main.template.yaml")
+        base = BehaviorTemplate.from_path(str(files("kyvvu_crewai") / "templates/crewai.template.yaml"))
+        listener = listener_factory(_kv(sink), template=base.overlay(legacy))
+    else:
+        listener = listener_factory(_kv(sink))
 
     def disclose(output: TaskOutput) -> tuple[bool, Any]:
         listener.gate("ai_disclosure", kind="guardrail", decision="pass", marked=True)

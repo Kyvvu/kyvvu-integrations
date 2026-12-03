@@ -142,3 +142,22 @@ def test_read_only_methods_are_type_checked():
 def test_malformed_expression_node_is_rejected_at_load():
     with pytest.raises(TemplateError, match="exactly"):
         template(context={"value": {"$expr": "1", "extra": 2}})
+
+
+@pytest.mark.parametrize("format_version", [1, 2])
+@pytest.mark.parametrize("as_template", [False, True])
+def test_replacement_inherits_unmatched_rules_and_preserves_user_precedence(format_version, as_template):
+    base = template(context={"path": "original"})
+    data = {"format_version": format_version, "rules": [{
+        "id": "read", "match": {"event": "custom"},
+        "behavior": {"kind": "step.model", "step_name": "user-won"},
+    }]}
+    replacement = base.overlay(BehaviorTemplate(data) if as_template else data)
+    assert replacement.match({"event": "read"}) == base.match({"event": "read"})
+    assert replacement.match({"event": "custom"}) == {"kind": "step.model", "step_name": "user-won"}
+    assert replacement.match({"event": "unknown"}) is None
+    # An explicit mapping for the original event still wins, even with the same ID.
+    data["rules"][0]["match"] = {"event": "read"}
+    assert base.overlay(data).match({"event": "read"})["step_name"] == "user-won"
+    data["rules"][0]["match"] = {}
+    assert base.overlay(data).match({"event": "read"})["step_name"] == "user-won"
