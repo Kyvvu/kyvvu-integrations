@@ -37,7 +37,7 @@ from kyvvu_templates.loader import load_yaml
 from kyvvu_templates.matcher import _select_rule
 from kyvvu_templates.mcp import derive_mcp_verb
 from kyvvu_templates.merge import deep_merge
-from kyvvu_templates.schema import TemplateError, validate_rules
+from kyvvu_templates.schema import TemplateError, validate_context_keys, validate_rules
 
 
 class BehaviorTemplate:
@@ -46,8 +46,9 @@ class BehaviorTemplate:
     Instantiate via :meth:`from_path` (or the :func:`load_template` alias).
 
     Attributes:
-        name: Template identifier (e.g. ``"langchain"``).
+        name: Template identifier (e.g. ``"my-template"``).
         version: Version string from the YAML file.
+        context_keys: Immutable set of context roots declared in the YAML file.
     """
 
     def __init__(self, data: dict[str, Any], *, _rule_formats: dict[str, int] | None = None) -> None:
@@ -82,7 +83,8 @@ class BehaviorTemplate:
         if format_version == 1 and any(key in data for key in ("context", "finalize")):
             raise TemplateError("context/finalize require format_version: 2")
         name = data.get("name", "unnamed")
-        validate_rules(data["rules"], str(name))
+        self.context_keys = validate_context_keys(data.get("context_keys", []))
+        validate_rules(data["rules"], str(name), context_keys=self.context_keys)
         if format_version == 2:
             expressions.validate({key: value for key, value in data.items() if key != "rules"})
             for rule in data["rules"]:
@@ -195,10 +197,13 @@ class BehaviorTemplate:
         context/finalize values override defaults, and rules replace by default.
         """
         overlay_data = data._data if isinstance(data, BehaviorTemplate) else data
+        keys = sorted(self.context_keys | validate_context_keys(overlay_data.get("context_keys", [])))
         source = data if isinstance(data, BehaviorTemplate) else BehaviorTemplate({
-            "format_version": data.get("format_version", 1), "rules": data.get("rules", []),
+            "format_version": data.get("format_version", 1),
+            "context_keys": keys, "rules": data.get("rules", []),
         })
         merged = deep_merge(self._data, overlay_data)
+        merged["context_keys"] = keys
         merged["format_version"] = max(self._data.get("format_version", 1), source._data.get("format_version", 1))
         protected_ids = self._data.get("legacy_protected_rules", []) if source._data.get("format_version", 1) == 1 else []
         protected = [rule for rule in self.rules if rule["id"] in protected_ids]

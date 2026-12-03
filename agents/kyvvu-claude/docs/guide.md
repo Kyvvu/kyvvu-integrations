@@ -85,6 +85,8 @@ Each Claude Code tool maps to one AAG action. The behaviour template derives the
 
 | Rule | Claude Code tool / event | AAG kind | Verb | Properties | Set by |
 |---|---|---|---|---|---|
+| `native_gate` | Native approval offered | step.gate | — | Unverified agent-native annotation | template |
+| `input_denial` | Oversized input refused | step.unknown | — | Refusal trace only; dispatch is denied | template |
 | `task_boundary` | Task lifecycle | task.start / task.end / task.error | — | Boundary properties | template |
 | `llm_call` | Transcript model call | step.model | — | Model, provider, usage | template |
 | `bash_write_secret` | Bash (writes a target, reads a secret) | step.exec | — | `command`, `target.host`, `target.resource_type=file`, `data.classification=secret` | template |
@@ -396,6 +398,8 @@ To also use `kyvvu claude setup` and plugin diagnostics, install both in one env
 | Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
 | ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
 | transcript/llm_call | `llm_call` → step.model | Captured |
+| native_gate | `native_gate` → step.gate | Captured |
+| input_denial | `input_denial` → step.unknown | Captured |
 
 Catalogue sources:
 - [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)

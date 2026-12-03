@@ -24,7 +24,7 @@ def _rule(**over: Any) -> dict[str, Any]:
 
 
 def _load(*rules: Any) -> BehaviorTemplate:
-    return BehaviorTemplate({"name": "t", "rules": list(rules)})
+    return BehaviorTemplate({"name": "t", "context_keys": ["event", "kwargs", "serialized"], "rules": list(rules)})
 
 
 def test_a_well_formed_template_loads_and_matches() -> None:
@@ -162,3 +162,43 @@ def test_a_removed_match_key_is_an_error_with_its_hint(monkeypatch: pytest.Monke
     monkeypatch.setitem(schema.REMOVED_MATCH_KEYS, "old_key", "use 'new_key' instead")
     with pytest.raises(TemplateError, match="match key 'old_key': use 'new_key' instead"):
         _load(_rule(match={"old_key": 1}))
+
+
+def test_context_keys_are_local_to_each_template(caplog: pytest.LogCaptureFixture) -> None:
+    data = {"name": "custom", "context_keys": ["private", "event"],
+            "rules": [_rule(match={"private.path": "x", "name_pattern": "^a"})]}
+    template = BehaviorTemplate(data)
+    assert template.context_keys == frozenset({"private", "event"})
+    assert template.match({"private": {"path": "x"}, "name": "abc"}) == {"kind": "step.model"}
+    assert not caplog.records
+    BehaviorTemplate({**data, "context_keys": ["event"]})
+    assert "private.path" in caplog.text
+    assert "not declared" in caplog.text
+
+
+@pytest.mark.parametrize("declaration", ["event", [1], [""], ["nested.path"], None])
+def test_invalid_context_declaration_is_rejected(declaration: Any) -> None:
+    with pytest.raises(TemplateError, match="context_keys"):
+        BehaviorTemplate({"context_keys": declaration, "rules": [_rule()]})
+
+
+def test_overlay_inherits_and_extends_context_declaration(caplog: pytest.LogCaptureFixture) -> None:
+    base = BehaviorTemplate({"context_keys": ["event"], "rules": [_rule()]})
+    overlay = base.overlay({"context_keys": ["custom"], "rules": [_rule(match={"custom": True})]}, extend=True)
+    assert overlay.context_keys == frozenset({"event", "custom"})
+    assert overlay.match({"custom": True}) == {"kind": "step.model"}
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("declaration", ["event", [1], [""], ["nested.path"], None, [{}]])
+def test_overlay_rejects_invalid_context_declaration(declaration: Any) -> None:
+    base = BehaviorTemplate({"context_keys": ["event"], "rules": [_rule()]})
+    with pytest.raises(TemplateError, match="context_keys"):
+        base.overlay({"context_keys": declaration, "rules": []})
+
+
+def test_legacy_template_without_declaration_still_matches(caplog: pytest.LogCaptureFixture) -> None:
+    template = BehaviorTemplate({"rules": [_rule(match={"private_field": 1})]})
+    assert template.match({"private_field": 1}) == {"kind": "step.model"}
+    assert len(caplog.records) == 1
+    assert "not declared" in caplog.text

@@ -275,13 +275,11 @@ class KyvvuGuardian:
 
     def _gate(self, hook: Hook, state: _TaskState, agent_id: str, request_id: str, *, decision: str | None) -> Behavior:
         """Build the ``step.gate`` for *request_id*: intended (``None``), or ``pass`` / ``deny``."""
-        return Behavior(
-            agent_id=agent_id, task_id=state.task_id, seq=state.next_seq(),
-            kind=ActionKind.step_gate, verb=None, step_name="approval", input=None,
-            output={"decision": decision} if decision else None,
-            timestamp=datetime.fromisoformat(hook.timestamp),
-            properties={"kind": "human", "approves": request_id, "acs": {"agent_id": hook.agent_id}},
-            action_id=f"{request_id}.gate",
+        from kyvvu_acs.mapping.mapper import to_gate
+
+        return to_gate(
+            hook, self._template, agent_id=agent_id, task_id=state.task_id, seq=state.next_seq(),
+            request_id=request_id, decision=decision,
         )
 
     def _open(self, hook: Hook, child: str, agent_id: str) -> AcsDecision:

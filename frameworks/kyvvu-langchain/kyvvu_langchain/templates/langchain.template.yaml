@@ -1,4 +1,20 @@
 name: langchain
+context_keys:
+- data
+- documents_retrieved
+- error
+- error_type
+- event
+- input
+- inputs
+- kind
+- metadata
+- name
+- outputs
+- serialized
+- status
+- tags
+- task_id
 version: "1.0"
 description: |
   Maps LangChain / LangGraph callback events to Kyvvu atomic behaviors.

@@ -1469,10 +1469,15 @@ class Kyvvu:
         if task_id is None:
             raise KyvvuConfigError("Native approval requires an active task")
         self.require_open_task(task_id)
-        intended = Behavior(
-            agent_id=self.agent_id or "", task_id=task_id, action_id=str(uuid4()),
-            kind=ActionKind.step_gate, step_name=name, properties={**(properties or {}), "kind": "human"},
-        )
+        from kyvvu.templates import load
+
+        mapped = load("decorator").match({"event": "native_gate", "name": name})
+        if mapped is None:
+            raise KyvvuConfigError("The decorator template must map native_gate")
+        intended = Behavior(**{
+            **mapped, "agent_id": self.agent_id or "", "task_id": task_id, "action_id": str(uuid4()),
+            "properties": {**mapped.get("properties", {}), **(properties or {}), "kind": "human"},
+        })
         intended.properties.setdefault("call_id", intended.action_id)
         result = self.evaluate_pending_gate(intended, self.make_eval_context(intended.agent_id, task_id))
         return intended.model_copy(update={"action_id": result.action_id})
@@ -1501,7 +1506,7 @@ class Kyvvu:
             self.runner.record(intended.model_copy(update={"output": output}))
         else:
             # A resumed invoke may own a new root task after suspension ended.
-            self.add_step(ActionKind.step_gate, intended.step_name, properties=intended.properties, output=output)
+            self.add_step(intended.kind, intended.step_name, properties=intended.properties, output=output)
 
     def add_step(
         self,

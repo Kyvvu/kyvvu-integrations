@@ -340,7 +340,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
 
             task_id = run.task_id
             response = str(result) if result is not None else None
-            msg_context = {"event": "on_message_out", "kind": "step.message", "name": "crew_output", "task_id": task_id}
+            msg_context = {"event": "on_message_out", "name": "crew_output", "task_id": task_id}
             msg_input = {"outputs": response} if response is not None else {}
             msg_output = {"status": "success"}
             if response is not None:
@@ -562,9 +562,12 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         if metadata:
             gate_properties.setdefault("crewai", metadata)
         try:
+            mapped = self.template.match({"event": "native_gate", "name": name})
+            if mapped is None:
+                raise KyvvuConfigError("The behaviour template must map native_gate")
             self.kv.add_step(
-                ActionKind.step_gate, name,
-                properties=gate_properties,
+                mapped["kind"], mapped.get("step_name", name),
+                properties={**mapped.get("properties", {}), **gate_properties},
                 output={"decision": decision},
                 task_id=run.task_id,
             )
@@ -683,8 +686,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             inputs = getattr(event, "inputs", None)
             msg_context: Dict[str, Any] = {
                 "event": "on_message_in",
-                "kind": "step.message",
-                "name": "user_input",
+                    "name": "user_input",
                 "task_id": tid,
             }
             msg_input: Dict[str, Any] = {}
@@ -735,8 +737,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             output = getattr(event, "output", None) or getattr(event, "result", None)
             msg_context: Dict[str, Any] = {
                 "event": "on_message_out",
-                "kind": "step.message",
-                "name": "crew_output",
+                    "name": "crew_output",
                 "task_id": task_id,
             }
             msg_output: Dict[str, Any] = {"status": "success"}
@@ -880,9 +881,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 self.record_step(run_id, output={"status": "failed", "error": error})
 
     def _hook_context(self, event: str, name: str, task_id: str, call: Any) -> Dict[str, Any]:
-        action_kind = "step.model" if event == "llm_call_started" else "step.resource"
         context: Dict[str, Any] = {
-            "event": event, "kind": action_kind, "name": name, "task_id": task_id,
+            "event": event, "name": name, "task_id": task_id,
         }
         agent = getattr(call, "agent", None)
         task = getattr(call, "task", None)

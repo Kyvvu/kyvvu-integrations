@@ -15,7 +15,7 @@ Supported condition keys
 
 ``name_pattern``
     Case-insensitive regex search against ``context["name"]``, the one name key
-    on every surface (the decorator's function name, a callback's tool, model
+    on every surface (a function name, a callback's tool, model
     or chain name).  ``{"name_pattern": "^search.*"}`` →
     ``re.search(r"^search.*", name, re.I)``.  The pattern may match anywhere in
     the name; anchor with ``^`` and ``$`` when you mean the whole name.  A context with no ``name`` never

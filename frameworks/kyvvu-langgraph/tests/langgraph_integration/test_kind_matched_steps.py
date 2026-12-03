@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""LangGraph callbacks match kind rules and export the resolved behavior."""
+"""LangGraph callbacks use a template-derived kind and export the resolved behavior."""
 
 from __future__ import annotations
 
@@ -20,6 +20,9 @@ from kyvvu_templates import BehaviorTemplate
 def test_langgraph_model_callback_matches_kind_and_exports_resolved_step() -> None:
     template = BehaviorTemplate({
         "name": "langgraph-kind-context",
+        "format_version": 2,
+        "context_keys": ["event", "kind"],
+        "context": {"kind": {"$expr": "'step.model' if raw.get('event') == 'on_llm_start' else raw.get('kind')"}},
         "rules": [
             {
                 "id": event,

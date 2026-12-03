@@ -42,7 +42,6 @@ cases:
     callback: on_message_in
   context:
     event: on_message_in
-    kind: step.message
     name: user_input
   expected:
     kind: step.message
@@ -55,7 +54,6 @@ cases:
     callback: on_message_out
   context:
     event: on_message_out
-    kind: step.message
     name: crew_output
   expected:
     kind: step.message
@@ -68,7 +66,6 @@ cases:
     callback: llm_call_started
   context:
     event: llm_call_started
-    kind: step.model
     name: local-model
   expected:
     kind: step.model
@@ -82,7 +79,6 @@ cases:
     callback: tool_usage_started
   context:
     event: tool_usage_started
-    kind: step.resource
     name: operation
   expected:
     kind: step.resource
@@ -91,3 +87,16 @@ cases:
     properties:
       target:
         resource_type: tool
+- id: native_gate
+  event: native_gate
+  rule: native_gate
+  input:
+    callback: native_gate
+  context:
+    event: native_gate
+    name: approval
+  expected:
+    kind: step.gate
+    step_name: approval
+    properties:
+      kind: human

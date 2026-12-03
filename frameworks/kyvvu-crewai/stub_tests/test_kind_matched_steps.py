@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""CrewAI call hooks match kind rules and export the resolved behavior."""
+"""CrewAI call hooks use a template-derived kind and export the resolved behavior."""
 
 from __future__ import annotations
 
@@ -24,6 +24,9 @@ from kyvvu_templates import BehaviorTemplate
 def test_crewai_model_call_matches_kind_and_exports_resolved_step(event_bus: Any) -> None:
     template = BehaviorTemplate({
         "name": "crewai-kind-context",
+        "format_version": 2,
+        "context_keys": ["event", "kind"],
+        "context": {"kind": {"$expr": "'step.model' if raw.get('event') == 'llm_call_started' else raw.get('kind')"}},
         "rules": [
             {
                 "id": event,

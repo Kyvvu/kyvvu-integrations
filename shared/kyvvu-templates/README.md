@@ -38,6 +38,7 @@ and `match()` results are unchanged for format 1 user templates.
 
 ```yaml
 name: example
+context_keys: [event, arguments, path]
 version: "1.1"
 format_version: 2
 context:
@@ -258,3 +259,13 @@ It refuses truncated payloads and full policy inputs/properties exceeding `MAX_O
 (262,144 UTF-8 bytes plus container entries). Mapping and classification can still inspect
 larger events; bounded trace copies do not establish authorization. Catch the mapping
 failure and deny dispatch even when ordinary policy-service failures would fail open.
+
+### Context declarations
+
+Templates declare `context_keys`, a list of the context root names available to
+rules (raw capture fields and derived context). Match dot paths are checked by
+root; built-in regex selectors remain available without a declaration. Unknown
+match keys log one warning per key per load, including the rule ID. This retains
+compatibility with existing user templates that omit declarations. Invalid
+declarations are load errors. Overlays inherit the base declaration and union
+any additional declared keys, including when prepending rules.

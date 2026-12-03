@@ -277,16 +277,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         cls, event: str, name: str, task_id: str, *, metadata: Any = None,
         tags: Any = None, **fields: Any,
     ) -> Dict[str, Any]:
-        action_kind = {
-            "on_llm_start": "step.model",
-            "on_chat_model_start": "step.model",
-            "on_retriever_start": "step.resource",
-            "on_tool_start": "step.resource",
-            "on_custom_event": "step.unknown",
-        }.get(event)
         return {
             "event": cls._event(event), "name": name, "task_id": task_id,
-            **({"kind": action_kind} if action_kind else {}),
             "metadata": metadata, "tags": tags, **fields,
         }
 
@@ -467,7 +459,6 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         msg_run_id = f"{run_id}__message_in"
         msg_context: Dict[str, Any] = {
             "event": self._event("on_message_in"),
-            "kind": "step.message",
             "name": "user_input",
             "task_id": task_id,
         }
@@ -506,8 +497,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             msg_run_id = f"{run_id}__message_out"
             msg_context: Dict[str, Any] = {
                 "event": self._event("on_message_out"),
-                "kind": "step.message",
-                "name": "agent_response",
+                    "name": "agent_response",
                 "task_id": root_task_id,
             }
             try:

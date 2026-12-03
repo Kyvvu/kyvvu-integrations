@@ -6,11 +6,78 @@
 # Format 2 expressions are interpreted by kyvvu-templates, never executed.
 
 name: claude-code
+context_keys:
+- bash_command_start
+- bash_read_commands
+- bash_secret_arg
+- bash_secret_read_pattern
+- bash_write_patterns
+- boundary_properties
+- boundary_raw_properties
+- cache_creation_tokens
+- cache_read_tokens
+- classification
+- command
+- description
+- env_file
+- env_template
+- event
+- file_args
+- file_path
+- filtered_task
+- glob_path
+- input_tokens
+- is_bash_write
+- is_mcp
+- kind
+- llm
+- llm_call
+- max_safe_integer
+- mcp_parts
+- mcp_server
+- mcp_tool
+- mcp_verb
+- mcp_words
+- mcp_write_words
+- name
+- notebook_path
+- output_tokens
+- pattern
+- properties
+- query
+- question
+- recipient
+- secret_file
+- secret_path
+- secret_path_pattern
+- skill_name
+- task_props
+- tool_input
+- tool_name
+- tool_output
+- url
+- write_matches
+- write_target
 version: "1.1"
 format_version: 2
 legacy_protected_rules: [task_boundary, llm_call]
 
 rules:
+
+  - id: native_gate
+    match: {event: native_gate}
+    behavior:
+      kind: step.gate
+      step_name: approval
+      properties:
+        kind: agent_native_unverified
+        description: "Agent approval prompt offered; human answer not verified by Kyvvu."
+  - id: input_denial
+    match: {event: input_denial}
+    behavior:
+      kind: step.unknown
+      step_name: "{{ name }}"
+
   - id: task_boundary
     match:
       event: task_boundary
@@ -700,14 +767,14 @@ finalize:
   aag_version:
     $expr: '''0.7.0'' if matched.get(''kind'') == ''task.start'' else None'
   input:
-    $expr: None if raw.get('event') in ['llm_call', 'task_boundary'] else tool_input
+    $expr: None if raw.get('event') in ['llm_call', 'task_boundary', 'native_gate', 'input_denial'] else tool_input
   output:
-    $expr: 'matched.get(''output'') if raw.get(''event'') in [''llm_call'', ''task_boundary''] else {''raw'':
+    $expr: 'matched.get(''output'') if raw.get(''event'') in [''llm_call'', ''task_boundary'', ''native_gate'', ''input_denial''] else {''raw'':
       truncate(raw[''tool_output''], 2000)} if raw.get(''tool_output'') is not None else None'
   properties:
-    $expr: matched.get('properties', {}) if raw.get('event') in ['llm_call', 'task_boundary'] else dict(matched.get('properties',
+    $expr: matched.get('properties', {}) if raw.get('event') in ['llm_call', 'task_boundary', 'native_gate', 'input_denial'] else dict(matched.get('properties',
       {}), tool_name=tool_name)
   step_name:
     $expr: matched.get('step_name') or tool_name or matched.get('kind', 'step.unknown')
   trusted_step_name:
-    $expr: None if raw.get('event') in ['llm_call', 'task_boundary'] else tool_name
+    $expr: None if raw.get('event') in ['llm_call', 'task_boundary', 'native_gate', 'input_denial'] else tool_name

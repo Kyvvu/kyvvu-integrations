@@ -67,6 +67,8 @@ The example loads a manifest shipped inside the integration package. It runs off
 | Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
 | ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
 | transcript/llm_call | `llm_call` → step.model | Captured |
+| native_gate | `native_gate` → step.gate | Captured |
+| input_denial | `input_denial` → step.unknown | Captured |
 
 Catalogue sources:
 - [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)

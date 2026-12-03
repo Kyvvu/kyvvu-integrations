@@ -30,7 +30,7 @@ def _model_behavior(**changes: Any) -> Behavior:
 
 def test_template_matches_on_kind_and_sets_behavior_kind(caplog: pytest.LogCaptureFixture) -> None:
     template = BehaviorTemplate({
-        "name": "kind-template",
+        "name": "kind-template", "context_keys": ["kind"],
         "rules": [{
             "id": "model-call",
             "match": {"kind": "step.model"},
@@ -57,4 +57,4 @@ def test_template_rejects_step_type_with_kind_hint(section: str) -> None:
     rule[section] = {"step_type": "step.model"}
 
     with pytest.raises(TemplateError, match=rf"(?s){section}.*step_type.*kind"):
-        BehaviorTemplate({"name": "kind-template", "rules": [rule]})
+        BehaviorTemplate({"name": "kind-template", "context_keys": ["kind"], "rules": [rule]})

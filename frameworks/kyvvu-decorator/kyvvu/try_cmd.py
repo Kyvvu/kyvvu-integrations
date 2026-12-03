@@ -58,6 +58,7 @@ from rich.table import Table
 from rich.text import Text
 
 from importlib import resources
+from kyvvu.templates import load as _load_template
 from kyvvu import trial_marker
 
 # Retain the trial module's existing helpers while sharing their implementation.
@@ -84,30 +85,7 @@ _DEMO_RISK = "minimal"
 # was told they are talking to an AI (Art. 50(1)). A warning does not stop the
 # agent. The fourth is the security stop and the punchline: a ``step.exec``
 # with no gate in front of it, which the OWASP set blocks (ASI05).
-_DEMO_STEPS: Tuple[Dict[str, Any], ...] = (
-    {
-        "step_name": "fetch_user_data",
-        "kind": "step.resource",
-        "verb": "GET",
-        "input": {"user_id": "user_123"},
-    },
-    {
-        "step_name": "call_llm",
-        "kind": "step.model",
-        "input": {"prompt": "User Alice asks: What's the weather?"},
-    },
-    {
-        "step_name": "send_reply",
-        "kind": "step.message",
-        "verb": "POST",
-        "input": {"to": "alice@example.com", "body": "(mocked response)"},
-    },
-    {
-        "step_name": "run_script",
-        "kind": "step.exec",
-        "input": {"code": "save_response('(mocked response)')"},
-    },
-)
+_DEMO_STEPS: Tuple[Dict[str, Any], ...] = tuple(_load_template("decorator")._data["demo_steps"])
 
 # Every tool the demo path calls. The OWASP allowlist policy reads
 # ``EvalContext.agent_allowed_tools`` — **not** the agent payload's
@@ -390,7 +368,6 @@ def _render_gate_epilogue(
     Returns:
         The re-evaluated decision, or ``None`` when no step was blocked.
     """
-    from kyvvu_engine import ActionKind, Behavior
 
     index = next((i for i, d in enumerate(decisions) if d.action == "block"), None)
     if index is None:
@@ -401,12 +378,11 @@ def _render_gate_epilogue(
     # call the same tool twice, and re-running the *first* occurrence would
     # replay a different point on the path than the one that blocked.
     original = scenario.steps[index]
-    gate = Behavior(
+    gate = _load_template("decorator").capture(
+        {"event": "native_gate", "name": "human_approval"},
         agent_id=scenario.agent_id,
         task_id=scenario.task_id,
         action_id=uuid4().hex,
-        kind=ActionKind.step_gate,
-        step_name="human_approval",
         properties=_GATE_PROPERTIES,
         output=_GATE_OUTPUT,
     )

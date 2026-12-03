@@ -96,7 +96,9 @@ def crewai(case: dict[str, Any], path: Path) -> list[Any]:
         tool_name="operation", tool_input={"query": "local"}, llm="local-model", messages=[], crew=SimpleNamespace(),
     )
     try:
-        if event == "tool_usage_started":
+        if event == "native_gate":
+            listener.gate("approval", decision="pass")
+        elif event == "tool_usage_started":
             listener._before_tool_call(call)
             listener._after_tool_call(call)
         elif event == "llm_call_started":
@@ -136,6 +138,11 @@ def acs(case: dict[str, Any], path: Path) -> list[Any]:
     mapping = import_module("kyvvu_acs.mapping")
     with patch.object(import_module("kyvvu_acs.mapping.mapper"), "TEMPLATE_PATH", path):
         template = mapping.load_acs_template()
+    if case["input"]["method"] == "native_gate":
+        return [import_module("kyvvu_acs.mapping.mapper").to_gate(
+            hook, template, task_id="contract-task", seq=1, agent_id="offline-contract",
+            request_id="contract-request", decision=case["input"]["decision"],
+        )]
     return [mapping.to_behavior(hook, template, task_id="contract-task", seq=1)]
 
 

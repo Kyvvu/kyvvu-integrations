@@ -54,7 +54,6 @@ cases:
     args: []
   context:
     event: on_message_in
-    kind: step.message
     name: user_input
   expected:
     kind: step.message
@@ -69,7 +68,6 @@ cases:
     - output: local
   context:
     event: on_message_out
-    kind: step.message
     name: agent_response
   expected:
     kind: step.message
@@ -86,7 +84,6 @@ cases:
   context:
     event: on_llm_start
     name: local-model
-    kind: step.model
     metadata: null
     tags: null
     serialized:
@@ -107,7 +104,6 @@ cases:
   context:
     event: on_chat_model_start
     name: local-model
-    kind: step.model
     metadata: null
     tags: null
     serialized:
@@ -128,7 +124,6 @@ cases:
   context:
     event: on_retriever_start
     name: retriever
-    kind: step.resource
     metadata: null
     tags: null
     serialized:
@@ -151,7 +146,6 @@ cases:
   context:
     event: on_tool_start
     name: operation
-    kind: step.resource
     metadata: null
     tags: null
     serialized:
@@ -174,7 +168,6 @@ cases:
   context:
     event: on_custom_event
     name: local-event
-    kind: step.unknown
     metadata: null
     tags: null
     data:

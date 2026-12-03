@@ -309,7 +309,7 @@ class FrameworkAdapter:
             self.kv.finish_gate(intended.model_copy(update={"properties": properties}), approved)
         else:
             self.kv.add_step(
-                ActionKind.step_gate, intended.step_name, task_id=task_id,
+                intended.kind, intended.step_name, task_id=task_id,
                 properties=properties, output=output,
             )
 
@@ -379,7 +379,7 @@ class FrameworkAdapter:
             # same thing the shipped templates' catch-all rules do. Never
             # dropped, because a dropped step is a step no policy ever saw.
             matched = {
-                "kind": ActionKind.step_unknown.value,
+                "kind": self.template.capture(context, agent_id=self.kv.agent_id or "", task_id="unmatched").kind.value,
                 "step_name": capture_step_name(context.get("name") or context.get("event") or "unknown"),
             }
 
@@ -389,7 +389,10 @@ class FrameworkAdapter:
         # never started here) rather than start a second record of it.
         self.kv.require_open_task(task_id)
 
-        kind = ActionKind(matched.get("kind", "step.unknown"))
+        kind = (
+            ActionKind(matched["kind"]) if "kind" in matched
+            else self.template.capture(context, agent_id=agent_id, task_id=task_id).kind
+        )
         raw_verb = matched.get("verb")
         verb: Optional[Verb] = Verb(raw_verb) if raw_verb else None
 

@@ -367,3 +367,7 @@ events:
   not_capturable: ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the
     crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed
     to.
+- name: native_gate
+  description: Synthetic transport context captured by this integration.
+  rules:
+  - native_gate

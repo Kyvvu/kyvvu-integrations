@@ -21,9 +21,8 @@ loaded, naming the rule and the fix. The checks:
 * ``behavior`` uses only :data:`BEHAVIOR_KEYS`, and a literal ``kind`` or
   ``verb`` is a member of its enum. A value containing ``{{`` is resolved per
   event and is checked by the consumer when it is used;
-* a ``match`` key outside :data:`KNOWN_MATCH_KEYS` is **not** an error, because
-  context keys and dot-paths are open-ended, but it is logged once so a typo is
-  visible.
+* a ``match`` key outside the template's ``context_keys`` declaration logs
+  a warning once per load. Dot-paths use their root; regex selectors are built in.
 """
 from __future__ import annotations
 
@@ -47,36 +46,7 @@ BEHAVIOR_KEYS: frozenset[str] = frozenset(
 )
 """The fields a rule's ``behavior`` may set.
 
-Derived from shipped templates and patterns (SDK, kyvvu-claude). A gate pattern
-may also carry a completed decision in ``output``.
-"""
-
-KNOWN_MATCH_KEYS: frozenset[str] = frozenset({
-    # Regex keys (see condition_evaluator.PATTERN_KEYS).
-    *PATTERN_KEYS,
-    # Context keys the integrations and kyvvu-claude build today. Only the
-    # first segment of a dot-path is compared.
-    "event", "name", "kind", "verb", "kwargs", "tool_name",
-    "serialized", "metadata", "tags", "inputs", "input", "outputs", "data",
-    "error", "error_type", "status", "result", "task_id", "description",
-    "documents_retrieved", "crewai_metadata", "decision",
-    "file_path", "glob_path", "pattern", "notebook_path", "url", "query",
-    "question", "skill_name", "recipient", "command",
-    "is_mcp", "mcp_server", "mcp_tool", "mcp_verb",
-    "classification", "is_bash_write",
-    # Context keys kyvvu-acs's context builder (kyvvu_acs.mapping.context) sets.
-    "method", "tool_id", "capability", "capability_domain", "capability_action",
-    "capability_verb", "has_capability_action", "is_credential_capability",
-    "capability_resource_type", "operation", "raw_command", "command_host",
-    "command_trust", "exec_kind", "exec_verb", "trigger_type", "arguments",
-    "first_string_argument", "argument_names", "has_command_argument",
-    "has_path_argument", "has_url_argument", "url_host", "resource_host", "path",
-    "is_boundary", "lifecycle", "reason", "outcome", "mcp_method", "skill_id", "provenance_origins",
-})
-"""Match keys that correspond to a context the code actually builds.
-
-A key outside this set is allowed (a custom integration defines its own
-context) but logs one warning per template load.
+A gate pattern may also carry a completed decision in ``output``.
 """
 
 #: A match key that used to work and was removed, mapped to the hint to give.
@@ -101,12 +71,24 @@ class TemplateError(KyvvuConfigError, ValueError):
     """
 
 
-def validate_rules(rules: list[Any], template_name: str = "template") -> None:
+def validate_context_keys(keys: Any) -> frozenset[str]:
+    """Validate the template's declaration at the load boundary."""
+    if not isinstance(keys, list) or any(
+        not isinstance(key, str) or not key or "." in key for key in keys
+    ):
+        raise TemplateError("context_keys must be a list of non-empty context root names")
+    return frozenset(keys)
+
+
+def validate_rules(
+    rules: list[Any], template_name: str = "template", *, context_keys: frozenset[str] = frozenset(),
+) -> None:
     """Validate a template's rule list, raising on the first problem found.
 
     Args:
         rules: The parsed ``rules`` list.
         template_name: Used in messages.
+        context_keys: Context roots declared by this template.
 
     Raises:
         TemplateError: Naming the rule and what to change.
@@ -125,12 +107,12 @@ def validate_rules(rules: list[Any], template_name: str = "template") -> None:
             where = f"template {template_name!r}, rule {rule_id!r}"
         _check_keys(rule, where)
         _check_id(rule_id, where, index, seen_ids)
-        _check_match(rule["match"], where, unknown_match)
+        _check_match(rule["match"], where, unknown_match, context_keys)
         _check_behavior(rule["behavior"], where)
     for key, where in unknown_match.items():
         logger.warning(
-            "%s: match key %r is not a context key any Kyvvu integration "
-            "sets; if it is a typo the rule will never match.",
+            "%s: match key %r is not declared in this template's context_keys; "
+            "if it is a typo the rule will never match.",
             where, key,
         )
 
@@ -176,7 +158,9 @@ def _check_id(
     seen_ids[rule_id] = index
 
 
-def _check_match(match: Any, where: str, unknown: dict[str, str]) -> None:
+def _check_match(
+    match: Any, where: str, unknown: dict[str, str], context_keys: frozenset[str],
+) -> None:
     if not isinstance(match, dict):
         raise TemplateError(
             f"{where}: 'match' must be a mapping of context key to expected "
@@ -191,7 +175,7 @@ def _check_match(match: Any, where: str, unknown: dict[str, str]) -> None:
             raise TemplateError(f"{where}: match key {key!r}: {REMOVED_MATCH_KEYS[root_key]}")
         if key in PATTERN_KEYS:
             _check_regex(key, expected, where)
-        elif root_key not in KNOWN_MATCH_KEYS:
+        elif root_key not in context_keys:
             unknown.setdefault(key, where)
 
 

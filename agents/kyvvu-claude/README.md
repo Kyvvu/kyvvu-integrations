@@ -66,6 +66,8 @@ Each Claude Code tool maps to one AAG action. The behaviour template derives the
 
 | Rule | Claude Code tool / event | AAG kind | Verb | Properties | Set by |
 |---|---|---|---|---|---|
+| `native_gate` | Native approval offered | step.gate | — | Unverified agent-native annotation | template |
+| `input_denial` | Oversized input refused | step.unknown | — | Refusal trace only; dispatch is denied | template |
 | `task_boundary` | Task lifecycle | task.start / task.end / task.error | — | Boundary properties | template |
 | `llm_call` | Transcript model call | step.model | — | Model, provider, usage | template |
 | `bash_write_secret` | Bash (writes a target, reads a secret) | step.exec | — | `command`, `target.host`, `target.resource_type=file`, `data.classification=secret` | template |
