@@ -88,3 +88,16 @@ arguments it evaluated. Transformers inside that callable are part of the
 governed body. Place Kyvvu innermost relative to input transformers, including
 `validate_call`. A declared `call_id` may be used only once per task; reuse
 denies the invocation. Calls without a declared ID receive a unique ID.
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-decorator python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-decorator pytest tests/ -q
+```
+
+Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
+`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
+that only the allowed body ran.

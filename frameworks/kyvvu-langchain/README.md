@@ -90,3 +90,20 @@ still catch that exception; callers must treat the retained block as failure.
 The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-langchain python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-langchain pytest tests/ -q
+```
+
+Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
+`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
+that only the allowed body ran.
+
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.
+
+Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.

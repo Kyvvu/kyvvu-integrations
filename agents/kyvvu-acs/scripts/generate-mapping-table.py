@@ -28,7 +28,7 @@ import yaml
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 _TEMPLATE = _PACKAGE_ROOT / "kyvvu_acs" / "templates" / "acs.template.yaml"
 # The docs page lives in the repo-level docs/ tree.
-_DOCS = _PACKAGE_ROOT / "docs/guide.md"
+_DOCS = _PACKAGE_ROOT / "docs/index.md"
 
 _BEGIN = "<!-- BEGIN GENERATED MAPPING TABLE -->"
 _END = "<!-- END GENERATED MAPPING TABLE -->"
@@ -53,7 +53,7 @@ def build_table() -> str:
     """Build the Markdown mapping table from the template's rules."""
     data = yaml.safe_load(_TEMPLATE.read_text(encoding="utf-8"))
     rows = [
-        "| Rule | Matches when | AAG behaviour |",
+        "| Rule | Matches when | AAG behavior |",
         "|---|---|---|",
     ]
     for rule in data.get("rules", []):

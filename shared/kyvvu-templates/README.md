@@ -121,6 +121,15 @@ user templates (task boundaries and Claude transcript calls). Those rules stay
 ahead of format 1 replacements/overlays. A format 2 overlay opts into governing
 those events too.
 
+A template can declare `boundary_key`, a context key that is true when an event
+is a task boundary. It names one of the template's own `context_keys`. This
+matters when a boundary can be implied by an ordinary event, for example when the
+first event of a session is also that session's `task.start`. A format 2 overlay
+rule then matches a boundary only if its `match` states the boundary key. A rule
+that does not mention it is skipped whenever the key is true in the derived
+context, so an overlay keyed on a tool name cannot turn a session's `task.start`
+into that tool's step. Without `boundary_key` nothing changes.
+
 Privacy names are declared by literal `match.tool_name` or literal tokens in
 anchored `name_pattern` alternations, never by event input. `declared_names()`
 reads this registry. A `finalize.trusted_step_name` claim is checked against

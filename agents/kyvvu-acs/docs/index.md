@@ -6,10 +6,6 @@ Status: **contributed** ([suite results](../../../STATUS.md)).
 
 ## What it is
 
-Governs Agent Control Standard JSON-RPC hooks with a Kyvvu Guardian. The ACS client must obey deny/ask decisions before executing the action.
-
-#### What it is
-
 The ACS Guardian governs an agent that speaks the
 [OWASP Agent Control Standard (ACS)](https://github.com/GenAI-Security-Project/agent-control-standard).
 An ACS-emitting harness — a Claude Code or OpenCode shim, for example — posts
@@ -39,14 +35,6 @@ through the host CLI's terminal email flow.
 
 ## Install
 
-```bash
-pip install kyvvu-acs
-```
-
-For platform mode, pass only an API key to the integration configuration. The API URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden. Registration uses PlatformClient.register_agent with integration metadata and assigns no manifest.
-
-#### Install
-
 <!-- sample: acs/install -->
 ```bash
 uv tool install kyvvu-acs
@@ -62,8 +50,6 @@ pip install kyvvu-acs
 <!-- /sample -->
 
 Installing `kyvvu-acs` provides `kyvvu-acs serve` without installing the CLI. When both packages share an environment, its entry point also provides `kyvvu acs serve` and a line in `kyvvu doctor`.
-
-#### Getting started
 
 The quickest start needs no manifest and no account: the packaged example enforces the
 ACS Guardian policies bundled in the package
@@ -93,7 +79,7 @@ In platform mode you get the platform's default, not this set. A Guardian
 started with only `--api-key` enforces whatever the platform assigns to the
 agent it registers. Registration assigns nothing. Assign a manifest explicitly before relying on enforcement. To use the ACS Guardian example on the platform, publish your copy in a manifest repository, connect that repository and assign it to the agent.
 
-##### Your own policies
+### Your own policies
 
 Write a three-policy manifest — recursive delete of root, an egress allowlist,
 and no exec after a secret read:
@@ -155,7 +141,17 @@ python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs 
 
 `rm -rf /` is denied; the `README.md` read is allowed.
 
-#### Wire up an ACS harness
+## Example
+
+From this integration's source directory after installing its test extras:
+
+```bash
+python examples/offline.py
+```
+
+See the [acs checkout example](https://github.com/Kyvvu/kyvvu-integrations/blob/main/agents/kyvvu-acs/README.md#run-the-example-and-tests) for its manifest and expected output.
+
+## Wire up an ACS harness
 
 - URL. The harness posts to `POST /acs` (default `http://127.0.0.1:8787`);
   the reference shims read it from `ACS_GUARDIAN_URL`.
@@ -232,52 +228,7 @@ The pipeline is tested on captured events in `agents/kyvvu-acs/tests/`, end to e
 
 An API key selects platform mode: local files and the integration example are ignored. Without a key, `--policy-file` selects your local manifest, or the Guardian uses its packaged example. A successful empty platform set reports `none_configured`. If the platform cannot be reached, the last good cache reports `stale_cache`; without a cache, startup fails.
 
-## Example
-
-From this integration's source directory after installing its test extras:
-
-```bash
-python examples/offline.py
-```
-
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `ls -la`, and blocks `rm -rf /` before its body runs. Only the allowed operation appears in the returned execution list.
-
-## What Kyvvu sees
-
-<!-- BEGIN GENERATED COVERAGE -->
-
-| Event | AAG mapping or reason ignored | Capture |
-| --- | --- | --- |
-| protocols/MCP/tools/call | `mcp_tools_call` → step.resource {{ mcp_verb }} | Captured |
-| protocols/MCP/resources/read | `mcp_resources_read` → step.resource GET | Captured |
-| protocols/MCP/prompts/get | `mcp_other` → step.resource GET | Captured |
-| steps/toolCallRequest | `cap_process_execute` → {{ exec_kind }} {{ exec_verb }}; `cap_credential` → step.credential {{ capability_verb }}; `cap_resource` → step.resource {{ capability_verb }}; `cap_network_egress` → step.resource POST; `tool_exec` → {{ exec_kind }} {{ exec_verb }}; `tool_read` → step.resource GET; `tool_write` → step.resource POST; `tool_edit` → step.resource PATCH; `tool_web` → step.resource GET; `argument_command` → {{ exec_kind }} {{ exec_verb }}; `argument_url` → step.resource GET; `argument_path` → step.resource GET; `unknown` → step.unknown | Captured |
-| steps/userMessage | `user_message` → step.message GET | Captured |
-| steps/agentResponse | `agent_response` → step.message POST | Captured |
-| steps/agentTrigger | `agent_trigger_message` → step.message GET; `agent_trigger_activation` → step.message GET | Captured |
-| steps/memoryContextRetrieval | `memory_context_retrieval` → step.self GET | Captured |
-| steps/memoryStore | `memory_store_delete` → step.self DELETE; `memory_store_update` → step.self PATCH; `memory_store_create` → step.self POST | Captured |
-| steps/knowledgeRetrieval | `knowledge_retrieval` → step.resource GET | Captured |
-| steps/skillRegister | `skill_register` → step.self POST | Captured |
-| steps/skillLoad | `skill_load` → step.self POST | Captured |
-| steps/skillUnload | `skill_unload` → step.self DELETE | Captured |
-| steps/postCompact | Ignored: AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. | AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. |
-| steps/preCompact | Ignored: AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. ACS needs compaction hooks only to carry content provenance over a rewrite. | AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. ACS needs compaction hooks only to carry content provenance over a rewrite. |
-| steps/sessionEnd | `task_boundary` → {{ boundary_kind }} | Captured |
-| steps/sessionStart | `task_boundary` → {{ boundary_kind }} | Captured |
-| steps/subagentStart | `task_boundary` → {{ boundary_kind }} | Captured |
-| steps/subagentStop | `task_boundary` → {{ boundary_kind }} | Captured |
-| steps/toolCallResult | Ignored: Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. | Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. |
-| steps/turnEnd | Ignored: No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. | No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. |
-| steps/turnStart | Ignored: AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. | AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. |
-| native_gate | `native_gate` → step.gate | Captured |
-
-Catalogue sources:
-- [ACS 0.1.0; 19 steps methods plus protocols/MCP wrapper](https://github.com/GenAI-Security-Project/agent-control-standard)
-
-<!-- END GENERATED COVERAGE -->
-
-#### How ACS events map to AAG
+## How ACS events map to AAG
 
 Each ACS hook is flattened into a match context (`event` = the method tail,
 `name` = the tool name, plus the capability, command, target host, MCP facts
@@ -309,7 +260,7 @@ One row per template rule, generated from `acs.template.yaml`:
 
 <!-- BEGIN GENERATED MAPPING TABLE -->
 
-| Rule | Matches when | AAG behaviour |
+| Rule | Matches when | AAG behavior |
 |---|---|---|
 | `native_gate` | `event` = `native_gate` | `step.gate` |
 | `task_boundary` | `is_boundary` = `True` | `{{ boundary_kind }}` |
@@ -354,7 +305,7 @@ with a reason from the AAG ↔ ACS mapping document:
 | `preCompact` | AAG records the path outside the model's context, so compacting that context does not change the path. |
 | `postCompact` | Same: the path is recorded outside the model context. |
 
-##### Complete mapping in the template
+### Complete mapping in the template
 
 The behavior template derives capabilities, arguments, network hosts, secret
 classification and MCP verbs from the unchanged hook. It also builds task
@@ -367,7 +318,7 @@ The Guardian still owns task state: a non-message `agentTrigger` arriving
 without an open task opens one, evaluated like `sessionStart`. A policy may
 refuse that activation. Its boundary is built by the active template too.
 
-#### Enriching the mapping with an overlay
+## Enriching the mapping with an overlay
 
 A tool call the base template cannot classify maps to `step.unknown`. You refine
 this without waiting for a release by passing a `--template` overlay. The
@@ -406,23 +357,7 @@ policy does not see it. After it, the call is a `step.resource GET` with
 `trust: external`, which the egress allowlist constrains like any other
 external-network step.
 
-#### The bundled ACS manifest
-
-`agents/kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml` ships in the package and is loaded by
-its packaged example manifest. It re-expresses AGT's stock bundle as Kyvvu policies, changing
-the mechanism while preserving the effect: four destructive-shell patterns
-(`not(field_matches_regex)` on `properties.command`), an egress allowlist
-(`domain_allowlist`, a listed domain covering its subdomains), secret patterns
-that **deny** where AGT would redact, information-flow control
-(`tainted_path_block`), a credential gate (`step_requires_gate` with `bind: action`,
-so each credential read asks again) and per-task
-budgets (`usage_budget`, `execution_max_steps`). Regex over an opaque command
-string cannot catch quoting, env indirection or semantic equivalents; pair it
-with OS-level controls.
-
-The bundled behavior template is `kyvvu_acs/templates/acs.template.yaml`.
-
-#### Decisions
+## Decisions
 
 The Guardian renders the engine's verdict into an ACS decision:
 
@@ -472,12 +407,71 @@ host request ID as `properties.call_id`; its approval gate records that ID as
 so a different request requires its own approval. Without `bind: action`, a
 policy may intentionally allow task-wide gate reuse.
 
-#### ACS limitations
+## The bundled ACS manifest
 
-The ACS surface is a stream of lifecycle hooks, narrower than a code-level
-integration.
+`agents/kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml` ships in the package and is loaded by
+its packaged example manifest. It re-expresses AGT's stock bundle as Kyvvu policies, changing
+the mechanism while preserving the effect: four destructive-shell patterns
+(`not(field_matches_regex)` on `properties.command`), an egress allowlist
+(`domain_allowlist`, a listed domain covering its subdomains), secret patterns
+that **deny** where AGT would redact, information-flow control
+(`tainted_path_block`), a credential gate (`step_requires_gate` with `bind: action`,
+so each credential read asks again) and per-task
+budgets (`usage_budget`, `execution_max_steps`). Regex over an opaque command
+string cannot catch quoting, env indirection or semantic equivalents; pair it
+with OS-level controls.
 
-##### AAG kinds and verbs the Guardian never emits
+The bundled behavior template is `kyvvu_acs/templates/acs.template.yaml`.
+
+## What Kyvvu sees
+
+<!-- BEGIN GENERATED COVERAGE -->
+
+| Event | AAG mapping or reason ignored | Capture |
+| --- | --- | --- |
+| protocols/MCP/tools/call | `mcp_tools_call` → step.resource {{ mcp_verb }} | Captured |
+| protocols/MCP/resources/read | `mcp_resources_read` → step.resource GET | Captured |
+| protocols/MCP/prompts/get | `mcp_other` → step.resource GET | Captured |
+| steps/toolCallRequest | `cap_process_execute` → {{ exec_kind }} {{ exec_verb }}; `cap_credential` → step.credential {{ capability_verb }}; `cap_resource` → step.resource {{ capability_verb }}; `cap_network_egress` → step.resource POST; `tool_exec` → {{ exec_kind }} {{ exec_verb }}; `tool_read` → step.resource GET; `tool_write` → step.resource POST; `tool_edit` → step.resource PATCH; `tool_web` → step.resource GET; `argument_command` → {{ exec_kind }} {{ exec_verb }}; `argument_url` → step.resource GET; `argument_path` → step.resource GET; `unknown` → step.unknown | Captured |
+| steps/userMessage | `user_message` → step.message GET | Captured |
+| steps/agentResponse | `agent_response` → step.message POST | Captured |
+| steps/agentTrigger | `agent_trigger_message` → step.message GET; `agent_trigger_activation` → step.message GET | Captured |
+| steps/memoryContextRetrieval | `memory_context_retrieval` → step.self GET | Captured |
+| steps/memoryStore | `memory_store_delete` → step.self DELETE; `memory_store_update` → step.self PATCH; `memory_store_create` → step.self POST | Captured |
+| steps/knowledgeRetrieval | `knowledge_retrieval` → step.resource GET | Captured |
+| steps/skillRegister | `skill_register` → step.self POST | Captured |
+| steps/skillLoad | `skill_load` → step.self POST | Captured |
+| steps/skillUnload | `skill_unload` → step.self DELETE | Captured |
+| steps/postCompact | Ignored: AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. | AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. |
+| steps/preCompact | Ignored: AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. ACS needs compaction hooks only to carry content provenance over a rewrite. | AAG records the path outside the model's context (§5.4 Compaction), so compacting that context does not change the path. ACS needs compaction hooks only to carry content provenance over a rewrite. |
+| steps/sessionEnd | `task_boundary` → {{ boundary_kind }} | Captured |
+| steps/sessionStart | `task_boundary` → {{ boundary_kind }} | Captured |
+| steps/subagentStart | `task_boundary` → {{ boundary_kind }} | Captured |
+| steps/subagentStop | `task_boundary` → {{ boundary_kind }} | Captured |
+| steps/toolCallResult | Ignored: Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. | Settles the pending toolCallRequest action with outputs and exit status; it creates no separate governed action. |
+| steps/turnEnd | Ignored: No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. | No AAG turn level (§5.4 Turns). AAG carries taint across the whole task, so 'deny consequential actions after an untrusted turn' already holds; what AAG cannot express is a per-turn count, because it does not group steps into turns. |
+| steps/turnStart | Ignored: AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. | AAG has no turn level between task and step (§5.4 Turns): a turn is one cycle of agent work inside a session, and AAG groups steps only into a task. A user-message turn is already visible as the step.message GET that received it; a per-turn boundary has no AAG type. |
+| native_gate | `native_gate` → step.gate | Captured |
+
+Catalogue sources:
+- [ACS 0.1.0; 19 steps methods plus protocols/MCP wrapper](https://github.com/GenAI-Security-Project/agent-control-standard)
+
+<!-- END GENERATED COVERAGE -->
+
+## Version support
+
+- ACS spec: v0.1.0
+- ACS release: 0.1.4
+- Pinned commit: `834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8` of
+  [`GenAI-Security-Project/agent-control-standard`](https://github.com/GenAI-Security-Project/agent-control-standard)
+
+The ACS JSON schemas are vendored into the package and pinned by SHA-256 in
+`acs-schemas/pin.json`; a refresh script re-downloads, re-hashes and rewrites
+the pin, and a test verifies every vendored schema against it.
+
+## Known limitations
+
+### AAG action kinds and verbs never emitted
 
 - `step.model`. ACS has no model-call hook, so a policy targeting
   `step.model` — a token budget, a model gate — never fires through the Guardian
@@ -494,7 +488,9 @@ tool name or a `command` argument, and `step.credential` only through a
 recognised capability, tool name or argument shape is `step.unknown`; add a
 `--template` overlay to classify your tools.
 
-##### Events captured but ignored
+The default template emits no step.model. Explicit human answers use the Guardian gate path and its native_gate template rule. Resource and credential verbs depend on supplied capabilities and derived context; a missing capability cannot prove a semantic classification. Policies on absent kinds or verbs never fire under the default mapping.
+
+### Captured but ignored events and reasons
 
 Four ACS methods are recorded for the audit chain but never evaluated for a
 verdict, because AAG has no level they map onto: `turnStart`, `turnEnd`,
@@ -503,7 +499,9 @@ it records the path outside the model's context, so compacting that context does
 not change the path. The per-method reasons are in the
 ["How ACS events map to AAG"](#how-acs-events-map-to-aag) table.
 
-##### Things the Guardian does not see
+See the generated table above for individual events and reasons, and [LangChain capture conventions](https://docs.kyvvu.com/integrations/langchain/#captured-but-ignored-events-and-reasons).
+
+### Operations with no event
 
 - Every destination in a shell command. The Guardian reads one destination
   from a shell command's text: the host of its first URL or, with none, the
@@ -515,7 +513,11 @@ not change the path. The per-method reasons are in the
   sends no `sessionStart` / `sessionEnd`, so the Guardian's tasks stay open; it
   is wired as a `PreToolUse` / `PostToolUse` hook only.
 
-##### Decisions that cannot be enforced as such
+An agent that bypasses ACS hooks is invisible. The Guardian cannot inspect model reasoning or direct work inside a tool unless the client sends another hook.
+
+### Decisions that cannot be enforced and fallback behavior
+
+Input above the engine's payload limit is denied before the action runs.
 
 - No `modify`. AGT's **redact** has no Kyvvu counterpart — Kyvvu has no
   payload-modifying action — so a secret-pattern policy **denies** the step
@@ -549,39 +551,6 @@ editing the engine. A policy that is too strict or too loose is a change to your
 manifest; nothing in the Guardian reloads a manifest, so a changed manifest
 takes effect on the next restart.
 
-## Version support
-
-- acs: `0.1.0`.
-
-These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
-
-#### Version support
-
-- ACS spec: v0.1.0
-- ACS release: 0.1.4
-- Pinned commit: `834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8` of
-  [`GenAI-Security-Project/agent-control-standard`](https://github.com/GenAI-Security-Project/agent-control-standard)
-
-The ACS JSON schemas are vendored into the package and pinned by SHA-256 in
-`acs-schemas/pin.json`; a refresh script re-downloads, re-hashes and rewrites
-the pin, and a test verifies every vendored schema against it.
-
-## Known limitations
-
-### AAG action kinds and verbs never emitted
-
-The default template emits no step.model. Explicit human answers use the Guardian gate path and its native_gate template rule. Resource and credential verbs depend on supplied capabilities and derived context; a missing capability cannot prove a semantic classification. Policies on absent kinds or verbs never fire under the default mapping.
-
-### Captured but ignored events and reasons
-
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
-
-### Operations with no event
-
-An agent that bypasses ACS hooks is invisible. The Guardian cannot inspect model reasoning or direct work inside a tool unless the client sends another hook.
-
-### Decisions that cannot be enforced and fallback behaviour
-
 Template mapping budget failures deny before action dispatch, including with `on_decision_failure=proceed`.
 
 Decision-eligible hooks can deny before execution. Audit-only hooks record completed effects and cannot undo them. Warnings are shown without denial; gate-only blocks ask when an approver is configured, and otherwise deny. ACS modify/defer are not emitted.
@@ -591,5 +560,3 @@ For per-call approval use `step_requires_gate` with `gate_kind: human` and
 `properties.call_id`; the matching human gate records `properties.approves`.
 The engine compares those values, so interleaved requests cannot borrow a gate.
 The host remains responsible for obtaining a human decision before execution.
-
-Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.

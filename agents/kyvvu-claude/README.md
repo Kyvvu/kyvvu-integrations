@@ -341,3 +341,17 @@ A per-user service an older release installed is unloaded and deleted by the nex
 | LLM calls missing from trace | Captured from the transcript, which Claude Code writes asynchronously; a session under ~10 seconds may end before the call is on disk |
 | A session's serve is not running | The session shows a warning at start and the hooks apply `fail_mode`. The serve log under `~/.kyvvu/integrations/claude-code/serve` says why it would not start |
 | After upgrading kyvvu-claude | Run `kyvvu-claude setup` again: it rewrites the hook commands and removes the retired per-user sidecar service an earlier release installed |
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory agents/kyvvu-claude python examples/offline.py
+uv run --no-sync --directory agents/kyvvu-claude pytest tests/ -q
+```
+
+The example replays real hook messages locally. It prints `ALLOWED: ls -la` and
+`BLOCKED: rm -rf / (body did not run)`. These strings are test payloads, never commands
+to execute. The replay simulates the host respecting a deny; it does not prove that a
+live host respects it.

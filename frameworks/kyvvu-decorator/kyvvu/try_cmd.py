@@ -11,7 +11,7 @@ evaluation core needs no credentials at all. ``kyvvu try`` is the path from
 
 What it runs
 ------------
-A behaviour path — the demo one by default, or the user's own from
+A behavior path — the demo one by default, or the user's own from
 ``--steps`` — against a local policy set: the decorator package's example manifest,
 or one or more manifest YAML files named with ``--manifest``. It prints the
 decision, the risk score and the violated policy for every step, and then
@@ -266,7 +266,7 @@ def _render_table(decisions: Sequence[_Decision]) -> None:
     table.add_column("#", justify="right")
     table.add_column("DECISION")
     table.add_column("RISK", justify="right")
-    table.add_column("BEHAVIOUR")
+    table.add_column("BEHAVIOR")
     table.add_column("VIOLATED POLICY")
 
     for index, decision in enumerate(decisions, start=1):
@@ -452,7 +452,7 @@ def _render_next_steps(source_kind: str) -> None:
         )
     console.print(
         "    kyvvu try --steps path/to/steps.yaml         "
-        "run your own behaviour path",
+        "run your own behavior path",
         highlight=False,
     )
     console.print(
@@ -477,12 +477,12 @@ def try_command(
     forget_trial: bool = False,
     quiet: bool = False,
 ) -> None:
-    """Run a behaviour path against a local policy set and show the decisions.
+    """Run a behavior path against a local policy set and show the decisions.
 
     Args:
         manifest: Manifest YAML paths to enforce. Empty uses the example
             manifest bundled in the ``kyvvu`` package.
-        steps: Path to a YAML behaviour path. Omitted uses the bundled demo.
+        steps: Path to a YAML behavior path. Omitted uses the bundled demo.
         as_json: Emit one JSON object instead of the rendered report.
         record_trial: Opt in to a local trial marker (#445). Off by default;
             nothing is written and nothing is sent unless this is passed.

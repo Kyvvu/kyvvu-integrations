@@ -28,7 +28,7 @@ from kyvvu_engine.io.platform import Registration
 
 from test_real_crewai_trace import ScriptedLLM
 
-_DOC = Path(__file__).resolve().parents[3] / "frameworks/kyvvu-crewai/docs/guide.md"
+_DOC = Path(__file__).resolve().parents[3] / "frameworks/kyvvu-crewai/docs/index.md"
 
 # The page passes ``owner_id`` (#815), so no registration policy may warn,
 # "Agent must have a designated owner" included.

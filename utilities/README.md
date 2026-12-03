@@ -60,7 +60,7 @@ identity `claude-code`. Preserve these existing public names.
 | `events/` | Event catalogue, captured fixtures, and ignored events with a reason per event. The YAML evidence format is defined below. |
 | `examples/offline.py` | Offline, no account, packaged manifest; an allowed step and a blocked step whose body never runs. |
 | `docs/index.md` | The six sections below; coverage is generated. Coverage markers are checked by the shared suite. |
-| `skill/SKILL.md` | Coding-agent instructions: recognition, release install, local block, tests and platform setup. |
+| `skill/SKILL.md` | Coding-agent instructions: recognition, release install, local block and the platform command. |
 | `tests/` | Package behaviour tests and, the shared suite from test extras. |
 
 Agent integrations also provide:
@@ -120,7 +120,7 @@ answered question is not a passed policy gate.
 
 ## The docs page
 
-Copy `utilities/docs-template/index.md`. Its six sections, in order, are:
+Copy `utilities/docs-template/index.md`. Its six required sections, in order, are:
 
 1. What it is
 2. Install
@@ -129,11 +129,15 @@ Copy `utilities/docs-template/index.md`. Its six sections, in order, are:
 5. Version support
 6. Known limitations
 
+The integration's own sections belong between "Example" and "What Kyvvu sees",
+at their own heading levels. Other `###` headings are allowed outside "Known
+limitations"; its four `###` parts are exactly those below.
+
 What Kyvvu sees is the coverage statement generated from the event catalogue,
 template and ignore list. Nobody writes coverage by hand. Known limitations
 always includes these four parts: AAG action kinds and verbs never emitted;
 captured but ignored events and their reasons; operations that emit no event;
-and decisions that cannot be enforced, with the fallback behaviour (including
+and decisions that cannot be enforced, with the fallback behavior (including
 warnings).
 
 ## Event evidence format
@@ -203,8 +207,7 @@ to verify it without writing.
 
 The command replaces only the single BEGIN/END GENERATED COVERAGE marker pair in
 `docs/index.md`. Its statement is a deterministic function of the catalogue,
-template and ignore list. Copy that generated statement and limitations to the
-existing docs guide and its docs-site pair until the site reads package pages.
+template and ignore list. The site imports this package page directly.
 `utilities/coverage-generator/README.md` documents the entry point; no second generator
 implementation exists. The status runner adds the verification path below; capture evidence alone does not grant verified.
 
@@ -353,8 +356,8 @@ and adds its own source notice; contribution instructions do not override the
 consuming agent's policies.
 
 Skills explain the smallest integration change, install the PyPI release version,
-prove a first local block with the packaged manifest, name the checkout example
-and test commands, and explain platform setup through `kyvvu connect`. Framework
+prove a first local block with the packaged manifest, and name `kyvvu connect`
+for the platform. Framework
 Python fences are complete offline probes. Agent skills use their actual setup
 or serve commands and the offline hook replay. Never import the host CLI to test
 these instructions. The shared `IntegrationTests` suite checks every integration's

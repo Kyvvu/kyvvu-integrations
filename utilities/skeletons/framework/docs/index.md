@@ -35,6 +35,6 @@
 
 <!-- TODO -->
 
-### Decisions that cannot be enforced and fallback behaviour
+### Decisions that cannot be enforced and fallback behavior
 
 <!-- TODO: include how warnings are shown. -->

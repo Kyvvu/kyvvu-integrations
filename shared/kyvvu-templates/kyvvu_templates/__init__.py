@@ -51,7 +51,10 @@ class BehaviorTemplate:
         context_keys: Immutable set of context roots declared in the YAML file.
     """
 
-    def __init__(self, data: dict[str, Any], *, _rule_formats: dict[str, int] | None = None) -> None:
+    def __init__(
+        self, data: dict[str, Any], *, _rule_formats: dict[str, int] | None = None,
+        _boundary_guarded: frozenset[str] | None = None,
+    ) -> None:
         """Construct from a parsed YAML dict.
 
         Prefer :meth:`from_path` over calling this directly.
@@ -94,6 +97,17 @@ class BehaviorTemplate:
                 if not isinstance(data.get(key, {}), dict):
                     raise TemplateError(f"{key} must be a mapping")
         self._rule_formats = _rule_formats or {rule["id"]: format_version for rule in data["rules"]}
+        boundary_key = data.get("boundary_key")
+        if boundary_key is not None and (
+            not isinstance(boundary_key, str) or not boundary_key
+            or (self.context_keys and boundary_key not in self.context_keys)
+        ):
+            raise TemplateError("boundary_key must name a declared context key")
+        # The context key that marks a task boundary, declared by the template.
+        self._boundary_key: str | None = boundary_key
+        # Ids of format-2 overlay rules that do not state the boundary key: they
+        # never match while that key is true in the derived context.
+        self._boundary_guarded: frozenset[str] = frozenset(_boundary_guarded or ())
         self._data: dict[str, Any] = data
         self.name: str = name
         self.version: str = str(data.get("version", ""))
@@ -141,7 +155,10 @@ class BehaviorTemplate:
         try:
             with limits.event_budget(limits.data_size(context, 2**63 - 1)):
                 prepared = self._prepare_context(context)
-                rule = _select_rule(self._rules, prepared)
+                rules = self._rules
+                if self._boundary_guarded and self._boundary_key and prepared.get(self._boundary_key):
+                    rules = [rule for rule in rules if rule["id"] not in self._boundary_guarded]
+                rule = _select_rule(rules, prepared)
                 if rule is None and not finalize_unmatched:
                     return None
                 matched = interpolate_dict(
@@ -211,6 +228,17 @@ class BehaviorTemplate:
         inherited = self.rules if extend else [rule for rule in self.rules if rule["id"] in retained_ids]
         used = {rule["id"] for rule in inherited}
         formats = {rule["id"]: self._rule_formats[rule["id"]] for rule in inherited}
+        guarded = {rule["id"] for rule in inherited if rule["id"] in self._boundary_guarded}
+        # A format-2 overlay is not kept behind the legacy protected rules, so in
+        # a template whose boundary_key can be true for an ordinary event (the
+        # first event of a session can also be its task.start) its rules would
+        # also match that boundary. A user rule matches a boundary only if its
+        # match states the boundary key; one that does not is guarded.
+        boundary_key = merged.get("boundary_key")
+        guard_new = (
+            isinstance(data, dict) and source._data.get("format_version", 1) == 2
+            and isinstance(boundary_key, str)
+        )
         user_rules = []
         for rule in source.rules:
             rule_id = rule["id"]
@@ -219,8 +247,10 @@ class BehaviorTemplate:
             used.add(rule_id)
             user_rules.append({**rule, "id": rule_id})
             formats[rule_id] = source._rule_formats[rule["id"]]
+            if rule["id"] in source._boundary_guarded or (guard_new and boundary_key not in rule.get("match", {})):
+                guarded.add(rule_id)
         merged["rules"] = protected + user_rules + [rule for rule in inherited if rule["id"] not in protected_ids]
-        return BehaviorTemplate(merged, _rule_formats=formats)
+        return BehaviorTemplate(merged, _rule_formats=formats, _boundary_guarded=frozenset(guarded))
 
     def declared_names(self, *, lowercase: bool = False) -> list[str]:
         """Literal names declared by trusted rules, excluding regex patterns."""
