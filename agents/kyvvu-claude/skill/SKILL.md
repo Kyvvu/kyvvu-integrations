@@ -107,5 +107,10 @@ Claude native prompts remain unverified annotations and cannot establish a
 passed human policy gate. Because other `PreToolUse` hooks may replace arguments
 after Kyvvu's check and the host exposes no final-dispatch hook to re-check them,
 enforcement denies calls as unverifiable while such handlers are configured.
-Remove them to resume enforcement; repair hooks that point at an older Kyvvu
-installation with `kyvvu-claude setup --repair`.
+This harness integration reports `Tool input is unverifiable. Conflicting hooks: …`
+and names the source path, plugin name and marketplace when applicable, event,
+matcher and sanitized command (up to three handlers, then `+N more`). Unreadable
+settings are named; task evidence retains the structured conflict list. Remove or
+disable the named hook, narrow its matcher so it does not match this tool, or run
+Kyvvu in monitor mode; then restart the Claude Code session. Use
+`kyvvu-claude setup --repair` only for stale Kyvvu hooks.
