@@ -100,7 +100,7 @@ class BehaviorTemplate:
         boundary_key = data.get("boundary_key")
         if boundary_key is not None and (
             not isinstance(boundary_key, str) or not boundary_key
-            or (self.context_keys and boundary_key not in self.context_keys)
+            or boundary_key not in self.context_keys
         ):
             raise TemplateError("boundary_key must name a declared context key")
         # The context key that marks a task boundary, declared by the template.
@@ -108,6 +108,8 @@ class BehaviorTemplate:
         # Ids of format-2 overlay rules that do not state the boundary key: they
         # never match while that key is true in the derived context.
         self._boundary_guarded: frozenset[str] = frozenset(_boundary_guarded or ())
+        # Overlay results already distinguish guarded user rules from shipped rules.
+        self._is_overlay = _boundary_guarded is not None
         self._data: dict[str, Any] = data
         self.name: str = name
         self.version: str = str(data.get("version", ""))
@@ -236,7 +238,7 @@ class BehaviorTemplate:
         # match states the boundary key; one that does not is guarded.
         boundary_key = merged.get("boundary_key")
         guard_new = (
-            isinstance(data, dict) and source._data.get("format_version", 1) == 2
+            not source._is_overlay and source._data.get("format_version", 1) == 2
             and isinstance(boundary_key, str)
         )
         user_rules = []
@@ -247,7 +249,13 @@ class BehaviorTemplate:
             used.add(rule_id)
             user_rules.append({**rule, "id": rule_id})
             formats[rule_id] = source._rule_formats[rule["id"]]
-            if rule["id"] in source._boundary_guarded or (guard_new and boundary_key not in rule.get("match", {})):
+            if guard_new and boundary_key not in rule.get("match", {}):
+                logging.getLogger("kyvvu.templates").warning(
+                    "Overlay rule %s does not state boundary key %s in match; "
+                    "it will not match task boundaries", rule_id, boundary_key,
+                )
+                guarded.add(rule_id)
+            elif rule["id"] in source._boundary_guarded:
                 guarded.add(rule_id)
         merged["rules"] = protected + user_rules + [rule for rule in inherited if rule["id"] not in protected_ids]
         return BehaviorTemplate(merged, _rule_formats=formats, _boundary_guarded=frozenset(guarded))

@@ -379,6 +379,8 @@ class KyvvuGuardian:
         behavior = to_behavior(hook, self._template, agent_id=agent_id, task_id=state.task_id, seq=state.next_seq())
         # A RESULT hook is a completed step; a step.* record needs an output.
         output = behavior.output if behavior.output is not None else {"status": "ok"}
+        if is_result and payload.get("exit_status") in {"failure", "blocked"}:
+            output = {**(output if isinstance(output, dict) else {"raw": output}), "status": "failed"}
         request = state.open_requests.pop(ref, None) if is_result else None
         if request is not None:
             completed = request.model_copy(update={
