@@ -2,6 +2,7 @@
 
 ## [1.3.0] - Unreleased
 
+- Add `boundary_key`: a template names the context key that marks a task boundary. A format 2 overlay rule then matches a boundary only when its `match` states that key; a rule that does not mention it no longer maps a session's implicit `task.start`.
 - Bound template loading, expression complexity, event iterations, allocations and output; reject cycles. Regex execution counts interpreter work, with separate compilation limits and a documented Python regex subset. Event mapping has no wall-clock limit. Exhausted events warn and map to an unmatched step.
 - Preserve legacy rule semantics and colliding user rules when overlaying format 2 templates; render nested behavior lists only in format 2.
 
