@@ -125,6 +125,8 @@ class IntegrationTests:
         # The skill names `kyvvu connect` for the platform (utilities/README.md); the
         # kyvvu-cli and secrets boundaries are rules for authors, kept in that README.
         assert "kyvvu connect" in text
+        # For the coding agent that follows the skill.
+        assert "Never put an API key in source code, prompts, traces or committed files" in " ".join(text.split())
 
     def test_step_2_events_captured_or_explained(self) -> None:
         catalogue = load_catalogue(self.package)
