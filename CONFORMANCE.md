@@ -256,7 +256,7 @@ policy verdicts were changed.
 
 ## acs
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -288,6 +288,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 | not/decisions.yaml | not applicable: ACS has no pre-inference model hook. |
 | not/scenario-08-compound-data-approval.yaml | not applicable: ACS has no pre-inference model hook. |
 | path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
 | sequence_forbidden/scenario-05-forbidden-pipeline.yaml | not applicable: ACS has no pre-inference model hook. |
 | step_directly_preceded_by/decisions.yaml | not applicable: ACS has no pre-inference model hook. |
 | step_directly_preceded_by/scenario-07-lifecycle.yaml | not applicable: ACS has no pre-inference model hook. |
@@ -313,7 +314,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 
 ## claude-code
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -345,6 +346,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 | not/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | not/scenario-08-compound-data-approval.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
 | sequence_forbidden/scenario-05-forbidden-pipeline.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | step_directly_preceded_by/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | step_directly_preceded_by/scenario-07-lifecycle.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
@@ -370,7 +372,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 
 ## crewai
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -402,6 +404,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 | not/decisions.yaml | not applicable: CrewAI must call its model to select the first tool; this policy forbids models before that tool can run. |
 | not/scenario-08-compound-data-approval.yaml | passed; blocked step.message step_message (crewai.hooks.dispatch.HookAborted); unreachable after block: action 5 (step.resource action-5), action 6 (step.gate action-6), action 7 (step.message action-7); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | path_within_root/decisions.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
+| property_unique/decisions.yaml | passed; blocked step.unknown budget.consume (crewai.hooks.dispatch.HookAborted); unreachable after block: action 3 (step.unknown action-3); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | sequence_forbidden/scenario-05-forbidden-pipeline.yaml | passed; blocked step.exec step_exec (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | step_directly_preceded_by/decisions.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: action 2 (step.gate action-2), action 3 (step.resource action-3), action 4 (step.model action-4), action 5 (step.resource action-5); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | step_directly_preceded_by/scenario-07-lifecycle.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
@@ -427,7 +430,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 
 ## decorator
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -459,6 +462,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 | not/decisions.yaml | passed |
 | not/scenario-08-compound-data-approval.yaml | passed |
 | path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
 | sequence_forbidden/scenario-05-forbidden-pipeline.yaml | passed |
 | step_directly_preceded_by/decisions.yaml | passed |
 | step_directly_preceded_by/scenario-07-lifecycle.yaml | passed |
@@ -484,7 +488,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 
 ## langchain
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -516,6 +520,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 | not/decisions.yaml | passed |
 | not/scenario-08-compound-data-approval.yaml | passed |
 | path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
 | sequence_forbidden/scenario-05-forbidden-pipeline.yaml | passed |
 | step_directly_preceded_by/decisions.yaml | passed |
 | step_directly_preceded_by/scenario-07-lifecycle.yaml | passed |
@@ -541,7 +546,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 
 ## langgraph
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -573,6 +578,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 | not/decisions.yaml | passed |
 | not/scenario-08-compound-data-approval.yaml | passed |
 | path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
 | sequence_forbidden/scenario-05-forbidden-pipeline.yaml | passed |
 | step_directly_preceded_by/decisions.yaml | passed |
 | step_directly_preceded_by/scenario-07-lifecycle.yaml | passed |
@@ -598,7 +604,7 @@ Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
 
 ## pydantic-ai
 
-Engine: 5e8d86b476fa72461e7bcf2d01ba2aca4526c4a7 (unreleased).
+Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 
 | Case | Result |
 | --- | --- |
