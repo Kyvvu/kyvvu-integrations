@@ -95,7 +95,7 @@ kyvvu_acs = ["py.typed", "_build_info.json", "manifests/*.yaml", "templates/*.te
 [tool.pytest.ini_options]
 # A hanging test fails at 120 s instead of holding the run (#1018).
 timeout = 120
-testpaths = ["tests", "examples/claude-code/tests"]
+testpaths = ["tests", "examples/claude-code/tests", "examples/acs-conformance/tests"]
 pythonpath = ["."]
 addopts = "-v --strict-markers --tb=short"
 markers = [

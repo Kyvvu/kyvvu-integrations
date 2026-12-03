@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ACS contract suite example: a --template overlay (template format 2).
+#
+# The suite's budget.consume tool call maps to step.unknown, with its
+# arguments in the step's input. This rule copies the amount and the
+# operation id into properties.budget, where the policies in policies.yaml
+# read them. It matches the request only; the toolCallResult keeps the
+# shipped mapping.
+
+format_version: 2
+rules:
+  - id: budget_consume_request
+    description: "budget.consume toolCallRequest -> step.unknown with properties.budget"
+    match:
+      event: toolCallRequest
+      tool_name: budget.consume
+    behavior:
+      kind: step.unknown
+      step_name: budget.consume
+      properties:
+        budget:
+          amount:
+            $expr: "arguments.get('amount')"
+          operation_id:
+            $expr: "arguments.get('operation_id')"
