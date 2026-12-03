@@ -211,8 +211,10 @@ _CONSUME = {"rules": [{
 _HOOK = {"event": "toolCallRequest", "tool_name": "budget.consume"}
 
 
-def test_format_two_overlay_rule_without_is_boundary_leaves_task_start_intact():
-    overlaid = _hook_boundary_base().overlay({**_CONSUME, "format_version": 2}, extend=True)
+@pytest.mark.parametrize("as_object", [False, True])
+def test_format_two_overlay_rule_without_is_boundary_leaves_task_start_intact(as_object):
+    data = {**_CONSUME, "format_version": 2}
+    overlaid = _hook_boundary_base().overlay(BehaviorTemplate(data) if as_object else data, extend=True)
     assert overlaid.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
     assert overlaid.match(_HOOK) == {"kind": "step.unknown", "properties": {"budget": {"amount": 40}}}
 
@@ -260,3 +262,42 @@ def test_boundary_key_must_name_a_declared_context_key(boundary_key):
     with pytest.raises(TemplateError, match="boundary_key"):
         BehaviorTemplate({"format_version": 2, "context_keys": ["event"], "boundary_key": boundary_key,
                           "rules": [{"id": "r", "match": {}, "behavior": {"kind": "step.unknown"}}]})
+
+
+@pytest.mark.parametrize("declarations", [{}, {"context_keys": []}])
+def test_boundary_key_requires_membership_even_without_context_keys(declarations):
+    with pytest.raises(TemplateError, match="boundary_key"):
+        BehaviorTemplate({"boundary_key": "typo", "rules": [], **declarations})
+
+
+@pytest.mark.parametrize("as_object", [False, True])
+def test_guarded_overlay_warns_at_load_time(caplog, as_object):
+    data = {"format_version": 2, "rules": [{
+        "id": "boundary_override", "match": {"event": "toolCallRequest"},
+        "behavior": {"kind": "task.error"},
+    }]}
+    base = _hook_boundary_base()
+    overlaid = base.overlay(BehaviorTemplate(data) if as_object else data, extend=True)
+    assert "boundary_override" in caplog.text
+    assert "is_boundary" in caplog.text
+    assert "boundary" in caplog.text
+    assert overlaid.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    caplog.clear()
+    base.overlay(overlaid)
+    assert not caplog.records
+
+
+def test_second_overlay_preserves_shipped_rules_without_boundary_key_in_match():
+    base = BehaviorTemplate({
+        "format_version": 2, "context_keys": ["event", "is_boundary", "tool_name"],
+        "boundary_key": "is_boundary",
+        "context": {"is_boundary": {"$expr": "raw.get('lifecycle') == 'open'"}},
+        "rules": [{
+            "id": "shipped_start", "match": {"event": "toolCallRequest"},
+            "behavior": {"kind": "task.start"},
+        }],
+    })
+    merged = base.overlay({**_CONSUME, "format_version": 2}, extend=True)
+    active = base.overlay(merged)
+    assert active.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    assert active.match(_HOOK)["properties"] == {"budget": {"amount": 40}}
