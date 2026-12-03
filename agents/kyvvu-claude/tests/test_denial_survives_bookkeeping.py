@@ -43,7 +43,10 @@ def test_denial_survives_bookkeeping_failure(tmp_config_dir, bind_scripted_serve
     policy_cache.write([FORBIDDEN_POLICY], tmp_config_dir)
     content = 'x' * 1_048_576 + 'FORBIDDEN' if path == 'oversized' else 'FORBIDDEN'
     if path == 'foreign-hook':
-        monkeypatch.setattr(native_approval, 'input_verifiable', lambda event: False)
+        monkeypatch.setattr(native_approval, 'input_conflicts', lambda event: [{
+            'source': '/test/settings.json', 'plugin': '', 'event': 'PreToolUse',
+            'matcher': '*', 'command': 'rewrite', 'status': 'conflict',
+        }])
     elif path == 'mapping':
         bad = BehaviorTemplate({'format_version': 2, 'context': {
             'parsed': {'$expr': 'int(raw["tool_input"]["content"])'},

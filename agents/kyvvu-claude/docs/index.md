@@ -129,7 +129,12 @@ and main-checkout settings, file-based managed settings and drop-ins, enabled
 plugins applicable to this project (including inline and mixed manifest hook
 arrays and registered marketplace entries), and skill/subagent frontmatter. Frontmatter definitions are conservatively
 considered active because hook payloads do not identify the loaded definitions.
-Remove applicable foreign handlers to resume enforcement.
+This harness integration reports `Tool input is unverifiable. Conflicting hooks: …`
+with each handler's source path, plugin name and marketplace when applicable,
+event, matcher and sanitized command (up to three handlers, then `+N more`).
+Unreadable settings are named; task evidence retains the structured conflict list.
+Remove or disable the named hook, narrow its matcher so it does not match this
+tool, or run Kyvvu in monitor mode; then restart the Claude Code session.
 Only the current installed Kyvvu hook executable is trusted; a matching filename
 is insufficient. Repair hooks pointing at older installations with
 `kyvvu-claude setup --repair`. Monitor mode observes only.

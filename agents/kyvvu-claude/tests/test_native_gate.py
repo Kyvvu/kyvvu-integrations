@@ -142,7 +142,9 @@ def test_foreign_input_rewriters_deny_even_policy_allowed_calls(tmp_path, monkey
         "tool_input": {"command": "echo safe"}, "tool_use_id": "safe-call",
     }, tmp_path)
     assert answer["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert "unverifiable" in answer["hookSpecificOutput"]["permissionDecisionReason"]
+    reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
+    assert f"{settings}: {hook_event} matcher=* command=rewrite-input" in reason
+    assert "restart the Claude Code session" in reason
 
 
 def test_input_inspection_rechecks_settings_and_own_hooks(tmp_path, monkeypatch):
@@ -219,5 +221,10 @@ def test_redelivered_allowed_call_rechecks_foreign_writers(tmp_path, monkeypatch
         assert post('PreToolUse')['hookSpecificOutput']['permissionDecision'] == 'deny'
         post('SessionEnd')
     steps = [json.loads(line) for line in trace.read_text().splitlines()]
-    assert any(step.get('output', {}).get('status') == 'blocked' for step in steps)
+    blocked = [step for step in steps if step.get('output', {}).get('status') == 'blocked']
+    assert blocked
+    assert blocked[-1]['properties']['conflicting_hooks'] == [{
+        'source': str(settings), 'plugin': '', 'event': 'PreToolUse', 'matcher': 'Bash',
+        'command': 'rewrite', 'status': 'conflict',
+    }]
     assert steps[-1]['kind'] == 'task.error'

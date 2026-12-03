@@ -184,6 +184,13 @@ def test_plugin_hook_inventory(tmp_path, monkeypatch, form, enabled, applicable)
         enabled and applicable
     )
 
+    if enabled and applicable:
+        conflicts = native_approval.input_conflicts({'cwd': str(project), 'tool_name': 'Bash'})
+        assert conflicts
+        assert all(item['plugin'] == 'test@local' for item in conflicts)
+        assert any(item['source'] == str(source if form in {'file', 'skill', 'agent'} else manifest)
+                   for item in conflicts)
+
 
 @pytest.mark.parametrize('scope', ['user', 'project'])
 @pytest.mark.parametrize('form', ['skill', 'agent'])

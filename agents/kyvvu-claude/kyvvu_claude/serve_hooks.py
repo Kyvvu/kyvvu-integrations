@@ -401,15 +401,9 @@ def _note_parent_spawn(
         return
 
 
-UNVERIFIABLE_INPUT = (
-    "Tool input is unverifiable alongside applicable foreign PreToolUse or PermissionRequest hooks "
-    "or unreadable hook settings. Remove those hooks before enforcing with Kyvvu."
-)
-
-
 def _input_denial(
     served: _ServedSession, event: dict[str, Any], cfg: config_mod.Config, config_dir: Path | None,
-    behavior: Behavior, reason: str,
+    behavior: Behavior, reason: str, conflicts: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Return the refusal even if retaining it for recovery fails."""
     verdict = {"hookSpecificOutput": {
@@ -419,7 +413,8 @@ def _input_denial(
     try:
         served.client.record(behavior.model_copy(update={
             "action_id": str(uuid4()), "output": {"status": "blocked", "error": reason},
-            "properties": {**behavior.properties, "input_unverifiable": True},
+            "properties": {**behavior.properties, "input_unverifiable": True,
+                           **({"conflicting_hooks": conflicts} if conflicts is not None else {})},
         }), _serve_context(cfg, served.task_id, event))
     except Exception as exc:  # noqa: BLE001 - recording must not replace an input denial
         print(f"[kyvvu] could not record the input denial: {exc}", file=sys.stderr)
@@ -465,9 +460,11 @@ def serve_pre_tool_use(
                 "input_denial", served.task_id, 0, cfg.agent_id or "", capture_step_name(tool_name or "tool"),
             ).model_copy(update={"properties": {"call_id": tool_use_id or uuid4().hex}})
             return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
-        if cfg.enforce and not native_approval.input_verifiable(event):
+        conflicts = native_approval.input_conflicts(event) if cfg.enforce else []
+        if conflicts:
             behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
-            return _input_denial(served, event, cfg, config_dir, behavior, UNVERIFIABLE_INPUT)
+            return _input_denial(served, event, cfg, config_dir, behavior,
+                                 native_approval.input_denial_reason(conflicts), conflicts)
         if delivered is not None:
             # A redelivery of a PreToolUse already evaluated: the serve took
             # its action_id once, so the call keeps the verdict it got.
