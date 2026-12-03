@@ -158,7 +158,7 @@ def evaluate(package: Path, engine: str) -> Result:
 def update_pages(package: Path, result: Result) -> None:
     start, end = "<!-- BEGIN GENERATED STATUS -->", "<!-- END GENERATED STATUS -->"
     block = f"{start}\nStatus: **{status(result)}** ([suite results](../../../STATUS.md)).\n{end}"
-    for relative in ("README.md", "docs/index.md", "docs/guide.md"):
+    for relative in ("README.md", "docs/index.md"):
         page = package / relative
         if not page.is_file():
             continue

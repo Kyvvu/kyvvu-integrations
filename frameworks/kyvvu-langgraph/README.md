@@ -100,3 +100,17 @@ still catch that exception; callers must treat the retained block as failure.
 The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-langgraph python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-langgraph pytest tests/ -q
+```
+
+Expect `ALLOWED: read_record` and `BLOCKED: write_record (body did not run)`. The
+manifest blocks resource writes. The example asserts that only the allowed body ran.
+
+Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.

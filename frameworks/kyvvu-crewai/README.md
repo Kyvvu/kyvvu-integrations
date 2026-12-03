@@ -64,3 +64,18 @@ Direct `crew.kickoff()` collects completion-listener exceptions and can return
 the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
 exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
 returned answer. Completion-listener exceptions cannot change the direct kickoff return path.
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-crewai python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-crewai pytest tests/ -q
+```
+
+Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
+`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
+that only the allowed body ran.
+
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.

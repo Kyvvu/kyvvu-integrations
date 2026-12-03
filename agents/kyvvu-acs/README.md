@@ -12,7 +12,7 @@ versions; `docs/index.md`, `events/` and `skill/` reserve the standard factory p
 A Kyvvu **Guardian** for the [OWASP Agent Control Standard (ACS)](https://github.com/GenAI-Security-Project/agent-control-standard):
 a local HTTP service that governs an ACS-emitting agent harness against your
 Kyvvu policies. The harness posts its lifecycle hooks as JSON-RPC to
-`POST /acs`; the Guardian maps each hook to an AAG behaviour, evaluates it
+`POST /acs`; the Guardian maps each hook to an AAG behavior, evaluates it
 in-process, and answers with an ACS decision before the action runs. Apache-2.0.
 
 ## Install
@@ -60,3 +60,19 @@ The wire protocol a harness must speak is in
 [`kyvvu_acs/acs/README.md`](kyvvu_acs/acs/README.md).
 
 The bundled behaviour template is `kyvvu_acs/templates/acs.template.yaml`.
+
+## Run the example and tests
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory agents/kyvvu-acs python examples/offline.py
+uv run --no-sync --directory agents/kyvvu-acs pytest tests/ -q
+```
+
+The example replays real hook messages locally. It prints `ALLOWED: ls -la` and
+`BLOCKED: rm -rf / (body did not run)`. These strings are test payloads, never commands
+to execute. The replay simulates the host respecting a deny; it does not prove that a
+live host respects it.
+
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `ls -la`, and blocks `rm -rf /` before its body runs. Only the allowed operation appears in the returned execution list.

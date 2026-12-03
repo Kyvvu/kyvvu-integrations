@@ -6,26 +6,14 @@ Status: **verified** ([suite results](../../../STATUS.md)).
 
 ## What it is
 
-Governs Claude Code hooks through a separate kyvvu-serve process. The hook captures tool inputs, maps them with the behavior template, and returns the engine decision.
-
-The `kind` field identifies the AAG action: `task.*` marks task boundaries,
-and `step.*` describes an operation such as `step.exec` or `step.resource`.
-
-#### Overview
-
 Install `kyvvu-claude` to get its standalone commands and Claude Code hooks. It uses `kyvvu-engine[serve]` and runs without the platform CLI. When both packages share an environment, its entry point also adds `kyvvu claude` commands to the CLI. Every tool call (Bash, Read, Write, Edit, and the rest) is evaluated against Kyvvu policies before it runs, and all tool calls are recorded as a behavioral audit trail (the client computes chain v1 through the engine; the platform verifies the chain on ingestion).
 
 Unlike framework integrations built on the Python client (LangChain, LangGraph, CrewAI and Pydantic AI), kyvvu-claude does not wrap your code — it operates via Claude Code's hook system, so it works with any Claude Code session without code changes.
 
+The `kind` field identifies the AAG action: `task.*` marks task boundaries,
+and `step.*` describes an operation such as `step.exec` or `step.resource`.
+
 ## Install
-
-```bash
-pip install kyvvu-claude
-```
-
-For platform mode, pass only an API key to the integration configuration. The API URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden. Registration uses PlatformClient.register_agent with integration metadata and assigns no manifest.
-
-#### Installation
 
 <!-- sample: claude-cli/install -->
 ```bash
@@ -34,27 +22,6 @@ uv tool install kyvvu-claude
 <!-- /sample -->
 
 Requires Python 3.11+ and macOS or Linux.
-
-#### Uninstall
-
-Remove hooks while the package is still installed. If hooks refer to an older
-installation, first run `kyvvu-claude setup --repair` from each affected project.
-Then remove the user hooks and any project hooks before uninstalling the package:
-
-```bash
-kyvvu-claude uninstall
-kyvvu-claude uninstall --project
-uv tool uninstall kyvvu-claude
-```
-
-Run the project command from each project where hooks were installed. For a pip
-installation, use `pip uninstall kyvvu-claude` for the final command.
-After the package is removed, its diagnostics and repair commands are unavailable;
-the platform CLI cannot diagnose dangling Claude hook commands without the plugin.
-If already uninstalled, reinstall the package to repair/remove hooks, or remove
-its hook commands from the affected Claude Code settings files manually.
-
-#### Getting started
 
 Install the integration and run setup:
 
@@ -85,56 +52,26 @@ python examples/offline.py
 
 The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `ls -la`, and blocks `rm -rf /` before its body runs. Only the allowed operation appears in the returned execution list.
 
-## What Kyvvu sees
+## Uninstall
 
-<!-- BEGIN GENERATED COVERAGE -->
+Remove hooks while the package is still installed. If hooks refer to an older
+installation, first run `kyvvu-claude setup --repair` from each affected project.
+Then remove the user hooks and any project hooks before uninstalling the package:
 
-| Event | AAG mapping or reason ignored | Capture |
-| --- | --- | --- |
-| PreToolUse | `bash_write_secret` → step.exec; `bash_write` → step.exec; `bash_secret` → step.exec; `bash` → step.exec; `skill` → step.exec; `read_secret` → step.resource GET; `read` → step.resource GET; `glob_secret` → step.resource GET; `glob` → step.resource GET; `grep_secret` → step.resource GET; `grep` → step.resource GET; `write_secret` → step.resource POST; `write` → step.resource POST; `edit_secret` → step.resource PATCH; `edit` → step.resource PATCH; `notebook_edit` → step.resource PATCH; `web_fetch` → step.resource GET; `web_search` → step.resource GET; `agent` → step.self POST; `send_message` → step.message POST; `tool_search` → step.self GET; `ask_user_question` → step.gate; `task_create` → step.self POST; `task_get` → step.self GET; `task_list` → step.self GET; `task_output` → step.self GET; `task_stop` → step.self POST; `task_update` → step.self PATCH; `enter_plan_mode` → step.self POST; `exit_plan_mode` → step.self POST; `enter_worktree` → step.self POST; `exit_worktree` → step.self POST; `cron_create` → step.self POST; `cron_delete` → step.self DELETE; `cron_list` → step.self GET; `list_mcp_resources` → step.resource GET; `read_mcp_resource` → step.resource GET; `mcp_dynamic` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
-| SessionStart | `task_boundary` → {{ kind }} | Captured |
-| Setup | Ignored: The installed hooks do not subscribe to Setup; it produces no governed action. | The installed hooks do not subscribe to Setup; it produces no governed action. |
-| InstructionsLoaded | Ignored: The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action. | The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action. |
-| UserPromptSubmit | Ignored: The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action. | The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action. |
-| UserPromptExpansion | Ignored: The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action. | The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action. |
-| PreSkillShellCommand | Ignored: The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action. | The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action. |
-| MessageDisplay | Ignored: The installed hooks do not subscribe to MessageDisplay; it produces no governed action. | The installed hooks do not subscribe to MessageDisplay; it produces no governed action. |
-| PermissionRequest | Ignored: The installed hooks do not subscribe to PermissionRequest; it produces no governed action. | The installed hooks do not subscribe to PermissionRequest; it produces no governed action. |
-| PostToolUse | Ignored: Settles the pending PreToolUse action with its result; it creates no separate template context. | Settles the pending PreToolUse action with its result; it creates no separate template context. |
-| PostToolUseFailure | Ignored: Settles the pending PreToolUse action with its failure; it creates no separate template context. | Settles the pending PreToolUse action with its failure; it creates no separate template context. |
-| PostToolBatch | Ignored: The installed hooks do not subscribe to PostToolBatch; it produces no governed action. | The installed hooks do not subscribe to PostToolBatch; it produces no governed action. |
-| PermissionDenied | Ignored: The installed hooks do not subscribe to PermissionDenied; it produces no governed action. | The installed hooks do not subscribe to PermissionDenied; it produces no governed action. |
-| Notification | Ignored: The installed hooks do not subscribe to Notification; it produces no governed action. | The installed hooks do not subscribe to Notification; it produces no governed action. |
-| SubagentStart | Ignored: Links the child to its parent spawn; it creates no separate template action. | Links the child to its parent spawn; it creates no separate template action. |
-| SubagentStop | Ignored: Records session diagnostics only; it creates no separate template action. | Records session diagnostics only; it creates no separate template action. |
-| TaskCreated | Ignored: The installed hooks do not subscribe to TaskCreated; it produces no governed action. | The installed hooks do not subscribe to TaskCreated; it produces no governed action. |
-| TaskCompleted | Ignored: The installed hooks do not subscribe to TaskCompleted; it produces no governed action. | The installed hooks do not subscribe to TaskCompleted; it produces no governed action. |
-| Stop | Ignored: The installed hooks do not subscribe to Stop; SessionEnd closes the task. | The installed hooks do not subscribe to Stop; SessionEnd closes the task. |
-| StopFailure | Ignored: The installed hooks do not subscribe to StopFailure; it produces no governed action. | The installed hooks do not subscribe to StopFailure; it produces no governed action. |
-| TeammateIdle | Ignored: The installed hooks do not subscribe to TeammateIdle; it produces no governed action. | The installed hooks do not subscribe to TeammateIdle; it produces no governed action. |
-| ConfigChange | Ignored: The installed hooks do not subscribe to ConfigChange; it produces no governed action. | The installed hooks do not subscribe to ConfigChange; it produces no governed action. |
-| CwdChanged | Ignored: The installed hooks do not subscribe to CwdChanged; it produces no governed action. | The installed hooks do not subscribe to CwdChanged; it produces no governed action. |
-| DirectoryAdded | Ignored: The installed hooks do not subscribe to DirectoryAdded; it produces no governed action. | The installed hooks do not subscribe to DirectoryAdded; it produces no governed action. |
-| FileChanged | Ignored: The installed hooks do not subscribe to FileChanged; it produces no governed action. | The installed hooks do not subscribe to FileChanged; it produces no governed action. |
-| WorktreeCreate | Ignored: The installed hooks do not subscribe to WorktreeCreate; it produces no governed action. | The installed hooks do not subscribe to WorktreeCreate; it produces no governed action. |
-| WorktreeRemove | Ignored: The installed hooks do not subscribe to WorktreeRemove; it produces no governed action. | The installed hooks do not subscribe to WorktreeRemove; it produces no governed action. |
-| PreCompact | Ignored: The installed hooks do not subscribe to PreCompact; it produces no governed action. | The installed hooks do not subscribe to PreCompact; it produces no governed action. |
-| PostCompact | Ignored: The installed hooks do not subscribe to PostCompact; it produces no governed action. | The installed hooks do not subscribe to PostCompact; it produces no governed action. |
-| PreModelSwitch | Ignored: The installed hooks do not subscribe to PreModelSwitch; it produces no governed action. | The installed hooks do not subscribe to PreModelSwitch; it produces no governed action. |
-| PostModelSwitch | Ignored: The installed hooks do not subscribe to PostModelSwitch; it produces no governed action. | The installed hooks do not subscribe to PostModelSwitch; it produces no governed action. |
-| SessionEnd | `task_boundary` → {{ kind }} | Captured |
-| Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
-| ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
-| transcript/llm_call | `llm_call` → step.model | Captured |
-| native_gate | `native_gate` → step.gate | Captured |
-| input_denial | `input_denial` → step.unknown | Captured |
+```bash
+kyvvu-claude uninstall
+kyvvu-claude uninstall --project
+uv tool uninstall kyvvu-claude
+```
 
-Catalogue sources:
-- [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)
+Run the project command from each project where hooks were installed. For a pip
+installation, use `pip uninstall kyvvu-claude` for the final command.
+After the package is removed, its diagnostics and repair commands are unavailable;
+the platform CLI cannot diagnose dangling Claude hook commands without the plugin.
+If already uninstalled, reinstall the package to repair/remove hooks, or remove
+its hook commands from the affected Claude Code settings files manually.
 
-<!-- END GENERATED COVERAGE -->
-
-#### How it works
+## How it works
 
 A Claude Code hook event runs through a fixed pipeline. Claude Code runs the **hook command** (a console script) for each event, the script turns the event into an **AAG action** through the **behavior template**, and the engine decides. One `kyvvu-serve` process per Claude session, started at `SessionStart` and stopped at `SessionEnd`, owns the session's runner. The parts:
 
@@ -154,7 +91,209 @@ The trust boundary is the OS user. The session's socket (under `$XDG_RUNTIME_DIR
 
 The hooks are thin mappers and keep no history on disk. The session's serve owns it: it keeps the task's history, pairs each `PreToolUse` evaluation with the `PostToolUse` that records its outcome, stamps the verdict and the policies it came from into the step's `meta["kyvvu.eval"]`, and exports the trail. If the serve dies mid-session, every later hook in that session applies `fail_mode`, and nothing is replayed: steps the serve had not yet exported are not recovered. A serve whose session ended without a `SessionEnd` stops itself after `serve_idle_exit_seconds` (one hour) without a request, through `kyvvu-serve --idle-exit`.
 
-#### What Kyvvu sees
+## Enriching the AAG with your own template
+
+See [Templates](https://docs.kyvvu.com/concepts/templates/) for context keys and match declarations.
+
+The behavior template (`kyvvu_claude/templates/claude-code.template.yaml`) is the one place that turns a Claude Code tool call into an AAG action. You can replace it with your own to add properties a policy can act on.
+
+1. Copy the built-in template out of the installed package to a file of your own, for example `my-template.yaml`.
+
+2. Add or change a rule. For example, tag a specific MCP tool so a policy can single it out — put the rule **before** `mcp_dynamic`, since rules are first-match:
+
+<!-- sample: claude-cli/github-issue-rule -->
+```yaml
+- id: github_issue
+  match: {tool_name: "mcp__github__create_issue"}
+  behavior: {kind: "step.resource", verb: "POST", step_name: "{{ tool_name }}", properties: {target: {resource_type: "ticket", mcp_server: "github", mcp_tool: "create_issue"}}}
+```
+<!-- /sample -->
+
+   Rules match by equality on the facts listed in [What Kyvvu sees](#what-kyvvu-sees), so a rule selects a tool, not part of a command.
+
+3. Activate it:
+
+<!-- sample: claude-cli/template -->
+```bash
+kyvvu-claude set template-file my-template.yaml
+```
+<!-- /sample -->
+
+The file **replaces** the built-in template; it does not extend it, so start from a copy and keep the rules you still need. Existing user templates retain the bundled template's derived context and capture defaults. Format 2 templates can override `context` and `finalize` as well as replacing rules. A template that cannot be loaded fails `setup` and `set` with the load error rather than on the first governed tool call. See [Write a template](https://docs.kyvvu.com/how-to/template-authoring/) for the rule grammar.
+
+## Default policies
+
+A registered agent enforces the manifests assigned to it on the platform. With `--local`, kyvvu-claude enforces the Claude Code Safety manifest bundled with the package. Registration assigns nothing. In platform mode, choose **Claude Code Safety** from the catalogue and assign it to the agent. You can also assign **EU AI Act minimal** if those policies suit your agent. The local example is Claude Code Safety:
+
+| manifest | what it does |
+|---|---|
+| Claude Code Safety | credential exfiltration after a secret read, destructive commands (`rm -rf /`, `git push --force`, `git reset --hard`), project containment, persistence and self-protection |
+| EU AI Act minimal/limited risk | registration documentation and Article 50 transparency |
+
+Claude Code Safety is designed for Claude Code tool events. Choose manifests whose policies fit the events your integration emits; the platform never selects a profile from integration metadata.
+
+The engine verdict and host permission checks decide what the developer is shown:
+
+| Engine verdict | Hook decision | What Claude Code is told |
+|---|---|---|
+| allow | allow | The tool call runs. |
+| warn | ask | Claude Code prompts because it cannot show a warning without stopping. |
+| gate-only block | ask or deny | Ask requires default permission mode and verifiable hook settings; the native answer cannot pass a Kyvvu human gate. |
+| other block | deny | The tool call is denied. |
+
+The Claude Code Safety manifest **blocks** data leaving the machine after a secret was read (shell network commands, web requests, MCP writes, and a network command naming a secret file), irreversible destruction (recursive deletes of `/`, home, parent traversals and system directories, and a force push to `main` or `master`), and persistence and self-protection (writes to credential stores, shell start-up files and system directories, and any change to kyvvu-claude's own state or Claude Code's settings). It **asks** before `git reset --hard`, other force pushes, writes outside the project, `sudo`, piping a download into a shell (`curl … | sh`), and publishing a package. It **records** secret reads, which also arm the tainted-path policies below for the last `enforcement_history_limit` steps of the task (default 10,000, transcript `step.model` entries included).
+
+The policies deny or ask when `enforce` is `true`. In monitor mode (`--monitor`) they are evaluated and violations recorded, but nothing is denied or asked. Run `kyvvu-claude policies`, or open the agent in the dashboard (showing its assignments), for the current list. Unassigning a manifest removes its policies; see [Manifests](https://docs.kyvvu.com/concepts/manifests).
+
+### Adding more manifests
+
+To assign a manifest, use the dashboard (**Manifests**, then assign the manifest to the agent) or the `kyvvu` command line you installed `kyvvu-claude` with:
+
+For the platform commands below, install the CLI separately with `uv tool install kyvvu-cli`.
+
+<!-- sample: claude-cli/additional -->
+```bash
+kyvvu login                                   # a CLI session, not the agent's API key
+kyvvu-claude status                          # the "Agent key" line names the agent
+kyvvu manifest list                         # the REPO ID and FILE of what you can assign
+kyvvu agent assign --agent-id claude-code-laptop-ada --repo-id 1 --manifest manifests/operational/demo.yaml
+```
+<!-- /sample -->
+
+`--agent-id` takes the agent key from `kyvvu-claude status` or the `Agent ID` beside it. The new policies reach a session soon after it starts, a running one within `policy_sync_interval_seconds`, and both straight away with `kyvvu-claude refresh`. See [`kyvvu agent assign`](https://docs.kyvvu.com/how-to/cli-inspect#kyvvu-agent-assign).
+
+## Tainted-path enforcement
+
+A secret read taints the task. After it, network commands, web requests and MCP writes are denied; reads, edits and local commands stay allowed. Use `/clear` in Claude Code to start a new session and reset the taint.
+
+The taint lasts for the last `enforcement_history_limit` steps of the task (default 10,000), not for the whole session: the tainted-path policies look back over the steps the session's serve keeps for policy replay, which drops the oldest first whatever they are, and transcript `step.model` entries count toward the limit. A secret read outside that window does not taint the session, and a network command after it is allowed. Raise `enforcement_history_limit` in `config.json` to widen the window, or set it to `0` to keep the whole task.
+
+### What this does not prevent
+
+For Bash calls, kyvvu-claude uses regular expressions over the command text to infer secret-file reads and write targets. This is a best-effort signal, not a shell security boundary. A `python -c` or here-doc program can write outside the project without a detected target. Writes hidden behind `bash -c`, `eval`, `xargs`, or base64-decoded commands can do the same. Secret reads through a variable, split quotes such as `cat .en''v`, command substitution such as `env $(cat .en''v)`, or backticks can escape classification. The reverse also happens: `echo "value > /etc/hosts"` only prints text, but the `>` inside quotes is treated as a redirect and can trigger a false block.
+
+Use OS controls alongside the hook: a read-only bind mount over protected paths, a restricted `PATH`, network egress controls, and an agent user that cannot read secret files. We intentionally do not add a shell parser because syntactic parsing still cannot resolve `eval`, variables, or decoded commands at runtime.
+
+## Enforcement
+
+### Check for other hooks first
+
+Before relying on enforcement, remove applicable foreign `PreToolUse` and `PermissionRequest` hooks. Kyvvu denies the call as unverifiable when another handler can change its input or answer its permission request, or settings cannot be inspected. Nonmatching handlers do not prevent enforcement. Only the current installed Kyvvu executable is trusted; use `kyvvu-claude setup --repair` to repair stale paths. Monitor mode observes only.
+
+The check covers user, project, repository-root and main-checkout settings, file-based managed settings and drop-ins, enabled applicable plugins and registered marketplaces, and skill/subagent frontmatter. Session `--settings`, unregistered `--plugin-dir`, server/MDM/registry managed settings, injected hooks and mods absent from discoverable files are unsupported enforcement sources. Configuration must remain trusted and stable; concurrent writers cannot be prevented. Full matcher and plugin inspection details appear under [Decisions that cannot be enforced](#decisions-that-cannot-be-enforced-and-fallback-behavior).
+
+When a policy denies a tool call:
+
+1. kyvvu-claude returns `permissionDecision: "deny"` to Claude Code
+
+2. Claude Code shows the block reason to the user and the model
+
+3. The blocked step is recorded in the audit trail with `output.status = "blocked"`
+
+4. An incident is sent to the incident sink (the Kyvvu API by default)
+
+5. The model continues reasoning, and may try alternative approaches
+
+Tool blocks **deny the specific tool call** but **do not stop the session**. This is consistent with how Claude Code handles permission denials from users. Every `warn` returns `permissionDecision: "ask"`, so Claude Code shows the warning in its permission prompt before running the call. A block caused only by gate requirements also asks; every other block denies.
+
+## Configuration
+
+All settings are in `~/.kyvvu/integrations/claude-code/config.json`, written by `kyvvu-claude setup`:
+
+| Setting | Default | Description |
+|---|---|---|
+| `api_url` | `https://platform.kyvvu.com` | Kyvvu API URL |
+| `agent_key` | `claude-code-<hostname>-<user>` | The key the agent registers under. Set with `kyvvu-claude setup --agent-key` |
+| `owner_id` | (empty = the API key owner) | Email of the workspace member accountable for the agent, sent as `owner_id` at registration. Set with `kyvvu-claude setup --owner` |
+| `environment` | production | `development`, `qa`, `staging` or `production`; `KV_ENVIRONMENT` is the default and a saved value wins. Set with `kyvvu-claude setup --environment` |
+| `enforce` | `true` | `true` denies and asks on violations; `false` (monitor) evaluates and records but allows. `--monitor` sets it false |
+| `fail_mode` | open | What the hook answers when evaluation cannot happen. `open` allows; `closed` denies a `PreToolUse`, even in monitor mode. Other hook events stay nonblocking. Set with `kyvvu-claude setup --fail-mode closed` or `kyvvu claude set fail-mode closed` |
+| `log_location` | auto | WHERE the trace goes. `auto` follows the policy source: the platform for a registered agent, a local file for `--local`. `stdout` prints the trace; a file path keeps it locally |
+| `log_full_content` | `false` | `false` exports tool input and output as `{redacted, bytes, sha256}` summaries; `true` exports the full recorded input, output and properties. Local policy checks always use full input |
+| `risk_classification` | `limited` | EU AI Act tier: `high`, `limited`, or `minimal` |
+| `policy_file` | (empty = platform) | Path to a local manifest YAML the engine loads policies from, set by `kyvvu-claude setup --local`. A registered agent fetches from the platform and this is ignored; switching to the platform clears it |
+| `template_file` | (empty = built-in) | Path to a behavior template YAML that replaces the built-in `claude-code.template.yaml`. Set with `kyvvu-claude set template-file PATH`. The bundled context and capture defaults remain available; an unloadable file fails `setup`/`set` |
+| `serve_idle_exit_seconds` | `3600` | How long the session's `kyvvu-serve` runs without a request before stopping itself (`kyvvu-serve --idle-exit`), for a session that ended without a `SessionEnd`. Set with `kyvvu-claude set serve-idle-exit-seconds N` |
+| `policy_sync_interval_seconds` | `300` | How often the session's serve refreshes the policy set while sessions are active |
+| `flush_threshold` | `100` | Flush logs every N steps (0 = no count-based flush) |
+| `flush_interval_seconds` | `60` | How often pending steps are sent; an ended session's go at once (0 = no interval flush) |
+| `enforcement_history_limit` | `10000` | How many of a task's most recent steps, transcript `step.model` entries included, the session's serve keeps for policy replay. The secret taint lasts this many steps (see [Tainted-path enforcement](#tainted-path-enforcement)); `0` keeps the whole task |
+
+`fail_mode` decides what the hook answers when evaluation cannot happen — a session whose serve is not running, a policy set that could not be loaded: `open` allows the tool call, `closed` denies a `PreToolUse`. Startup, recovery and requests share a deadline of 80% of the installed hook timeout. An exception or deadline expiry uses `fail_mode`: closed denies; open shows a system message and defers to the agent's normal permission checks. The answer names the applied mode. Template mapping failures always deny, including in open or monitor mode. A `config.json` that cannot be read or validated denies every `PreToolUse` ("configuration cannot be read or validated") whatever `enforce` and `fail_mode` say, until the file is fixed or `kyvvu-claude setup` is run again.
+
+One setting is not in `config.json` but read from the environment Claude Code runs its hooks in:
+
+| Variable | Default | Description |
+|---|---|---|
+| `KV_POLICY_CACHE_MAX_AGE_SECONDS` | `86400` | `policy_cache_max_age_seconds`: how long a cached policy answer counts as current. Past it, a set that could not be refreshed is reported as stale, and a cached "no policies configured" stops being honoured as an allow in enforce mode |
+
+## CLI reference
+
+Every `kyvvu-claude` command and its options are in the [Claude CLI and hooks reference](https://docs.kyvvu.com/reference/generated/claude/).
+
+## Troubleshooting
+
+### A session's serve is not running
+
+The session shows a warning at start and the hooks apply `fail_mode`. The serve log under `~/.kyvvu/integrations/claude-code/serve` says why it would not start. Run `kyvvu-claude setup --repair` from the affected project. Repair preserves registration and configuration, repoints existing user and current-project hooks, and is safe to repeat. Run it from each project with its own `.claude/settings.json`.
+
+### Nothing is being enforced
+
+A session says how many policies are in force, and *why* when the answer is none. The states are distinct, and they need different fixes:
+
+| Session banner / `status` | What happened | Fix |
+|---|---|---|
+| `Policies: N loaded` | N policies are being applied. | — |
+| `Policies: N loaded (cache not refreshed)` | The last fetch failed; the last known set is still being applied. | `kyvvu-claude refresh` when the API is reachable again. |
+| **`UPGRADE REQUIRED`** / `Policies: N loaded (kyvvu-claude too old to refresh them)` | The platform refused this kyvvu-claude as too old to serve (`426 client_upgrade_required`). The N cached policies are still enforced, but they will not be refreshed. | `uv tool upgrade kyvvu-claude` (uv tool install) or `pip install -U kyvvu-claude` (pip/project install), then `kyvvu-claude refresh`. |
+| `No policies are configured for this agent` | The platform answered, and this agent has nothing assigned. | Assign a manifest or create a policy. |
+| **`NOT ENFORCING`** — the last recorded fetch did not succeed | A fetch failed and there was no usable cache. No tool call is being checked. | Check `api_url`, the API key and network reachability, then `kyvvu-claude refresh`. |
+| **`NOT ENFORCING`** — the policy set was REJECTED | The set arrived but a policy in it could not be loaded (unknown `rule_type`, invalid or missing params, a duplicate name, a regex that does not compile). A set loads whole or not at all. | Fix the policy definitions named in the message; `kyvvu-claude status` shows the detail. |
+| **`NOT ENFORCING`** — the platform refused this kyvvu-claude as too old; `Policies: NONE LOADED (kyvvu-claude is too old for this platform)` | The platform refused this version (`426 client_upgrade_required`) and there is no cached set to fall back on. No tool call is being checked. | `uv tool upgrade kyvvu-claude` (uv tool install) or `pip install -U kyvvu-claude` (pip/project install), then `kyvvu-claude refresh`. |
+| **`NOT ENFORCING`** — the cached policy set was served for ANOTHER agent | The cache holds the set the platform served for one agent and the config names another. No tool call is being checked. See [below](#the-policy-set-is-for-another-agent). | `kyvvu-claude setup`; `kyvvu-claude status` shows both ids. |
+| **`NOT ENFORCING`** — the policy cache could not be read | The cache file exists and is corrupt, unreadable or not a policy list. | Delete `~/.kyvvu/integrations/claude-code/policy_cache.json` and start a new session, or `kyvvu-claude refresh`. |
+
+`kyvvu-claude status` prints the same verdict, and the session log records an
+unchecked tool call as `UNCHECKED`, never `ALLOWED`.
+
+In **enforce** mode, every `NOT ENFORCING` row *denies* every tool call rather
+than allowing it unchecked — including a corrupt cache: a
+session that cannot read its policies is in exactly the position of one that
+never had any. `No policies are configured` stays an allow in both modes, so a
+workspace with nothing assigned yet remains usable, and it keeps that
+tolerance across a failed refresh for as long as the recorded answer is within
+`policy_cache_max_age_seconds`.
+
+### The policy set is for another agent
+
+Every hook evaluates under the `agent_id` in `~/.kyvvu/integrations/claude-code/config.json`, and the platform's agent-specific policies, apply only to the agent they were served for. The policy cache records that agent, and every hook compares it with the configured one. They disagree when the agent was deleted and registered again on the platform, when `kyvvu-claude setup` registered another agent and its policy refresh failed, or when the config was edited by hand or copied from another machine. `status` flags a `MISMATCH` and names both ids. In **enforce** mode every tool call is denied until it is fixed; in monitor mode tool calls run and are logged `UNCHECKED`. To recover, run `kyvvu-claude setup`: it registers this machine's agent again, saves the id the platform returns, and fetches that agent's policies.
+
+### Hooks not firing
+
+`kyvvu-claude status` and `kyvvu doctor` check `~/.claude/settings.json` and name every hook event that is missing, including one whose command names a missing `kyvvu-claude-hook` script (a moved or rebuilt environment). If any are, run `kyvvu-claude hooks install`, which writes the path of the script the installer actually placed, wherever the installer put it: a virtualenv, `~/.local/bin` for a user install, or a `uv tool` environment. Hooks installed with `--project` are in `.claude/settings.json` of that project, which `status` reads only for the current directory.
+
+### Agent not appearing in dashboard
+
+kyvvu-claude caches its registration in `~/.kyvvu/registrations/<agent-key>.json` and skips the API call while nothing in the registration has changed. Clear it and run setup again:
+
+<!-- sample: claude-cli/recover -->
+```bash
+rm -f ~/.kyvvu/registrations/claude-code-laptop-ada.json
+kyvvu-claude setup
+```
+<!-- /sample -->
+
+`rm -rf ~/.kyvvu/integrations/claude-code` also works, but deletes the configuration, the policy cache and the session state along with it.
+
+### LLM calls missing from trace
+
+LLM calls are captured from Claude Code's session transcript. In very short sessions (under ~10 seconds), the transcript may not be flushed to disk before the hook reads it. This is a known limitation.
+
+The integration stores its API URL and key in `~/.kyvvu/integrations/claude-code/config.json`. Setup reuses those settings unless flags or environment variables override them. It never reads the CLI login at `~/.kyvvu/config.toml`.
+
+To also use `kyvvu claude setup` and plugin diagnostics, install both in one environment, for example `uv tool install --with kyvvu-claude kyvvu-cli`.
+
+## What Kyvvu sees
 
 Each Claude Code tool maps to one AAG action. The behavior template derives the facts (secret classification, Bash write targets and MCP fields), selects the first matching rule, and builds the action's properties, input and output. The mapper passes captured events unchanged to `kyvvu-templates`. The table lists every rule in order. Transcript capture supplies model metadata; the template maps it to `step.model`.
 
@@ -210,7 +349,7 @@ A file is classified `data.classification=secret` when its path matches a secret
 
 Model calls are recorded as `step.model` with metadata only — model name, token usage, stop reason and proposed tool names (`output.proposed_tools`); no conversation content. Tool arguments for every tool, including unknown tools, are recorded under `input`.
 
-##### Gaps
+### Gaps
 
 What kyvvu-claude does not see or cannot act on:
 
@@ -222,215 +361,54 @@ What kyvvu-claude does not see or cannot act on:
 - Decisions that cannot be enforced as such. A deny stops the tool call, not the session: Claude Code continues and may try another route. A `step.gate` from `AskUserQuestion` is recorded without a decision, so it does not satisfy `step_requires_gate`.
 - A session already open when you install the hooks is governed only from that point on. It never receives a `SessionStart`, so its first governed tool call opens the trail with a `task.start` marker and governance begins there; tool calls it already made are not recorded, and model calls from before the install are not replayed. For a complete trail, run `/clear` or start a fresh Claude Code session after `kyvvu-claude setup`.
 
-#### Enriching the AAG with your own template
-
-Templates declare `context_keys`, the context root names available to rules. Match dot paths are checked by root; regex selectors need no declaration. An undeclared match key logs one warning per key per load, including its rule ID. Invalid declarations fail loading. Overlays inherit the base declaration and union additional keys, including when prepending rules.
-
-The behavior template (`kyvvu_claude/templates/claude-code.template.yaml`) is the one place that turns a Claude Code tool call into an AAG action. You can replace it with your own to add properties a policy can act on.
-
-1. Copy the built-in template out of the installed package to a file of your own, for example `my-template.yaml`.
-
-2. Add or change a rule. For example, tag a specific MCP tool so a policy can single it out — put the rule **before** `mcp_dynamic`, since rules are first-match:
-
-<!-- sample: claude-cli/github-issue-rule -->
-```yaml
-- id: github_issue
-  match: {tool_name: "mcp__github__create_issue"}
-  behavior: {kind: "step.resource", verb: "POST", step_name: "{{ tool_name }}", properties: {target: {resource_type: "ticket", mcp_server: "github", mcp_tool: "create_issue"}}}
-```
-<!-- /sample -->
-
-   Rules match by equality on the facts listed in [What Kyvvu sees](#what-kyvvu-sees), so a rule selects a tool, not part of a command.
-
-3. Activate it:
-
-<!-- sample: claude-cli/template -->
-```bash
-kyvvu-claude set template-file my-template.yaml
-```
-<!-- /sample -->
-
-The file **replaces** the built-in template; it does not extend it, so start from a copy and keep the rules you still need. Existing user templates retain the bundled template's derived context and capture defaults. Format 2 templates can override `context` and `finalize` as well as replacing rules. A template that cannot be loaded fails `setup` and `set` with the load error rather than on the first governed tool call. See [Write a template](https://docs.kyvvu.com/how-to/template-authoring/) for the rule grammar.
-
-#### Default policies
-
-A registered agent enforces the manifests assigned to it on the platform. With `--local`, kyvvu-claude enforces the Claude Code Safety manifest bundled with the package. Registration assigns nothing. In platform mode, choose **Claude Code Safety** from the catalogue and assign it to the agent. You can also assign **EU AI Act minimal** if those policies suit your agent. The local example is Claude Code Safety:
-
-| manifest | what it does |
-|---|---|
-| Claude Code Safety | credential exfiltration after a secret read, destructive commands (`rm -rf /`, `git push --force`, `git reset --hard`), project containment, persistence and self-protection |
-| EU AI Act minimal/limited risk | registration documentation and Article 50 transparency |
-
-Claude Code Safety is designed for Claude Code tool events. Choose manifests whose policies fit the events your integration emits; the platform never selects a profile from integration metadata.
-
-The engine verdict and host permission checks decide what the developer is shown:
-
-| Engine verdict | Hook decision | What Claude Code is told |
-|---|---|---|
-| allow | allow | The tool call runs. |
-| warn | ask | Claude Code prompts because it cannot show a warning without stopping. |
-| gate-only block | ask or deny | Ask requires default permission mode and verifiable hook settings; the native answer cannot pass a Kyvvu human gate. |
-| other block | deny | The tool call is denied. |
-
-The Claude Code Safety manifest **blocks** data leaving the machine after a secret was read (shell network commands, web requests, MCP writes, and a network command naming a secret file), irreversible destruction (recursive deletes of `/`, home, parent traversals and system directories, and a force push to `main` or `master`), and persistence and self-protection (writes to credential stores, shell start-up files and system directories, and any change to kyvvu-claude's own state or Claude Code's settings). It **asks** before `git reset --hard`, other force pushes, writes outside the project, `sudo`, piping a download into a shell (`curl … | sh`), and publishing a package. It **records** secret reads, which also arm the tainted-path policies below for the last `enforcement_history_limit` steps of the task (default 10,000, transcript `step.model` entries included).
-
-The policies deny or ask when `enforce` is `true`. In monitor mode (`--monitor`) they are evaluated and violations recorded, but nothing is denied or asked. Run `kyvvu-claude policies`, or open the agent in the dashboard (showing its assignments), for the current list. Unassigning a manifest removes its policies; see [Manifests](https://docs.kyvvu.com/concepts/manifests).
-
-##### Adding more manifests
-
-To assign a manifest, use the dashboard (**Manifests**, then assign the manifest to the agent) or the `kyvvu` command line you installed `kyvvu-claude` with:
-
-For the platform commands below, install the CLI separately with `uv tool install kyvvu-cli`.
-
-<!-- sample: claude-cli/additional -->
-```bash
-kyvvu login                                   # a CLI session, not the agent's API key
-kyvvu-claude status                          # the "Agent key" line names the agent
-kyvvu manifest list                         # the REPO ID and FILE of what you can assign
-kyvvu agent assign --agent-id claude-code-laptop-ada --repo-id 1 --manifest manifests/operational/demo.yaml
-```
-<!-- /sample -->
-
-`--agent-id` takes the agent key from `kyvvu-claude status` or the `Agent ID` beside it. The new policies reach a session soon after it starts, a running one within `policy_sync_interval_seconds`, and both straight away with `kyvvu-claude refresh`. See [`kyvvu agent assign`](https://docs.kyvvu.com/how-to/cli-inspect#kyvvu-agent-assign).
-
-#### Configuration
-
-All settings are in `~/.kyvvu/integrations/claude-code/config.json`, written by `kyvvu-claude setup`:
-
-| Setting | Default | Description |
-|---|---|---|
-| `api_url` | `https://platform.kyvvu.com` | Kyvvu API URL |
-| `agent_key` | `claude-code-<hostname>-<user>` | The key the agent registers under. Set with `kyvvu-claude setup --agent-key` |
-| `owner_id` | (empty = the API key owner) | Email of the workspace member accountable for the agent, sent as `owner_id` at registration. Set with `kyvvu-claude setup --owner` |
-| `environment` | production | `development`, `qa`, `staging` or `production`; `KV_ENVIRONMENT` is the default and a saved value wins. Set with `kyvvu-claude setup --environment` |
-| `enforce` | `true` | `true` denies and asks on violations; `false` (monitor) evaluates and records but allows. `--monitor` sets it false |
-| `fail_mode` | open | What the hook answers when evaluation cannot happen. `open` allows; `closed` denies a `PreToolUse`, even in monitor mode. Other hook events stay nonblocking. Set with `kyvvu-claude setup --fail-mode closed` or `kyvvu claude set fail-mode closed` |
-| `log_location` | auto | WHERE the trace goes. `auto` follows the policy source: the platform for a registered agent, a local file for `--local`. `stdout` prints the trace; a file path keeps it locally |
-| `log_full_content` | `false` | `false` exports tool input and output as `{redacted, bytes, sha256}` summaries; `true` exports the full recorded input, output and properties. Local policy checks always use full input |
-| `risk_classification` | `limited` | EU AI Act tier: `high`, `limited`, or `minimal` |
-| `policy_file` | (empty = platform) | Path to a local manifest YAML the engine loads policies from, set by `kyvvu-claude setup --local`. A registered agent fetches from the platform and this is ignored; switching to the platform clears it |
-| `template_file` | (empty = built-in) | Path to a behavior template YAML that replaces the built-in `claude-code.template.yaml`. Set with `kyvvu-claude set template-file PATH`. The bundled context and capture defaults remain available; an unloadable file fails `setup`/`set` |
-| `serve_idle_exit_seconds` | `3600` | How long the session's `kyvvu-serve` runs without a request before stopping itself (`kyvvu-serve --idle-exit`), for a session that ended without a `SessionEnd`. Set with `kyvvu-claude set serve-idle-exit-seconds N` |
-| `policy_sync_interval_seconds` | `300` | How often the session's serve refreshes the policy set while sessions are active |
-| `flush_threshold` | `100` | Flush logs every N steps (0 = no count-based flush) |
-| `flush_interval_seconds` | `60` | How often pending steps are sent; an ended session's go at once (0 = no interval flush) |
-| `enforcement_history_limit` | `10000` | How many of a task's most recent steps, transcript `step.model` entries included, the session's serve keeps for policy replay. The secret taint lasts this many steps (see [Tainted-path enforcement](#tainted-path-enforcement)); `0` keeps the whole task |
-
-`fail_mode` decides what the hook answers when evaluation cannot happen — a session whose serve is not running, a policy set that could not be loaded: `open` allows the tool call, `closed` denies a `PreToolUse`. Startup, recovery and requests share a deadline of 80% of the installed hook timeout. An exception or deadline expiry uses `fail_mode`: closed denies; open shows a system message and defers to the agent's normal permission checks. The answer names the applied mode. Template mapping failures always deny, including in open or monitor mode. A `config.json` that cannot be read or validated denies every `PreToolUse` ("configuration cannot be read or validated") whatever `enforce` and `fail_mode` say, until the file is fixed or `kyvvu-claude setup` is run again.
-
-One setting is not in `config.json` but read from the environment Claude Code runs its hooks in:
-
-| Variable | Default | Description |
-|---|---|---|
-| `KV_POLICY_CACHE_MAX_AGE_SECONDS` | `86400` | `policy_cache_max_age_seconds`: how long a cached policy answer counts as current. Past it, a set that could not be refreshed is reported as stale, and a cached "no policies configured" stops being honoured as an allow in enforce mode |
-
-#### CLI reference
-
-Every `kyvvu-claude` command and its options are in the [Claude CLI and hooks reference](https://docs.kyvvu.com/reference/generated/claude/).
-
-#### Tainted-path enforcement
-
-A secret read taints the task. After it, network commands, web requests and MCP writes are denied; reads, edits and local commands stay allowed. Use `/clear` in Claude Code to start a new session and reset the taint.
-
-The taint lasts for the last `enforcement_history_limit` steps of the task (default 10,000), not for the whole session: the tainted-path policies look back over the steps the session's serve keeps for policy replay, which drops the oldest first whatever they are, and transcript `step.model` entries count toward the limit. A secret read outside that window does not taint the session, and a network command after it is allowed. Raise `enforcement_history_limit` in `config.json` to widen the window, or set it to `0` to keep the whole task.
-
-##### What this does not prevent
-
-For Bash calls, kyvvu-claude uses regular expressions over the command text to infer secret-file reads and write targets. This is a best-effort signal, not a shell security boundary. A `python -c` or here-doc program can write outside the project without a detected target. Writes hidden behind `bash -c`, `eval`, `xargs`, or base64-decoded commands can do the same. Secret reads through a variable, split quotes such as `cat .en''v`, command substitution such as `env $(cat .en''v)`, or backticks can escape classification. The reverse also happens: `echo "value > /etc/hosts"` only prints text, but the `>` inside quotes is treated as a redirect and can trigger a false block.
-
-Use OS controls alongside the hook: a read-only bind mount over protected paths, a restricted `PATH`, network egress controls, and an agent user that cannot read secret files. We intentionally do not add a shell parser because syntactic parsing still cannot resolve `eval`, variables, or decoded commands at runtime.
-
-#### Enforcement
-
-##### Check for other hooks first
-
-Before relying on enforcement, remove applicable foreign `PreToolUse` and `PermissionRequest` hooks. Kyvvu denies the call as unverifiable when another handler can change its input or answer its permission request, or settings cannot be inspected. Nonmatching handlers do not prevent enforcement. Only the current installed Kyvvu executable is trusted; use `kyvvu-claude setup --repair` to repair stale paths. Monitor mode observes only.
-
-The check covers user, project, repository-root and main-checkout settings, file-based managed settings and drop-ins, enabled applicable plugins and registered marketplaces, and skill/subagent frontmatter. Session `--settings`, unregistered `--plugin-dir`, server/MDM/registry managed settings, injected hooks and mods absent from discoverable files are unsupported enforcement sources. Configuration must remain trusted and stable; concurrent writers cannot be prevented. Full matcher and plugin inspection details appear under [Decisions that cannot be enforced](#decisions-that-cannot-be-enforced-and-fallback-behaviour).
-
-When a policy denies a tool call:
-
-1. kyvvu-claude returns `permissionDecision: "deny"` to Claude Code
-
-2. Claude Code shows the block reason to the user and the model
-
-3. The blocked step is recorded in the audit trail with `output.status = "blocked"`
-
-4. An incident is sent to the incident sink (the Kyvvu API by default)
-
-5. The model continues reasoning, and may try alternative approaches
-
-Tool blocks **deny the specific tool call** but **do not stop the session**. This is consistent with how Claude Code handles permission denials from users. Every `warn` returns `permissionDecision: "ask"`, so Claude Code shows the warning in its permission prompt before running the call. A block caused only by gate requirements also asks; every other block denies.
-
-#### Troubleshooting
-
-##### A session's serve is not running
-
-The session shows a warning at start and the hooks apply `fail_mode`. The serve log under `~/.kyvvu/integrations/claude-code/serve` says why it would not start. Run `kyvvu-claude setup --repair` from the affected project. Repair preserves registration and configuration, repoints existing user and current-project hooks, and is safe to repeat. Run it from each project with its own `.claude/settings.json`.
-
-##### Nothing is being enforced
-
-A session says how many policies are in force, and *why* when the answer is none. The states are distinct, and they need different fixes:
-
-| Session banner / `status` | What happened | Fix |
-|---|---|---|
-| `Policies: N loaded` | N policies are being applied. | — |
-| `Policies: N loaded (cache not refreshed)` | The last fetch failed; the last known set is still being applied. | `kyvvu-claude refresh` when the API is reachable again. |
-| **`UPGRADE REQUIRED`** / `Policies: N loaded (kyvvu-claude too old to refresh them)` | The platform refused this kyvvu-claude as too old to serve (`426 client_upgrade_required`). The N cached policies are still enforced, but they will not be refreshed. | `uv tool upgrade kyvvu-claude` (uv tool install) or `pip install -U kyvvu-claude` (pip/project install), then `kyvvu-claude refresh`. |
-| `No policies are configured for this agent` | The platform answered, and this agent has nothing assigned. | Assign a manifest or create a policy. |
-| **`NOT ENFORCING`** — the last recorded fetch did not succeed | A fetch failed and there was no usable cache. No tool call is being checked. | Check `api_url`, the API key and network reachability, then `kyvvu-claude refresh`. |
-| **`NOT ENFORCING`** — the policy set was REJECTED | The set arrived but a policy in it could not be loaded (unknown `rule_type`, invalid or missing params, a duplicate name, a regex that does not compile). A set loads whole or not at all. | Fix the policy definitions named in the message; `kyvvu-claude status` shows the detail. |
-| **`NOT ENFORCING`** — the platform refused this kyvvu-claude as too old; `Policies: NONE LOADED (kyvvu-claude is too old for this platform)` | The platform refused this version (`426 client_upgrade_required`) and there is no cached set to fall back on. No tool call is being checked. | `uv tool upgrade kyvvu-claude` (uv tool install) or `pip install -U kyvvu-claude` (pip/project install), then `kyvvu-claude refresh`. |
-| **`NOT ENFORCING`** — the cached policy set was served for ANOTHER agent | The cache holds the set the platform served for one agent and the config names another. No tool call is being checked. See [below](#the-policy-set-is-for-another-agent). | `kyvvu-claude setup`; `kyvvu-claude status` shows both ids. |
-| **`NOT ENFORCING`** — the policy cache could not be read | The cache file exists and is corrupt, unreadable or not a policy list. | Delete `~/.kyvvu/integrations/claude-code/policy_cache.json` and start a new session, or `kyvvu-claude refresh`. |
-
-`kyvvu-claude status` prints the same verdict, and the session log records an
-unchecked tool call as `UNCHECKED`, never `ALLOWED`.
-
-In **enforce** mode, every `NOT ENFORCING` row *denies* every tool call rather
-than allowing it unchecked — including a corrupt cache: a
-session that cannot read its policies is in exactly the position of one that
-never had any. `No policies are configured` stays an allow in both modes, so a
-workspace with nothing assigned yet remains usable, and it keeps that
-tolerance across a failed refresh for as long as the recorded answer is within
-`policy_cache_max_age_seconds`.
-
-##### The policy set is for another agent
-
-Every hook evaluates under the `agent_id` in `~/.kyvvu/integrations/claude-code/config.json`, and the platform's agent-specific policies, apply only to the agent they were served for. The policy cache records that agent, and every hook compares it with the configured one. They disagree when the agent was deleted and registered again on the platform, when `kyvvu-claude setup` registered another agent and its policy refresh failed, or when the config was edited by hand or copied from another machine. `status` flags a `MISMATCH` and names both ids. In **enforce** mode every tool call is denied until it is fixed; in monitor mode tool calls run and are logged `UNCHECKED`. To recover, run `kyvvu-claude setup`: it registers this machine's agent again, saves the id the platform returns, and fetches that agent's policies.
-
-##### Hooks not firing
-
-`kyvvu-claude status` and `kyvvu doctor` check `~/.claude/settings.json` and name every hook event that is missing, including one whose command names a missing `kyvvu-claude-hook` script (a moved or rebuilt environment). If any are, run `kyvvu-claude hooks install`, which writes the path of the script the installer actually placed, wherever the installer put it: a virtualenv, `~/.local/bin` for a user install, or a `uv tool` environment. Hooks installed with `--project` are in `.claude/settings.json` of that project, which `status` reads only for the current directory.
-
-##### Agent not appearing in dashboard
-
-kyvvu-claude caches its registration in `~/.kyvvu/registrations/<agent-key>.json` and skips the API call while nothing in the registration has changed. Clear it and run setup again:
-
-<!-- sample: claude-cli/recover -->
-```bash
-rm -f ~/.kyvvu/registrations/claude-code-laptop-ada.json
-kyvvu-claude setup
-```
-<!-- /sample -->
-
-`rm -rf ~/.kyvvu/integrations/claude-code` also works, but deletes the configuration, the policy cache and the session state along with it.
-
-##### LLM calls missing from trace
-
-LLM calls are captured from Claude Code's session transcript. In very short sessions (under ~10 seconds), the transcript may not be flushed to disk before the hook reads it. This is a known limitation.
-
-The integration stores its API URL and key in `~/.kyvvu/integrations/claude-code/config.json`. Setup reuses those settings unless flags or environment variables override them. It never reads the CLI login at `~/.kyvvu/config.toml`.
-
-To also use `kyvvu claude setup` and plugin diagnostics, install both in one environment, for example `uv tool install --with kyvvu-claude kyvvu-cli`.
+<!-- BEGIN GENERATED COVERAGE -->
+
+| Event | AAG mapping or reason ignored | Capture |
+| --- | --- | --- |
+| PreToolUse | `bash_write_secret` → step.exec; `bash_write` → step.exec; `bash_secret` → step.exec; `bash` → step.exec; `skill` → step.exec; `read_secret` → step.resource GET; `read` → step.resource GET; `glob_secret` → step.resource GET; `glob` → step.resource GET; `grep_secret` → step.resource GET; `grep` → step.resource GET; `write_secret` → step.resource POST; `write` → step.resource POST; `edit_secret` → step.resource PATCH; `edit` → step.resource PATCH; `notebook_edit` → step.resource PATCH; `web_fetch` → step.resource GET; `web_search` → step.resource GET; `agent` → step.self POST; `send_message` → step.message POST; `tool_search` → step.self GET; `ask_user_question` → step.gate; `task_create` → step.self POST; `task_get` → step.self GET; `task_list` → step.self GET; `task_output` → step.self GET; `task_stop` → step.self POST; `task_update` → step.self PATCH; `enter_plan_mode` → step.self POST; `exit_plan_mode` → step.self POST; `enter_worktree` → step.self POST; `exit_worktree` → step.self POST; `cron_create` → step.self POST; `cron_delete` → step.self DELETE; `cron_list` → step.self GET; `list_mcp_resources` → step.resource GET; `read_mcp_resource` → step.resource GET; `mcp_dynamic` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
+| SessionStart | `task_boundary` → {{ kind }} | Captured |
+| Setup | Ignored: The installed hooks do not subscribe to Setup; it produces no governed action. | The installed hooks do not subscribe to Setup; it produces no governed action. |
+| InstructionsLoaded | Ignored: The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action. | The installed hooks do not subscribe to InstructionsLoaded; it produces no governed action. |
+| UserPromptSubmit | Ignored: The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action. | The installed hooks do not subscribe to UserPromptSubmit; it produces no governed action. |
+| UserPromptExpansion | Ignored: The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action. | The installed hooks do not subscribe to UserPromptExpansion; it produces no governed action. |
+| PreSkillShellCommand | Ignored: The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action. | The installed hooks do not subscribe to PreSkillShellCommand; it produces no governed action. |
+| MessageDisplay | Ignored: The installed hooks do not subscribe to MessageDisplay; it produces no governed action. | The installed hooks do not subscribe to MessageDisplay; it produces no governed action. |
+| PermissionRequest | Ignored: The installed hooks do not subscribe to PermissionRequest; it produces no governed action. | The installed hooks do not subscribe to PermissionRequest; it produces no governed action. |
+| PostToolUse | Ignored: Settles the pending PreToolUse action with its result; it creates no separate template context. | Settles the pending PreToolUse action with its result; it creates no separate template context. |
+| PostToolUseFailure | Ignored: Settles the pending PreToolUse action with its failure; it creates no separate template context. | Settles the pending PreToolUse action with its failure; it creates no separate template context. |
+| PostToolBatch | Ignored: The installed hooks do not subscribe to PostToolBatch; it produces no governed action. | The installed hooks do not subscribe to PostToolBatch; it produces no governed action. |
+| PermissionDenied | Ignored: The installed hooks do not subscribe to PermissionDenied; it produces no governed action. | The installed hooks do not subscribe to PermissionDenied; it produces no governed action. |
+| Notification | Ignored: The installed hooks do not subscribe to Notification; it produces no governed action. | The installed hooks do not subscribe to Notification; it produces no governed action. |
+| SubagentStart | Ignored: Links the child to its parent spawn; it creates no separate template action. | Links the child to its parent spawn; it creates no separate template action. |
+| SubagentStop | Ignored: Records session diagnostics only; it creates no separate template action. | Records session diagnostics only; it creates no separate template action. |
+| TaskCreated | Ignored: The installed hooks do not subscribe to TaskCreated; it produces no governed action. | The installed hooks do not subscribe to TaskCreated; it produces no governed action. |
+| TaskCompleted | Ignored: The installed hooks do not subscribe to TaskCompleted; it produces no governed action. | The installed hooks do not subscribe to TaskCompleted; it produces no governed action. |
+| Stop | Ignored: The installed hooks do not subscribe to Stop; SessionEnd closes the task. | The installed hooks do not subscribe to Stop; SessionEnd closes the task. |
+| StopFailure | Ignored: The installed hooks do not subscribe to StopFailure; it produces no governed action. | The installed hooks do not subscribe to StopFailure; it produces no governed action. |
+| TeammateIdle | Ignored: The installed hooks do not subscribe to TeammateIdle; it produces no governed action. | The installed hooks do not subscribe to TeammateIdle; it produces no governed action. |
+| ConfigChange | Ignored: The installed hooks do not subscribe to ConfigChange; it produces no governed action. | The installed hooks do not subscribe to ConfigChange; it produces no governed action. |
+| CwdChanged | Ignored: The installed hooks do not subscribe to CwdChanged; it produces no governed action. | The installed hooks do not subscribe to CwdChanged; it produces no governed action. |
+| DirectoryAdded | Ignored: The installed hooks do not subscribe to DirectoryAdded; it produces no governed action. | The installed hooks do not subscribe to DirectoryAdded; it produces no governed action. |
+| FileChanged | Ignored: The installed hooks do not subscribe to FileChanged; it produces no governed action. | The installed hooks do not subscribe to FileChanged; it produces no governed action. |
+| WorktreeCreate | Ignored: The installed hooks do not subscribe to WorktreeCreate; it produces no governed action. | The installed hooks do not subscribe to WorktreeCreate; it produces no governed action. |
+| WorktreeRemove | Ignored: The installed hooks do not subscribe to WorktreeRemove; it produces no governed action. | The installed hooks do not subscribe to WorktreeRemove; it produces no governed action. |
+| PreCompact | Ignored: The installed hooks do not subscribe to PreCompact; it produces no governed action. | The installed hooks do not subscribe to PreCompact; it produces no governed action. |
+| PostCompact | Ignored: The installed hooks do not subscribe to PostCompact; it produces no governed action. | The installed hooks do not subscribe to PostCompact; it produces no governed action. |
+| PreModelSwitch | Ignored: The installed hooks do not subscribe to PreModelSwitch; it produces no governed action. | The installed hooks do not subscribe to PreModelSwitch; it produces no governed action. |
+| PostModelSwitch | Ignored: The installed hooks do not subscribe to PostModelSwitch; it produces no governed action. | The installed hooks do not subscribe to PostModelSwitch; it produces no governed action. |
+| SessionEnd | `task_boundary` → {{ kind }} | Captured |
+| Elicitation | Ignored: The installed hooks do not subscribe to Elicitation; it produces no governed action. | The installed hooks do not subscribe to Elicitation; it produces no governed action. |
+| ElicitationResult | Ignored: The installed hooks do not subscribe to ElicitationResult; it produces no governed action. | The installed hooks do not subscribe to ElicitationResult; it produces no governed action. |
+| transcript/llm_call | `llm_call` → step.model | Captured |
+| native_gate | `native_gate` → step.gate | Captured |
+| input_denial | `input_denial` → step.unknown | Captured |
+
+Catalogue sources:
+- [Claude Code hooks reference snapshot 2026-12-01; tool rules use PreToolUse payloads](https://code.claude.com/docs/en/hooks)
+
+<!-- END GENERATED COVERAGE -->
 
 ## Version support
-
-- claude-code: `>=2.0`.
-
-These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
-
-#### Compatibility
 
 kyvvu-claude governs Claude Code on macOS and Linux. It works with every Claude Code surface that reads `~/.claude/settings.json`:
 
@@ -447,13 +425,15 @@ The default template never emits resource DELETE or credential POST/PATCH/DELETE
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
+See the generated table above for individual events and reasons, and [LangChain capture conventions](https://docs.kyvvu.com/integrations/langchain/#captured-but-ignored-events-and-reasons).
 
 ### Operations with no event
 
 Model internals and actions that do not trigger installed hooks cannot be inspected. Tool inputs are intent; they cannot prove every operation a shell command actually performs.
 
-### Decisions that cannot be enforced and fallback behaviour
+### Decisions that cannot be enforced and fallback behavior
+
+Input above the engine's payload limit is denied before the action runs.
 
 Allow continues; warn asks because Claude Code cannot show the warning without stopping. A blocked call is offered `ask` only when a human passing gate could satisfy every violated policy, `permission_mode` is `default`, and no applicable foreign `PermissionRequest` hook is detected (user, project, repository-root and main-checkout local settings, file-based managed settings and drop-ins, enabled/applicable plugin hooks and skill/subagent frontmatter); otherwise it is denied. What the human answers in Claude Code is not recorded as a Kyvvu gate: an execution after `ask` is recorded with its result and an `agent_native_unverified` annotation without a decision, so later `step_requires_gate` policies still block. Other blocks deny. Hook work (startup, recovery, request) shares one deadline of 80% of the installed hook timeout; expiry returns the `fail_mode` answer and names the applied mode. Closed mode denies; open mode shows a system message and defers to the agent's normal permission checks. Template mapping failures always deny the action, including in open or monitor mode. Post-action hooks cannot undo completed effects.
 
@@ -497,8 +477,6 @@ without `output.decision`; they cannot satisfy a human gate, including
 
 A hard policy denial is retained by the session sidecar: even if Claude
 recovers and finishes its response, session closure records `task.error`.
-
-Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
 
 Hook matchers follow [Claude Code's documented matcher contract](https://code.claude.com/docs/en/hooks#matcher-patterns):
 plain tool names and comma/pipe lists match exactly with optional surrounding whitespace;

@@ -12,4 +12,4 @@ A custom aggregator may apply a different severity effect.
 
 ## Further reading
 
-See [the integration guide](guide.md) and [the documentation](https://docs.kyvvu.com).
+See [the integration guide](index.md) and [the documentation](https://docs.kyvvu.com).

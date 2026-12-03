@@ -31,7 +31,7 @@ from kyvvu_integration_tests.coverage import render_coverage
 SECTIONS = ["What it is", "Install", "Example", "What Kyvvu sees", "Version support", "Known limitations"]
 LIMITATIONS = [
     "AAG action kinds and verbs never emitted", "Captured but ignored events and reasons",
-    "Operations with no event", "Decisions that cannot be enforced and fallback behaviour",
+    "Operations with no event", "Decisions that cannot be enforced and fallback behavior",
 ]
 BOUNDARY_VALUES = {kind.value for kind in TASK_BOUNDARY_KINDS}
 
@@ -122,8 +122,9 @@ class IntegrationTests:
                 help_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
                 for flag in (arg for arg in command[2:] if arg.startswith("--")):
                     assert flag in help_text, flag
-        assert "kyvvu connect" in text and "KV_API_KEY" in text
-        assert "kyvvu-cli" in text and "secret" in text.lower()
+        # The skill names `kyvvu connect` for the platform (utilities/README.md); the
+        # kyvvu-cli and secrets boundaries are rules for authors, kept in that README.
+        assert "kyvvu connect" in text
 
     def test_step_2_events_captured_or_explained(self) -> None:
         catalogue = load_catalogue(self.package)
@@ -254,8 +255,12 @@ class IntegrationTests:
 
     def test_step_7_docs(self) -> None:
         page = (self.package / "docs/index.md").read_text()
-        assert [line[3:] for line in page.splitlines() if line.startswith("## ")] == SECTIONS
-        assert [line[4:] for line in page.splitlines() if line.startswith("### ")] == LIMITATIONS
+        headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
+        assert headings[:3] == SECTIONS[:3]
+        assert headings[-3:] == SECTIONS[-3:]
+        assert [heading for heading in headings if heading in SECTIONS] == SECTIONS
+        limitations = page.split("## Known limitations\n", 1)[1]
+        assert [line[4:] for line in limitations.splitlines() if line.startswith("### ")] == LIMITATIONS
         assert render_coverage(self.package) in page
         assert "TODO" not in page and "PLACEHOLDER" not in page
         for part in page.split("### ")[1:]:

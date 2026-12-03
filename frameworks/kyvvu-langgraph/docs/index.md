@@ -6,81 +6,54 @@ Status: **verified** ([suite results](../../../STATUS.md)).
 
 ## What it is
 
-Connects LangGraph graph callbacks to Kyvvu, extending the LangChain handler with node metadata, thread identifiers and interrupt capture. Import KyvvuLangGraphHandler from kyvvu_langgraph.
+`kyvvu-langgraph` governs LangGraph tool and model callbacks. Its
+`KyvvuLangGraphHandler` extends the LangChain handler with graph node metadata,
+checkpointer thread identifiers and interrupt recording.
 
 ## Install
 
-```bash
-pip install kyvvu-langgraph
-```
+Run `pip install kyvvu-langgraph`.
 
-Without an API key, Kyvvu runs locally. For platform registration, construct `Kyvvu(api_key=..., framework="langgraph")` and call `register_agent(name=...)`. The API key is the only credential. The URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden with `agent_key=`. Registration uses PlatformClient.register_agent with `metadata.integration` and assigns no manifest. Register before executing framework callbacks.
+Import the handler from its own package:
 
-## Example
-
-From this integration's source directory after installing its test extras:
-
-```bash
-python examples/offline.py
-```
-
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `write_record` before its body runs. Only the allowed operation appears in the returned execution list.
-
-This complete offline example passes the handler via `config` and governs a declared echo tool:
-
-<!-- sample: langchain/graph -->
+<!-- sample: langchain/langgraph -->
 ```python
-from typing import TypedDict
-
-from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
-from langgraph.graph import END, START, StateGraph
-
-from kyvvu import Kyvvu
-from importlib.resources import files
-from kyvvu_engine import load_manifest_policies
 from kyvvu_langgraph import KyvvuLangGraphHandler
 
-
-class State(TypedDict):
-    message: str
-
-
-@tool
-def echo(message: str) -> str:
-    """Return the input for this offline example."""
-    return f"Received {message}"
-
-
-def respond(state: State, config: RunnableConfig) -> State:
-    return {"message": echo.invoke(state["message"], config=config)}
-
-
-graph = StateGraph(State)
-graph.add_node("respond", respond)
-graph.add_edge(START, "respond")
-graph.add_edge("respond", END)
-app = graph.compile()
-
-kv = Kyvvu(
-    api_key="", agent_id="echo-graph", framework="langgraph",
-    policies=load_manifest_policies(str(files("kyvvu_langgraph") / "manifests" / "example.yaml")),
-    declared_tools=["echo"],
-    read_only_tools=["echo"],
-    log_location="none",
-)
-input_data = {"message": "Hello"}
 handler = KyvvuLangGraphHandler(kv)
-try:
-    result = app.invoke(input_data, config={"callbacks": [handler]})
-    assert result["message"] == "Received Hello"
-    print(result["message"])
-finally:
-    kv.runner.stop()
+result = app.invoke(input_data, config={"callbacks": [handler]})
 ```
 <!-- /sample -->
 
+Pass the handler to the compiled graph through `config["callbacks"]`. The handler
+opens and closes the task; do not wrap it in an explicit `kv.start_task()`.
+See [LangChain](https://docs.kyvvu.com/integrations/langchain/) for shared tool declarations, template overrides
+and callback behavior.
+
+## Example
+
+The package includes an offline example at `frameworks/kyvvu-langgraph/examples/offline.py`.
+From a repository checkout:
+
+Run `uv run --all-extras --directory frameworks/kyvvu-langgraph python examples/offline.py`.
+
+It runs a real `StateGraph`, loads `kyvvu_langgraph/manifests/example.yaml`
+from the installed package, allows a local read, and blocks a write before the
+tool body executes. No account, model key or network is needed.
+
+Expected output: `ALLOWED: read_record`, then
+`BLOCKED: write_record (body did not run)`.
+
 ## What Kyvvu sees
+
+Each action has a `kind` field such as `step.model`, `step.resource`,
+`step.message` or `step.gate`. Model calls, tool calls, retriever calls and custom events use the bundled
+`langgraph` behavior template. The trace is flat; graph transitions add no
+pseudo-steps. Steps carry `properties.langgraph.node_name` when the framework
+provides it. Root `task.start` markers include checkpointer `thread_id` and
+`checkpoint_ns` when provided. `GraphInterrupt` creates a pending `step.gate`
+without an `output.decision`. The engine records its unanswered intent as
+`output.status == "abandoned"` when the task closes.
 
 The behavioral trace stays flat — there are no node-transition pseudo-steps. The shared `KyvvuLangChainHandler` can also receive graph callbacks; use `KyvvuLangGraphHandler` for graph metadata and interrupt recording.
 
@@ -134,9 +107,8 @@ Catalogue sources:
 
 ## Version support
 
-- langgraph: `>=1.0,<2`.
-
-These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
+Requires Python 3.11 or newer and LangGraph `>=1.0,<2`. The package depends on
+`kyvvu-langchain>=2.0.0,<3.0.0` and `kyvvu-engine>=2.0.0,<3.0.0`.
 
 ## Known limitations
 
@@ -146,83 +118,45 @@ The default template never emits step.exec, step.credential or step.self. Ordina
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
+- Internal chain callbacks collapse into the root task. `on_agent_finish` is
+  ignored because root `on_chain_end` owns task closure.
+
+See the generated table above for individual events and reasons, and [LangChain capture conventions](https://docs.kyvvu.com/integrations/langchain/#captured-but-ignored-events-and-reasons).
 
 ### Operations with no event
 
+- Operations performed outside framework callbacks are invisible. Instrument
+  such helpers separately with the [decorator](https://docs.kyvvu.com/integrations/decorator/).
+
+- Graph node functions that make no instrumented callback create no action;
+  policies on such work cannot fire.
+
 Internal graph state transitions and operations inside nodes that emit no callback are invisible. Stream modes are not subscribed to by this integration.
 
-### Decisions that cannot be enforced and fallback behaviour
+### Decisions that cannot be enforced and fallback behavior
+
+- A block raises `KyvvuBlockedError` before the call. A warn continues and emits
+  a Python warning. LangGraph owns approval and resumption; an interrupt records
+  a pending gate without a decision. Its unanswered intent is abandoned when
+  the root task closes normally. Resuming creates a new task,
+  related only by the shared thread identifier. Concurrent sibling calls have
+  no guaranteed order; the handler does not serialize the graph dispatcher.
+
+Input above the engine's payload limit is denied before the action runs.
 
 Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
 
-For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The host interrupts first.
-Import `approval_answer` from `kyvvu_langchain` (also exported by
-`kyvvu_langgraph`), then resume with
-`Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
-from `langgraph.types`; pass `False` to deny. For multiple pending interrupts,
-resume by ID: `Command(resume={item.id: approval_answer(item.value, True)})`.
-The helper returns `{"kyvvu_approval": <request token>, "approved": bool}`.
-Only an answer echoing the current request token records a completed human gate.
-Bare booleans, mismatched tokens and non-boolean decisions raise `ValueError`
-before authorisation. An answer to an unrelated native interrupt is refused.
+See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for checkpointed approval and the interrupt value.
 
-The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
-SHA-256 token), the gate name, human-readable question, and optional call
-fingerprint. The token binds the name, question and fingerprint. Changing any
-of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. A checkpoint with a bare boolean answer requires a new task. Approval uses only public
-`interrupt()` values and answers, with no checkpoint reads; async execution,
-`durability="exit"` and delayed checkpoint savers are supported.
-
-When the intended call is known, pass JSON-compatible tool identity and arguments:
-`handler.approval("Perform this operation?", requested_call={"name": "operation", "args": {"value": "local"}})`.
-The fingerprint uses SHA-256 over canonical JSON with sorted object keys;
-non-JSON values and non-finite numbers are refused. Without `requested_call`,
-only the name and question are bound. The application must pass the described
-arguments to the protected call; the handler cannot infer a future call.
+See [LangChain approval call binding](https://docs.kyvvu.com/integrations/langchain/#human-approval) for requested-call fingerprints.
 
 A denied gate cannot satisfy a policy that requires
 approval, so the protected tool raises before its body runs.
 
-For per-call approval, set `bind: action` in the `step_requires_gate`
-policy parameters with `gate_kind: human` and the protected `target_kinds`.
-A governed call uses the model's tool-call ID when present, otherwise the
-LangChain run ID. Child runnables share approval occurrence counters within
-their node execution, including when a parent invokes the same child again.
-Every governed call has a non-empty `properties.call_id`; its passed human gate
-records the same value in `properties.approves`. The engine checks that equality,
-so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
-subgraphs and asynchronous tasks may interleave without borrowing approval.
-Request a fresh approval for each call. LangGraph checkpoints a unique request
-occurrence, so identical questions in different branches accept different answers.
+See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for per-call approval.
 
-LangGraph checkpoints approval answers, so resumption also works with a fresh
-handler. Resuming a node replays its code from the beginning, including calls
-before later interrupts. Each re-executed call runs and records a new step with
-one completed gate immediately before it; the handler does not deduplicate
-side effects or trace records across invocations. Keep approval and call order
-stable during resumption because LangGraph matches answers by interrupt order.
-Replay re-runs earlier calls with whatever arguments the current application
-code passes. An already-approved call can therefore run with changed arguments
-if application code changes between invocations without changing its approval
-request identity. Binding approvals to the actual arguments of these earlier
-replayed calls is not enforced. Deploy code changes only between tasks.
-Put each approval and its protected operation together in a separate
-checkpointed node or LangGraph task to avoid replaying that pair.
+See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for checkpoint resumption and replay.
 
-If a host recovery path such as `with_fallbacks` catches a hard block, the
-handler retains it. When the root run completes, the handler records `task.error`
-and raises the original `KyvvuBlockedError` from the root completion callback,
-so a normal `invoke()` raises even if an inner fallback produced a result.
-`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
-they reset when a new root task starts. Recovery outside the root invocation can
-still catch that exception; callers must treat the retained block as failure.
-The blocked action's body never runs. LangGraph's
-`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
-`ToolMessage`; the root completion still records `task.error` and raises.
+See [LangChain recovery after a hard block](https://docs.kyvvu.com/integrations/langchain/#recovery-after-a-hard-block).
 
-Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
-
-Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.
+See [LangChain final input enforcement](https://docs.kyvvu.com/integrations/langchain/#final-input-enforcement).

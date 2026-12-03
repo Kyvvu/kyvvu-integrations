@@ -164,7 +164,9 @@ Model wrappers that supply cached or batch results without delegating to the
 guarded model produce no provider dispatch action. Deferred resumption starts a
 new task; Kyvvu path history is not restored from model message history.
 
-### Decisions that cannot be enforced and fallback behaviour
+### Decisions that cannot be enforced and fallback behavior
+
+Input above the engine's payload limit is denied before the action runs.
 
 Ordinary denials propagate `KyvvuBlockedError`; blocked bodies do not run.
 Final dispatch binds the tool name, definition name, call ID and final arguments.
@@ -231,5 +233,3 @@ Kyvvu, or performs side effects inside hooks is outside this boundary.
 Output functions and validators are also outside it. Hosted providers, live
 MCP transport and arbitrary interception code are not verified by local tests.
 Durable/realtime execution and cross-process resumption are unsupported.
-
-Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
