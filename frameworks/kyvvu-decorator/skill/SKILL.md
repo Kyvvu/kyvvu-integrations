@@ -1,7 +1,6 @@
 ---
 name: decorator
-description: Add Kyvvu policy enforcement to Python decorators projects; prove a local
-  block before connecting to the platform.
+description: "Add Kyvvu to a plain-Python agent with the `@kv.step` decorator, so every decorated action is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a Python agent that has its own tool functions with Kyvvu."
 kind: framework
 framework: Python decorators
 recognition:
@@ -16,7 +15,9 @@ recognition:
   - def tool
 ---
 
-# Add Kyvvu to Python decorators
+# Add Kyvvu to a Python agent with the decorator
+
+Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For plain Python, you wrap each action in the `@kv.step` decorator from the `kyvvu` client. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does.
 
 ## Recognise the project
 
@@ -24,32 +25,31 @@ Use for Python functions that perform tool actions, including projects with no a
 framework. Look for callable tools and side-effect boundaries; existing Kyvvu projects
 import `Kyvvu` from `kyvvu`.
 
-## Install
+## 1. Install
 
-Install the PyPI release package in the project environment. The version below is the
-release version; until publication it may not be available on PyPI.
+Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
 uv pip install kyvvu==2.0.0
 ```
 
-## Make the first local step block
+## 2. Connect
 
-Create one `Kyvvu` client, decorate each governed function with `client.step`, and
-bracket a workflow with `start_task()` and `end_task()`. Keep the actual operation
-inside the decorated body. The decorator is distributed as `kyvvu`, not `kyvvu-
-decorator`.
+Create the `Kyvvu` client, then decorate each action the agent takes. Declare the action kind, and a verb for resource calls, so a policy can match it.
 
-This complete local probe shows the integration points using the packaged example
-manifest. Save it as a Python file and run it in the installed environment. It needs no
-model account or API key.
+Create the client with an `agent_id` and the names of the tools it may call. The explicit empty API key and packaged manifest in the probe select a local run with no account or network.
+
+Open a task around the run with `kv.start_task()` and `kv.end_task()`; each decorated call in it becomes a step the engine checks before the body runs. The decorator reads the call arguments, so a policy can act on them.
+
+Do not decorate a tool that a framework handler already records (it would record the call twice and raises `KyvvuConfigError`); decorate a helper the tool calls instead. Never put an API key in source code, prompts, traces or committed files. Use environment variables, an `.env.example` with the variable names, and a private `.env`.
+
+Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
 
 ```python
 """Allow a declared read, then block an undeclared tool before its body runs."""
 from importlib.resources import files
 
 from kyvvu import Kyvvu, KyvvuBlockedError
-
 
 def run() -> list[str]:
     executed: list[str] = []
@@ -86,10 +86,30 @@ def run() -> list[str]:
         client.runner.stop()
     return executed
 
-
 if __name__ == "__main__":
     run()
 ```
+
+## 3. Properties
+
+A policy often depends on what an action does. If an action reads personal data, record it, so a policy can act on it, by passing `properties={"data": {"classification": "personal"}}` to its `step.resource` GET decorator.
+
+The decorator's arguments supply the action annotation. The bundled `decorator` behavior template maps those annotations and task boundaries. A custom template replaces it and must cover `task.start`, `task.end`, `task.error` and `task.idle`.
+
+## 4. Show a blocked step
+
+Create one `Kyvvu` client, decorate each governed function with `client.step`, and
+bracket a workflow with `start_task()` and `end_task()`. Keep the actual operation
+inside the decorated body. The decorator is distributed as `kyvvu`, not `kyvvu-
+decorator`.
+
+With the example manifest, an ungated `step.exec` is blocked. Declare `run_script` in `declared_tools`, decorate it with `ActionKind.step_exec`, and call it with no preceding `step.gate`: the engine returns block and the decorator raises `KyvvuBlockedError` instead of running the function. A gate-only refusal can be resolved by a passing gate and retry. A hard denial is retained and closes the task as `task.error`.
+
+## 5. Check
+
+With the optional platform CLI installed in the same environment, run `kyvvu doctor`. The offline probe and package tests below work with the integration alone.
+
+Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.
 
 ## Run the example and tests
 
@@ -119,6 +139,15 @@ Re-run a controlled allowed and blocked step against the assigned policies.
 
 ## Boundaries
 
+For per-call human approval, use `step_requires_gate` with `gate_kind: human` and `bind: action`. Record the protected call's non-empty `properties.call_id` on the passed gate as `properties.approves`. The engine requires equality, so another call cannot borrow that approval. A declared call ID is single-use within a task; calls without one receive a unique ID.
+
+| Field | Meaning |
+| --- | --- |
+| Policy `bind: action` | Requires approval of this call. |
+| Action `properties.call_id` | Identifies the protected invocation. |
+| Gate `properties.approves` | Names the call this human gate approves. |
+| Gate `output.decision` | Must be `pass`; a denied gate does not authorize the call. |
+
 Never add a dependency on or import `kyvvu-cli` inside this integration, including its
 tests. The host CLI is optional operator tooling; integrations use the engine and expose
 plain diagnostic data. Never put secrets in source code, manifests, example output or
@@ -142,3 +171,5 @@ function body, so it checks the transformed arguments. For example,
 `@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known
 Pydantic validation wrapper in the opposite order. After a caught hard block,
 `kv.end_task()` records `task.error` and raises the retained denial.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.

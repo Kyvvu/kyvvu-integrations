@@ -20,29 +20,6 @@ kyvvu-crewai's range (`crewai>=1.15.21,<2`; the workspace lock records the teste
 one environment; they do not conflict. It needs **Python 3.11 to 3.13**,
 because CrewAI does not support Python 3.14 yet.
 
-### `mcp` and CVE-2026-59951
-
-CrewAI 1.15.29 and later require `mcp>=1.30.0,<2`, and the tested lock uses
-CrewAI 1.15.32 with `mcp` 1.30.0, which carries the 1.x fix for
-[CVE-2026-59951 (GHSA-84m7-p3x7-pcfv)](https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-84m7-p3x7-pcfv).
-The install above therefore needs no override: pip and uv resolve the fixed
-`mcp` from CrewAI's own metadata, and the environment checks clean:
-
-<!-- sample: framework-install/crewai-check -->
-```bash
-pip check
-```
-<!-- /sample -->
-
-which prints `No broken requirements found.`
-
-CrewAI 1.15.21 to 1.15.28, the older end of kyvvu-crewai's range, pin
-`mcp~=1.28.1`, which is affected: in those versions a stateful Streamable HTTP
-server can retain unlimited session state. An environment that already holds
-one of those releases keeps that `mcp` until CrewAI itself is upgraded to
-1.15.29 or later. If you added an `override-dependencies` entry or a
-post-install `mcp` upgrade to work around the old pin, you can remove it.
-
 ## With the platform
 
 Build the crew as usual. This one has one agent with one tool, `search_web`,
@@ -111,16 +88,16 @@ except HookAborted as exc:
 ```
 <!-- /sample -->
 
-**`declared_tools` matters.** Every registered agent gets the
+`declared_tools` matters. In local mode the client uses the
 [example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy
 blocks every tool call whose name is not on that list, and blocks all of them
 when the list is empty. List the name of each tool your crew uses. A tool
 named with spaces or capitals is recorded under CrewAI's sanitized name
 (`"Search Web"` becomes `search_web`), and that is the name to declare. The
 example manifest also wants a `purpose` of at least 30 characters, and warns at
-registration without one.
+registration without one. Registration assigns no manifest: in platform mode, assign the policies you want to this agent in your workspace.
 
-**`owner_id` and `environment`.** The example manifest also asks every agent to name an
+`owner_id` and `environment`. The example manifest also asks every agent to name an
 accountable owner: without `owner_id`, registration reports "Agent must have a
 designated owner" (a `medium` warning, risk 0.50, not a block) and the platform
 opens an incident for it, as
@@ -225,9 +202,11 @@ clears it.
 - **`agent_id` is required** offline; `agent_key` is not. Without platform
   credentials nothing registers, so the example manifest's registration-time policies
   are inert and its step policies still enforce.
+
 - `declared_tools=` can also come from `KV_DECLARED_TOOLS=search_web`, and the
   trace location from `KV_LOG_LOCATION` (a file path keeps it).
   Set `log_location="stdout"` or leave it out to see the trace.
+
 - For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` instead of
   passing `policies=`.
 
@@ -294,6 +273,7 @@ completed `step.gate` in the task of the kickoff that is running:
 - `decision` is `"pass"` or `"deny"`, recorded as `output.decision`.
 - `kind` is `"human"` (a person decided) or `"guardrail"` (code decided),
   recorded as `properties.kind`.
+
 - Any further keyword is recorded as a property of the gate (I-JSON values
   only, because policies read them). The CrewAI task description is added
   under `properties.crewai`.
@@ -391,7 +371,7 @@ No `policy violation` line and no `UserWarning`: the trace reads
 `step.model`, then the `ai_disclosure` gate, then `crew_output`, and both
 Article 50 policies pass on `crew_output`.
 
-**A `deny` decision is a record, not a block.** `listener.gate(...,
+A `deny` decision is a record, not a block. `listener.gate(...,
 decision="deny")` does not raise and does not stop the crew. A denied gate
 does not satisfy the disclosure policy, so `crew_output` still warns (the
 marking policy only asks that some gate sits between the model call and the
@@ -463,7 +443,6 @@ kyvvu_crewai.crewai WARNING CrewAI's event bus cannot stop direct crew.kickoff()
 <!-- /sample -->
 
 Use `listener.kickoff()` whenever a blocked final answer must not reach the caller.
-
 
 ## Event coverage and limitations
 
@@ -569,7 +548,7 @@ The default event template never emits step.exec, step.credential or step.self. 
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. For agent integrations, lifecycle paths outside the tool template are identified separately; this is a current limitation of template coverage.
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
 
 ### Operations with no event
 
@@ -598,3 +577,26 @@ returned answer. Completion-listener exceptions cannot change the direct kickoff
 Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
 
 Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.
+
+## `mcp` and CVE-2026-59951
+
+CrewAI 1.15.29 and later require `mcp>=1.30.0,<2`, and the tested lock uses
+CrewAI 1.15.47 with `mcp` 1.30.0, which carries the 1.x fix for
+[CVE-2026-59951 (GHSA-84m7-p3x7-pcfv)](https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-84m7-p3x7-pcfv).
+The install above therefore needs no override: pip and uv resolve the fixed
+`mcp` from CrewAI's own metadata, and the environment checks clean:
+
+<!-- sample: framework-install/crewai-check -->
+```bash
+pip check
+```
+<!-- /sample -->
+
+which prints `No broken requirements found.`
+
+CrewAI 1.15.21 to 1.15.28, the older end of kyvvu-crewai's range, pin
+`mcp~=1.28.1`, which is affected: in those versions a stateful Streamable HTTP
+server can retain unlimited session state. An environment that already holds
+one of those releases keeps that `mcp` until CrewAI itself is upgraded to
+1.15.29 or later. If you added an `override-dependencies` entry or a
+post-install `mcp` upgrade to work around the old pin, you can remove it.

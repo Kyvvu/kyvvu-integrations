@@ -1,14 +1,9 @@
-# Python Decorator
-
+# Decorator
 <!-- BEGIN GENERATED STATUS -->
 Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
-**What you'll learn:** How to use `@kv.step` to instrument custom Python agents, including task lifecycle, async support, and all available options.
-
----
-
-`kyvvu` is the Python client: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](../../kyvvu-langchain/docs/guide.md), [LangGraph](../../kyvvu-langgraph/docs/guide.md) and [CrewAI](../../kyvvu-crewai/docs/guide.md) integrations build on the same client, so the tasks, options and verdicts described here apply to them too.
+`kyvvu` is the Python client: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](../../kyvvu-langchain/docs/guide.md), [LangGraph](../../kyvvu-langgraph/docs/guide.md) and [CrewAI](../../kyvvu-crewai/docs/guide.md) framework integrations build on the same client, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](../../kyvvu-pydantic-ai/docs/index.md) framework integration uses native toolsets, deferred tool approvals and model wrappers.
 
 ## Basic usage
 
@@ -35,9 +30,11 @@ def read_ticket(ticket_id: str) -> dict:
 ```
 <!-- /sample -->
 
-**`declared_tools` matters.** In local mode the decorator loads its [example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy blocks any `step.resource`, `step.exec` or `step.credential` whose step name is not on that list, and blocks all of them when the list is empty. A decorated step's name is the function's name, so `read_ticket` is declared above; `chat` is a `step.model` and needs no entry. Without the declaration, the first `read_ticket(...)` raises `KyvvuBlockedError: ... Tool calls must be in the declared allowlist`. The example manifest also wants a `purpose` of at least 30 characters, and warns at registration when it is shorter.
+Registration assigns no manifest. Select the agent's policies in your workspace before relying on platform enforcement.
 
-**Steps belong to a task.** A decorated function called outside
+`declared_tools` matters. In local mode the decorator loads its [example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy blocks any `step.resource`, `step.exec` or `step.credential` whose step name is not on that list, and blocks all of them when the list is empty. A decorated step's name is the function's name, so `read_ticket` is declared above; `chat` is a `step.model` and needs no entry. Without the declaration, the first `read_ticket(...)` raises `KyvvuBlockedError: ... Tool calls must be in the declared allowlist`. The example manifest also wants a `purpose` of at least 30 characters, and warns at registration when it is shorter.
+
+Steps belong to a task. A decorated function called outside
 `kv.start_task()` / `kv.end_task()` raises
 `KyvvuConfigError("no active task; call kv.resume_task(task_id) in this context")` — it is not evaluated, and it does not run. `end_task()` is also
 what **flushes**: it queues the task's buffered steps for delivery to the platform
@@ -57,10 +54,15 @@ finally:
 <!-- /sample -->
 
 When `chat("Hello")` is called inside a task:
+
 1. The decorator constructs a `Behavior` with `kind=step.model`, `verb=None`, `step_name="chat"`.
+
 2. It calls `evaluate()` — the engine checks policies against the task history.
+
 3. If allowed, the function executes.
+
 4. The completed step (with output) is recorded into history via `record()`.
+
 5. If blocked, the blocked step is recorded, `KyvvuBlockedError` is raised and the function does not execute. The task stays open.
 
 ## Task lifecycle
@@ -100,7 +102,7 @@ All three lifecycle methods (`start_task`, `end_task`, `error_task`) accept opti
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
-| `kind` | `ActionKind` | required | The atomic behaviour type (`ActionKind.step_model`, `ActionKind.step_resource`, etc.). |
+| `kind` | `ActionKind` | required | The behavior (`ActionKind.step_model`, `ActionKind.step_resource`, etc.). |
 | `verb` | `Verb` | `None` | HTTP-style verb (`Verb.GET`, `Verb.POST`, etc.). |
 | `step_name` | `str` | function name | Human-readable step name. Defaults to the decorated function's `__name__`. |
 | `properties` | `dict` | `{}` | Structured metadata merged into the Behavior's properties. |
@@ -109,6 +111,21 @@ All three lifecycle methods (`start_task`, `end_task`, `error_task`) accept opti
 | `capture_output` | `bool` | `True` | Whether to capture the return value as the Behavior's `output`. |
 
 Decorator steps use the explicit `verb=` argument. The `read_only_tools` and `write_tools` constructor options apply to LangChain, LangGraph and CrewAI tool callbacks, not to decorated steps.
+
+### Input enforcement
+
+Kyvvu guarantees that the callable it directly wraps receives exactly the
+arguments Kyvvu evaluated. Input transformers inside that callable are part of
+the governed body. A declared `call_id` may be used only once per task; reuse
+denies the invocation. Calls without a declared ID receive a unique ID.
+
+When stacking input-transforming decorators, place Kyvvu innermost, next to the
+function body, so it checks the transformed arguments. For example,
+`@validate_call` must appear above `@kv.step(...)`. Kyvvu rejects a known
+Pydantic validation wrapper in the opposite order. After a caught hard block,
+`kv.end_task()` records `task.error` and raises the retained denial.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
 
 ## Properties example
 
@@ -164,7 +181,7 @@ A new request or thread does not inherit the task. Call `kv.resume_task(task_id)
 
 ## Handling blocks
 
-When a policy blocks a step, the engine records the blocked step (`output.status` is `blocked`, with `meta["kyvvu.eval"]`), the decorator raises `KyvvuBlockedError`, and **leaves the task open**. A block never ends a task, on the decorator or on any other surface:
+When a policy blocks a step, the engine records the blocked step (`output.status` is `blocked`, with `meta["kyvvu.eval"]`), the decorator raises `KyvvuBlockedError`, and leaves the task open until the caller closes it. A hard denial remains a task failure even if application code catches it:
 
 <!-- sample: decorator/blocks -->
 ```python
@@ -184,12 +201,17 @@ except KyvvuBlockedError as exc:
 The caller decides what comes next:
 
 - **Give up on the task**: `kv.error_task(task_id)` records `task.error` and closes it, `kv.end_task(task_id)` after a hard denial records `task.error` and raises that denial. `error_task` on a task that is already closed raises.
-- **Get approval and retry in the same task**: record a `step.gate` (a decorated gate, or `kv.add_step(kind="step.gate", ...)`), then call the action again. The blocked attempt stays in the history but is ignored by `step_requires_gate` and `step_requires_predecessor`, and `step_directly_preceded_by` looks past it.
+- Resolve a gate-only refusal and retry in the same task: record a `step.gate` (a decorated gate, or `kv.add_step(kind="step.gate", ...)`), then call the action again. The blocked attempt stays in the history but is ignored by `step_requires_gate` and `step_requires_predecessor`, and `step_directly_preceded_by` looks past it.
 - **Do nothing**: a task nobody closes is evicted by the stale-task sweeper after `KV_TASK_MAX_AGE_SECONDS`.
+
+The decorator retains a hard policy denial even if application code or a
+host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+`kv.end_task()` instead records `task.error` and raises the retained denial.
+A gate-only refusal may still be resolved by approval and a retry.
 
 ## Gates: pass on a normal return
 
-A function decorated with `kind="step.gate"` **passes only when it returns normally**. A normal return records `output.decision = "pass"`; raising `kyvvu.GateDenied` records `"deny"` and propagates to the caller. A function that only prints or returns "denied" records a pass, so deny by raising:
+A function decorated with `kind="step.gate"` passes only when it returns normally. A normal return records `output.decision = "pass"`; raising `kyvvu.GateDenied` records `"deny"` and propagates to the caller. A function that only prints or returns "denied" records a pass, so deny by raising:
 
 <!-- sample: decorator/gate -->
 ```python
@@ -204,13 +226,27 @@ def human_approval(action: str) -> None:
 
 Any other exception also records `output.decision = "deny"` and propagates. `GateDenied` is not a `KyvvuBlockedError`: a block is a policy's verdict on a step, a denial is the gate function's own decision, so `except KyvvuBlockedError` around a governed call does not swallow it. `properties.kind` defaults to `human`; set it to `guardrail` for an automated check. The decorator records the decision even when `capture_output=False`.
 
+For per-call human approval, use `step_requires_gate` with `gate_kind: human` and `bind: action`. Record the protected call's non-empty `properties.call_id` on the passed gate as `properties.approves`. The engine requires equality, so another call cannot borrow that approval. A declared call ID is single-use within a task; calls without one receive a unique ID.
+
+| Field | Meaning |
+| --- | --- |
+| Policy `bind: action` | Requires approval of this call. |
+| Action `properties.call_id` | Identifies the protected invocation. |
+| Gate `properties.approves` | Names the call this human gate approves. |
+| Gate `output.decision` | Must be `pass`; a denied gate does not authorize the call. |
+
 ## Do not decorate a framework tool
 
-When a framework handler (`KyvvuLangChainHandler` and friends) runs a tool, it already records that tool. Decorating the tool function with `@kv.step` would record the call twice, so calling it raises `KyvvuConfigError`. Decorate a helper the tool calls instead, or use `kv.add_step(...)` inside the tool. See [LangChain / LangGraph](../../kyvvu-langchain/docs/guide.md#do-not-decorate-a-tool-the-handler-runs).
+When a framework handler (`KyvvuLangChainHandler` and friends) runs a tool, it already records that tool. Decorating the tool function with `@kv.step` would record the call twice, so calling it raises `KyvvuConfigError`. Decorate a helper the tool calls instead, or use `kv.add_step(...)` inside the tool. See [LangChain](../../kyvvu-langchain/docs/guide.md).
 
 ## How the decorator uses templates
 
+Templates declare `context_keys`, the context root names available to rules. Match dot paths are checked by root; regex selectors need no declaration. An undeclared match key logs one warning per key per load, including its rule ID. Invalid declarations fail loading. Overlays inherit the base declaration and union additional keys, including when prepending rules.
+
+Templates declare `context_keys`, the context root names available to rules. Match dot paths are checked by root; regex selectors need no declaration. An undeclared match key logs one warning per key per load, including its rule ID. Invalid declarations fail loading. Overlays inherit the base declaration and union additional keys, including when prepending rules.
+
 The decorator passes its arguments through the template system before constructing a Behavior. The match context has `kind`, `verb` (when declared), `name` (the function's name) and `kwargs` (the function's arguments by parameter name). The template can:
+
 - Map the function's `name` to additional properties (e.g. "if `name` starts with `db_`, set `target.system = postgres`"), with `name_pattern`.
 - Override `kind` based on naming conventions.
 - Set default properties for all steps of a given type.
@@ -234,17 +270,7 @@ kv.register_agent(
 ```
 <!-- /sample -->
 
-A custom template **replaces** the built-in `decorator` template, and it also governs `start_task()`, `end_task()`, `error_task()` and `idle_task()`, so it must match all four `task.*` types (by `kind`). Start from `kyvvu template show decorator > my_template.yaml` (the `kyvvu` command, from `kyvvu-cli`). The template changes how steps are built, not where the agent's id comes from: `start_task()` still needs `register_agent()` (or `Kyvvu(agent_id=...)`) first, and raises `KyvvuConfigError: no agent_id` without it. `template=None` means no template: `@kv.step` and `kv.add_step` still work, built from their own arguments, but `start_task()` refuses because there is no rule to build a boundary from. See [Writing a Custom Template](https://docs.kyvvu.com/how-to/custom-template).
-
----
-
-## Next steps
-
-- [LangChain / LangGraph](../../kyvvu-langchain/docs/guide.md) — callback-based integration for LangChain agents
-- [CrewAI](../../kyvvu-crewai/docs/guide.md) — event-listener integration for CrewAI crews
-- [Templates](templates.md) — how template matching and deep-merge work
-- [Tasks and History](https://docs.kyvvu.com/concepts/tasks) — task lifecycle and path-dependent evaluation
-
+A custom template **replaces** the built-in `decorator` template, and it also governs `start_task()`, `end_task()`, `error_task()` and `idle_task()`, so it must match all four `task.*` types (by `kind`). Start from `kyvvu template show decorator > my_template.yaml` (the `kyvvu` command, from `kyvvu-cli`). The template changes how steps are built, not where the agent's id comes from: `start_task()` still needs `register_agent()` (or `Kyvvu(agent_id=...)`) first, and raises `KyvvuConfigError: no agent_id` without it. `template=None` means no template: `@kv.step` and `kv.add_step` still work, built from their own arguments, but `start_task()` refuses because there is no rule to build a boundary from. See [Write a template](https://docs.kyvvu.com/how-to/template-authoring/).
 
 ## Event coverage and limitations
 
@@ -276,7 +302,7 @@ All standard kinds and verbs can be declared explicitly; no annotation means no 
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. For agent integrations, lifecycle paths outside the tool template are identified separately; this is a current limitation of template coverage.
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
 
 ### Operations with no event
 

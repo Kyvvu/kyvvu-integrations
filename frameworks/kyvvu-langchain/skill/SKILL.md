@@ -1,7 +1,6 @@
 ---
 name: langchain
-description: Add Kyvvu policy enforcement to LangChain projects; prove a local block
-  before connecting to the platform.
+description: "Add Kyvvu to a LangChain agent with Kyvvu's callback handler, so every tool call is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a LangChain agent with Kyvvu. For a LangGraph agent, use the kyvvu-langgraph skill instead."
 kind: framework
 framework: LangChain
 recognition:
@@ -16,32 +15,38 @@ recognition:
   - callbacks
 ---
 
-# Add Kyvvu to LangChain
+# Add Kyvvu to a LangChain agent
+
+Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For LangChain, Kyvvu is a callback handler that you pass where the agent is invoked. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does. For a LangGraph agent, use the `kyvvu-langgraph` skill instead.
 
 ## Recognise the project
 
 Look for `langchain` or `langchain-core` dependencies, `langchain_core.tools` imports,
 Runnable pipelines and callback configuration.
 
-## Install
+## 1. Install
 
-Install the PyPI release package in the project environment. The version below is the
-release version; until publication it may not be available on PyPI.
+Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
 uv pip install kyvvu-langchain==2.0.0
 ```
 
-## Make the first local step block
+## 2. Connect
 
-Import `KyvvuLangChainHandler` from `kyvvu_langchain`, construct it with a `Kyvvu`
-client and pass it in the invocation callbacks. Forward the received `RunnableConfig` to
-nested tool invocations. Without that propagation, the callback cannot govern the nested
-action.
+Create the `Kyvvu` client, create the handler, and pass the handler wherever the agent is invoked.
 
-This complete local probe shows the integration points using the packaged example
-manifest. Save it as a Python file and run it in the installed environment. It needs no
-model account or API key.
+Create the client with an explicit local `agent_id`, no API key and the packaged example manifest, as in the probe. The first run needs no account and sends nothing to Kyvvu.
+
+Pass the handler at the point where the agent runs through `config={"callbacks": [handler]}`, as in the probe.
+
+The handler opens a task when the run starts and ends it when the run finishes, so one `invoke` is one task. Each tool call and model call in that run becomes a step that the engine checks before it runs.
+
+For a LangGraph graph, use the `kyvvu-langgraph` skill and its `KyvvuLangGraphHandler` instead.
+
+Never put an API key in source code, prompts, traces or committed files. Use environment variables, an `.env.example` with the variable names, and a private `.env`.
+
+Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
 
 ```python
 """Real LangChain tools, no model or network: block an undeclared tool."""
@@ -52,7 +57,6 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu_langchain import KyvvuLangChainHandler
-
 
 def run() -> list[str]:
     executed: list[str] = []
@@ -94,10 +98,53 @@ def run() -> list[str]:
         client.runner.stop()
     return executed
 
-
 if __name__ == "__main__":
     run()
 ```
+
+## 3. Tools
+
+The LangChain template maps each tool call to an AAG step. By default a tool call becomes a `step.resource`; the engine checks it against the policies before LangChain runs the tool. To see the current mapping:
+
+```text
+kyvvu template show langchain
+```
+
+A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_default` in a copy of the bundled template, then pass the complete template to the handler:
+
+```yaml
+# Rule to prepend inside the copied template's rules list
+- id: read_customer
+  match:
+    event: on_tool_start
+    name_pattern: "^read_customer$"
+  behavior:
+    kind: step.resource
+    verb: GET
+    step_name: "{{ name }}"
+    properties:
+      data:
+        classification: personal
+```
+
+Declare classified tools in `read_only_tools` or `write_tools` on the client. Those declarations determine tool verbs and take precedence over the template verb.
+
+See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/custom-template.md) for loading a custom template and for template loading and match fields.
+
+## 4. Show a blocked step
+
+Import `KyvvuLangChainHandler` from `kyvvu_langchain`, construct it with a `Kyvvu`
+client and pass it in the invocation callbacks. Forward the received `RunnableConfig` to
+nested tool invocations. Without that propagation, the callback cannot govern the nested
+action.
+
+With a policy that blocks sending personal data to an outside address, make the agent read a customer and then email the summary out. The engine finds the earlier read in the task history, the policy fails, and the handler raises `KyvvuBlockedError` inside `on_tool_start`. The `send_email` tool never runs. A hard denial is retained; root completion records `task.error` and raises the original block. A gate-only refusal can be resolved by approval and retry. A worked example is in [references/blocked-step.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/blocked-step.md).
+
+## 5. Check
+
+With the optional platform CLI installed in the same environment, run `kyvvu doctor`. The offline probe and package tests below work with the integration alone.
+
+Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.
 
 ## Run the example and tests
 
@@ -153,8 +200,7 @@ The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
 SHA-256 token), the gate name, human-readable question, and optional call
 fingerprint. The token binds the name, question and fingerprint. Changing any
 of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. Old checkpoints
-with boolean answers must also start a new task. Approval uses only public
+new task and obtain a new approval for the changed request. A checkpoint with a bare boolean answer requires a new task. Approval uses only public
 `interrupt()` values and answers, with no checkpoint reads; async execution,
 `durability="exit"` and delayed checkpoint savers are supported.
 
@@ -192,3 +238,7 @@ still catch that exception; callers must treat the retained block as failure.
 The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.

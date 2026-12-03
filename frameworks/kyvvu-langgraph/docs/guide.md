@@ -32,7 +32,7 @@ and callback behavior.
 
 ## Example
 
-The package includes an offline example at `kyvvu-langgraph/examples/offline.py`.
+The package includes an offline example at `frameworks/kyvvu-langgraph/examples/offline.py`.
 From a repository checkout:
 
 Run `uv run --all-extras --directory frameworks/kyvvu-langgraph python examples/offline.py`.
@@ -64,17 +64,19 @@ Requires Python 3.11 or newer and LangGraph `>=1.0,<2`. The package depends on
 
 - Graph node functions that make no instrumented callback create no action;
   policies on such work cannot fire.
+
 - Internal chain callbacks collapse into the root task. `on_agent_finish` is
   ignored because root `on_chain_end` owns task closure.
+
 - Operations performed outside framework callbacks are invisible. Instrument
   such helpers separately with the [decorator](../../kyvvu-decorator/docs/guide.md).
+
 - A block raises `KyvvuBlockedError` before the call. A warn continues and emits
   a Python warning. LangGraph owns approval and resumption; an interrupt records
   a pending gate without a decision. Its unanswered intent is abandoned when
   the root task closes normally. Resuming creates a new task,
   related only by the shared thread identifier. Concurrent sibling calls have
   no guaranteed order; the handler does not serialize the graph dispatcher.
-
 
 ## Event coverage and limitations
 
@@ -125,7 +127,7 @@ The default template never emits step.exec, step.credential or step.self. Ordina
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. For agent integrations, lifecycle paths outside the tool template are identified separately; this is a current limitation of template coverage.
+The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. Lifecycle boundaries use the same behavior template as operation contexts.
 
 ### Operations with no event
 
@@ -134,7 +136,6 @@ Internal graph state transitions and operations inside nodes that emit no callba
 ### Decisions that cannot be enforced and fallback behaviour
 
 Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
-
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
 inside an agent node before its protected operation. The host interrupts first.
@@ -152,8 +153,7 @@ The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
 SHA-256 token), the gate name, human-readable question, and optional call
 fingerprint. The token binds the name, question and fingerprint. Changing any
 of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. Old checkpoints
-with boolean answers must also start a new task. Approval uses only public
+new task and obtain a new approval for the changed request. A checkpoint with a bare boolean answer requires a new task. Approval uses only public
 `interrupt()` values and answers, with no checkpoint reads; async execution,
 `durability="exit"` and delayed checkpoint savers are supported.
 

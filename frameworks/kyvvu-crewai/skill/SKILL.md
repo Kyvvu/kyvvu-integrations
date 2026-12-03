@@ -1,7 +1,6 @@
 ---
 name: crewai
-description: Add Kyvvu policy enforcement to CrewAI projects; prove a local block
-  before connecting to the platform.
+description: "Add Kyvvu to a CrewAI crew with Kyvvu's event listener, so every tool call and model call is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a CrewAI crew with Kyvvu. CrewAI needs Python 3.11 to 3.13."
 kind: framework
 framework: CrewAI
 recognition:
@@ -16,32 +15,32 @@ recognition:
   - crew.kickoff
 ---
 
-# Add Kyvvu to CrewAI
+# Add Kyvvu to a CrewAI crew
+
+Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For CrewAI, Kyvvu is the `KyvvuCrewAIListener`, which uses CrewAI's synchronous before-call hooks and its event bus. The engine runs in the crew's own process. Change only what is needed to connect Kyvvu; do not change what the crew does.
 
 ## Recognise the project
 
 Look for the `crewai` dependency and `Agent`, `Crew`, `Task` or Flow objects. Find the
 entry point that calls the crew kickoff.
 
-## Install
+## 1. Install
 
-Install the PyPI release package in the project environment. The version below is the
-release version; until publication it may not be available on PyPI.
+Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
 uv pip install kyvvu-crewai==2.0.0
 ```
 
-## Make the first local step block
+## 2. Connect
 
-Import `KyvvuCrewAIListener` from `kyvvu_crewai`, construct it with a `Kyvvu` client and
-replace `crew.kickoff()` with `listener.kickoff(crew)`. Keep the listener alive for the
-run. The wrapper propagates policy blocks before tool execution. Use the supported
-CrewAI version range in `integration.yaml`.
+Create the `Kyvvu` client, create the listener, and start the crew through the listener rather than calling `crew.kickoff()` directly. Use the explicit local identity and packaged manifest in the probe for a first run with no account or network. Registration is for platform mode.
 
-This complete local probe shows the integration points using the packaged example
-manifest. Save it as a Python file and run it in the installed environment. It needs no
-model account or API key.
+The listener owns the crew's task and refuses to start inside an active one. A blocked call stops the crew; the engine records the blocked step and the listener closes the task with `task.error`. `listener.is_blocked` is then `True`, and `listener.blocked_exception` holds the original block for callers.
+
+Never put an API key in source code, prompts, traces or committed files. Use environment variables, an `.env.example` with the variable names, and a private `.env`.
+
+Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
 
 ```python
 """Run a real CrewAI crew with a scripted local model and the bundled manifest."""
@@ -63,7 +62,6 @@ from crewai.tools import tool
 from kyvvu import Kyvvu
 from kyvvu_crewai import KyvvuCrewAIListener
 
-
 class LocalModel(BaseLLM):
     """Choose two tools deterministically, without an external model account."""
 
@@ -82,7 +80,6 @@ class LocalModel(BaseLLM):
                 from_task=kwargs.get("from_task"), from_agent=kwargs.get("from_agent"),
             )
             return response
-
 
 def _run() -> list[str]:
     executed: list[str] = []
@@ -128,16 +125,41 @@ def _run() -> list[str]:
         raise AssertionError(f"unexpected tool execution: {executed}")
     return executed
 
-
 def run() -> list[str]:
     with TemporaryDirectory(prefix="kyvvu-crewai-example-") as directory:
         os.environ["CREWAI_STORAGE_DIR"] = directory
         return _run()
 
-
 if __name__ == "__main__":
     run()
 ```
+
+## 3. Tools
+
+The CrewAI template maps each tool call to a behavior before CrewAI runs the tool. To see the mapping, and to declare what a tool does so a policy can act on it:
+
+```text
+kyvvu template show crewai
+```
+
+Use CrewAI's sanitized tool names in `declared_tools`, `read_only_tools` and `write_tools`. Classify tools with data or trust properties in the read/write lists so the integration can determine their verbs.
+
+A custom template must still cover `crew_kickoff_started`, `crew_kickoff_completed` and `crew_kickoff_failed`.
+
+## 4. Show a blocked step
+
+Import `KyvvuCrewAIListener` from `kyvvu_crewai`, construct it with a `Kyvvu` client and
+replace `crew.kickoff()` with `listener.kickoff(crew)`. Keep the listener alive for the
+run. The wrapper propagates policy blocks before tool execution. Use the supported
+CrewAI version range in `integration.yaml`.
+
+With a policy that blocks sending personal data to an outside address, have an agent in the crew read a customer and then email the summary out. The engine finds the earlier read in the task history, the policy fails, and the listener stops the step before `send_email` runs. The send never runs, and `listener.is_blocked` is `True`.
+
+## 5. Check
+
+With the optional platform CLI installed in the same environment, run `kyvvu doctor`. The offline probe and package tests below work with the integration alone.
+
+Then run the crew once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.
 
 ## Run the example and tests
 
@@ -192,3 +214,7 @@ Direct `crew.kickoff()` collects completion-listener exceptions and can return
 the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
 exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
 returned answer. Completion-listener exceptions cannot change the direct kickoff return path.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Tool capture previews policies before validation. Final dispatch evaluates and stages the validated arguments as one action, preserving the call identity and approval window. Changed arguments retain `properties.original_input` as provenance on that action; no superseded action is inserted into history.

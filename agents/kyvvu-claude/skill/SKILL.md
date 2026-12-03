@@ -1,7 +1,6 @@
 ---
 name: claude-code
-description: Add Kyvvu policy enforcement to Claude Code projects; prove a local block
-  before connecting to the platform.
+description: "Add Kyvvu to Claude Code itself, so every tool call Claude Code makes is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern Claude Code with Kyvvu. This governs the Claude Code harness, not an agent you build in this project."
 kind: agent
 agent: Claude Code
 recognition:
@@ -17,39 +16,50 @@ recognition:
 
 # Add Kyvvu to Claude Code
 
+Kyvvu checks Claude Code's governed tool calls before they run, against the task history and a set of policies. Model calls are recorded from the transcript after execution. Claude Code is a harness you run, not an agent you write: Kyvvu connects through Claude Code's hooks, which call a `kyvvu-serve` sidecar before each tool runs. Change only what is needed to connect Kyvvu.
+
 ## Recognise the project
 
 Look for `CLAUDE.md`, `.claude/settings.json`, the `claude` command and Claude Code hook
 configuration. Confirm that Claude Code is the host before editing its settings.
 
-## Install
+## 1. Install
 
-Install the PyPI release package in the project environment. The version below is the
-release version; until publication it may not be available on PyPI.
+Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
 uv pip install kyvvu-claude==2.0.0
 ```
 
-## Check for other hooks first
+## 2. Connect
 
-Claude Code runs matching `PreToolUse` hooks in parallel, and any of them may
-replace a tool call's input after Kyvvu has checked it; no hook sees the final
-input before the call runs. Under enforcement, Kyvvu therefore denies tool calls
-as unverifiable while any other `PreToolUse` or `PermissionRequest` handler is
-configured and its matcher can match the current tool, or while hook settings
-cannot be read. Nonmatching hooks do not prevent enforcement; unparseable
-matchers count as matching. Before setup, look for such handlers in the user,
-project and local settings, file-based managed settings, enabled/applicable
-plugin files and inline/mixed hook arrays, and skill/subagent frontmatter.
-Frontmatter definitions are conservatively considered active. Session
-`--settings`, unregistered `--plugin-dir` plugins, and server/MDM/registry managed
-settings are unsupported: the hook process cannot read or attest those sources.
-Do not combine them with enforcement.
-If any exist, tell the user that enforcement will deny tool calls until those
-handlers are removed, or that monitor mode only observes.
+Run the setup command from the project you want governed. It installs the hooks into `~/.claude/settings.json` (or the project's `.claude/settings.json` with `hooks install --project`) and saves the configuration.
 
-## Make the first local step block
+```sh
+kyvvu-claude setup
+```
+
+Setup asks only for an API key, or nothing with `KV_API_KEY` set or `--local`. With `--local` it enforces the bundled Claude Code Safety manifest; `--manifest` selects your own local manifest. Never put an API key in source code, prompts, traces or committed files; use environment variables and a private `.env`.
+
+Confirm the hooks are wired:
+
+```sh
+kyvvu-claude status
+```
+
+It shows the configuration, the policy count, and whether every hook event is wired.
+
+## 3. What Kyvvu sees
+
+Claude Code's `PreToolUse` hook sends each tool call to the sidecar, which maps it to a behavior through the Claude Code template and checks it before the tool runs. The [Claude Code integration](https://docs.kyvvu.com/integrations/claude-code/) lists the template mapping. To check the hook configuration:
+
+```sh
+kyvvu-claude status
+```
+
+Model calls are read from the session transcript and recorded as `step.model` with model metadata, usage and proposed tool names. They are observed after execution and cannot be blocked. Tool calls are checked before execution.
+
+## 4. Show a blocked step
 
 Run setup in the target project. Setup installs hooks; they forward events to a separate
 `kyvvu-serve` process supplied by the engine. Restart the Claude Code session after
@@ -59,6 +69,16 @@ account.
 ```sh
 kyvvu-claude setup --local
 ```
+
+With the bundled local manifest, use a harmless synthetic secret-file read and a proposed outbound write to exercise the secret-taint policy; never send real secrets. The sidecar finds the earlier read in the task history, the policy fails, and the `PreToolUse` hook returns a deny decision, so Claude Code does not run the tool.
+
+## 5. Check
+
+```sh
+kyvvu-claude status
+```
+
+It is working when the status shows the policies were loaded (a count greater than zero) and every hook event is wired. Then drive Claude Code once and confirm one tool call was denied, with the policy that denied it. `kyvvu-claude report` replays past sessions and shows what the manifest would have denied.
 
 ## Run the example and tests
 
@@ -107,10 +127,84 @@ Claude native prompts remain unverified annotations and cannot establish a
 passed human policy gate. Because other `PreToolUse` hooks may replace arguments
 after Kyvvu's check and the host exposes no final-dispatch hook to re-check them,
 enforcement denies calls as unverifiable while such handlers are configured.
-This harness integration reports `Tool input is unverifiable. Conflicting hooks: …`
-and names the source path, plugin name and marketplace when applicable, event,
-matcher and sanitized command (up to three handlers, then `+N more`). Unreadable
-settings are named; task evidence retains the structured conflict list. Remove or
-disable the named hook, narrow its matcher so it does not match this tool, or run
-Kyvvu in monitor mode; then restart the Claude Code session. Use
+Remove them to resume enforcement; repair hooks that point at an older Kyvvu
+installation with `kyvvu-claude setup --repair`.
+
+## Enforcement
+
+Matching [PreToolUse hooks run in parallel](https://code.claude.com/docs/en/hooks#configuration),
+and [updatedInput replaces the entire input](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+Enforcement therefore denies calls as **unverifiable** when any foreign
+`PreToolUse` or `PermissionRequest` handler can match the current tool, or hook
+settings cannot be inspected. A matcher that cannot match this tool does not
+prevent enforcement; unparseable matchers are treated as matching.
+The check runs on every call and redelivery across user, project, repository
+and main-checkout settings, file-based managed settings and drop-ins, enabled
+plugins applicable to this project (including inline and mixed manifest hook
+arrays and registered marketplace entries), and skill/subagent frontmatter. Frontmatter definitions are conservatively
+considered active because hook payloads do not identify the loaded definitions.
+Remove applicable foreign handlers to resume enforcement.
+The denial names each conflicting hook: `Tool input is unverifiable. Conflicting hooks: …`
+with the settings file or plugin (and marketplace), event, matcher and redacted
+command, up to three handlers and then `+N more`. Unreadable settings files are
+named under `Unreadable hook settings: …`. Task evidence keeps the full list in
+`properties.conflicting_hooks`. To proceed, remove or disable the named hook or
+narrow its matcher so it does not match this tool, fix an unreadable settings
+file, or run Kyvvu in monitor mode; then restart the Claude Code session. Use
 `kyvvu-claude setup --repair` only for stale Kyvvu hooks.
+Only the current installed Kyvvu hook executable is trusted; a matching filename
+is insufficient. Repair hooks pointing at older installations with
+`kyvvu-claude setup --repair`. Monitor mode observes only.
+
+This contract assumes trusted, stable hook configuration and the installed
+Kyvvu executable. Session `--settings`, unregistered `--plugin-dir` plugins,
+server/MDM/registry managed settings, programmatically injected hooks, and mods
+absent from discoverable files are unsupported enforcement configurations: the
+hook process cannot read or attest them. Do not combine them with enforcement. Settings inspection cannot
+prevent a concurrent configuration writer. There is no documented final-dispatch command
+hook for this integration or guaranteed last writer. `PermissionRequest` is conditional and can
+itself replace input; [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse)
+sees the executed input only after effects have occurred.
+
+Native permission responses are never authenticated Kyvvu approvals. An offered
+ask and any subsequent execution produce `agent_native_unverified` annotations
+without `output.decision`; they cannot satisfy a human gate, including
+`bind: action`. There is no separate Kyvvu approval API in this package.
+
+A hard policy denial is retained by the session sidecar: even if Claude
+recovers and finishes its response, session closure records `task.error`.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Hook matchers follow [Claude Code's documented matcher contract](https://code.claude.com/docs/en/hooks#matcher-patterns):
+plain tool names and comma/pipe lists match exactly with optional surrounding whitespace;
+`*`, empty and omitted matchers apply to every tool. The supported regex subset uses
+unanchored matching; `^` and `$` anchor explicitly. Syntax whose JavaScript meaning
+cannot be established conservatively counts as matching.
+Enabled installed plugins require a readable marketplace entry, resolved through
+`plugins/known_marketplaces.json` or the default `plugins/marketplaces/<name>` cache.
+Marketplace inline hooks and referenced skill/agent definitions are inspected alongside
+installed components. Conflicting or overridden manifest hooks are conservatively retained
+in the inventory. Missing, unreadable or unsupported entry definitions make input unverifiable.
+See [marketplace and manifest merging](https://code.claude.com/docs/en/plugins/manifest-reference#marketplace-entries-and-the-manifest).
+
+Claude rejects oversized raw tool inputs before template classification so the hook can retain the denial within its deadline and close recovered tasks with `task.error`.
+
+## Uninstall
+
+Remove hooks while the package is still installed. If hooks refer to an older
+installation, first run `kyvvu-claude setup --repair` from each affected project.
+Then remove the user hooks and any project hooks before uninstalling the package:
+
+```bash
+kyvvu-claude uninstall
+kyvvu-claude uninstall --project
+uv tool uninstall kyvvu-claude
+```
+
+Run the project command from each project where hooks were installed. For a pip
+installation, use `pip uninstall kyvvu-claude` for the final command.
+After the package is removed, its diagnostics and repair commands are unavailable;
+the platform CLI cannot diagnose dangling Claude hook commands without the plugin.
+If already uninstalled, reinstall the package to repair/remove hooks, or remove
+its hook commands from the affected Claude Code settings files manually.

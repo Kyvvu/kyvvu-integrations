@@ -285,9 +285,11 @@ considered active because hook payloads do not identify the loaded definitions.
 This harness integration reports `Tool input is unverifiable. Conflicting hooks: …`
 with each handler's source path, plugin name and marketplace when applicable,
 event, matcher and sanitized command (up to three handlers, then `+N more`).
-Unreadable settings are named; task evidence retains the structured conflict list.
-Remove or disable the named hook, narrow its matcher so it does not match this
-tool, or run Kyvvu in monitor mode; then restart the Claude Code session.
+Unreadable settings files are named under `Unreadable hook settings: …`; task
+evidence keeps the full list in `properties.conflicting_hooks`. Remove or disable
+the named hook or narrow its matcher so it does not match this tool, fix an
+unreadable settings file, or run Kyvvu in monitor mode; then restart the Claude
+Code session.
 Only the current installed Kyvvu hook executable is trusted; a matching filename
 is insufficient. Repair hooks pointing at older installations with
 `kyvvu-claude setup --repair`. Monitor mode observes only.
