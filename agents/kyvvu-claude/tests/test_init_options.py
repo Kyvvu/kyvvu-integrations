@@ -1,4 +1,4 @@
-"""``kyvvu-claude init`` options and the registration owner (#799).
+"""``kyvvu-claude init`` options and the registration owner.
 
 ``init`` could not name an owner, override the agent key or choose the
 environment, so the EU AI Act "designated owner" policy warned on every
@@ -75,7 +75,7 @@ class TestApiKeyIsNeverShown:
     ) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")  # a GetPassWarning fails the test
-            # WP2 setup (#987) asks only for the key; the URL comes from the flag.
+            # WP2 setup asks only for the key; the URL comes from the flag.
             result = runner.invoke(
                 app, ["setup", "--api-url", str(init_env["url"])], input=f"{FAKE_KEY}\n"
             )
@@ -312,7 +312,7 @@ class TestInitUsesThePlatformOwner:
     def test_no_warning_when_the_platform_filled_in_the_owner(
         self, init_env: dict[str, Any]
     ) -> None:
-        """The false warning of #799: the platform had an owner, init said none."""
+        """The false warning of setup diagnostics: the platform had an owner, init said none."""
         platform: PlatformServer = init_env["platform"]
         platform.registration_replies = [
             (201, {"agent_id": "agent_3f9c2a7b1d4e6f80", "owner_id": "keyholder@example.com"})

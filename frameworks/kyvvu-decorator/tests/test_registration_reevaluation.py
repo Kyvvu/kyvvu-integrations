@@ -1,4 +1,4 @@
-"""A manifest assigned to a running agent applies without re-registration (#772).
+"""A manifest assigned to a running agent applies without re-registration.
 
 The client registers once. When a later policy fetch changes the agent's
 ``agent_registration`` policies, the runner re-evaluates the registration the

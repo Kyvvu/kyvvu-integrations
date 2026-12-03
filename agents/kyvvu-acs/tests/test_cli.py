@@ -186,7 +186,7 @@ def test_hmac_secrets_parsed_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_malformed_hmac_secret_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A malformed KV_ACS_HMAC_SECRETS entry raises rather than being skipped (#896 §2)."""
+    """A malformed KV_ACS_HMAC_SECRETS entry raises rather than being skipped."""
     monkeypatch.setenv("KV_ACS_HMAC_SECRETS", "k1=notvalidhex")
     with pytest.raises(ValueError):
         Settings.from_env()
@@ -341,7 +341,7 @@ def test_serve_without_credentials_starts_local_example(monkeypatch: pytest.Monk
 
 
 def test_serve_without_secret_or_allow_unsigned_exits() -> None:
-    """`kyvvu acs serve --baseline` with no secret and no --allow-unsigned exits (#896 §2)."""
+    """`kyvvu acs serve --baseline` with no secret and no --allow-unsigned exits."""
     result = runner.invoke(app, ["serve", ])
     assert result.exit_code != 0
 

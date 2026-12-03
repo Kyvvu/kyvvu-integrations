@@ -32,7 +32,7 @@ dev = [
     "fastapi>=0.100.0",
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
-    # The test group of the root workspace pins the same (#1018).
+    # The test group of the root workspace pins the same.
     "pytest-timeout==2.4.0",
     "jsonschema>=4.23,<5",
     # Without it jsonschema skips `format: date-time`, so the AAG
@@ -68,7 +68,7 @@ kyvvu_crewai = ["py.typed", "_build_info.json", "manifests/*.yaml"]
 "kyvvu_crewai.templates" = ["*.yaml"]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 addopts = "-v --strict-markers --tb=short"

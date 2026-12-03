@@ -9,7 +9,7 @@ reusable builder the end-to-end tests drive in-process; :func:`serve` wraps it,
 resolves policy sources exactly as ``kyvvu-serve`` does, and hands the app to
 uvicorn.
 
-Policy sources mirror ``kyvvu-serve`` (#426): a local manifest
+Policy sources mirror ``kyvvu-serve``: a local manifest
 (``--policy-file``, repeatable / comma-separated), the packaged example,
 or the platform (``--api-key`` alone — ``--api-url`` and ``--agent-key`` have
 defaults and the Guardian self-registers the agent). Without a key the

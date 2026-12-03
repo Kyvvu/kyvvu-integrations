@@ -1,6 +1,6 @@
 """The hook path stays a stdlib-only client of the session's ``kyvvu-serve``.
 
-Issues #1043/#1044 put the one engine in the per-session ``kyvvu-serve``
+The per-session design puts the one engine in the per-session ``kyvvu-serve``
 process; the hooks are short-lived AAG emitters that talk to it over a Unix
 socket. The hook's price is paid on every tool call's critical path, so the
 hook path must never drag the serving framework back in: ``fastapi`` and

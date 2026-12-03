@@ -1,4 +1,4 @@
-"""``listener.gate()`` records a gate inside a real CrewAI run (#809).
+"""``listener.gate()`` records a gate inside a real CrewAI run.
 
 Every baseline-governed crew warned on ``crew_output`` (EU AI Act Art. 50):
 the answer was delivered with no passing gate after the model call, and code

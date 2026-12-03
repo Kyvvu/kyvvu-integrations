@@ -57,7 +57,7 @@ __all__ = [
     "EvalResult",
     "PolicyResult",
     "Action",
-    # Policy load state (#441) — what is, and is not, being enforced
+    # Policy load state — what is, and is not, being enforced
     "PolicyStatus",
     "PolicyLoadState",
     "PolicySourceKind",

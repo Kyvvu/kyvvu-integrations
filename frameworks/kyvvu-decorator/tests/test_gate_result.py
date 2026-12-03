@@ -1,4 +1,4 @@
-"""A decorated ``step.gate`` passes unless it raises ``GateDenied`` (#569).
+"""A decorated ``step.gate`` passes unless it raises ``GateDenied``.
 
 The decorator records ``output.decision`` itself after the function
 finishes: ``"pass"`` on a normal return, ``"deny"`` on ``GateDenied`` (re-raised)

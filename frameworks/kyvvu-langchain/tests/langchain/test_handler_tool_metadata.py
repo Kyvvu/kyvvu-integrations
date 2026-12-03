@@ -1,4 +1,4 @@
-"""Tool ``metadata['kyvvu']`` + ``tags`` forwarding into step properties (#285).
+"""Tool ``metadata['kyvvu']`` + ``tags`` forwarding into step properties.
 
 These are unit/property tests using the mock-runner ``handler`` fixture. Each
 test opens a task via ``on_chain_start`` first, resets the mock, then drives the

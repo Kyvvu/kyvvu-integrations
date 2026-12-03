@@ -13,7 +13,7 @@ _client_registered = False
 
 
 def register_client_once() -> None:
-    """Name this package on every platform request (#791), importing the engine lazily.
+    """Name this package on every platform request, importing the engine lazily.
 
     Deferred out of module import on purpose: importing ``kyvvu_acs`` — and in
     particular the engine-free wire layer ``kyvvu_acs.acs`` — must not drag in

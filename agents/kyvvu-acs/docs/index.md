@@ -61,7 +61,7 @@ repository:
 <!-- sample: acs/serve-baseline -->
 ```bash
 kyvvu-acs serve --allow-unsigned
-# in a second shell, from a checkout of the Kyvvu platform repository:
+# in a second shell, from a checkout of kyvvu-integrations:
 python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
 ```
 <!-- /sample -->
@@ -133,7 +133,7 @@ Start a Guardian on it and drive it with the same harness:
 
 <!-- sample: acs/serve -->
 ```bash
-# from a checkout of the Kyvvu platform repository:
+# from a checkout of kyvvu-integrations:
 kyvvu-acs serve --policy-file my-policies.yaml --allow-unsigned
 python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
 ```

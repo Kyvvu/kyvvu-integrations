@@ -34,11 +34,11 @@ EXPECTED_PUBLIC_SYMBOLS = {
     "EvalResult",
     "PolicyResult",
     "Action",
-    # Policy load state (#441) — what is, and is not, being enforced
+    # Policy load state — what is, and is not, being enforced
     "PolicyStatus",
     "PolicyLoadState",
     "PolicySourceKind",
-    # Client/platform compatibility (#791)
+    # Client/platform compatibility
     "StaleCause",
     "register_client",
     # Offline policy source: a manifest of your own, beside the baseline

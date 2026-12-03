@@ -1,4 +1,4 @@
-"""The hooks keep no on-disk journal of a session's steps (issues #1043/#1044).
+"""The hooks keep no on-disk journal of a session's steps.
 
 The 2026-11-12 decision gives the engine in the session's ``kyvvu-serve``
 the one history: it owns the evaluate/record pairing, the

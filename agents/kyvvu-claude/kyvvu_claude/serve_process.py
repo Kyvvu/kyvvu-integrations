@@ -1,6 +1,6 @@
 """The one ``kyvvu-serve`` process a Claude session owns.
 
-Issues #1043/#1044 (option chosen 2026-11-12) decided that ``kyvvu-serve``
+The per-session design specifies that ``kyvvu-serve``
 owns the one long-lived engine runner for a Claude session -- one process
 **per session/conversation**, not a per-user service. ``SessionStart`` spawns
 it (or reuses the live one a previous start left), and ``SessionEnd`` ends the
@@ -250,7 +250,7 @@ def _serve_argv(
         "--idle-exit",
         str(float(cfg.serve_idle_exit_seconds)),
     ]
-    # The serve owns the session's trace export (#1043): its runner must
+    # The serve owns the session's trace export: its runner must
     # resolve the same sink the hook's flush resolved, and for a cache-sourced
     # serve "auto" resolves to stdout instead. The env carries the resolution
     # (``KV_LOG_LOCATION``), never the argv -- the URL may embed a credential.

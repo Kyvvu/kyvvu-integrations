@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Is this Claude Code session governed, and if not, why not? (#414)
+"""Is this Claude Code session governed, and if not, why not?
 
 A policy *count* answers neither question. ``0`` means "the org has no
 policies" and "the fetch failed", situations that need different fixes and
 used to produce one identical silent allow. A third, a cached set containing a
-policy the engine cannot load, raises ``PolicyLoadError`` since #582 rather than
+policy the engine cannot load, raises ``PolicyLoadError`` rather than
 loading in part; :func:`load_from_cache` turns that into an unavailable outcome
 (:attr:`UnavailableCause.unloadable_set`) so that it denies under ``enforce``
 instead of reaching the hook handler's catch-all and becoming an allow.
 
 The distinction itself is not redefined here. :class:`PolicyLoadState` is the
-engine's primitive (#441) and this module is a **mapping over it**, onto the
-three states #414 asks for:
+engine's primitive and this module is a **mapping over it**, onto the
+three session states:
 
 ===========================  ===========================  ====================
-:class:`PolicyLoadState`     #414 state                    Under ``enforce``
+:class:`PolicyLoadState`     Session state                 Under ``enforce``
 ===========================  ===========================  ====================
 ``enforcing``                ``policies_loaded``           evaluate
 ``stale_cache``              ``policies_loaded``           evaluate
@@ -26,7 +26,7 @@ three states #414 asks for:
 
 Two rows carry the judgement:
 
-``stale_cache`` is **governed.** Since #441 it is reachable on *any* failed
+``stale_cache`` is **governed.** It is reachable on *any* failed
 refresh over a live set, not only a cold start — so it is the ordinary shape of
 a laptop that lost its network mid-session. Policies are being enforced; they
 are merely older than the source's current set. Treating that as unavailable
@@ -45,14 +45,14 @@ the alternative makes a legitimately empty organisation unusable — every tool
 call denied on a correctly configured account with nothing assigned yet.
 
 A cached set **served for another agent** than the one this kyvvu-claude
-config names (#853) is **unavailable** too, with
+config names is **unavailable** too, with
 :attr:`UnavailableCause.agent_mismatch`. The engine applies an agent-specific
 policy only to the agent it names, so evaluating that set under the configured
 id would enforce none of them
 -- while reporting ``enforcing``. A config that names no agent at all is the
 same case: nothing is evaluated under an empty id.
 
-A **blocked registration** (``PolicyStatus.registration_blocked``, #772) is
+A **blocked registration** (``PolicyStatus.registration_blocked``, registration enforcement) is
 treated as unavailable whatever the load state: the agent's registration
 violates a blocking policy, so no tool call may be checked as if it were
 permitted to run at all. It denies under ``enforce``, with its own cause
@@ -103,7 +103,7 @@ POLICIES_UNAVAILABLE: frozenset[PolicyLoadState] = frozenset({
     PolicyLoadState.unavailable,
 })
 
-#: Every engine state, mapped to the #414 name for it. Exhaustive by
+#: Every engine state, mapped to the non-enforcement reporting name for it. Exhaustive by
 #: construction, and ``tests/test_policy_state.py`` fails if a new
 #: :class:`PolicyLoadState` member is added without being classified here —
 #: which is the whole reason this is a mapping and not a parallel enum.
@@ -165,20 +165,20 @@ class UnavailableCause(str, Enum):
         unrecognised failure is not evidence of enforcement.
     registration_blocked:
         The policies loaded, but the agent's registration violates a blocking
-        ``agent_registration`` policy (#772), so the runner refuses every
+        ``agent_registration`` policy, so the runner refuses every
         step. Treated as unavailable whatever the load state, which denies
         under ``enforce``; fixed by changing the registration or the policy,
         not the cache or the network.
     client_upgrade_required:
-        The platform refused this kyvvu-claude as too old to serve (#791) and
+        The platform refused this kyvvu-claude as too old to serve and
         no cached set is available. Unavailable, so it denies under
         ``enforce`` exactly as an unreachable source does; fixed by upgrading
         kyvvu-claude, not by the network or the key. With a cached set the
         session stays governed (``stale_cache``) and is only warned.
     agent_mismatch:
         The policy set was served for another agent than the one this
-        kyvvu-claude config names, or the config names no agent at all
-        (#853): the agent was re-created on the platform, ``init``
+        kyvvu-claude config names, or the config names no agent at all: the agent was re-created on the platform,
+        ``init``
         re-registered to another agent and its refresh failed, or the config
         was edited or copied by hand. None of the served agent's own policies
         would apply, so nothing is evaluated; it denies under ``enforce``
@@ -226,7 +226,7 @@ class LoadOutcome:
 
     @property
     def registration_blocked(self) -> bool:
-        """Whether the agent's registration is blocked by a policy (#772)."""
+        """Whether the agent's registration is blocked by a policy."""
         return bool(self.status.registration_blocked)
 
     @property
@@ -249,7 +249,7 @@ class LoadOutcome:
 
 
 def label(state: PolicyLoadState) -> str:
-    """Return #414's name for *state*.
+    """Return non-enforcement reporting's name for *state*.
 
     Args:
         state: The engine's load state.
@@ -345,7 +345,7 @@ def agent_mismatch(
 ) -> LoadOutcome | None:
     """Return the outcome for a policy set served for another agent, if it is one.
 
-    The check #853 adds in front of every evaluation. The engine applies a
+    Check served-agent binding before every evaluation. The engine applies a
     policy only when its ``agent_id`` is null or the evaluated agent's, so a
     set served for another agent is a set none of whose agent-specific
     policies apply; evaluating it anyway is an allow reported as enforcement.
@@ -462,14 +462,14 @@ def load_from_cache(
     fetch with no prior answer is unavailable, even if it wrote an empty
     envelope recording the failure.
 
-    **The set must be for the configured agent** (#853). The cache is
+    **The set must be for the configured agent**. The cache is
     machine-wide and the hooks evaluate under *agent_id*, so before anything
     is loaded the envelope's agent -- the one recorded by the writer, and
-    every agent its policies name, which is all an envelope from before #853
+    every agent its policies name, which is all an envelope from before served-agent binding
     has -- is compared with it (:func:`agent_mismatch`). A set for another
     agent is not loaded: it is reported unavailable, which denies under
     ``enforce``. A set that is for it is loaded with ``served_agent_id``, so
-    the runner's own binding (#825) refuses any other ``agent_id`` in this
+    the runner's own binding refuses any other ``agent_id`` in this
     process too.
 
     Args:
@@ -520,7 +520,7 @@ def load_from_cache(
             served_agent_id=envelope.served_agent_id,
         )
     except PolicyLoadError as exc:
-        # The engine refused the whole set and loaded nothing (#582). This is
+        # The engine refused the whole set and loaded nothing. This is
         # the boundary that keeps that from becoming an exception in a hook
         # process, whose handler converts any exception into an allow: it is
         # reported as unavailable, which denies under ``enforce``.
@@ -717,7 +717,7 @@ def session_notice(outcome: LoadOutcome, *, enforce: bool) -> str | None:
     """Return the line a session banner should LEAD with, if any.
 
     A banner that opens "Compliance monitoring active" while nothing is being
-    checked is the exact reassurance #414 exists to remove, and that applies to
+    checked is the exact reassurance non-enforcement reporting exists to remove, and that applies to
     a legitimately empty organisation too — the state is benign, but "nothing
     is being checked" is still the headline fact about the session.
 

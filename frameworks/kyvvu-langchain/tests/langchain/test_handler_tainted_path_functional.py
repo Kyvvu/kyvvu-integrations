@@ -1,4 +1,4 @@
-"""Functional tainted-path enforcement through the real engine (#285).
+"""Functional tainted-path enforcement through the real engine.
 
 These tests wire a REAL ``KyvvuRunner`` (zero-I/O, policies pre-loaded — no
 network) as the SDK runner and drive the LangChain handler exactly as it runs

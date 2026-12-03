@@ -1,4 +1,4 @@
-"""The template YAML shown in the docs loads through the validator (#572).
+"""The template YAML shown in the docs loads through the validator.
 
 ``docs/concepts/templates.md`` once documented ``conditions:`` / ``output:``
 keys the loader never read. The example loaded without error and matched every

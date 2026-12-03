@@ -213,7 +213,7 @@ def _run_history_report() -> None:
 def _ensure_sidecar_running() -> None:
     """Remove the retired per-user resident service, when one is installed.
 
-    Issues #1043/#1044 made one ``kyvvu-serve`` per Claude session -- started
+    The per-session design uses one ``kyvvu-serve`` per Claude session -- started
     at SessionStart, stopped at SessionEnd -- the owner of the engine runner,
     so this package installs no service of its own. What setup does for the
     sidecar's former self is the upgrade path: on a machine whose
@@ -549,7 +549,7 @@ def _installed_hook_script() -> str:
     path follows whichever scheme the installer used. The interpreter's default
     scheme is not that: a ``pip install`` without root falls back to the user
     scheme and puts the script in ``~/.local/bin`` while the default scheme
-    still says ``/usr/local/bin`` (#1014). ``PATH`` and then the default
+    still says ``/usr/local/bin``. ``PATH`` and then the default
     scheme are the fallbacks for an install that recorded no file list.
     """
     names = {_HOOK_SCRIPT_NAME, f"{_HOOK_SCRIPT_NAME}.exe"}
@@ -753,7 +753,6 @@ def _do_install_hooks(project: bool = False) -> Path:
 
     # Define our hook config per event. SubagentStart/SubagentStop wire the
     # parent->child back-reference and sub-agent boundaries into the flat trail
-    # (issue #237).
     hook_config = {
         event_name: _hook_matcher(event_name, timeout)
         for event_name, timeout in _HOOK_TIMEOUTS.items()
@@ -961,7 +960,7 @@ def _applying(cfg: config_mod.Config) -> str:
 
     ``enforcing`` only when violations are actually blocked. In monitor mode
     the policies are evaluated and violations recorded, and calling that
-    "enforcing" next to ``Mode: monitor`` read as a contradiction (#799).
+    "enforcing" next to ``Mode: monitor`` read as a contradiction.
 
     Args:
         cfg: Current configuration.
@@ -998,7 +997,7 @@ def _policy_source_display(cfg: config_mod.Config) -> str:
 
 @contextlib.contextmanager
 def _engine_notices_silenced() -> Iterator[None]:
-    """Keep the engine's own stderr notices out of a CLI report (#820).
+    """Keep the engine's own stderr notices out of a CLI report.
 
     ``status`` and ``refresh`` load the cache into a real ``KyvvuRunner`` so
     their verdict is the hooks' verdict, and that runner announces what it
@@ -1007,7 +1006,7 @@ def _engine_notices_silenced() -> Iterator[None]:
     after a refusal, named a generic failure where the report names the
     upgrade. The report already carries the diagnosis, so for this load only
     the engine's logger is raised above CRITICAL and stderr is dropped -- the
-    same treatment ``kyvvu doctor`` gives its probe (#819). The hooks' runners
+    same treatment ``kyvvu doctor`` gives its probe. The hooks' runners
     are untouched.
     """
     engine_logger = logging.getLogger("kyvvu_engine")
@@ -1107,7 +1106,7 @@ def _print_refresh_result(result: RefreshResult) -> None:
 
 
 def _print_policy_agent(cfg: config_mod.Config, envelope: Any) -> None:
-    """Print which agent the cached policy set is for, and flag a mismatch (#853).
+    """Print which agent the cached policy set is for, and flag a mismatch.
 
     The hooks evaluate under ``cfg.agent_id``, and none of an agent-specific
     policy served for another agent applies to it. The comparison is the one
@@ -1143,7 +1142,7 @@ def _print_enforcement(cfg: config_mod.Config) -> None:
     re-deriving it from the file here. That is deliberate: a diagnostic that
     computes the verdict its own way is a diagnostic that can disagree with the
     thing it is diagnosing. Going through the runner also catches a cache
-    holding a policy the engine refuses to load (#582), which no amount of
+    holding a policy the engine refuses to load, which no amount of
     counting JSON objects can see.
 
     Args:
@@ -1195,7 +1194,7 @@ def _print_enforcement(cfg: config_mod.Config) -> None:
         and outcome.status.stale_cause is StaleCause.client_upgrade_required
     ):
         # The cause and the remedy, as the SessionStart banner and the
-        # troubleshooting table give them (#820): "the last fetch did not
+        # troubleshooting table give them: "the last fetch did not
         # succeed" sent people to the network for a version problem.
         console.print(
             f"  Enforcement:  [yellow]{_applying(cfg)} {outcome.status.policy_count} "
@@ -1222,7 +1221,7 @@ def _command_program_exists(command: object) -> bool:
     """Whether the program a hook command starts is an executable that exists.
 
     A command naming a missing script is not a hook: Claude Code would run it,
-    get exit 127 and govern nothing, so it must not count as installed (#1014).
+    get exit 127 and govern nothing, so it must not count as installed.
     """
     if not isinstance(command, str):
         return False
@@ -1310,7 +1309,7 @@ def status() -> None:
     console.print(f"  Fail mode:    {cfg.fail_mode}")
     console.print(f"  Policy source: {_policy_source_display(cfg)}")
 
-    # Policy cache info, and — the point of #414 — whether any of it is
+    # Policy cache info, and — the point of non-enforcement reporting — whether any of it is
     # actually in force.
     _print_enforcement(cfg)
 

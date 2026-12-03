@@ -1,4 +1,4 @@
-"""The decorator chooses policies by whether an API key is configured (#991)."""
+"""The decorator chooses policies by whether an API key is configured."""
 import pytest
 
 from kyvvu import Kyvvu

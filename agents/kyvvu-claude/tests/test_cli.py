@@ -35,7 +35,7 @@ def _refreshed(count: int) -> RefreshResult:
     """A successful, persisted refresh of *count* policies.
 
     ``_refresh_policies`` returns a :class:`RefreshResult` rather than an int
-    since #414: a fetch that succeeds and fails to *cache* is neither a
+    since non-enforcement reporting: a fetch that succeeds and fails to *cache* is neither a
     success nor a fetch failure, and reporting it as either was wrong at four
     separate surfaces.
     """
@@ -57,7 +57,7 @@ class TestInitCommand:
     def test_init_one_paste_installs_hooks(
         self, tmp_path: Path, platform: PlatformServer,
     ) -> None:
-        """One-paste setup (#987) registers and always installs the hooks.
+        """One-paste setup registers and always installs the hooks.
 
         With ``--api-url`` and the key pasted on stdin, WP2's setup asks nothing
         else, enforces by default and installs the hooks unconditionally — there

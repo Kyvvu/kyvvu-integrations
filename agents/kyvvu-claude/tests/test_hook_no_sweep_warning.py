@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""A hook process does not print the "Task sweep disabled" warning (#798).
+"""A hook process does not print the "Task sweep disabled" warning.
 
 Every hook invocation is its own short-lived process, so ``build_runner``
 turns the engine's background sweeper off on purpose. The engine used to warn

@@ -1,4 +1,4 @@
-"""``cross_execution_rate_limit`` is refused at load in the SDK (#562).
+"""``cross_execution_rate_limit`` is refused at load in the SDK.
 
 The retired rule is absent from the registry, so a policy naming it raises on
 first use of the runner.

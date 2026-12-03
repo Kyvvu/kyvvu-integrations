@@ -151,7 +151,7 @@ def test_benign_command_allows(session: str, tmp_path: Path) -> None:
     {"tool": {"name": "run"}, "capability": "process.execute", "arguments": {"cmd": {"value": "rm -rf /"}}},
 ])
 def test_destructive_command_denies(session: str, tmp_path: Path, payload: dict[str, Any]) -> None:
-    """Both rm -rf / payloads from #896 §2 are denied."""
+    """Both rm -rf / payloads from the ACS mapping contract §2 are denied."""
     g = _guardian(tmp_path)
     _decide(g, _hook("steps/sessionStart", {}, session=session))
     d = _decide(g, _hook("steps/toolCallRequest", payload, session=session))

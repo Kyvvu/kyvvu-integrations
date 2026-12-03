@@ -251,7 +251,7 @@ def test_blocked_step_raises_before_execution(kv):
 
     # The wrapped function never runs.
     assert executed == []
-    # #575: a block never ends the task, so the caller can approve and retry,
+    # blocked-step recording: a block never ends the task, so the caller can approve and retry,
     # or call error_task / end_task itself. The engine records the blocked
     # step inside evaluate() (D1); the decorator records nothing of its own.
     kv.runner.record.assert_not_called()

@@ -88,7 +88,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 #: The API URL an unconfigured client uses (``KyvvuSettings``' default).
 _DEFAULT_API_URL = "https://platform.kyvvu.com"
 
-# Every request the engine and this SDK make names the SDK (#791). An
+# Every request the engine and this SDK make names the SDK. An
 # integration built on it (kyvvu-langchain, kyvvu-crewai) registers itself
 # after this import and so takes the X-Kyvvu-Client name.
 register_client()
@@ -144,7 +144,6 @@ def get_current_task_id() -> Optional[str]:
 
 
 class Kyvvu:
-    # History: #357
     """Runtime compliance client for AI agents.
 
     Wraps :class:`~kyvvu_engine.runner.KyvvuRunner` with agent registration
@@ -431,11 +430,10 @@ class Kyvvu:
             raise KyvvuConfigError("Platform policies unavailable and no cached policy set; agent cannot start")
 
     # ------------------------------------------------------------------
-    # Policy load state (#441)
+    # Policy load state
     # ------------------------------------------------------------------
 
     def flush(self, timeout: Optional[float] = None) -> bool:
-        # History: #570
         """Wait for queued incident and trace reports to be attempted.
 
         ``end_task()`` and policy violations only *enqueue* their reports; a
@@ -472,7 +470,6 @@ class Kyvvu:
         return self._runner.report_status()
 
     def policy_status(self) -> PolicyStatus:
-        # History: #582, #772
         """Return what this client is currently enforcing, and why.
 
         A policy *count* cannot tell an agent with nothing assigned apart from
@@ -720,7 +717,6 @@ class Kyvvu:
         return registration.response
 
     def _key_rejected_message(self, detail: str) -> str:
-        # History: #797
         """Say which platform refused the key, and the likeliest reason.
 
         "Rejected or revoked" sent people looking for a revoked key when the

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""``kyvvu try`` — enforcement with no account, no API key and no network (#426).
+"""``kyvvu try`` — enforcement with no account, no API key and no network.
 
 The acquisition unlock. Before this command, the first thing a prospective user
 could try was nothing: evaluating a single policy needed an account, a minted
@@ -33,7 +33,7 @@ any socket operation.
 It is a real :class:`~kyvvu_engine.io.runner.KyvvuRunner`, though, not a
 bespoke evaluation path: the same class an instrumented agent uses, loading
 policies through the same ``_ensure_policies()`` dispatch and announcing an
-empty or partly dropped set through the same #441 stderr signal. A trial that
+empty or partly dropped set through the same policy load reporting stderr signal. A trial that
 ran on its own private code path would be demonstrating the trial rather than
 the product.
 
@@ -149,7 +149,7 @@ def _fail(message: str) -> NoReturn:
 
     Never returns; callers retain their declared result types.
     """
-    # stderr, so ``--json``'s stdout carries nothing but a report (#582).
+    # stderr, so ``--json``'s stdout carries nothing but a report.
     err_console.print(f"[red]Error:[/red] {message}", highlight=False)
     raise typer.Exit(1)
 
@@ -195,13 +195,13 @@ def _enforcement_split(policies: Sequence[Dict[str, Any]]) -> Tuple[int, int]:
 def _warn_unresolved_paths(policies: Sequence[Dict[str, Any]], behaviors: Sequence[Any]) -> None:
     """Report paths that read as absent on every trial step, without failing it.
 
-    A typo hint for the user's own manifest (#619), so the caller runs it
+    A typo hint for the user's own manifest, so the caller runs it
     only when the user supplied the policies with ``--manifest``. The paths
     are the policies' paths, and the example manifest's are Kyvvu's own: a
     path it reads that the steps do not carry (``properties.target.trust``
     on most paths) is absent because that step does not need it, not
     misspelled by the user. Warning about it under ``--steps`` alone named
-    nothing the user wrote (#801).
+    nothing the user wrote.
     """
     engine = PolicyEngine()
     engine.load_policies(list(policies))
@@ -484,7 +484,7 @@ def try_command(
             manifest bundled in the ``kyvvu`` package.
         steps: Path to a YAML behavior path. Omitted uses the bundled demo.
         as_json: Emit one JSON object instead of the rendered report.
-        record_trial: Opt in to a local trial marker (#445). Off by default;
+        record_trial: Opt in to a local trial marker. Off by default;
             nothing is written and nothing is sent unless this is passed.
         forget_trial: Delete any existing trial marker and exit.
         quiet: Suppress optional diagnostics, retaining errors and report data.
@@ -530,7 +530,7 @@ def try_command(
     # ``--manifest``, exit 0 with ``"blocked": false``, so the ``--json`` CI
     # smoke test the docs recommend passed green while enforcing nothing.
     # Resolved exactly as ``Kyvvu(...)`` and a bare ``KyvvuSettings()`` resolve
-    # it (#567): ``KV_ENVIRONMENT``, else ``production``. It is printed, so a
+    # it: ``KV_ENVIRONMENT``, else ``production``. It is printed, so a
     # policy that applies only to one environment is never a silent surprise.
     environment = KyvvuSettings().environment
     runner = KyvvuRunner(
@@ -546,9 +546,9 @@ def try_command(
         environment=environment,
     )
     # Loads through the runner's own dispatch and announces an empty set on
-    # stderr through the #441 signal, rather than this command deciding for
+    # stderr through the policy load reporting signal, rather than this command deciding for
     # itself what counts as a loud enough warning. A set containing a policy
-    # that cannot be loaded raises (#582) instead of loading partly; the one
+    # that cannot be loaded raises instead of loading partly; the one
     # way to reach that here is a problem that only shows across manifests,
     # such as the same policy name in two of them.
     try:
@@ -624,13 +624,13 @@ def _exit_on_a_run_that_enforced_nothing(status: Any) -> None:
     produces an ``allow`` for every step and ``"blocked": false``, a green check
     for an ungoverned agent, so it exits 1.
 
-    There is no partial case to gate any more (#582): a policy that cannot be
+    There is no partial case to gate any more: a policy that cannot be
     loaded raises ``PolicyLoadError`` out of the load, which ``try_command``
     turns into exit 1 before any verdict is printed, so a run that gets this
     far enforced every policy it was given. That is also why the old check that
     the example manifest loaded in full is gone: it cannot load in part.
 
-    The #441 stderr signal has already explained *which* state it is; this adds
+    The policy load reporting stderr signal has already explained *which* state it is; this adds
     the CLI's own line, because an exit code with no message is the accidental
     kind. Written to stderr so ``--json``'s stdout stays parseable.
 

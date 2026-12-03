@@ -23,7 +23,7 @@ class TestConfigDefaults:
         assert cfg.log_format == "kv"
         assert cfg.api_key == ""
         assert cfg.agent_id is None
-        assert cfg.enforce is True  # enforce on by default since WP2 (#987)
+        assert cfg.enforce is True  # enforce on by default since WP2
         assert cfg.environment == "production"
         assert cfg.risk_classification == "limited"
         assert cfg.session_idle_timeout_seconds == 300

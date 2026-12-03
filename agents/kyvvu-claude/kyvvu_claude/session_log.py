@@ -68,7 +68,7 @@ def log_unchecked(
     Distinct from :func:`log_allowed` on purpose. "ALLOWED" reads as "checked
     and permitted", and using it for a call that no policy set was applied to
     made a completely ungoverned session look like a clean one in the audit
-    log — the single most misleading line this package could write (#414).
+    log — the single most misleading line this package could write.
 
     Args:
         tool_name: Name of the Claude Code tool.

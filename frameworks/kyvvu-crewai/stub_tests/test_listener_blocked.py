@@ -265,7 +265,7 @@ def test_completion_after_block_adds_no_new_steps(listener, event_bus) -> None: 
 
 
 def test_kickoff_over_a_still_open_task_is_refused(listener, event_bus) -> None:  # type: ignore[no-untyped-def]
-    """#584: the listener owns its task and refuses to start inside another."""
+    """task ownership: the listener owns its task and refuses to start inside another."""
     from kyvvu.exceptions import KyvvuConfigError
 
     event_bus.emit(CrewKickoffStartedEvent(crew_name="crew"))

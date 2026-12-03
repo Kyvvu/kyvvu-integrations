@@ -312,7 +312,7 @@ def _serve_context(cfg: config_mod.Config, task_id: str, event: dict[str, Any]) 
         environment=cfg.environment,
         risk_classification=cfg.risk_classification,
         # The allowlist policy fails closed on an empty list, so without this
-        # every resource, exec and credential call is denied (#786).
+        # every resource, exec and credential call is denied.
         agent_allowed_tools=declared_tools(cfg),
         project_root=hooks._project_root(event),
     )

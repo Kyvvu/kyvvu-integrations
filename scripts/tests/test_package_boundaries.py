@@ -15,7 +15,7 @@ import tomllib
 from workspace_support import integration_names, shared_names
 
 ROOT = Path(__file__).resolve().parents[2]
-RULE = "#1062 dependency rule: engine -> none; CLI/API -> engine; integrations -> engine and integrations"
+RULE = "package boundaries dependency rule: engine -> none; CLI/API -> engine; integrations -> engine and integrations"
 
 
 def _name(requirement: str) -> str:
@@ -164,7 +164,7 @@ def test_guard_rejects_forbidden_dependency_and_test_import(tmp_path, monkeypatc
     (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-claude"\n' + settings)
     (package / "test_example.py").write_text("from kyvvu_cli.doctor import Check\n")
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
-    with pytest.raises(AssertionError, match="#1062 dependency rule") as error:
+    with pytest.raises(AssertionError, match="package boundaries dependency rule") as error:
         test_package_boundaries()
     assert "depends on kyvvu-cli" in str(error.value)
     assert "test_example.py:1" in str(error.value)
@@ -204,7 +204,7 @@ def test_each_forbidden_reference_is_rejected(tmp_path, monkeypatch, metadata, s
     (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-integration-tests"\n' + metadata)
     (package / "test_example.py").write_text(source)
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
-    with pytest.raises(AssertionError, match="#1062 dependency rule"):
+    with pytest.raises(AssertionError, match="package boundaries dependency rule"):
         test_package_boundaries()
 
 
@@ -222,7 +222,7 @@ def test_root_project_and_plugin_discovery(tmp_path, monkeypatch):
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
     test_package_boundaries()
     (tmp_path / "bad.py").write_text("import kyvvu_cli\n")
-    with pytest.raises(AssertionError, match="#1062 dependency rule"):
+    with pytest.raises(AssertionError, match="package boundaries dependency rule"):
         test_package_boundaries()
 
 
@@ -247,5 +247,5 @@ def test_manifest_cannot_reclassify_cli_as_an_integration(tmp_path, monkeypatch)
     (package / "integration.yaml").write_text("kind: framework\n")
     (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-cli"\n')
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
-    with pytest.raises(AssertionError, match="#1062 dependency rule"):
+    with pytest.raises(AssertionError, match="package boundaries dependency rule"):
         test_package_boundaries()

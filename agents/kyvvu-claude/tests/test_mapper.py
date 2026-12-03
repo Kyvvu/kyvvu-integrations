@@ -296,7 +296,7 @@ class TestSecretFileClassification:
         b = map_tool_to_behavior("Edit", {"file_path": "/app/.credentials"}, "t1", 1)
         assert b.properties.get("data", {}).get("classification") == "secret"
 
-    # #987 table: the file-tool classification covers suffixed .env, cloud and
+    # the safety manifest table: the file-tool classification covers suffixed .env, cloud and
     # ssh credential files, and PKCS#12 bundles; it excludes the example/sample
     # /template .env variants and ssh public keys.
     @pytest.mark.parametrize(
@@ -340,7 +340,7 @@ class TestSecretFileClassification:
 
 
 class TestBashWriteTarget:
-    """Bash shell writes set target.host so scope/containment policies arm (#239)."""
+    """Bash shell writes set target.host so scope/containment policies arm."""
 
     def test_redirect_sets_target_host(self) -> None:
         b = map_tool_to_behavior("Bash", {"command": "echo x > /etc/hosts"}, "t1", 1)
@@ -391,7 +391,7 @@ class TestBashWriteTarget:
 
 
 class TestBashSecretRead:
-    """Bash secret-file reads set data.classification so taint policies arm (#239)."""
+    """Bash secret-file reads set data.classification so taint policies arm."""
 
     def test_cat_dotenv_classified_secret(self) -> None:
         b = map_tool_to_behavior("Bash", {"command": "cat .env"}, "t1", 1)
@@ -427,7 +427,7 @@ class TestBashSecretRead:
         b = map_tool_to_behavior("Bash", {"command": "echo .env"}, "t1", 1)
         assert b.properties.get("data", {}).get("classification") != "secret"
 
-    # #987 table, through the Bash pre-pass: the shared secret pattern classifies
+    # the safety manifest table, through the Bash pre-pass: the shared secret pattern classifies
     # suffixed .env, cloud and ssh credential files and PKCS#12 bundles; it
     # excludes the example/sample/template .env variants and ssh public keys.
     @pytest.mark.parametrize(

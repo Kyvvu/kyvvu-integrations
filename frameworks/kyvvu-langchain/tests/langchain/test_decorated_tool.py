@@ -1,4 +1,4 @@
-"""``@kv.step`` on a function the handler runs as a tool is an error (#585)."""
+"""``@kv.step`` on a function the handler runs as a tool is an error."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -112,7 +112,7 @@ def test_ending_the_task_clears_any_leftover_tool() -> None:
 
 
 def test_blocked_helper_inside_a_tool_keeps_the_task_open() -> None:
-    """After #575: evaluate, block, tool error, task open.
+    """After blocked-step recording: evaluate, block, tool error, task open.
 
     The engine records the blocked helper inside evaluate() (D1); the mock
     runner here does not, and neither the decorator nor the handler may.

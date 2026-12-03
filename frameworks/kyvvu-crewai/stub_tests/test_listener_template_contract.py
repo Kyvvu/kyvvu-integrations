@@ -1,5 +1,5 @@
 """CrewAI: the listener's template governs its boundaries and is validated at
-construction (#561, #560)."""
+construction."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock

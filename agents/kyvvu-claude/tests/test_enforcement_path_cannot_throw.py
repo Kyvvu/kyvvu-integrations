@@ -7,7 +7,7 @@
 code reachable from ``handle_pre_tool_use`` that can raise is a potential
 fail-open, and code whose *purpose* is to report non-enforcement is the worst
 place for that: reporting the problem would cause the problem. Worse still for
-the code that *decides* on non-enforcement (#414): an exception there converts
+the code that *decides* on non-enforcement: an exception there converts
 a deliberate deny into a permit, which is a straight inversion.
 
 This class of defect has appeared four times in this area (a validator raising
@@ -56,7 +56,7 @@ class TestReportPolicyStateSurvivesABrokenStderr:
 
 
 class TestReportPolicyStateNeverRaises:
-    """The durable half of the non-enforcement notice (#414)."""
+    """The durable half of the non-enforcement notice."""
 
     def test_log_write_failure_is_swallowed(self):
         with patch.object(
@@ -89,7 +89,7 @@ class TestReportPolicyStateNeverRaises:
 class TestTheUnenforcedVerdictCannotBeInverted:
     """A deny that cannot be *explained* must still be a deny.
 
-    This is the new inversion risk #414 introduces: before it, this branch
+    This is the new inversion risk non-enforcement reporting introduces: before it, this branch
     always returned ``{}``, so an exception in it changed nothing. Now it can
     return a deny, and ``handle_hook``'s catch-all would silently convert that
     into the allow the deny exists to prevent.

@@ -131,7 +131,7 @@ class TestInterpolate:
 
 class TestInterpolateDict:
     def test_omit_empty_expression_resolving_to_nothing_is_omitted(self):
-        """`| omit_empty` drops the key when nothing resolves; default('') and bare keep it (#577)."""
+        """`| omit_empty` drops the key when nothing resolves; default('') and bare keep it."""
         d = {
             "a": "{{ kwargs.url | omit_empty }}",
             "b": "{{ kwargs.url | default('') }}",
@@ -289,7 +289,7 @@ class TestLangChainTemplate:
     def test_chain_start_maps_to_task_start(self, template):
         result = template.match({"event": "on_chain_start", "name": "MyChain"})
         assert result["kind"] == "task.start"
-        # #233 P2.6: the match result classifies the behavior with kind
+        # the adapter contract P2.6: the match result classifies the behavior with kind
         # alone. Behavior forbids extra keys, so neither of these may appear.
         assert "scope" not in result
         assert "granularity" not in result
@@ -443,7 +443,7 @@ class TestDecoratorTemplate:
         assert result["properties"]["target"]["resource_type"] == "customer"
 
     def test_resource_get_without_url_omits_host(self, template):
-        """No url argument: the host key is absent, not an empty string (#577)."""
+        """No url argument: the host key is absent, not an empty string."""
         result = template.match({
             "kind": "step.resource",
             "verb": "GET",

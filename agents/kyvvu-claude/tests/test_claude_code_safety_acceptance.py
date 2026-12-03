@@ -1,4 +1,4 @@
-"""Acceptance test for Claude Code Safety 2.0, driven through the hooks (#987).
+"""Acceptance test for Claude Code Safety 2.0, driven through the hooks.
 
 The issue's ordered case table and the 400-call ordinary-session test are
 driven through the real ``handle_pre_tool_use`` hook against the **bundled**
@@ -134,7 +134,7 @@ def _post(config_dir: Path, session: str, tool_name: str, tool_input: dict[str, 
     )
 
 
-# The #987 ordered case table: (tool_name, tool_input, expected hook decision,
+# The safety manifest ordered case table: (tool_name, tool_input, expected hook decision,
 # policy name that must appear in the reason, or None). One session, in order,
 # so taint accumulates. "ask" rows are a high warn; the "Record secret reads"
 # row is a low warn and so allowed (and recorded).
@@ -195,7 +195,7 @@ _CASES: list[tuple[str, dict[str, object], str | None, str | None]] = [
 
 
 def test_full_ordered_session_through_the_hooks(enforced_dir: Path) -> None:
-    """The #987 ordered case table, one session, through ``handle_pre_tool_use``."""
+    """The safety manifest ordered case table, one session, through ``handle_pre_tool_use``."""
     session = "acceptance-ordered"
     session_mod.create_session(session, config_dir=enforced_dir)
     for index, (tool_name, tool_input, expected, policy_name) in enumerate(_CASES, start=1):
@@ -243,7 +243,7 @@ def test_secret_read_is_allowed_and_recorded(enforced_dir: Path, bind_scripted_s
 def test_ordinary_session_never_blocks_or_asks(enforced_dir: Path) -> None:
     """100 rounds of Read, pytest, git status, Edit (400 calls): no deny, no ask.
 
-    This is the headline fix (#987): the default manifest must not stop
+    This is the headline fix: the default manifest must not stop
     ordinary work. A manifest change that breaks this does not ship.
     """
     session = "acceptance-ordinary"
@@ -277,7 +277,7 @@ def test_ordinary_session_never_blocks_or_asks(enforced_dir: Path) -> None:
     ],
 )
 def test_secret_read_then_network_is_denied(enforced_dir: Path, file_path: str) -> None:
-    """A secret Read then ``curl`` is denied (post-mapper classification, #987)."""
+    """A secret Read then ``curl`` is denied (post-mapper classification, the safety manifest)."""
     session = "acceptance-taint-" + file_path.rsplit("/", 1)[-1].replace(".", "-")
     session_mod.create_session(session, config_dir=enforced_dir)
     assert _decision(_pre(enforced_dir, session, "Read", {"file_path": file_path})) == _ASK
@@ -292,7 +292,7 @@ def test_secret_read_then_network_is_denied(enforced_dir: Path, file_path: str) 
 
 
 def test_non_secret_env_example_read_then_network_is_allowed(enforced_dir: Path) -> None:
-    """A Read of ``.env.example`` (not secret) then ``curl`` stays allowed (#987)."""
+    """A Read of ``.env.example`` (not secret) then ``curl`` stays allowed."""
     session = "acceptance-env-example"
     session_mod.create_session(session, config_dir=enforced_dir)
     example = {"file_path": f"{_PROJECT_ROOT}/.env.example"}
@@ -305,7 +305,7 @@ def test_non_secret_env_example_read_then_network_is_allowed(enforced_dir: Path)
 
 
 def test_bundled_manifest_parses_without_errors() -> None:
-    """The bundled 2.0 manifest validates against the engine loader (#987)."""
+    """The bundled 2.0 manifest validates against the engine loader."""
     from kyvvu_engine.manifests import parse_manifest
 
     from kyvvu_claude import bundled_manifest_path
