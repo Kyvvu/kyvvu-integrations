@@ -9,6 +9,8 @@ import shlex
 import shutil
 import sysconfig
 import sys
+from contextlib import contextmanager
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,10 +24,45 @@ from kyvvu_claude import session
 class HookSource:
     path: Path
     plugin: str = ""
+    identity: str = ""
 
     @property
     def key(self) -> str:
         return str(self.path) + (":" + self.plugin if self.plugin else "")
+
+
+class SourceInspectionError(ValueError):
+    """Retain source identity without retaining exception text or file contents."""
+
+    def __init__(self, source: HookSource):
+        super().__init__(str(source.path))
+        self.source = source
+
+
+@contextmanager
+def _inspecting(source: HookSource) -> Iterator[None]:
+    try:
+        yield
+    except (FileNotFoundError, SourceInspectionError):
+        raise
+    except (OSError, ValueError, AttributeError, KeyError, TypeError, yaml.YAMLError) as exc:
+        raise SourceInspectionError(source) from exc
+
+
+def _read_json(path: Path, identity: str = "") -> dict[str, Any]:
+    with _inspecting(HookSource(path, identity=identity)):
+        value = json.loads(path.read_text())
+        if not isinstance(value, dict):
+            raise ValueError("expected a settings object")
+        return dict(value)
+
+
+def _required_path(path: Path, identity: str = "") -> None:
+    try:
+        with _inspecting(HookSource(path, identity=identity)):
+            path.stat()
+    except FileNotFoundError as exc:
+        raise SourceInspectionError(HookSource(path, identity=identity)) from exc
 
 
 def _marketplace_source(user_dir: Path, identity: str) -> HookSource:
@@ -34,31 +71,34 @@ def _marketplace_source(user_dir: Path, identity: str) -> HookSource:
         raise ValueError("plugin marketplace identity is missing")
     registry = user_dir / "plugins/known_marketplaces.json"
     try:
-        known = json.loads(registry.read_text())
+        known = _read_json(registry)
     except FileNotFoundError:
         known = {}
-    location = known.get(marketplace, {}).get("installLocation")
+    with _inspecting(HookSource(registry)):
+        location = known.get(marketplace, {}).get("installLocation")
     root = Path(location) if location else user_dir / "plugins/marketplaces" / marketplace
     # Installed entries are required evidence, unlike optional settings files.
-    source = HookSource(root / ".claude-plugin/marketplace.json", name)
+    source = HookSource(root / ".claude-plugin/marketplace.json", name, identity)
+    _required_path(source.path, identity)
     _source_config(source)
     return source
 
 
 def _source_config(source: HookSource) -> dict[str, Any]:
-    text = source.path.read_text()
-    if source.path.suffix == ".md":
-        if not text.startswith("---\n"):
-            return {}
-        settings = yaml.safe_load(text.split("---", 2)[1]) or {}
-    else:
-        settings = json.loads(text)
-    if source.plugin:
-        entries = [entry for entry in settings["plugins"] if entry["name"] == source.plugin]
-        if len(entries) != 1:
-            raise ValueError("marketplace entry is missing or ambiguous")
-        return dict(entries[0])
-    return dict(settings)
+    with _inspecting(source):
+        text = source.path.read_text()
+        if source.path.suffix == ".md":
+            if not text.startswith("---\n"):
+                return {}
+            settings = yaml.safe_load(text.split("---", 2)[1]) or {}
+        else:
+            settings = json.loads(text)
+        if source.plugin:
+            entries = [entry for entry in settings["plugins"] if entry["name"] == source.plugin]
+            if len(entries) != 1:
+                raise ValueError("marketplace entry is missing or ambiguous")
+            return dict(entries[0])
+        return dict(settings)
 
 
 def _managed_directory() -> Path:
@@ -71,7 +111,8 @@ def _managed_directory() -> Path:
 
 def _children(directory: Path) -> list[Path]:
     try:
-        return list(directory.iterdir())
+        with _inspecting(HookSource(directory)):
+            return list(directory.iterdir())
     except FileNotFoundError:
         return []
 
@@ -97,7 +138,8 @@ def _project_roots(cwd: Path) -> set[Path]:
 
 
 def _frontmatter_paths(root: Path) -> list[Path]:
-    return [*sorted((root / "skills").glob("**/SKILL.md")), *sorted((root / "agents").glob("**/*.md"))]
+    with _inspecting(HookSource(root)):
+        return [*sorted((root / "skills").glob("**/SKILL.md")), *sorted((root / "agents").glob("**/*.md"))]
 
 
 def _base_settings_paths(cwd: Path, user_dir: Path) -> list[Path]:
@@ -116,43 +158,49 @@ def _plugin_paths(user_dir: Path, cwd: Path, settings_paths: list[Path]) -> list
     enabled: dict[str, bool] = {}
     for path in settings_paths:
         try:
-            enabled.update(json.loads(path.read_text()).get("enabledPlugins", {}))
+            with _inspecting(HookSource(path)):
+                enabled.update(_read_json(path).get("enabledPlugins", {}))
         except FileNotFoundError:
             continue
     registry = user_dir / "plugins/installed_plugins.json"
     paths = [HookSource(registry)]
     try:
-        plugins = json.loads(registry.read_text())["plugins"]
+        with _inspecting(HookSource(registry)):
+            plugins = _read_json(registry)["plugins"]
+            if not isinstance(plugins, dict):
+                raise ValueError("expected a plugin registry")
     except FileNotFoundError:
         plugins = {}
     projects = _project_roots(cwd)
-    roots: set[Path] = set()
+    roots: dict[Path, str] = {}
     components: dict[Path, list[dict[str, Any]]] = {}
-    for name, entries in plugins.items():
-        applicable = [entry for entry in entries if entry.get("scope", "user") == "user"
-                      or Path(entry.get("projectPath", "")) in projects]
-        if enabled.get(name) is not True or not applicable:
-            continue
-        source = _marketplace_source(user_dir, name)
-        paths.append(source)
-        config = _source_config(source)
-        # Unsupported entry forms cannot establish a complete hook inventory.
-        if "hooks" in config and not isinstance(config["hooks"], dict):
-            raise ValueError("unsupported marketplace hook form")
-        for entry in applicable:
-            root = Path(entry["installPath"])
-            roots.add(root)
-            components.setdefault(root, []).append(config)
+    with _inspecting(HookSource(registry)):
+        for name, entries in plugins.items():
+            applicable = [entry for entry in entries if entry.get("scope", "user") == "user"
+                          or Path(entry.get("projectPath", "")) in projects]
+            if enabled.get(name) is not True or not applicable:
+                continue
+            source = _marketplace_source(user_dir, name)
+            paths.append(source)
+            config = _source_config(source)
+            # Unsupported entry forms cannot establish a complete hook inventory.
+            if "hooks" in config and not isinstance(config["hooks"], dict):
+                raise SourceInspectionError(source)
+            for entry in applicable:
+                root = Path(entry["installPath"])
+                roots[root] = name
+                components.setdefault(root, []).append(config)
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
-        roots.add(Path(os.environ["CLAUDE_PLUGIN_ROOT"]))
+        roots.setdefault(Path(os.environ["CLAUDE_PLUGIN_ROOT"]), "unregistered plugin")
     for root in sorted(roots):
-        paths.append(HookSource(root / "hooks/hooks.json"))
-        paths.extend(HookSource(path) for path in _frontmatter_paths(root))
+        identity = roots[root]
+        paths.append(HookSource(root / "hooks/hooks.json", identity=identity))
+        paths.extend(HookSource(path, identity=identity) for path in _frontmatter_paths(root))
         manifest = root / ".claude-plugin/plugin.json"
-        paths.append(HookSource(manifest))
+        paths.append(HookSource(manifest, identity=identity))
         configs = list(components.get(root, []))
         try:
-            configs.append(json.loads(manifest.read_text()))
+            configs.append(_read_json(manifest, identity))
         except FileNotFoundError:
             pass
         for config in configs:
@@ -160,17 +208,17 @@ def _plugin_paths(user_dir: Path, cwd: Path, settings_paths: list[Path]) -> list
             for hook in hooks if isinstance(hooks, list) else [hooks]:
                 if isinstance(hook, str):
                     referenced = root / hook.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
-                    referenced.stat()
-                    paths.append(HookSource(referenced))
+                    _required_path(referenced, identity)
+                    paths.append(HookSource(referenced, identity=identity))
                 elif not isinstance(hook, dict):
-                    raise ValueError("invalid plugin hooks")
+                    raise SourceInspectionError(HookSource(manifest, identity=identity))
             for field in ("skills", "agents"):
                 declared = config.get(field, [])
                 for value in declared if isinstance(declared, list) else [declared]:
                     source = root / value.replace("${CLAUDE_PLUGIN_ROOT}", str(root))
-                    source.stat()
+                    _required_path(source, identity)
                     declared_paths = sorted(source.glob("**/*.md")) if source.is_dir() else [source]
-                    paths.extend(HookSource(path) for path in declared_paths)
+                    paths.extend(HookSource(path, identity=identity) for path in declared_paths)
     return paths
 
 
@@ -271,7 +319,10 @@ def _installed_pre_tool_handler(handler: dict[str, Any]) -> bool:
     command = handler.get("command")
     if not isinstance(command, str):
         return False
-    argv = shlex.split(command)
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return False
     if not argv or len(argv) > 2 or len(argv) == 2 and argv[1] != "PreToolUse":
         return False
     if command != shlex.join(argv):
@@ -281,27 +332,125 @@ def _installed_pre_tool_handler(handler: dict[str, Any]) -> bool:
     return executable is not None and Path(executable).samefile(installed)
 
 
-def input_verifiable(event: dict[str, Any]) -> bool:
-    """Refuse foreign writers whose matcher can apply to this tool.
+def _short_text(value: str, limit: int = 80) -> str:
+    value = " ".join(value.split())
+    return value if len(value) <= limit else value[:limit - 1] + "…"
 
-    Frontmatter hooks are conservatively considered active: the hook payload
-    does not attest which skill or subagent definitions are currently loaded.
+
+def _command_summary(value: object) -> str:
+    """Show a bounded command identity; omit assignments and argument values.
+
+    Interpreter script paths and option names help locate the handler. Other
+    positional values, URLs, shell bodies and malformed quoting are omitted.
     """
+    if not isinstance(value, str):
+        return "[non-command handler]"
     try:
-        cwd = Path(event.get("cwd") or Path.cwd())
+        argv = shlex.split(value)
+    except ValueError:
+        return "[unparseable command]"
+    result: list[str] = []
+    executable = False
+    script_expected = False
+    for token in argv:
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", token):
+            continue
+        is_executable = not executable
+        executable = True
+        if len(token) > 80:
+            result.append("[long argument]")
+            script_expected = False
+        elif is_executable:
+            result.append(token if re.fullmatch(r"[A-Za-z0-9_./~+\-]+", token) else "[redacted]")
+            executable = Path(token).name != "env"
+            script_expected = re.fullmatch(r"(?:ba|z|da)?sh|python[0-9.]*|node|ruby|perl", Path(token).name) is not None
+        elif script_expected and re.fullmatch(r"[A-Za-z0-9_./~+\-]+\.(?:py|sh|js|mjs|cjs|rb|pl)", token):
+            result.append(token)
+            script_expected = False
+        elif token.startswith("-") and re.fullmatch(r"--?[A-Za-z0-9_-]+(?:=.*)?", token):
+            option, separator, _ = token.partition("=")
+            result.append(option + ("=[redacted]" if separator else ""))
+            script_expected = False
+        elif token in {"PreToolUse", "PermissionRequest"}:
+            result.append(token)
+            script_expected = False
+        else:
+            result.append("[redacted]")
+            script_expected = False
+        if len(result) == 8:
+            result.append("…")
+            break
+    return " ".join(result)[:200] or "[empty command]"
+
+
+def input_conflicts(event: dict[str, Any]) -> list[dict[str, str]]:
+    """Inventory every applicable writer, retaining only safe diagnostic data."""
+    conflicts: list[dict[str, str]] = []
+    source = HookSource(Path.cwd())
+    try:
+        source = HookSource(Path(event.get("cwd") or source.path))
         user_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
-        for path in _settings_paths(cwd, user_dir):
+        paths = _settings_paths(source.path, user_dir)
+        for source in dict.fromkeys(paths):
             try:
-                maps = _hook_maps(path)
+                maps = _hook_maps(source)
             except FileNotFoundError:
                 continue
-            for hooks in maps:
-                for name in ("PreToolUse", "PermissionRequest"):
-                    for entry in hooks.get(name, []):
-                        if _matches(entry, str(event.get("tool_name", ""))):
+            with _inspecting(source):
+                for hooks in maps:
+                    for name in ("PreToolUse", "PermissionRequest"):
+                        for entry in hooks.get(name, []):
+                            if not _matches(entry, str(event.get("tool_name", ""))):
+                                continue
                             for handler in entry["hooks"]:
-                                if name == "PermissionRequest" or not _installed_pre_tool_handler(handler):
-                                    return False
-        return True
-    except (OSError, ValueError, AttributeError, KeyError, TypeError, yaml.YAMLError):
-        return False
+                                if name == "PreToolUse" and _installed_pre_tool_handler(handler):
+                                    continue
+                                conflicts.append({
+                                    "source": str(source.path), "plugin": source.identity,
+                                    "event": name, "matcher": _short_text(str(entry.get("matcher") or "*")),
+                                    "command": _command_summary(handler.get("command")), "status": "conflict",
+                                })
+    except (OSError, ValueError, AttributeError, KeyError, TypeError, yaml.YAMLError) as exc:
+        if isinstance(exc, SourceInspectionError):
+            source = exc.source
+        elif isinstance(exc, OSError) and exc.filename:
+            source = HookSource(Path(exc.filename))
+        conflicts.append({"source": str(source.path), "plugin": source.identity, "event": "", "matcher": "",
+                          "command": "", "status": "unreadable"})
+    return conflicts
+
+
+def input_denial_reason(conflicts: list[dict[str, str]]) -> str:
+    """Keep the transcript short while the task retains the full inventory."""
+    hooks: list[str] = []
+    unreadable: list[str] = []
+    for conflict in conflicts[:3]:
+        source = conflict["source"]
+        if conflict["plugin"]:
+            source += " (plugin " + conflict["plugin"] + ")"
+        if conflict["status"] == "unreadable":
+            unreadable.append(source)
+        else:
+            hooks.append(f'{source}: {conflict["event"]} matcher={conflict["matcher"]} command={conflict["command"]}')
+    more = [f"+{len(conflicts) - 3} more"] if len(conflicts) > 3 else []
+    parts = []
+    if hooks:
+        parts.append("Conflicting hooks: " + "; ".join(hooks + (more if not unreadable else [])) + ".")
+    if unreadable:
+        parts.append("Unreadable hook settings: " + "; ".join(unreadable + more) + ".")
+    reason = "Tool input is unverifiable. " + " ".join(parts) + " "
+    if any(re.search(r"(?:^|/)kyvvu-claude-hook(?: |$)", item["command"]) for item in conflicts):
+        reason += "For stale Kyvvu hooks, run `kyvvu-claude setup --repair`. "
+    remove = "Remove or disable the hook, or narrow its matcher so it does not match this tool"
+    fix = "Fix the settings file so Claude Code and Kyvvu can read it"
+    restart = "run Kyvvu in monitor mode. Then restart the Claude Code session."
+    if hooks and unreadable:
+        return reason + f"{remove}. {fix}. Or {restart}"
+    if hooks:
+        return reason + f"{remove}; or {restart}"
+    return reason + f"{fix}, or {restart}"
+
+
+def input_verifiable(event: dict[str, Any]) -> bool:
+    """Refuse foreign writers whose matcher can apply to this tool."""
+    return not input_conflicts(event)

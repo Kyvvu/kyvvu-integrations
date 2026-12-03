@@ -144,6 +144,14 @@ plugins applicable to this project (including inline and mixed manifest hook
 arrays and registered marketplace entries), and skill/subagent frontmatter. Frontmatter definitions are conservatively
 considered active because hook payloads do not identify the loaded definitions.
 Remove applicable foreign handlers to resume enforcement.
+The denial names each conflicting hook: `Tool input is unverifiable. Conflicting hooks: …`
+with the settings file or plugin (and marketplace), event, matcher and redacted
+command, up to three handlers and then `+N more`. Unreadable settings files are
+named under `Unreadable hook settings: …`. Task evidence keeps the full list in
+`properties.conflicting_hooks`. To proceed, remove or disable the named hook or
+narrow its matcher so it does not match this tool, fix an unreadable settings
+file, or run Kyvvu in monitor mode; then restart the Claude Code session. Use
+`kyvvu-claude setup --repair` only for stale Kyvvu hooks.
 Only the current installed Kyvvu hook executable is trusted; a matching filename
 is insufficient. Repair hooks pointing at older installations with
 `kyvvu-claude setup --repair`. Monitor mode observes only.

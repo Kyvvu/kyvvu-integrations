@@ -1308,8 +1308,9 @@ def handle_pre_tool_use(
     session_id: str = event.get("session_id", "unknown")
     if serve_hooks.resident_client is not None or _served_session_active(session_id, config_dir):
         return _serve_pre_tool_use(event, cfg, session_id, config_dir, log_file)
-    if cfg.enforce and not native_approval.input_verifiable(event):
-        return _failure_deny(serve_hooks.UNVERIFIABLE_INPUT)
+    conflicts = native_approval.input_conflicts(event) if cfg.enforce else []
+    if conflicts:
+        return _failure_deny(native_approval.input_denial_reason(conflicts))
     return _headless_pre_tool_use(cfg, event, config_dir, log_file)
 
 
