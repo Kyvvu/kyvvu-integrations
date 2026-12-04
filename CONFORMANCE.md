@@ -256,7 +256,7 @@ policy verdicts were changed.
 
 ## acs
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -310,11 +310,12 @@ Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 | tainted_path_block/scenario-02-credential-exec.yaml | not applicable: ACS has no pre-inference model hook. |
 | tainted_path_block/secret-then-outbound-network.yaml | passed |
 | usage_budget/decisions.yaml | not applicable: ACS has no pre-inference model hook. |
+| usage_budget/refused-call-does-not-count.yaml | not applicable: ACS has no pre-inference model hook. |
 | working_hours_only/scenario-06-recorded-hours.yaml | not applicable: ACS has no pre-inference model hook. |
 
 ## claude-code
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -368,11 +369,12 @@ Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 | tainted_path_block/scenario-02-credential-exec.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | tainted_path_block/secret-then-outbound-network.yaml | passed |
 | usage_budget/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
+| usage_budget/refused-call-does-not-count.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | working_hours_only/scenario-06-recorded-hours.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 
 ## crewai
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -426,11 +428,12 @@ Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 | tainted_path_block/scenario-02-credential-exec.yaml | passed; blocked step.exec step_exec (crewai.hooks.dispatch.HookAborted); unreachable after block: action 4 (step.model action-4), action 5 (step.exec action-6); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | tainted_path_block/secret-then-outbound-network.yaml | passed; blocked step.resource step_resource (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | usage_budget/decisions.yaml | passed; blocked step.model step_model (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
+| usage_budget/refused-call-does-not-count.yaml | passed; blocked step.model step_model (crewai.hooks.dispatch.HookAborted); unreachable after block: action 3 (step.model action-3); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed; blocked step.model step_model (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 
 ## decorator
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -484,11 +487,12 @@ Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 | tainted_path_block/scenario-02-credential-exec.yaml | passed |
 | tainted_path_block/secret-then-outbound-network.yaml | passed |
 | usage_budget/decisions.yaml | passed |
+| usage_budget/refused-call-does-not-count.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
 
 ## langchain
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -542,11 +546,12 @@ Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 | tainted_path_block/scenario-02-credential-exec.yaml | passed |
 | tainted_path_block/secret-then-outbound-network.yaml | passed |
 | usage_budget/decisions.yaml | passed |
+| usage_budget/refused-call-does-not-count.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
 
 ## langgraph
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -600,11 +605,12 @@ Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
 | tainted_path_block/scenario-02-credential-exec.yaml | passed |
 | tainted_path_block/secret-then-outbound-network.yaml | passed |
 | usage_budget/decisions.yaml | passed |
+| usage_budget/refused-call-does-not-count.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
 
 ## pydantic-ai
 
-Engine: f2c677d0b34c0ffcf201f455c98891b6314cddaa (unreleased).
+Engine: 98b0f3e057f146ee3382d9985201df196e8bc231 (unreleased).
 
 | Case | Result |
 | --- | --- |
