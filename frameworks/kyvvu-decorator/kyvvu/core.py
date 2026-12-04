@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Core Kyvvu SDK functionality.
+"""Core decorator integration functionality.
 
 The :class:`Kyvvu` class is the primary entry point. It wraps
 :class:`~kyvvu_engine.runner.KyvvuRunner` with agent registration,

@@ -19,7 +19,7 @@ pip install kyvvu-crewai
 ```
 <!-- /sample -->
 
-This installs the `kyvvu` Python client and a CrewAI release from
+This installs the decorator integration (`kyvvu`) and a CrewAI release from
 kyvvu-crewai's range (`crewai>=1.15.21,<2`; the workspace lock records the tested version) into
 one environment; they do not conflict. It needs **Python 3.11 to 3.13**,
 because CrewAI does not support Python 3.14 yet.

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Custom exceptions for Kyvvu SDK.
+"""Custom exceptions for the decorator integration.
 
-This module defines all custom exceptions used throughout the SDK.
+This module defines all custom exceptions used throughout the decorator integration.
 All exceptions inherit from KyvvuError for easy exception handling.
 ``KyvvuBlockedError``, ``PolicyLoadError``, ``TaskStateError`` and
 ``TaskClosedError`` are re-exported from the engine so that callers can import
@@ -57,9 +57,9 @@ __all__ = [
 
 
 class KyvvuError(Exception):
-    """Base exception for all Kyvvu Python client errors.
+    """Base exception for all decorator integration errors.
 
-    All Python client exceptions inherit from this class, allowing you to catch
+    All decorator integration exceptions inherit from this class, allowing you to catch
     all Kyvvu-related errors with a single except clause.
 
     Example::
@@ -113,7 +113,7 @@ class KyvvuAPIError(KyvvuError):
 
 
 class KyvvuConfigError(KyvvuError):
-    """Raised when the Python client is misconfigured.
+    """Raised when the decorator integration is misconfigured.
 
     This exception is raised for configuration issues such as:
     - Missing API key

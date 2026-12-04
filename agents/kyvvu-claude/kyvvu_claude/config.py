@@ -61,7 +61,7 @@ class Config:
             denies those PreToolUse calls. Template mapping budget failures always deny.
         environment: Deployment environment (development/staging/production).
             A saved value wins; otherwise ``KV_ENVIRONMENT``, else ``production``
-            (the Python client and engine default, environment selection).
+            (the decorator integration and engine default, environment selection).
         risk_classification: EU AI Act risk tier for this agent.
         session_idle_timeout_seconds: Auto-close task after idle period.
         policy_sync_interval_seconds: Removed (the session's ``kyvvu-serve``

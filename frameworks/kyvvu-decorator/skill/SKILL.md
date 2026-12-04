@@ -17,7 +17,7 @@ recognition:
 
 # Add Kyvvu to a Python agent with the decorator
 
-Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For plain Python, you wrap each action in the `@kv.step` decorator from the `kyvvu` client. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does.
+Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For plain Python, you wrap each action in the `@kv.step` decorator from the decorator integration (`kyvvu`). The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does.
 
 ## 1. Install
 
@@ -31,7 +31,7 @@ uv pip install kyvvu==2.0.0
 
 Create the `Kyvvu` client, then decorate each action the agent takes. Declare the action kind, and a verb for resource calls, so a policy can match it.
 
-Create the client with an `agent_id` and the names of the tools it may call. The explicit empty API key and packaged manifest in the probe select a local run with no account or network.
+Create the `Kyvvu` client with an `agent_id` and the names of the tools it may call. The explicit empty API key and packaged manifest in the probe select a local run with no account or network.
 
 Open a task around the run with `kv.start_task()` and `kv.end_task()`; each decorated call in it becomes a step the engine checks before the body runs. The decorator reads the call arguments, so a policy can act on them.
 

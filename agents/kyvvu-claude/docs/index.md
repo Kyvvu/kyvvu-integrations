@@ -8,7 +8,7 @@ Status: **verified** ([suite results](../../../STATUS.md)).
 
 Install `kyvvu-claude` to get its standalone commands and Claude Code hooks. It uses `kyvvu-engine[serve]` and runs without the platform CLI. When both packages share an environment, its entry point also adds `kyvvu claude` commands to the CLI. Every tool call (Bash, Read, Write, Edit, and the rest) is evaluated against Kyvvu policies before it runs, and all tool calls are recorded as a behavioral audit trail (the client computes chain v1 through the engine; the platform verifies the chain on ingestion).
 
-Unlike framework integrations built on the Python client (LangChain, LangGraph, CrewAI and Pydantic AI), kyvvu-claude does not wrap your code — it operates via Claude Code's hook system, so it works with any Claude Code session without code changes.
+Unlike framework integrations built on the decorator integration (LangChain, LangGraph, CrewAI and Pydantic AI), kyvvu-claude does not wrap your code — it operates via Claude Code's hook system, so it works with any Claude Code session without code changes.
 
 The `kind` field identifies the AAG action: `task.*` marks task boundaries,
 and `step.*` describes an operation such as `step.exec` or `step.resource`.
