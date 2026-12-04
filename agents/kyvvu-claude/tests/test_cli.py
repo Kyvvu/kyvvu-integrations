@@ -454,7 +454,7 @@ policies:
             assert cfg.policy_file == str(bundled_manifest_path().resolve())
             status = runner.invoke(app, ["status"])
             assert status.exit_code == 0, status.output
-            assert "20 local" in status.output
+            assert "19 local" in status.output
             assert str(bundled_manifest_path()) in "".join(status.output.split())
             assert "cached" not in status.output
             assert "workspace-wide" not in status.output

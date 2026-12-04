@@ -6,7 +6,8 @@
 # sees, through kyvvu-claude:
 #   critical -> the tool call is denied
 #   high     -> Claude Code asks the developer (permissionDecision: ask)
-#   low      -> allowed and recorded in the trace
+#   medium/low warnings -> ask (Claude cannot show warnings while continuing)
+#   allow    -> runs and is recorded in the trace
 #
 # Bash detection uses regular expressions over the command text, so shell
 # indirection (variables, eval, base64, python -c) can evade it, and a quoted
@@ -462,23 +463,9 @@ policies:
     severity: high
     enforcement_point: step_execution
 
-  # ==========================================================================
-  # RECORD: allowed, marked in the trace
-  # ==========================================================================
-
-  - name: "Record secret reads"
-    description: |
-      Marks a Read, Glob, Grep or shell read of a file classified as a secret.
-      It also arms the taint policies above.
-    rule_type: not
-    params:
-      condition:
-        rule_type: field_matches_regex
-        params:
-          field: properties.data.classification
-          pattern: "^secret$"
-    severity: low
-    enforcement_point: step_execution
+  # Secret reads are classified and recorded by the behavior template. A
+  # warning policy here would ask for approval in hosts that cannot display
+  # a warning while continuing; it is not needed to arm the taint policies.
   - name: Warn on unclassified steps
     description: Unclassified events need template review; they remain allowed with a warning.
     rule_type: not

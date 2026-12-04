@@ -695,12 +695,7 @@ def _verdict_response(
         }
     if verdict.decision == "ask":
         policy_name = verdict.policy_name or "unknown"
-        description = evaluation._first_sentence(
-            evaluation._policy_descriptions(config_dir).get(policy_name, "")
-        )
-        reason = f"[kyvvu] {policy_name}"
-        if description:
-            reason = f"{reason}: {description}"
+        reason = f"[kyvvu] Your approval is required by policy: {policy_name}."
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
