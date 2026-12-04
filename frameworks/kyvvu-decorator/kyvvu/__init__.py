@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Kyvvu Python client: instrument an agent and evaluate its actions with the Kyvvu engine.
+"""Kyvvu decorator integration: instrument an agent and evaluate its actions with the Kyvvu engine.
 
 Documentation: https://docs.kyvvu.com/
 """

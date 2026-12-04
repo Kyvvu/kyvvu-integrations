@@ -1,4 +1,6 @@
-# Kyvvu client tests
+<a id="kyvvu-client-tests"></a>
+
+# Decorator integration tests
 
 All test should run using:
 

@@ -6,7 +6,7 @@ backend-path = ["."]
 [project]
 name = "kyvvu"
 dynamic = ["version"]
-description = "Kyvvu Python client: instrument an agent and evaluate its actions with the Kyvvu engine"
+description = "Kyvvu decorator integration: instrument an agent and evaluate its actions with the Kyvvu engine"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

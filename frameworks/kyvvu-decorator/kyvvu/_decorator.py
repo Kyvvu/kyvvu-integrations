@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Step decorator integration for Kyvvu SDK.
+"""Step decorator implementation for the decorator integration.
 
 Provides ``create_step_decorator`` -- the factory used by
 :class:`~kyvvu.core.Kyvvu` to expose ``@kv.step``.

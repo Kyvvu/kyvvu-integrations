@@ -1,4 +1,6 @@
-# Kyvvu Python client
+<a id="kyvvu-python-client"></a>
+
+# Kyvvu decorator integration
 
 <!-- BEGIN GENERATED STATUS -->
 Status: **verified** ([suite results](../../STATUS.md)).
@@ -26,7 +28,7 @@ uv tool install kyvvu-cli --with kyvvu    # or: pip install kyvvu-cli kyvvu
 kyvvu try
 ```
 
-Install this package, the Python client, in your agent's project:
+Install this package, the decorator integration, in your agent's project:
 
 ```bash
 pip install kyvvu    # or: uv add kyvvu
@@ -58,7 +60,7 @@ warnings and blocks. To expose the engine over HTTP, use `kyvvu-serve` from
 | CrewAI | `kyvvu-crewai`, `kyvvu_crewai` | [CrewAI](https://docs.kyvvu.com/integrations/crewai) |
 | Other languages | `kyvvu-serve`, HTTP | [REST integration](https://docs.kyvvu.com/integrations/rest-api) |
 
-Use `agent_version=` and `framework=` on `Kyvvu(...)` to identify the client in
+Use `agent_version=` and `framework=` on `Kyvvu(...)` to identify the `Kyvvu` client in
 its task trace. The [configuration reference](https://docs.kyvvu.com/deployment/configuration)
 and [task guide](https://docs.kyvvu.com/concepts/tasks) describe settings,
 explicit task selection, and lifecycle rules. For programmatic recording, see
@@ -78,8 +80,8 @@ local manifest offline with `kyvvu manifest validate policies.yaml`.
 - [Trace export and provenance](https://docs.kyvvu.com/reference/trace-export)
 - [Report an issue](https://github.com/Kyvvu/kyvvu-integrations/issues)
 
-The Python client is Apache-2.0 licensed. Its runtime dependency `kyvvu-engine` is
-source-available under BSL 1.1; the Python client's license does not extend to the engine.
+The decorator integration is Apache-2.0 licensed. Its runtime dependency `kyvvu-engine` is
+source-available under BSL 1.1; the decorator integration's license does not extend to the engine.
 See [licensing](https://docs.kyvvu.com/reference/licensing) for the terms and
 [pricing](https://kyvvu.com/pricing) for commercial use.
 

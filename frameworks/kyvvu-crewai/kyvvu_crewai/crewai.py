@@ -541,7 +541,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             KyvvuConfigError: If no governed kickoff is running in the
                 caller's context, or its task is no longer open.
             ValueError: If *kind* or *decision* is not one of the values
-                above (the Python client's gate validation, ``kv.add_step``).
+                above (the ``Kyvvu`` client's gate validation, ``kv.add_step``).
             HookAborted: If a policy blocks the gate step itself. The native
                 CrewAI veto carries the policy error as its cause.
         """

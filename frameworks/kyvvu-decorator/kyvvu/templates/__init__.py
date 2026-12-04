@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Behavioral template resources from the SDK and installed integrations.
+"""Behavioral template resources from the decorator integration and other installed integrations.
 
 The template system — loading, matching, and interpolation — lives in
-:mod:`kyvvu_templates`. This package holds the SDK's template YAML
+:mod:`kyvvu_templates`. This package holds the decorator integration's template YAML
 and helpers to load installed templates by name.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ def load(name: str) -> BehaviorTemplate:
 
 
 def available() -> list[str]:
-    """Names of templates supplied by the SDK and installed integrations."""
+    """Names of templates supplied by the decorator integration and other installed integrations."""
     return sorted(discover_templates())
 
 

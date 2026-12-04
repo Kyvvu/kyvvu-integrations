@@ -13,8 +13,8 @@ context:
 description: |
   Maps Python decorator annotations to Kyvvu atomic behaviors.
 
-  This template drives the @kv.step decorator in the Kyvvu SDK.  When a
-  decorated function is called, the SDK builds a context dict and calls
+  This template drives the @kv.step decorator in the decorator integration.  When a
+  decorated function is called, the decorator integration builds a context dict and calls
   template.match() to resolve the canonical Behavior fields and property
   extraction paths.
 

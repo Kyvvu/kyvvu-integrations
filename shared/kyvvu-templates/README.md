@@ -10,7 +10,7 @@ governed agent step: its kind, verb, step name and properties.
 pip install kyvvu-templates
 ```
 
-The `kyvvu` Python client and every Kyvvu integration already depend on it.
+The decorator integration (`kyvvu`) and every other Kyvvu integration already depend on it.
 
 ## Usage
 

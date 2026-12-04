@@ -8,13 +8,13 @@
 
 ## What templates do
 
-Templates are the translation layer between your framework's events and Kyvvu's canonical vocabulary. When your agent calls an LLM, reads a database, or sends a message, the client needs to know which `(kind, verb)` pair to use, and which properties to set. Templates define this mapping.
+Templates are the translation layer between your framework's events and Kyvvu's canonical vocabulary. When your agent calls an LLM, reads a database, or sends a message, the integration needs to know which `(kind, verb)` pair to use, and which properties to set. Templates define this mapping.
 
-Without templates, every integration would need hardcoded mappings. With templates, the same client can support any framework — you just write a YAML file.
+Without templates, every integration would need hardcoded mappings. With templates, the same decorator integration can support any framework — you just write a YAML file.
 
 ## Built-in templates
 
-The template system (loading, matching, interpolation) is the `kyvvu-templates` package, imported as `kyvvu_templates`. The client provides `load(name)`, which finds templates in the client and installed integration packages. Install `kyvvu-langchain` before loading the LangChain or LangGraph template:
+The template system (loading, matching, interpolation) is the `kyvvu-templates` package, imported as `kyvvu_templates`. The decorator integration provides `load(name)`, which finds templates in that package and other installed integration packages. Install `kyvvu-langchain` before loading the LangChain or LangGraph template:
 
 ```python
 from kyvvu.templates import load
@@ -23,7 +23,7 @@ decorator_template = load("decorator")
 langchain_template = load("langchain")
 ```
 
-The templates currently available across the client and integrations are:
+The templates currently available across the decorator integration and other integrations are:
 
 - **`decorator`** — for the `@kv.step` decorator integration. Maps decorator arguments directly to Behavior fields.
 - **`langchain`** — shipped by `kyvvu-langchain` for the callback handler. Maps LangChain callback events (`on_llm_start`, `on_tool_start`, etc.) to Behaviors.
@@ -40,7 +40,7 @@ tpl = BehaviorTemplate.from_path("/path/to/template.yaml")  # or load_template(.
 
 ## How matching works
 
-Templates use **first-match-wins** rule evaluation. Each template contains an ordered list of rules. For each framework event, the client walks the rules top to bottom and uses the first match.
+Templates use **first-match-wins** rule evaluation. Each template contains an ordered list of rules. For each framework event, the integration walks the rules top to bottom and uses the first match.
 
 Each rule has:
 - **`match`** — predicates on the event context: an exact-equality check on any context key (`event`, `kind`, `verb`, a dot-path such as `serialized.name`) and, for names, a `name_pattern` regex.

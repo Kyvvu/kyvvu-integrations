@@ -8,9 +8,9 @@ Status: **verified** ([suite results](../../../STATUS.md)).
 
 Decorates Python functions with explicit action annotations. The function body runs only after the engine allows the intended action.
 
-`kyvvu` is the Python client: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same client, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
+`kyvvu` is the decorator integration: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same decorator integration, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
 
-`kyvvu` is the Python client: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same client, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
+`kyvvu` is the decorator integration: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same decorator integration, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
 
 ## Install
 
@@ -189,7 +189,7 @@ Policy evaluation and recording are synchronous (sub-millisecond, in-process). O
 
 ## Concurrent tasks in web servers
 
-In web servers where multiple requests are handled concurrently, the Python client uses a `ContextVar` to track the active `task_id` per execution context. Each thread or asyncio task gets its own task.
+In web servers where multiple requests are handled concurrently, the decorator integration uses a `ContextVar` to track the active `task_id` per execution context. Each thread or asyncio task gets its own task.
 
 <!-- sample: decorator/request -->
 ```python
@@ -200,7 +200,7 @@ kv.end_task()
 ```
 <!-- /sample -->
 
-A new request or thread does not inherit the task. Call `kv.resume_task(task_id)` before a decorated step, for a task this client started and has not ended, or pass `task_id=` to `kv.add_step()` and the task methods. A context with no selected task never attaches to a lone open task: the step raises `KyvvuConfigError`.
+A new request or thread does not inherit the task. Call `kv.resume_task(task_id)` before a decorated step, for a task this `Kyvvu` client started and has not ended, or pass `task_id=` to `kv.add_step()` and the task methods. A context with no selected task never attaches to a lone open task: the step raises `KyvvuConfigError`.
 
 ## Handling blocks
 
