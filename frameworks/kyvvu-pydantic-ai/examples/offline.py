@@ -1,7 +1,7 @@
 """Run real Pydantic AI function tools locally, without credentials or network."""
 from importlib.resources import files
 
-from kyvvu_engine import KyvvuBlockedError
+from kyvvu_engine import KyvvuBlockedError, KyvvuRunner
 from pydantic_ai import Agent
 from pydantic_ai.models.test import TestModel
 
@@ -10,10 +10,11 @@ from kyvvu_pydantic_ai import Config, KyvvuCapability
 
 def run() -> list[str]:
     executed: list[str] = []
-    capability = KyvvuCapability(
+    runner = KyvvuRunner(
+        api_key="", api_url="", log_location="none",
         policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'),
-        config=Config(api_key=None),
     )
+    capability = KyvvuCapability(runner=runner, config=Config(api_key=None))
     try:
         allowed = Agent(TestModel(), capabilities=[capability])
 
@@ -39,7 +40,7 @@ def run() -> list[str]:
             raise AssertionError('Expected a policy block')
         return executed
     finally:
-        capability.close()
+        runner.stop()
 
 
 if __name__ == '__main__':
