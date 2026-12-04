@@ -4,6 +4,9 @@ The LangChain template has a `rules` list of match rules. The first rule that ma
 event wins and sets the AAG step's `kind`, `verb`, `step_name` and `properties`.
 The built-in `tool_default` rule maps ordinary tools to `step.resource`. An event unmatched by a custom template becomes `step.unknown`.
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## Start from the installed template
 
 With the optional platform CLI installed in the same environment:

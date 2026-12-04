@@ -428,6 +428,7 @@ def serve_pre_tool_use(
     cfg: config_mod.Config,
     session_id: str,
     config_dir: Path | None,
+    *, log_file: Path | None = None,
 ) -> dict[str, Any]:
     """Govern one ``PreToolUse`` on the session's serve.
 
@@ -494,7 +495,7 @@ def serve_pre_tool_use(
                 raise _governance_failure(exc, session_id, config_dir) from exc
         except ServeError as exc:
             raise _governance_failure(exc, session_id, config_dir) from exc
-        verdict = _verdict_response(cfg, result, config_dir)
+        verdict = _verdict_response(cfg, result, config_dir, event=event, log_file=log_file)
         policies = [PolicyResult.model_validate(entry) for entry in result.policies]
         if cfg.enforce and result.action == "block" and agent_decision(
             Action(result.action), policies, can_show_warning=False
@@ -508,7 +509,7 @@ def serve_pre_tool_use(
                 raise ServeGovernanceFailed("an approval requires a tool_use_id")
             gate_result = evaluation.evaluate_behavior(served.client, native_gate(behavior), context)
             if gate_result.action == "block":
-                verdict = _verdict_response(cfg, gate_result, config_dir)
+                verdict = _verdict_response(cfg, gate_result, config_dir, event=event, log_file=log_file)
                 verdict["hookSpecificOutput"]["permissionDecision"] = "deny"
             else:
                 with session_mod.mutate_session(session_id, config_dir) as state:
@@ -655,7 +656,10 @@ def serve_subagent_start(
         return
 
 
-def _verdict_response(cfg: config_mod.Config, result: Any, config_dir: Path | None) -> dict[str, Any]:
+def _verdict_response(
+    cfg: config_mod.Config, result: Any, config_dir: Path | None,
+    *, event: dict[str, Any] | None = None, log_file: Path | None = None,
+) -> dict[str, Any]:
     """The Claude Code verdict of the serve's typed ``EvaluateResult``.
 
     The severity-to-decision table is the one the in-process path and
@@ -672,6 +676,14 @@ def _verdict_response(cfg: config_mod.Config, result: Any, config_dir: Path | No
     if verdict.decision == "deny":
         policy_name = verdict.policy_name or "unknown"
         severity = verdict.severity or "unknown"
+        if event is not None:
+            from kyvvu_claude import session_handlers, session_log
+
+            tool_name = str(event.get("tool_name", ""))
+            session_handlers._log_quietly(
+                session_log.log_blocked, tool_name, "",
+                policy_name, severity, log_file or (config_dir or config_mod.CONFIG_DIR) / "session.log",
+            )
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",

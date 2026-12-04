@@ -24,6 +24,7 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 from __future__ import annotations
 
 import logging
+import sys
 from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import RLock
@@ -49,6 +50,23 @@ except ImportError as exc:
 logger: logging.Logger = logging.getLogger(__name__)
 
 __all__ = ["KyvvuLangChainHandler"]
+
+
+class _PolicyBlockFilter(logging.Filter):
+    """LangChain logs every callback exception before propagating it.
+
+    Expected policy blocks already have engine trace evidence. Keep all
+    unrelated callback warnings, including faults in Kyvvu callbacks.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (
+            record.msg == "Error in %s.%s callback: %s"
+            and isinstance(sys.exception(), KyvvuBlockedError)
+        )
+
+
+logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilter())
 
 
 @dataclass

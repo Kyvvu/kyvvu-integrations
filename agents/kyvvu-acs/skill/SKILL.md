@@ -18,6 +18,9 @@ recognition:
 
 Kyvvu checks decision-eligible ACS hooks before the action runs, against the task history and a set of policies. Audit-only hooks record completed effects. An ACS agent is a harness you run: Kyvvu is the ACS Guardian, `kyvvu-acs serve`, which the harness calls over its ACS hooks before each action. The engine runs in the Guardian. Change only what is needed to connect Kyvvu.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## 1. Install
 
 Detect the package manager from the lock file and install the PyPI release package in the project environment:

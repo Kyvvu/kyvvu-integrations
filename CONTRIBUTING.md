@@ -4,7 +4,9 @@ Open a normal pull request here. Run the CI checks locally before requesting rev
 
 Follow CODE_OF_CONDUCT.md. Report vulnerabilities using SECURITY.md.
 
-Use Python 3.13 and uv 0.12.5 (`.python-version` and CI pin these versions).
+Use Python 3.13 and uv 0.12.5 (`.python-version` pins the workspace default).
+CI also checks package suites on Python 3.11, 3.12 and 3.14. CrewAI supports
+Python 3.11–3.13 and is excluded from the Python 3.14 workspace.
 
 ```sh
 python3 scripts/prepare-workspace.py

@@ -31,3 +31,50 @@ jobs:
       - run: python3 scripts/check-packages.py
       - run: uv sync --all-packages --all-extras --group lint --locked
       - run: uv run --no-sync pytest scripts/tests/ -q
+
+  python-compatibility:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.14']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - run: python3 scripts/prepare-workspace.py
+      - name: Exclude CrewAI from the Python 3.14 workspace
+        if: matrix.python == '3.14'
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          project = Path('pyproject.toml')
+          project.write_text(project.read_text().replace(
+              '[tool.uv.workspace]',
+              '[tool.uv.workspace]\nexclude = ["frameworks/kyvvu-crewai"]',
+          ))
+          PYTHON
+          uv lock
+      - name: Check packages on the selected Python
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          args = []
+          for project in sorted(Path('.').glob('*/*/pyproject.toml')):
+              name = tomllib.loads(project.read_text())['project']['name']
+              # CrewAI deliberately supports Python <3.14.
+              if name == 'kyvvu-crewai' and os.environ['UV_PYTHON'] == '3.14':
+                  continue
+              args.extend(['--package', name])
+          subprocess.run(['python3', 'scripts/check-packages.py', *args], check=True)
+          PYTHON

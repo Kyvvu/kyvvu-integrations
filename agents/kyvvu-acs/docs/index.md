@@ -4,6 +4,9 @@
 Status: **contributed** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## What it is
 
 The ACS Guardian governs an agent that speaks the
@@ -143,10 +146,13 @@ python agents/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs 
 
 ## Example
 
-From this integration's source directory after installing its test extras:
+Examples are source files and are not included in wheels. With Python and pip:
 
-```bash
-python examples/offline.py
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-acs
+python agents/kyvvu-acs/examples/offline.py
 ```
 
 See the [acs checkout example](https://github.com/Kyvvu/kyvvu-integrations/blob/main/agents/kyvvu-acs/README.md#run-the-example-and-tests) for its manifest and expected output.

@@ -2,8 +2,31 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from kyvvu_claude import config as config_mod
-from kyvvu_claude.cli import _uninstalled_hook_events, app as app
+from kyvvu_claude.cli import (
+    _hook_settings_paths, _is_managed_command, _uninstalled_hook_events, app as app,
+)
+
+
+def _has_managed_hooks(path: Path) -> bool:
+    """Recognize setup even if a hook is incomplete or its program is gone."""
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else {}
+    if not isinstance(hooks, dict):
+        return False
+    return any(
+        isinstance(hook, dict) and _is_managed_command(hook.get("command"))
+        for matchers in hooks.values() if isinstance(matchers, list)
+        for matcher in matchers if isinstance(matcher, dict)
+        for entries in [matcher.get("hooks")] if isinstance(entries, list)
+        for hook in entries
+    )
 
 
 def _state() -> tuple[config_mod.Config, list[str]]:
@@ -24,6 +47,10 @@ def doctor() -> dict[str, str]:
     """Report whether Claude can run its registered hooks."""
     cfg, missing = _state()
     if not cfg.is_initialized:
+        if not (config_mod.CONFIG_DIR / "config.json").exists() and not any(
+            _has_managed_hooks(path) for path in _hook_settings_paths()
+        ):
+            return dict(name="Claude", status="info", detail="Claude Code is not set up")
         return dict(
             name="Claude", status="warn", detail="Agent not registered",
             remedy="Run kyvvu-claude setup.",

@@ -1165,8 +1165,12 @@ def _print_enforcement(cfg: config_mod.Config) -> None:
         )
         return
 
-    console.print(f"  Policies:     {len(envelope.policies)} cached")
-    _print_policy_agent(cfg, envelope)
+    if cfg.policy_file:
+        console.print(f"  Policies:     {len(envelope.policies)} local")
+        console.print(f"  Manifest:     {cfg.policy_file}")
+    else:
+        console.print(f"  Policies:     {len(envelope.policies)} cached")
+        _print_policy_agent(cfg, envelope)
 
     with _engine_notices_silenced():
         outcome = policy_state.load_from_cache(

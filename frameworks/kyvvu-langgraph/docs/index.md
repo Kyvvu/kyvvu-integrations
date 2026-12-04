@@ -32,10 +32,14 @@ and callback behavior.
 
 ## Example
 
-The package includes an offline example at `frameworks/kyvvu-langgraph/examples/offline.py`.
-From a repository checkout:
+Examples are source files and are not included in wheels. With Python and pip:
 
-Run `uv run --all-extras --directory frameworks/kyvvu-langgraph python examples/offline.py`.
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-langgraph
+python frameworks/kyvvu-langgraph/examples/offline.py
+```
 
 It runs a real `StateGraph`, loads `kyvvu_langgraph/manifests/example.yaml`
 from the installed package, allows a local read, and blocks a write before the

@@ -67,6 +67,16 @@ returned answer. Completion-listener exceptions cannot change the direct kickoff
 
 ## Run the example and tests
 
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-crewai
+python frameworks/kyvvu-crewai/examples/offline.py
+```
+
 From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
 
 ```sh

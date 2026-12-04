@@ -1,20 +1,11 @@
-"""What a hook tells the platform about its policy fetches, for metering.
+"""Policy fetches report freshness and identify their Claude Code session.
 
-The platform meters policy fetches per instance. Each instance's fetch opens a
-window as long as the ``policy_ttl`` it reports (the platform caps it at one
-hour), and the bill is the union of those windows. A hook therefore has to
-report:
+The full instance ID stays stable across a session's hook processes because
+they reuse one sidecar runner. Different sessions have different instance IDs.
+Freshness is bounded to one hour, while outages retain the last good set.
 
-* ``policy_ttl``: the normal freshness interval, which is the cache max age,
-  and never more than an hour. Outages retain the last good set as stale;
-* ``instance``: one value for every fetching hook of one Claude Code session,
-  so the session's hooks share one window instead of each opening its own,
-  and a different value for a different session.
-
-Every hook is its own process. These tests therefore run each hook as a real
-subprocess, the way Claude Code does, with a scrubbed environment. An identity
-remembered in memory would pass in-process and still differ between two hooks
-of one session, and a developer's ``KV_*`` exports must not decide the result.
+Hooks run as real subprocesses with isolated configuration and a scrubbed
+environment so process-local state cannot make these checks pass accidentally.
 """
 
 from __future__ import annotations
@@ -227,6 +218,7 @@ def test_the_instance_fits_the_platform_identifier_grammar(
 
     first, again = (_instance(fetch) for fetch in _fetches(platform))
     assert _INSTANCE_GRAMMAR.fullmatch(first), first
+    assert _INSTANCE_GRAMMAR.fullmatch(again), again
     assert first == again
 
 

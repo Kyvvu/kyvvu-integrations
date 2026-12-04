@@ -29,7 +29,7 @@ handler = KyvvuLangGraphHandler(kv)
 From a checkout, run the offline example without an account or model key:
 
 ```sh
-uv run --all-extras --directory frameworks/kyvvu-langgraph python examples/offline.py
+python frameworks/kyvvu-langgraph/examples/offline.py
 ```
 
 It loads the manifest bundled in the wheel, allows `read_record`, and blocks
@@ -102,6 +102,16 @@ The blocked action's body never runs. LangGraph's
 `ToolMessage`; the root completion still records `task.error` and raises.
 
 ## Run the example and tests
+
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-langgraph
+python frameworks/kyvvu-langgraph/examples/offline.py
+```
 
 From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
 

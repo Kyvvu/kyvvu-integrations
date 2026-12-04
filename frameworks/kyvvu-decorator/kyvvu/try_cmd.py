@@ -42,6 +42,7 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 from __future__ import annotations
 
 import json as json_module
+import os
 from pathlib import Path
 from typing import Any, Dict, List, NoReturn, Optional, Sequence, Tuple
 from uuid import uuid4
@@ -51,7 +52,7 @@ from kyvvu_engine import (
     OfflineDecision, OfflineScenario, offline_decision_report, evaluate_offline_step,
     make_offline_behavior, open_offline_task, parse_offline_scenario,
 )
-from kyvvu_engine import KyvvuSettings, PolicyEngine, severity_effect
+from kyvvu_engine import PolicyEngine, severity_effect
 from kyvvu_engine import placeholder_warnings
 from rich.console import Console
 from rich.table import Table
@@ -449,22 +450,26 @@ def _render_next_steps(source_kind: str) -> None:
             "    kyvvu try --manifest path/to/manifest.yaml   "
             "enforce a manifest of your own",
             highlight=False,
+            soft_wrap=True,
         )
     console.print(
         "    kyvvu try --steps path/to/steps.yaml         "
         "run your own behavior path",
         highlight=False,
+        soft_wrap=True,
     )
     console.print(
         "    kyvvu-serve --policy-file <manifest.yaml>    "
         'same policies over HTTP (kyvvu-engine[serve])',
         highlight=False,
+        soft_wrap=True,
         markup=False,
     )
     console.print(
         "    kyvvu init                                   "
         "scaffold an agent that runs with no account",
         highlight=False,
+        soft_wrap=True,
     )
     console.print()
 
@@ -529,10 +534,9 @@ def try_command(
     # example manifest, load zero policies, allow all four steps — and, with
     # ``--manifest``, exit 0 with ``"blocked": false``, so the ``--json`` CI
     # smoke test the docs recommend passed green while enforcing nothing.
-    # Resolved exactly as ``Kyvvu(...)`` and a bare ``KyvvuSettings()`` resolve
-    # it: ``KV_ENVIRONMENT``, else ``production``. It is printed, so a
-    # policy that applies only to one environment is never a silent surprise.
-    environment = KyvvuSettings().environment
+    # An offline trial defaults to development; explicit selection still applies
+    # to both evaluation and the report.
+    environment = os.environ.get("KV_ENVIRONMENT") or "development"
     runner = KyvvuRunner(
         policies=policies,
         policy_file="",

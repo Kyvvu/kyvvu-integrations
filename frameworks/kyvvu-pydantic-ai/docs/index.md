@@ -4,6 +4,9 @@
 Status: **contributed** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## What it is
 
 `KyvvuCapability` imports Kyvvu's engine into a Pydantic AI agent process.
@@ -26,10 +29,13 @@ attach it once per agent and reuse it across runs.
 
 ## Example
 
-From the repository root:
+Examples are source files and are not included in wheels. With Python and pip:
 
 ```sh
-uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offline.py
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-pydantic-ai
+python frameworks/kyvvu-pydantic-ai/examples/offline.py
 ```
 
 This loads the manifest packaged inside `kyvvu_pydantic_ai/manifests`, executes

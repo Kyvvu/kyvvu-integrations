@@ -4,6 +4,9 @@
 
 ---
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## When you need a custom template
 
 The decorator integration and other installed integration packages provide these templates:

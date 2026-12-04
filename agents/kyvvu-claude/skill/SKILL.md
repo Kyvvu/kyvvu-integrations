@@ -18,6 +18,9 @@ recognition:
 
 Kyvvu checks Claude Code's governed tool calls before they run, against the task history and a set of policies. Model calls are recorded from the transcript after execution. Claude Code is a harness you run, not an agent you write: Kyvvu connects through Claude Code's hooks, which call a `kyvvu-serve` sidecar before each tool runs. Change only what is needed to connect Kyvvu.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## 1. Install
 
 Detect the package manager from the lock file and install the PyPI release package in the project environment:
