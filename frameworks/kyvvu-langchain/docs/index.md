@@ -4,6 +4,9 @@
 Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## What it is
 
 Connects LangChain callbacks to Kyvvu. Root chains open tasks; model, retriever, tool and message callbacks become actions.
@@ -192,10 +195,13 @@ The run then prints no `policy violation` line and no `UserWarning`, and the tas
 
 ## Example
 
-From this integration's source directory after installing its test extras:
+Examples are source files and are not included in wheels. With Python and pip:
 
-```bash
-python examples/offline.py
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-langchain
+python frameworks/kyvvu-langchain/examples/offline.py
 ```
 
 See the [langchain checkout example](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/README.md#run-the-example-and-tests) for its manifest and expected output.
@@ -482,7 +488,7 @@ BLOCKED: Step 'send_email' blocked (risk_score=1.00): Email only to approved dom
 ```
 <!-- /sample -->
 
-Above that line you will also see LangChain's `Error in KyvvuLangChainHandler.on_tool_start callback: KyvvuBlockedError(...)` at WARNING, which is expected (see [Block propagation](#block-propagation)). Change the recipient in the fake model's script to `jane@example.com` and the run prints `ALLOWED`. Run `kyvvu template show langchain` first if the command is not on your path: the script calls it to get the built-in template it extends.
+Expected policy blocks do not produce callback error warnings (see [Block propagation](#block-propagation)). Change the recipient in the fake model's script to `jane@example.com` and the run prints `ALLOWED`. Run `kyvvu template show langchain` first if the command is not on your path: the script calls it to get the built-in template it extends.
 
 ## Nested chain resolution
 
@@ -500,7 +506,7 @@ When a policy blocks a step during a LangChain callback:
 
 2. With `raise_error=True` (default), the error propagates up through the LangChain callback chain, halting execution.
 
-3. LangChain logs the block at **WARNING**, for example `Error in KyvvuLangChainHandler.on_tool_start callback: KyvvuBlockedError("Step 'send_email' blocked (risk_score=1.00): ...")`. **That line is expected**: it is LangChain reporting the exception the handler raised, not a second failure. Your code gets the same `KyvvuBlockedError` from `invoke()`.
+3. The integration filters LangChain's duplicate callback warning for `KyvvuBlockedError`. Unexpected callback exceptions still log normally; policy evidence remains in the engine trace.
 
 4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If host code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
 

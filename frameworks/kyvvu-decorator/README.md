@@ -38,7 +38,7 @@ To connect an agent to the platform, sign in, create an agent API key under
 **Workspace → API Keys** in the dashboard, and follow the scaffold's setup:
 
 ```bash
-kyvvu login
+kyvvu connect
 kyvvu init my-agent
 cd my-agent
 python agent.py
@@ -47,7 +47,7 @@ python agent.py
 The [first-agent guide](https://docs.kyvvu.com/getting-started/first-agent)
 explains credentials, tool declarations, task boundaries, and the resulting
 warnings and blocks. To expose the engine over HTTP, use `kyvvu-serve` from
-`kyvvu-cli` and follow the
+`kyvvu-engine[serve]` (`pip install "kyvvu-engine[serve]"`) and follow the
 [local-server guide](https://docs.kyvvu.com/cli/serve).
 
 ## Choose an integration
@@ -92,6 +92,16 @@ governed body. Place Kyvvu innermost relative to input transformers, including
 denies the invocation. Calls without a declared ID receive a unique ID.
 
 ## Run the example and tests
+
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu
+python frameworks/kyvvu-decorator/examples/offline.py
+```
 
 From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
 

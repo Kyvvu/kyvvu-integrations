@@ -452,6 +452,12 @@ policies:
 
             cfg = config_mod.load(config_dir)
             assert cfg.policy_file == str(bundled_manifest_path().resolve())
+            status = runner.invoke(app, ["status"])
+            assert status.exit_code == 0, status.output
+            assert "20 local" in status.output
+            assert str(bundled_manifest_path()) in "".join(status.output.split())
+            assert "cached" not in status.output
+            assert "workspace-wide" not in status.output
             assert self._pre_read(config_dir) is None
 
     def test_manifest_without_local_is_rejected(self, tmp_path: Path) -> None:

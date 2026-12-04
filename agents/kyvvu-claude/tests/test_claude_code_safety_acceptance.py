@@ -315,3 +315,16 @@ def test_bundled_manifest_parses_without_errors() -> None:
     assert result.valid
     assert result.version == "2.0.0"
     assert result.policy_count == len(_load_manifest_policies())
+
+
+def test_denial_records_policy_and_severity(enforced_dir: Path) -> None:
+    session_mod.create_session('denial-log', config_dir=enforced_dir)
+    log = enforced_dir / 'denials.log'
+    result = handle_pre_tool_use(
+        {'hook_event_name': 'PreToolUse', 'session_id': 'denial-log',
+         'cwd': _PROJECT_ROOT, 'tool_name': 'Bash', 'tool_input': {'command': 'rm -rf /'}},
+        config_dir=enforced_dir, log_file=log,
+    )
+    assert _decision(result) == _DENY
+    assert 'BLOCKED' in log.read_text()
+    assert 'policy: No recursive delete of root, severity: critical' in log.read_text()

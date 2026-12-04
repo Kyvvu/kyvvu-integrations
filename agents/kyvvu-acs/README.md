@@ -15,6 +15,9 @@ Kyvvu policies. The harness posts its lifecycle hooks as JSON-RPC to
 `POST /acs`; the Guardian maps each hook to an AAG behavior, evaluates it
 in-process, and answers with an ACS decision before the action runs. Apache-2.0.
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## Install
 
 ```bash
@@ -62,6 +65,16 @@ The wire protocol a harness must speak is in
 The bundled behaviour template is `kyvvu_acs/templates/acs.template.yaml`.
 
 ## Run the example and tests
+
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-acs
+python agents/kyvvu-acs/examples/offline.py
+```
 
 From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
 

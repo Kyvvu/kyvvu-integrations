@@ -10,6 +10,9 @@ before each step executes.
 
 ---
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## Three integration patterns
 
 Kyvvu integrates by *pattern*, not per-platform. There are three:

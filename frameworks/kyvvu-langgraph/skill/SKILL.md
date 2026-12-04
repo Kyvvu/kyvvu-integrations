@@ -18,6 +18,9 @@ recognition:
 
 Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For LangGraph, Kyvvu is the `KyvvuLangGraphHandler`, which extends the LangChain handler with graph node metadata, checkpointer thread identifiers and interrupt recording. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## 1. Install
 
 Detect the package manager from the lock file and install the PyPI release package in the project environment:

@@ -6,6 +6,9 @@
 
 ---
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## What templates do
 
 Templates are the translation layer between your framework's events and Kyvvu's canonical vocabulary. When your agent calls an LLM, reads a database, or sends a message, the integration needs to know which `(kind, verb)` pair to use, and which properties to set. Templates define this mapping.

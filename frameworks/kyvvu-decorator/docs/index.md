@@ -4,6 +4,9 @@
 Status: **verified** ([suite results](../../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## What it is
 
 Decorates Python functions with explicit action annotations. The function body runs only after the engine allows the intended action.
@@ -22,10 +25,13 @@ Without an API key, Kyvvu runs locally. For platform registration, construct `Ky
 
 ## Example
 
-From this integration's source directory after installing its test extras:
+Examples are source files and are not included in wheels. With Python and pip:
 
-```bash
-python examples/offline.py
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu
+python frameworks/kyvvu-decorator/examples/offline.py
 ```
 
 The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.

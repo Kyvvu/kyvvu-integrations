@@ -26,10 +26,13 @@ because CrewAI does not support Python 3.14 yet.
 
 ## Example
 
-From this integration's source directory after installing its test extras:
+Examples are source files and are not included in wheels. With Python and pip:
 
-```bash
-python examples/offline.py
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-crewai
+python frameworks/kyvvu-crewai/examples/offline.py
 ```
 
 See the [crewai checkout example](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-crewai/README.md#run-the-example-and-tests) for its manifest and expected output.

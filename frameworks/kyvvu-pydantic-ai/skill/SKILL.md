@@ -105,3 +105,6 @@ assigns no manifest. Never put an API key in source code, prompts, traces or
 committed files. Never import
 or depend on `kyvvu-cli` in this integration. The engine owns network and trace
 handling. See `docs/index.md` for unsupported surfaces and task-resumption limits.
+
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.

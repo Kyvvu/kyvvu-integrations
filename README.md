@@ -1,10 +1,14 @@
 # kyvvu-integrations
 
-Framework and agent integrations for the Kyvvu policy engine, plus shared templates and integration tools.
+Framework integrations and harness integrations for the Kyvvu policy engine, plus shared templates and integration tools.
 
 ```sh
-pip install kyvvu
+pip install kyvvu-cli kyvvu
+kyvvu try
 ```
+
+The `kyvvu` command comes from `kyvvu-cli`; `kyvvu` is the decorator integration.
+The trial runs offline without an account.
 
 Write a manifest. This is the same format the manifests in [`Kyvvu/manifests`](https://github.com/Kyvvu/manifests) are written in, so anything there runs locally too:
 

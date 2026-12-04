@@ -808,7 +808,7 @@ def _serve_pre_tool_use(
     """
     verdict: dict[str, Any]
     try:
-        verdict = serve_hooks.serve_pre_tool_use(event, cfg, session_id, config_dir)
+        verdict = serve_hooks.serve_pre_tool_use(event, cfg, session_id, config_dir, log_file=log_file)
     except serve_hooks.ServeGovernanceFailed as exc:
         # The serve went away or refused the call: the fail_mode verdict, with
         # the serve's log named so the refusal is diagnosable.

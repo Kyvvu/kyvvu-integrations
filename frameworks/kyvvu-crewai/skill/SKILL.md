@@ -19,6 +19,9 @@ recognition:
 
 Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For CrewAI, Kyvvu is the `KyvvuCrewAIListener`, which uses CrewAI's synchronous before-call hooks and its event bus. The engine runs in the crew's own process. Change only what is needed to connect Kyvvu; do not change what the crew does.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## 1. Install
 
 ```sh

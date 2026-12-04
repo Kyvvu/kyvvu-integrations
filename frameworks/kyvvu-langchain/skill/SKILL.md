@@ -19,6 +19,9 @@ recognition:
 
 Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For LangChain, Kyvvu is a callback handler that you pass where the agent is invoked. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does. For a LangGraph agent, use the `kyvvu-langgraph` skill instead.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## 1. Install
 
 Detect the package manager from the lock file and install the PyPI release package in the project environment:

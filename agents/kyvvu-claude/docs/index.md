@@ -34,7 +34,9 @@ kyvvu-claude setup
 
 Run `kyvvu connect` to get an API key and paste it at the prompt, or set `KV_API_KEY`. Setup then registers this machine as an agent, installs the Claude Code hooks and shows what the policies would have flagged in your Claude Code sessions of the last 30 days. Every new Claude Code session is governed from then on.
 
-With the CLI installed, `kyvvu claude setup` runs terminal email confirmation
+To use the CLI plugin, install both packages in the same environment with
+`pip install kyvvu-cli kyvvu-claude` (or `uv tool install kyvvu-cli --with kyvvu-claude`).
+With those packages installed together, `kyvvu claude setup` runs terminal email confirmation
 when no key is configured. Standalone `kyvvu-claude setup --api-key <key>` also
 works, as does `KV_API_KEY`; without a key it prompts and names `kyvvu connect`.
 
@@ -44,13 +46,29 @@ Add `--monitor` to either command to log violations without denying or asking. `
 
 ## Example
 
-From this integration's source directory after installing its test extras:
+Examples are not included in wheels. Clone the source and install the integration:
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations/agents/kyvvu-claude
+python -m pip install kyvvu-claude
+```
+
+From that directory:
 
 ```bash
 python examples/offline.py
 ```
 
 The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `ls -la`, and blocks `rm -rf /` before its body runs. Only the allowed operation appears in the returned execution list.
+
+A hard policy denial refuses that tool call; Claude can continue with other calls.
+The task stays open until the session ends. Under the integration acceptance
+contract, a session containing a hard denial ends with `task.error` and
+`hard policy block recovered by host`, even if Claude later finishes normally.
+This preserves the failed policy outcome instead of reporting a successful
+`task.end`. Gate requests and warnings are distinct from hard denials.
+Denials also appear in `session.log` with the policy name and severity.
 
 ## Uninstall
 
@@ -153,7 +171,7 @@ For the platform commands below, install the CLI separately with `uv tool instal
 
 <!-- sample: claude-cli/additional -->
 ```bash
-kyvvu login                                   # a CLI session, not the agent's API key
+kyvvu connect                               # connect the CLI to your workspace
 kyvvu-claude status                          # the "Agent key" line names the agent
 kyvvu manifest list                         # the REPO ID and FILE of what you can assign
 kyvvu agent assign --agent-id claude-code-laptop-ada --repo-id 1 --manifest manifests/operational/demo.yaml

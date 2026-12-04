@@ -19,6 +19,9 @@ recognition:
 
 Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For plain Python, you wrap each action in the `@kv.step` decorator from the decorator integration (`kyvvu`). The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## 1. Install
 
 Detect the package manager from the lock file and install the PyPI release package in the project environment:

@@ -10,7 +10,17 @@ Install `kyvvu-pydantic-ai==0.1.0`, then add `KyvvuCapability(policy_file="manif
 to `Agent(capabilities=[capability])`. Call `capability.close()` after its runs.
 A supplied `runner=` remains owned by the application.
 
-Run the deterministic example from the repository root:
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-pydantic-ai
+python frameworks/kyvvu-pydantic-ai/examples/offline.py
+```
+
+For workspace contributors, run the deterministic example from the repository root:
 
 ```sh
 uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offline.py
@@ -33,3 +43,6 @@ uv run --no-sync --directory frameworks/kyvvu-pydantic-ai pytest tests/ -q
 ```
 
 [Documentation](https://docs.kyvvu.com/)
+
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.

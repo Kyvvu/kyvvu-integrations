@@ -15,6 +15,9 @@ coverage; `events/` holds the test evidence. `skill/` reserves the coding-agent 
 
 Kyvvu agent-security integration for Claude Code. It evaluates each Claude Code tool call against [Kyvvu](https://kyvvu.com) policies before the call runs, can deny calls that violate those policies, and records observed calls as an audit trail. When the trail goes to the platform, the client computes its hash chain (v1) and the platform verifies it on arrival.
 
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## Installation
 
 Install this package to get the standalone `kyvvu-claude` commands and hooks. It runs without the platform CLI:
@@ -34,7 +37,9 @@ uv tool install kyvvu-claude
 kyvvu-claude setup
 ```
 
-Run `kyvvu connect` to get an API key, then set `KV_API_KEY` or paste it at the prompt. With the CLI installed, `kyvvu claude setup` runs email confirmation when a key is needed. Setup then registers this machine as an agent, installs the Claude Code hooks and shows what the policies would have flagged in your Claude Code sessions of the last 30 days. Every new Claude Code session is governed from then on.
+Run `kyvvu connect` to get an API key, then set `KV_API_KEY` or paste it at the prompt. To use the CLI plugin, install both packages in the same environment with
+`pip install kyvvu-cli kyvvu-claude` (or `uv tool install kyvvu-cli --with kyvvu-claude`).
+With those packages installed together, `kyvvu claude setup` runs email confirmation when a key is needed. Setup then registers this machine as an agent, installs the Claude Code hooks and shows what the policies would have flagged in your Claude Code sessions of the last 30 days. Every new Claude Code session is governed from then on.
 
 To use kyvvu-claude without an account, run `kyvvu-claude setup --local`. It enforces the bundled Claude Code Safety manifest, writes the trace to `~/.kyvvu/integrations/claude-code/trace.jsonl` and uses no network.
 
@@ -309,6 +314,14 @@ ask and any subsequent execution produce `agent_native_unverified` annotations
 without `output.decision`; they cannot satisfy a human gate, including
 `bind: action`. There is no separate Kyvvu approval API in this package.
 
+A hard policy denial refuses that tool call; Claude can continue with other calls.
+The task stays open until the session ends. Under the integration acceptance
+contract, a session containing a hard denial ends with `task.error` and
+`hard policy block recovered by host`, even if Claude later finishes normally.
+This preserves the failed policy outcome instead of reporting a successful
+`task.end`. Gate requests and warnings are distinct from hard denials.
+Denials also appear in `session.log` with the policy name and severity.
+
 ## Uninstalling
 
 Remove hooks while the package is still installed. If hooks refer to an older
@@ -343,6 +356,16 @@ A per-user service an older release installed is unloaded and deleted by the nex
 | After upgrading kyvvu-claude | Run `kyvvu-claude setup` again: it rewrites the hook commands and removes the retired per-user sidecar service an earlier release installed |
 
 ## Run the example and tests
+
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-claude
+python agents/kyvvu-claude/examples/offline.py
+```
 
 From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
 
