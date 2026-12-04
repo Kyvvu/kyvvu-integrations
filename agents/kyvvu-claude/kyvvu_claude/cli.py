@@ -1333,6 +1333,11 @@ def status() -> None:
     else:
         console.print("  Permissions:  [green]private (0600 files, 0700 directories)[/green]")
 
+    from kyvvu_claude.diagnostics import serve_failure
+
+    failure = serve_failure(cfg, config_mod.CONFIG_DIR) if cfg.is_initialized else None
+    console.print(f"  Serve:        FAIL: {failure}" if failure else "  Serve:        OK")
+
     # Every installed event needs an unrestricted command hook.
     missing_events = _uninstalled_hook_events()
     if missing_events:
@@ -1341,6 +1346,8 @@ def status() -> None:
             console.print(f"    [red]{event_name}: missing or not wired to a kyvvu-claude script that exists[/red]")
         raise typer.Exit(exit_codes.ERROR)
     console.print("  Hooks:        [green]installed[/green]")
+    if failure:
+        raise typer.Exit(exit_codes.ERROR)
 
 
 # ---------------------------------------------------------------------------

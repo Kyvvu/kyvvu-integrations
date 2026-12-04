@@ -456,11 +456,13 @@ def _await_readiness(paths: _Paths, deadline_seconds: float) -> None:
         try:
             client.health(timeout=1.0)
             return
-        except Exception as exc:  # not up yet: refused, unreachable, no socket
+        except serve_client.ServeUnreachable as exc:
             last = exc
             time.sleep(0.05)
+        except Exception as exc:
+            raise StartRefused(f"{type(exc).__name__}: {exc}; see {paths.log}") from exc
     raise StartRefused(
-        f"the session's kyvvu-serve did not answer within "
+        f"the session's kyvvu-serve was not ready after "
         f"{deadline_seconds:.0f}s ({type(last).__name__}: {last}); see {paths.log}"
     )
 
