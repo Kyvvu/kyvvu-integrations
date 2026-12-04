@@ -4,6 +4,9 @@
 Status: **contributed** ([suite results](../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
+and use the cloned workspace for the example commands below.
+
 Policy enforcement for Pydantic AI runs, model requests and function tools.
 
 Install `kyvvu-pydantic-ai==0.1.0`, then add `KyvvuCapability(policy_file="manifest.yaml")`
@@ -26,7 +29,8 @@ For workspace contributors, run the deterministic example from the repository ro
 uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offline.py
 ```
 
-It runs a safe tool and blocks a forbidden tool before its body executes.
+It prints `ALLOWED: safe` and `BLOCKED: forbidden before execution`. The example
+disables trace export with `log_location="none"`; supply a file path to keep a trace.
 Local mode requires no credentials or network. For platform configuration,
 obtain a key using `kyvvu connect`, supply `KV_API_KEY` or `Config(api_key=...)`,
 then explicitly `register(config)` and assign policies on the platform.

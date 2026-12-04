@@ -6,6 +6,9 @@
 Status: **verified** ([suite results](../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
+and use the cloned workspace for the example commands below.
+
 The offline example in `examples/` runs with the packaged manifest and
 shows an allowed step and a blocked step. `integration.yaml` declares supported
 versions. `docs/index.md` documents the integration and its generated event
@@ -34,13 +37,13 @@ Install this package, the decorator integration, in your agent's project:
 pip install kyvvu    # or: uv add kyvvu
 ```
 
-To connect an agent to the platform, sign in, create an agent API key under
-**Workspace → API Keys** in the dashboard, and follow the scaffold's setup:
+Create the agent workspace first, then connect it to the platform.
+`kyvvu connect` signs you in, creates the API key and writes `.env` in that workspace:
 
 ```bash
-kyvvu connect
 kyvvu init my-agent
 cd my-agent
+kyvvu connect
 python agent.py
 ```
 

@@ -4,6 +4,9 @@
 Status: **contributed** ([suite results](../../STATUS.md)).
 <!-- END GENERATED STATUS -->
 
+Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
+and use the cloned workspace for the example commands below.
+
 The offline example in `examples/` runs with the packaged manifest and
 shows an allowed step and a blocked step. `integration.yaml` declares supported
 versions; `docs/index.md`, `events/` and `skill/` reserve the standard factory paths.

@@ -363,7 +363,8 @@ def setup(
     environment: str | None = typer.Option(
         None,
         "--environment",
-        help="development, qa, staging or production. Default: KV_ENVIRONMENT, else production.",
+        help="development, qa, staging or production. Default: KV_ENVIRONMENT, else development with --local, "
+             "production otherwise.",
     ),
 ) -> None:
     """One-step setup: paste one API key, or ``--local`` for no account.
@@ -395,7 +396,8 @@ def setup(
     # Each value comes from its flag, an environment variable, or the default —
     # no prompts. ``--monitor`` forces monitor mode; otherwise enforce is on by
     # default, since ``config.Config.enforce`` defaults to True.
-    environment = (environment or defaults.environment).strip().lower()
+    environment = (environment or os.getenv("KV_ENVIRONMENT") or ("development" if local else "production"))
+    environment = environment.strip().lower()
     if environment not in _ENVIRONMENTS:
         raise typer.BadParameter(f"environment must be one of {', '.join(_ENVIRONMENTS)}")
     resolved_agent_key = (agent_key or defaults.agent_key).strip()
