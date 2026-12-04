@@ -1025,7 +1025,8 @@ def _close_out_task(
             task_id=task_id,
             agent_id=cfg.agent_id or "",
         )
-        session_log.log_session_event("task_end", f"task_id={task_id}", log_file)
+        if serve_hooks.resident_client is None:
+            session_log.log_session_event("task_end", f"task_id={task_id}", log_file)
     except Exception as exc:  # noqa: BLE001 -- must never break the session
         print(
             f"kyvvu: could not end task {task_id} on the session's serve ({type(exc).__name__}: {exc}).",
@@ -1499,7 +1500,8 @@ def handle_session_end(
                     claim_path.unlink()
                 except OSError:
                     pass
-    session_log.log_session_event("task_end", f"task_id={ending_task_id}", log_file)
+    if serve_hooks.resident_client is None:
+        session_log.log_session_event("task_end", f"task_id={ending_task_id}", log_file)
     return {}
 
 
