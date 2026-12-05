@@ -29,7 +29,7 @@ jobs:
           uv sync --all-packages --all-extras --group lint --locked
           # claude-code's native acceptance (steps 14-17) drives the real
           # `claude` executable against a local fake provider; without it the
-          # scheduled run downgrades claude-code to contributed (#19).
+          # scheduled run downgrades claude-code to contributed.
           npm install -g @anthropic-ai/claude-code
       - name: Previous published status
         run: |
