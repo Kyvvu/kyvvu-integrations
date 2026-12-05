@@ -1335,10 +1335,11 @@ def status() -> None:
     else:
         console.print("  Permissions:  [green]private (0600 files, 0700 directories)[/green]")
 
-    from kyvvu_claude.diagnostics import serve_failure
+    from kyvvu_claude.diagnostics import serve_failure, serve_information
 
     failure = serve_failure(cfg, config_mod.CONFIG_DIR) if cfg.is_initialized else None
-    console.print(f"  Serve:        FAIL: {failure}" if failure else "  Serve:        OK")
+    information = serve_information(config_mod.CONFIG_DIR) if cfg.is_initialized else ""
+    console.print(f"  Serve:        FAIL: {failure}" if failure else f"  Serve:        {information or 'OK'}")
 
     # Every installed event needs an unrestricted command hook.
     missing_events = _uninstalled_hook_events()

@@ -1,7 +1,7 @@
 """The engine boundary for the Claude Code integration.
 
 Everything that constructs a :class:`~kyvvu_engine.io.runner.KyvvuRunner` or
-calls its ``evaluate`` / ``record`` / ``restore_*`` methods lives here, so the
+calls its ``evaluate`` / ``record`` methods lives here, so the
 hook path and the history report share one way of turning a mapped tool call
 into a decision and cannot drift apart.
 
@@ -12,7 +12,7 @@ The module owns three things:
   and classifying the result into the decision Claude Code is shown
   (:func:`evaluate_tool_call`, :func:`classify_pretool_result`);
 - feeding prior steps back into a runner so path and taint rules see them
-  (:func:`record_behavior`, :func:`restore_intent`, :func:`restore_task`).
+  (:func:`record_behavior`).
 
 The agent decision table (:func:`classify_pretool_result`) is defined
 once here. The live ``PreToolUse`` hook and ``kyvvu-claude report`` both read
@@ -574,27 +574,3 @@ def record_behavior(runner: Any, behavior: Any, context: Any | None = None) -> N
         runner.record(behavior)
     else:
         runner.record(behavior, context)
-
-
-def restore_intent(runner: Any, behavior: Any) -> None:
-    """Restore a still-open intent into the runner's task history.
-
-    Args:
-        runner: The ``KyvvuRunner`` holding the open task.
-        behavior: The open-intent :class:`~kyvvu_engine.schemas.Behavior`.
-    """
-    runner.restore_intent(behavior)
-
-
-def restore_task(runner: Any, task_id: str, agent_id: str) -> None:
-    """Reopen a task in the runner without replaying its ``task.start``.
-
-    Used when the bounded session history has trimmed the ``task.start`` the
-    runner needs before it will take any further step.
-
-    Args:
-        runner: The ``KyvvuRunner`` to reopen the task in.
-        task_id: The task to reopen.
-        agent_id: The agent the task belongs to.
-    """
-    runner.restore_task(task_id, agent_id)

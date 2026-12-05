@@ -5,24 +5,55 @@ import contextlib
 import io
 from pathlib import Path
 
-from kyvvu_claude import config, policy_cache, serve_process, session
+from kyvvu_claude import config, policy_cache, serve_lifecycle, serve_process, session
+
+
+def _session_records(root: Path) -> list[dict[str, object]]:
+    records = []
+    for path in sorted((root / 'serve').glob('*.lifecycle.json')):
+        raw = serve_lifecycle.read(path)
+        if raw is None:
+            continue
+        session_id = str(raw['session_id'])
+        paths = serve_process._paths(root, session_id)
+        with session._FileLock(paths.lock):
+            record = serve_lifecycle.checked(path)
+        if record is not None:
+            records.append(record)
+    return records
+
+
+def serve_information(root: Path) -> str:
+    """Clean empty stops are informational, including sessions whose state was removed."""
+    return '; '.join(f"session {r['session_id']}: stopped-clean at {r.get('stopped_at')}"
+                     for r in _session_records(root) if r['state'] == 'stopped-clean' and r.get('empty') is True)
 
 
 def serve_failure(cfg: config.Config, root: Path) -> str | None:
-    """Probe the latest session, or build the serve locally when none exists."""
+    """Check every persisted lifecycle and every legacy live session."""
+    failures = []
     try:
+        records = _session_records(root)
+        known = {str(r['session_id']) for r in records}
+        for record in records:
+            paths = serve_process._paths(root, str(record['session_id']))
+            if serve_process.cannot_restart(record):
+                failures.append(str(serve_process._lost(paths, record)))
+            elif record['state'] in {'running', 'starting'}:
+                try:
+                    serve_process._client(paths).health()
+                except Exception as exc:
+                    failures.append(f"session {record['session_id']}: {exc}; see {paths.log}")
         sessions = session.live_sessions(root)
-        if sessions:
-            latest = next(reversed(sessions))
-            serve_process._client(serve_process._paths(root, latest)).health()
-        else:
-            # The command already reports policy state from the real session.
-            # Suppress the temporary app's duplicate startup announcement.
+        for session_id in sessions.keys() - known:
+            # Hooks refuse a session without a lifecycle, even if its socket answers.
+            failures.append(f"session {session_id}: not governed (no verified serve lifecycle record)")
+        if not records and not sessions:
             with contextlib.redirect_stderr(io.StringIO()):
                 _probe_app(cfg, root)
     except (Exception, SystemExit) as exc:
-        return f"{type(exc).__name__}: {exc}"
-    return None
+        failures.append(f"{type(exc).__name__}: {exc}")
+    return '; '.join(failures) or None
 
 
 def _probe_app(cfg: config.Config, root: Path) -> None:

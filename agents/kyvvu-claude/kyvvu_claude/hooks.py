@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from kyvvu_claude import config, serve_process
+from kyvvu_claude import config, serve_process, session_log
+from kyvvu_claude.serve_client import ServeClient, ServeFailed, ServeRejected, ServeUnreachable
 from kyvvu_claude.session import valid_session_id
 from kyvvu_claude.hook_protocol import HOOK_TIMEOUTS, HOOK_WORK_FRACTION
 
@@ -29,6 +30,30 @@ def _failure(event: dict[str, Any], reason: str) -> dict[str, Any]:
     if event.get("hook_event_name") == "SessionStart":
         return {"continue": False, "stopReason": f"[kyvvu] {reason}"}
     return {}
+
+
+def no_verdict_response(event: dict[str, Any], *, enforce: bool, message: str) -> dict[str, Any]:
+    """The shared boundary for a running serve that could not decide."""
+    if enforce and event.get('hook_event_name') in {'PreToolUse', 'SessionStart'}:
+        return _failure(event, message)
+    return {'systemMessage': f'[kyvvu] {message}'}
+
+
+def unavailable_response(event: dict[str, Any], cfg: config.Config, reason: str, root: Path,
+                         log_file: Path | None = None) -> dict[str, Any]:
+    """One fail-mode decision for unavailable governance, including engine eviction."""
+    deny = cfg.fail_mode == 'closed'
+    message = f"fail_mode={cfg.fail_mode} ({'deny' if deny else 'allow'}): {reason}"
+    print(f"[kyvvu] {message}", file=sys.stderr)
+    try:
+        session_log.log_session_event(
+            str(event.get('hook_event_name', 'hook')), message, log_file or root / 'session.log',
+        )
+    except OSError:
+        pass
+    if deny and (not event or event.get('hook_event_name') in {'PreToolUse', 'SessionStart'}):
+        return _failure(event, message)
+    return {'systemMessage': f'[kyvvu] {message}'}
 
 
 def handle_hook(
@@ -57,11 +82,24 @@ def handle_hook(
     except config.ConfigLoadError as exc:
         return _failure(event, str(exc))
     except Exception as exc:  # noqa: BLE001 - command hooks must always exit zero with protocol JSON
-        mode = cfg.fail_mode if cfg is not None else "closed"
-        effect = "deny" if mode == "closed" else "allow"
-        message = f"fail_mode={mode} ({effect}): {exc}"
+        root = config_dir or config.CONFIG_DIR
+        reason = str(exc)
+        if isinstance(exc, ServeUnreachable):
+            path = serve_process._paths(root, event["session_id"]).log
+            reason = f"the session's kyvvu-serve is gone: {exc}; see {path}"
+        if cfg is None or not isinstance(exc, (ServeFailed, ServeRejected)):
+            return unavailable_response(event, cfg or config.Config(fail_mode='closed'), reason, root, log_file)
+        effect = "deny" if cfg.enforce else "allow"
+        message = f"no verdict from the session's kyvvu-serve ({effect}): {reason}"
         print(f"[kyvvu] {message}", file=sys.stderr)
-        return _failure(event, message) if mode == "closed" else {"systemMessage": f"[kyvvu] {message}"}
+        try:
+            session_log.log_session_event(
+                str(event.get("hook_event_name", "hook")), message, log_file or root / "session.log",
+            )
+        except OSError:
+            pass  # A log write must not change the hook's decision.
+        return no_verdict_response(event, enforce=cfg.enforce, message=message)
+
 
 
 def _forward(event: dict[str, Any], cfg: config.Config, root: Path, deadline: float) -> dict[str, Any]:
@@ -72,10 +110,14 @@ def _forward(event: dict[str, Any], cfg: config.Config, root: Path, deadline: fl
     sends the event. The sidecar remains the sole session-state owner.
     """
     answers: queue.Queue[dict[str, Any] | Exception] = queue.Queue(maxsize=1)
+    client: ServeClient | None = None
 
     def forward() -> None:
+        nonlocal client
         try:
-            client = serve_process.ensure_started(event["session_id"], cfg, root)
+            client = (serve_process.ensure_started(event["session_id"], cfg, root)
+                      if event["hook_event_name"] == "SessionStart" else
+                      serve_process.reuse(event["session_id"], root))
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("hook total deadline expired")
@@ -87,6 +129,8 @@ def _forward(event: dict[str, Any], cfg: config.Config, root: Path, deadline: fl
     try:
         answer = answers.get(timeout=max(0.0, deadline - time.monotonic()))
     except queue.Empty as exc:
+        if client is not None and client.connected:
+            raise ServeFailed(None, "hook total deadline expired") from exc
         raise TimeoutError("hook total deadline expired") from exc
     if isinstance(answer, Exception):
         raise answer

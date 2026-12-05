@@ -2,6 +2,9 @@
 
 ## [2.0.0] - Unreleased
 
+- Persist session serve generations and verified process identities; permit restart only after clean empty stops and permanently report ended governance after stops with history, unclean death, or engine task expiry. SessionStart is required after mid-session installation.
+- Deny every no-verdict response from a running serve under enforcement, including HTTP errors, empty bodies, timeouts and handler exceptions; allow them in monitor mode. Check all sessions in status and doctor.
+
 - Deny unverifiable tool calls alongside foreign PreToolUse or PermissionRequest hooks,
   including previously policy-allowed calls; inspect discovered settings on every delivery.
 - Verify final-input refusal and native approval isolation with the real Claude Code

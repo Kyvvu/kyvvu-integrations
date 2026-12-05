@@ -126,7 +126,7 @@ class TestPreToolUseWithoutPolicies:
 
 class TestPreToolUseHookFailures:
     @pytest.mark.parametrize("enforce", [True, False])
-    def test_handler_exception_denies_in_closed_mode(
+    def test_handler_exception_uses_enforce_even_in_closed_mode(
         self, tmp_config_dir: Path, enforce: bool
     ) -> None:
         _save_hook_config(tmp_config_dir, fail_mode="closed", enforce=enforce)
@@ -138,10 +138,13 @@ class TestPreToolUseHookFailures:
                 stdin_data=json.dumps(_pre_tool_event()), config_dir=tmp_config_dir
             )
 
-        reason = _deny_reason(result).lower()
-        assert "handler exploded" in reason or "runtimeerror" in reason
+        assert 'no verdict' in json.dumps(result)
+        if enforce:
+            assert 'handler exploded' in _deny_reason(result).lower()
+        else:
+            assert 'systemMessage' in result
 
-    def test_handler_exception_allows_in_open_mode(self, tmp_config_dir: Path) -> None:
+    def test_handler_exception_denies_in_enforce_open_mode(self, tmp_config_dir: Path) -> None:
         _save_hook_config(tmp_config_dir, fail_mode="open")
 
         with patch.object(
@@ -151,7 +154,7 @@ class TestPreToolUseHookFailures:
                 stdin_data=json.dumps(_pre_tool_event()), config_dir=tmp_config_dir
             )
 
-        assert result == {}
+        assert "no verdict" in _deny_reason(result)
 
     def test_uninitialized_config_denies_in_closed_mode(
         self, tmp_config_dir: Path
@@ -175,7 +178,7 @@ class TestPreToolUseHookFailures:
             ("SubagentStop", "handle_subagent_stop"),
         ],
     )
-    def test_non_pre_tool_use_exceptions_stay_nonblocking_in_closed_mode(
+    def test_other_handler_exceptions_report_no_verdict(
         self, tmp_config_dir: Path, hook_name: str, handler_name: str
     ) -> None:
         _save_hook_config(tmp_config_dir, fail_mode="closed")
@@ -188,4 +191,8 @@ class TestPreToolUseHookFailures:
                 stdin_data=json.dumps(event), config_dir=tmp_config_dir
             )
 
-        assert result == {}
+        assert 'no verdict' in json.dumps(result)
+        if hook_name == 'SessionStart':
+            assert result['continue'] is False
+        else:
+            assert 'systemMessage' in result

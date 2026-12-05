@@ -237,11 +237,15 @@ def test_running_the_migration_again_changes_nothing(
     assert not legacy.exists() or not any(p.is_file() for p in legacy.rglob("*"))
 
 
-def test_hook_after_migration_evaluates_pre_tool_use_from_the_new_directory(
-    legacy_home: tuple[Path, Path],
+@pytest.mark.parametrize('mode', ['open', 'closed'])
+def test_hook_after_migration_applies_fail_mode_from_the_new_directory(
+    legacy_home: tuple[Path, Path], mode: str,
 ) -> None:
-    """The migrated config and policies govern the next tool call, and its state lands there too."""
+    """Until SessionStart, the migrated fail_mode applies without starting a serve."""
     home, project = legacy_home
+    cfg = config_mod.load(_legacy_dir(home))
+    cfg.fail_mode = mode
+    config_mod.save(cfg, _legacy_dir(home))
     _run_kyvvu_claude(home, project, "status")
 
     result = _run_hook(home, project, {
@@ -253,11 +257,10 @@ def test_hook_after_migration_evaluates_pre_tool_use_from_the_new_directory(
     })
 
     assert result.returncode == 0, result.stderr
-    decision = json.loads(result.stdout)["hookSpecificOutput"]
-    assert decision["hookEventName"] == "PreToolUse"
-    # The migrated config names a governed set but the session has no live
-    # serve to ask, so the call fails closed under enforce.
-    assert decision["permissionDecision"] == "deny"
-    # Any session file the routing wrote lives in the migrated directory, not
-    # the legacy one; a serve-routed session need not leave a state file at all.
+    response = json.loads(result.stdout)
+    decision = response.get("hookSpecificOutput", {}).get("permissionDecision")
+    assert decision == ('deny' if mode == 'closed' else None), response
+    assert f'fail_mode={mode}' in json.dumps(response)
+    assert 'not running' in json.dumps(response)
+    assert not list((_new_dir(home) / 'serve').glob('*.p'))
     assert not (_legacy_dir(home) / "sessions" / f"{SESSION_ID}.json").exists()

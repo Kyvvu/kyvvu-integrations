@@ -66,7 +66,11 @@ Policy evaluation is local, in the session's serve: no network call is on the ho
 
 The trust boundary is the OS user. The session's socket (under `$XDG_RUNTIME_DIR/kyvvu-claude/serve`, or the temporary directory where that is unset) and its token file (under `~/.kyvvu/integrations/claude-code/serve`, written fresh each time the serve starts) are both mode `0600`, and `kyvvu-serve` answers only a request that presents the token as a bearer credential. A process running as the same OS user can read that token, as it can edit the session files; kyvvu-claude governs the agent, not the user who runs it.
 
-The hooks are thin mappers and keep no history on disk. The session's serve owns it: it keeps the task's history, pairs each `PreToolUse` evaluation with the `PostToolUse` that records its outcome, stamps the verdict and the policies it came from into the step's `meta["kyvvu.eval"]`, and exports the trail. If the serve dies mid-session, every later hook in that session applies `fail_mode`, and nothing is replayed: steps the serve had not yet exported are not recovered. A serve whose session ended without a `SessionEnd` stops itself after `serve_idle_exit_seconds` (one hour) without a request, through `kyvvu-serve --idle-exit`.
+The hook commands hold no rule history. The session's serve pairs tool intents and outcomes, evaluates against the task's earlier steps, and exports the trail. Each session has a persistent lifecycle record (`starting`, `running`, `stopped-clean`, or `lost`) with a random spawn generation and process identity. On Linux identity includes PID, kernel start ticks and boot id; on macOS it uses PID and `ps` start time, whose one-second resolution is a weaker reuse check. Claims carry an owner and generation; age alone never permits replacing a claimant.
+
+A clean stop records only whether the engine held no step for the session task beyond `task.start` and no open intents. Emptiness is decided under the engine task lock before `SessionEnd` records its closing boundary or calls `end_task`, or any other stop discards history. A successful `SessionEnd` of a task that had history permanently ends governance for that session id; a clean stop is not proof of emptiness. No history file is written or replayed. Only a clean empty stop permits a later `SessionStart` for that id to start a new serve. A duplicate `SessionStart` while running reuses the same serve and task.
+
+An unclean death, identity mismatch, reboot while running, or engine task expiry inside a live serve loses the session. A clean stop that had history also ends governance permanently for that session id. Every later hook, including any `SessionStart`, applies `fail_mode`, names the reason and serve log, and tells the user to start a new Claude session for governed work. No hook starts a replacement serve for that id. Unexported steps from a lost process are not recovered. After `serve_idle_exit_seconds` (one hour by default) without a request, idle exit ends governance for a session that had history; resuming requires a new Claude session. Status and doctor inspect every session: crash losses and clean stops with history are failures because governance is unavailable for those ids; clean empty stops are informational.
 
 ## What Kyvvu sees
 
@@ -132,7 +136,7 @@ What kyvvu-claude does not see or cannot act on:
 - **Events captured but not governed.** Model calls (`step.model`) are read from the transcript after the fact, so a policy cannot stop one. The `Notification`, `UserPromptSubmit`, `Stop` and `PreCompact` hooks are not installed, so those events are not seen at all.
 - **No event at all for what a Bash command does beyond its text.** Detection is a regular expression over the command string, so a variable, `eval`, `base64` or `python -c` evades it, and a network call from inside a program the agent runs is not seen.
 - **Decisions that cannot be enforced as such.** A deny stops the tool call, not the session: Claude Code continues and may try another route. A `step.gate` from `AskUserQuestion` is recorded without a decision, so it does not satisfy `step_requires_gate`.
-- **A session already open when you install the hooks is governed only from that point on.** It never receives a `SessionStart`, so its first governed tool call opens the trail with a `task.start` marker and governance begins there; tool calls it already made are not recorded, and model calls from before the install are not replayed. For a complete trail, run `/clear` or start a fresh Claude Code session after `kyvvu-claude setup`.
+- **A session already open when you install the hooks needs `SessionStart`.** Tool hooks do not start a serve. They apply `fail_mode` with a message until the next session starts. For a complete trail, start a new Claude Code session after `kyvvu-claude setup`.
 
 ## The audit trail model
 
@@ -199,9 +203,9 @@ The policies deny or ask when `enforce` is `true`. In monitor mode (`--monitor`)
 
 ### Tainted-path policies
 
-A secret read taints the task. After it, network commands, web requests and MCP writes are denied; reads, edits and local commands stay allowed. Use `/clear` in Claude Code to start a new session and reset the taint.
+A secret read taints the task. After it, network commands, web requests and MCP writes are denied; reads, edits and local commands stay allowed. A new Claude session id starts new history. While the serve is live, redelivering `SessionStart` with the same id preserves its task and taint. After a stop with history, that id cannot resume governance.
 
-The taint lasts for the last `enforcement_history_limit` steps of the task (default 10,000), not for the whole session: the tainted-path policies look back over the steps the session's serve keeps for policy replay, which drops the oldest first whatever they are, and transcript `step.model` entries count toward the limit. A secret read outside that window does not taint the session, and a network command after it is allowed. Raise `enforcement_history_limit` in `config.json` to widen the window, or set it to `0` to keep the whole task.
+The pinned engine retains the full task history until the task ends or is evicted. `enforcement_history_limit` is currently ignored; secret reads do not age out after 10,000 steps. The engine expires tasks after 3,600 seconds without task activity, independently of HTTP health requests or the serve idle timeout. Once that task is no longer open, the integration treats the session as lost and requires a new Claude session for governed work.
 
 ### Enforcement behavior
 
@@ -234,7 +238,7 @@ Stored at `~/.kyvvu/integrations/claude-code/config.json`:
 | `owner_id` | (empty = the API key owner) | EU AI Act owner, sent as `owner_id` at registration (`kyvvu-claude setup --owner`) |
 | `environment` | development with `--local`, otherwise production | `development`, `qa`, `staging` or `production`; `KV_ENVIRONMENT` is the default, overridden by a saved value (`kyvvu-claude setup --environment`) |
 | `enforce` | `true` | `true` denies and asks on violations; `false` (monitor) evaluates and records but allows. `--monitor` sets it false |
-| `fail_mode` | open | What the hook answers when evaluation cannot happen. `open` allows; `closed` denies a `PreToolUse`, even in monitor mode. Other hook events stay nonblocking |
+| `fail_mode` | open | When the session serve is unavailable: `open` allows with a message; `closed` denies `PreToolUse` and refuses `SessionStart`, including in monitor mode. A running serve with no verdict uses enforce/monitor instead |
 | `log_location` | auto | WHERE the trace goes. `auto` follows the policy source: the platform for a registered agent, a local file for `--local`. `stdout`, `none`, or a URL or file path also work |
 | `log_format` | kv | HOW the trace is formatted: `kv` (Kyvvu API), `json`, or `otlp` |
 | `incident_location` | (inherits trace sink) | WHERE incidents go. Same vocabulary as `log_location`; empty inherits the trace sink |
@@ -247,7 +251,9 @@ Stored at `~/.kyvvu/integrations/claude-code/config.json`:
 | `flush_threshold` | 100 | Flush after N pending steps (0 disables count-based flush) |
 | `flush_interval_seconds` | 60 | How often pending steps are sent; an ended session's go at once (0 disables interval flush) |
 
-`fail_mode` decides what the hook answers when evaluation cannot happen — a session whose serve is not running, a policy set that could not be loaded. A serve that is running but gives no verdict is not covered by it: under `enforce` the `PreToolUse` is denied, and in monitor mode it is allowed. Pass `--fail-mode closed` to `kyvvu-claude setup`, or run `kyvvu-claude set fail-mode closed`, to deny a `PreToolUse` in that case rather than allow it.
+`fail_mode` applies when the session serve cannot be used: `open` allows with a system message; `closed` denies `PreToolUse` and refuses `SessionStart`, including in monitor mode. Other hook events remain nonblocking. Hooks installed mid-session do not start a serve: until `SessionStart` runs, they apply `fail_mode` and explain that no serve is running. An old session without a verifiable clean empty stop is lost; use a new session id.
+
+A running serve that gives no verdict always denies `PreToolUse` under `enforce` and allows it in monitor mode, regardless of `fail_mode`. This includes any non-2xx HTTP status, an empty 200 or 204 body, malformed JSON, a timeout after connecting, and an internal handler exception. An explicit JSON `{}` is an allow verdict. Hook work shares a deadline of 80% of the installed timeout; expiry after connecting follows this no-verdict rule, and failure before connecting follows `fail_mode`. Template mapping failures always deny. An unreadable or invalid configuration denies `PreToolUse`. Set the fallback with `kyvvu-claude setup --fail-mode closed` or `kyvvu-claude set fail-mode closed`.
 
 ## CLI commands
 
@@ -257,7 +263,7 @@ Stored at `~/.kyvvu/integrations/claude-code/config.json`:
 | `kyvvu-claude report [--since 30d] [--project PATH] [--manifest FILE] [--json]` | Replays past Claude Code sessions from `~/.claude/projects` and shows what the manifest would have denied or asked. Reads only; uploads nothing |
 | `kyvvu-claude hooks install` | Install the hooks into `~/.claude/settings.json` (done by `setup`); `--project` writes `.claude/settings.json` in the current directory instead |
 | `kyvvu-claude uninstall` | Remove the hooks from Claude Code settings, and remove a retired per-user sidecar service an earlier release left behind (`--project` removes only the current directory's hooks and leaves the service alone) |
-| `kyvvu-claude status` | Show the configuration, the policy count, and whether every hook event is wired |
+| `kyvvu-claude status` | Show configuration, policy count, hook wiring, and every live, lost or cleanly stopped session |
 | `kyvvu-claude set` | Change a saved option, for example `enforce true`, `fail-mode closed`, or `template-file PATH` |
 | `kyvvu-claude set template-file PATH` | Replace the built-in behaviour template with `PATH`; an unloadable file is refused |
 | `kyvvu-claude policies` | Display cached policies as a table |
@@ -275,7 +281,7 @@ kyvvu-claude governs Claude Code on macOS and Linux. It works with every Claude 
 ## Known limitations
 
 - **macOS and Linux only.**
-- **One `kyvvu-serve` runs per Claude session**, spawned at `SessionStart` and reaped at `SessionEnd`, not a per-user service. When a session's serve is not running, the hooks apply `fail_mode` and a new session shows a warning; when it is running but does not answer, a `PreToolUse` is denied under `enforce`.
+- **One `kyvvu-serve` runs at a time per Claude session.** `SessionStart` reuses a live generation or starts anew after a clean empty stop. A lost session cannot restart; hooks apply `fail_mode`. A running serve with no verdict denies `PreToolUse` under enforce and allows it in monitor mode.
 - **Tool blocks deny the tool call but do not stop the session** — Claude Code continues reasoning and may try alternatives. This is consistent with how Claude Code handles permission denials.
 - **LLM calls are observed, not blocked** — read from the session transcript (model name, token usage), so no policy can intercept one before inference.
 - **LLM call capture may miss very short sessions** — the transcript is written asynchronously by Claude Code; in sessions under ~10 seconds, LLM calls may not appear in the trace.
@@ -363,7 +369,7 @@ reports FAIL with its HTTP status or exception.
 | The policy set is for another agent | `status` flags a `MISMATCH` and names both ids. Run `kyvvu-claude setup` to register this machine again and fetch its policies |
 | Agent not appearing in dashboard | kyvvu-claude caches its registration in `~/.kyvvu/registrations/<agent-key>.json`. Delete it and run `kyvvu-claude setup` again |
 | LLM calls missing from trace | Captured from the transcript, which Claude Code writes asynchronously; a session under ~10 seconds may end before the call is on disk |
-| A session's serve is not running | The session shows a warning at start and the hooks apply `fail_mode`. The serve log under `~/.kyvvu/integrations/claude-code/serve` says why it would not start |
+| A session's serve is not running | Hooks name the serve log and apply `fail_mode`. Only a clean empty stop permits restart on `SessionStart`; a lost session or clean stop with history requires a new Claude session id. Status and doctor inspect all sessions |
 | After upgrading kyvvu-claude | Run `kyvvu-claude setup` again: it rewrites the hook commands and removes the retired per-user sidecar service an earlier release installed |
 
 ## Run the example and tests

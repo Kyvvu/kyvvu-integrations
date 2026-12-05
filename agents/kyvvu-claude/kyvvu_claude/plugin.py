@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from kyvvu_claude.diagnostics import serve_failure
+from kyvvu_claude.diagnostics import serve_failure, serve_information
 from kyvvu_claude import config as config_mod
 from kyvvu_claude.cli import (
     _hook_settings_paths, _is_managed_command, _uninstalled_hook_events, app as app,
@@ -42,7 +42,7 @@ def status() -> str:
         return "not configured; run kyvvu-claude setup"
     hooks = "installed" if not missing else "incomplete"
     failure = serve_failure(cfg, config_mod.CONFIG_DIR)
-    serve = f"FAIL: {failure}" if failure else "OK"
+    serve = f"FAIL: {failure}" if failure else (serve_information(config_mod.CONFIG_DIR) or "OK")
     return f"agent {cfg.agent_id}; hooks {hooks}; serve {serve}"
 
 
@@ -68,7 +68,9 @@ def doctor() -> dict[str, str]:
     if failure:
         return dict(name="Claude", status="fail", detail=f"Serve FAIL: {failure}",
                     remedy="Check the session serve log, then start a new Claude session.")
-    return dict(name="Claude", status="ok", detail=f"Agent {cfg.agent_id}; hooks installed; serve OK")
+    information = serve_information(config_mod.CONFIG_DIR)
+    return dict(name="Claude", status="info" if information else "ok",
+                detail=f"Agent {cfg.agent_id}; hooks installed; serve {information or 'OK'}")
 
 kind = 'host'
 install_hint = 'uv tool install kyvvu-claude'
