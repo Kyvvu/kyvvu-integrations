@@ -31,7 +31,7 @@ from kyvvu_templates.limits import MappingError
 
 from kyvvu_claude.mapper import make_llm_call_behavior, map_tool_to_behavior
 from kyvvu_claude import subagent as subagent_mod
-from kyvvu_claude.serve_client import ServeClient, ServeError, ServeRejected, ServeUnreachable
+from kyvvu_claude.serve_client import ServeClient, ServeError, ServeRejected
 from kyvvu_claude.transcript import read_new_llm_calls
 
 # Bound only by the event extension inside kyvvu-serve; hooks never set this.
@@ -86,14 +86,6 @@ class _ServedSession:
     task_id: str
 
 
-def _adopting(session_id: str, root: Path) -> bool:
-    """Whether the session was started by a previous kyvvu-claude version.
-
-    This version's SessionStart leaves the serve token before anything else
-    (``serve_process._sweep_for_spawn``), and a serve that later dies leaves
-    it too; only a session started before serves existed has none.
-    """
-    return not serve_process._paths(root, session_id).token.exists()
 
 
 def _session_client(
@@ -104,18 +96,15 @@ def _session_client(
     A hook never spawns: spawning is SessionStart's, and a tool hook that
     arrived before any SessionStart, or after its serve died, would otherwise
     start a serve nothing ever ends on the session's behalf. Reuse only --
-    ``serve_process.reuse`` takes a live one and refuses otherwise. The one
-    exception is *adopting*: a session a previous kyvvu-claude version
-    started has no serve of this version's, and ``ensure_started`` starts
-    one to open its recorded task. A refusal, like an unreachable one, is
-    the caller's fail_mode verdict.
+    ``serve_process.reuse`` takes a live one and refuses otherwise, including
+    a session started by a previous kyvvu-claude version, which has no
+    verified lifecycle record. A refusal, like an unreachable one, is the
+    caller's fail_mode verdict.
     """
     if resident_client is not None:
         return resident_client
     root = config_dir or config_mod.CONFIG_DIR
     try:
-        if _adopting(session_id, root):
-            return serve_process.ensure_started(session_id, cfg, root)
         return serve_process.reuse(session_id, root)
     except serve_process.StartRefused as exc:
         raise ServeGovernanceFailed(str(exc)) from exc
@@ -138,16 +127,7 @@ def _served_session(
     ``/evaluate`` would only 409. Both are the same governance failure, and
     the state read teaches the hook the task id without writing any session
     state of its own.
-
-    A session whose task was recorded with no serve token beside it was
-    started by a previous kyvvu-claude version, whose serve -- if it had one
-    -- never opened the task on this version's: the serve started here adopts
-    the session by opening its recorded task, so the call is governed and
-    exported rather than refused. A serve that dies after this version started
-    it leaves its token, and stays the fail_mode verdict.
     """
-    root = config_dir or config_mod.CONFIG_DIR
-    adopting = _adopting(session_id, root)
     client = _session_client(session_id, cfg, config_dir)
     state = session_mod.load_session(session_id, config_dir)
     task_id = state.task_id if state is not None else ""
@@ -156,19 +136,13 @@ def _served_session(
             "the session has no recorded task (it never went through "
             "SessionStart); its kyvvu-serve cannot govern it"
         )
-    served = _ServedSession(client, task_id)
-    if adopting:
-        try:
-            _reprime_task(served, cfg, event)
-        except ServeError as exc:
-            raise _governance_failure(exc, session_id, config_dir) from exc
-    return served
+    return _ServedSession(client, task_id)
 
 
 def _governance_failure(exc: BaseException, session_id: str, config_dir: Path | None) -> ServeGovernanceFailed:
     """Name a serve call's failure for the verdict, with the serve log.
 
-    A 4xx rejection the one re-prime did not fix means the hook and its serve
+    A 4xx rejection means the hook and its serve
     disagree about the session in a way the task record cannot settle (a
     task state the serve does not have, a duplicate it already took): nothing
     further is replayed, and the disagreement is the fail_mode verdict, as
@@ -180,30 +154,6 @@ def _governance_failure(exc: BaseException, session_id: str, config_dir: Path | 
         f"the session's kyvvu-serve did not take the call "
         f"({type(exc).__name__}: {exc}); see {log}"
     )
-
-
-def _reprime_task(served: _ServedSession, cfg: config_mod.Config, event: dict[str, Any]) -> None:
-    """Re-open the session's task on a serve that lost it, once.
-
-    A respawned serve starts with an empty engine: its ``/evaluate`` of an
-    open session's first step would 409 for a task it never opened, and the
-    session's every later call would be the fail_mode verdict even though a
-    healthy serve answers. SessionStart's record of the task is the one fact
-    that re-arms it, so a refused call re-records ``task.start`` exactly as
-    SessionStart recorded it -- the idempotent "already open" 409 is success
-    too. A serve that refuses the re-prime any other way is not empty; it
-    keeps its disagreement, and the refused call is not replayed into it.
-    """
-    from kyvvu_claude import session_handlers as hooks  # deferred: hooks imports this module
-
-    behavior = hooks._record_task_start_boundary_for_task(served.task_id, cfg)
-    context = _serve_context(cfg, served.task_id, event)
-    try:
-        served.client.record(behavior, context, timeout=5.0)
-    except ServeRejected as exc:
-        if exc.status == 409 and "already open" in exc.detail:
-            return  # the serve never lost the task; the refusal is the verdict
-        raise
 
 
 def _delivered_verdict(
@@ -485,14 +435,6 @@ def serve_pre_tool_use(
             result = evaluation.evaluate_behavior(served.client, behavior, context, timeout=10.0)
         except MappingError as exc:
             return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
-        except ServeUnreachable:
-            # A reused serve that had gone away: its respawned engine is
-            # empty. Re-record the session's task and try the call once more.
-            try:
-                _reprime_task(served, cfg, event)
-                result = evaluation.evaluate_behavior(served.client, behavior, context, timeout=10.0)
-            except ServeError as exc:
-                raise _governance_failure(exc, session_id, config_dir) from exc
         except ServeError as exc:
             raise _governance_failure(exc, session_id, config_dir) from exc
         verdict = _verdict_response(cfg, result, config_dir, event=event, log_file=log_file)
@@ -591,14 +533,6 @@ def serve_post_tool_use(
         behavior = _stamp_subagent(behavior, session_id, transcript_path, config_dir)
         try:
             record_result = served.client.record(behavior, timeout=10.0)
-        except ServeUnreachable:
-            # A reused serve that had gone away: its respawned engine is
-            # empty. Re-record the session's task and try the call once more.
-            try:
-                _reprime_task(served, cfg, event)
-                record_result = served.client.record(behavior, timeout=10.0)
-            except ServeError as exc:
-                raise _governance_failure(exc, session_id, config_dir) from exc
         except ServeError as exc:
             raise _governance_failure(exc, session_id, config_dir) from exc
         if tool_use_id:

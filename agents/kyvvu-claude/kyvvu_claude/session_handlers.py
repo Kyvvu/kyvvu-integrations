@@ -596,10 +596,9 @@ def _served_session_active(session_id: str, config_dir: Path | None) -> bool:
     prevent, and there is no journal any more.
 
     A session whose state names a task went through a SessionStart too, even
-    with no token: one started by a previous kyvvu-claude version, whose
-    serve -- if it had one -- is not this version's. It routes to the serve
-    as well, which starts one and re-opens the recorded task on it, rather
-    than leaving the session's calls unrecorded.
+    with no token: one started by a previous kyvvu-claude version. It routes
+    to the serve as well, which refuses it (no verified lifecycle record), so
+    its calls take the fail_mode verdict rather than an empty engine's.
     """
     root = config_dir or config_mod.CONFIG_DIR
     if serve_process._paths(root, session_id).token.exists():
@@ -618,19 +617,21 @@ def _serve_failure_verdict(
     summary: str,
     log_file: Path | None,
 ) -> dict[str, Any]:
-    """The verdict when the session's serve could not govern a tool call.
+    """Internal failures of a resident serve are no-verdict responses.
 
-    ``fail_mode`` decides: the serve is the session's transport to its engine,
-    and a serve that cannot apply the session's governance is exactly the
-    failure ``fail_mode`` names -- ``closed`` refuses with the serve's log
-    named, ``open`` allows unchecked, whatever ``enforce`` says. ``enforce``
-    governs a verdict the engine *reached*; it does not reach into the case
-    where no evaluation happened at all, which is what fail_mode exists for.
+    Transport failures outside the serve use fail_mode; a running resident
+    that cannot evaluate uses the shared enforce/monitor boundary.
     """
     reason = (
         f"the session's kyvvu-serve did not take the call "
         f"({type(exc).__name__}: {exc}); see {serve_hooks._serve_log_hint(session_id, config_dir)}"
     )
+    if resident_runner is not None:
+        from kyvvu_claude.hooks import no_verdict_response
+
+        message = f"no verdict from the session's kyvvu-serve: {reason}"
+        _log_quietly(session_log.log_session_event, "PreToolUse", message, log_file)
+        return no_verdict_response({"hook_event_name": "PreToolUse"}, enforce=cfg.enforce, message=message)
     if cfg.fail_mode == "closed":
         _log_quietly(
             session_log.log_blocked,
@@ -976,73 +977,6 @@ def _end_session_serve(session_id: str, root: Path, *, task_id: str | None, agen
     serve_process.stop(session_id, root, task_id=task_id, agent_id=agent_id)
 
 
-def _close_out_task(
-    cfg: config_mod.Config,
-    session_id: str,
-    task_id: str,
-    claim: Path | None,
-    log_file: Path | None = None,
-    *,
-    reason: str = "session_end",
-    config_dir: Path | None = None,
-) -> None:
-    """End *task_id* on the session's serve, then discard the claimed state.
-
-    Both ways a task can end -- ``SessionEnd`` and the rotation behind
-    ``/clear`` -- come through here, because they were previously two code
-    paths and only one of them ended the task: ``rotate_session`` returned
-    the outgoing state and its caller dropped it, so a ``/clear`` left an
-    orphan ``task.start`` server-side with no terminator. Sharing the
-    path is what stops them drifting apart again.
-
-    The engine owns the history and its export, so the whole close is one
-    ``end_task``: the serve settles the task's record, stamps the provenance,
-    exports, and is stopped (``serve_process.stop`` reaps the process whether
-    or not the call took). The claimed state holds no steps, so nothing of
-    the task's trail is discarded with it: *claim* is the
-    exclusive-ownership marker (:func:`~kyvvu_claude.session.claim_session`,
-    :func:`~kyvvu_claude.session.rotate_session_txn`), unlinked once the end
-    has been asked of the serve.
-
-    Never raises. A serve that will not take the end is the session-died case
-    the design covers with ``--idle-exit``; the failure is logged, and the
-    claim is still discarded -- keeping it would only re-end a task the
-    engine already settled.
-
-    Args:
-        cfg: Current configuration.
-        session_id: The Claude Code session whose serve the task is on.
-        task_id: The task to end.
-        claim: The claimed state file to discard, or ``None``.
-        log_file: Override for the session log file.
-        reason: Why the task ended, for the session log.
-        config_dir: Override for the config directory.
-    """
-    try:
-        _end_session_serve(
-            session_id,
-            config_dir or config_mod.CONFIG_DIR,
-            task_id=task_id,
-            agent_id=cfg.agent_id or "",
-        )
-        if serve_hooks.resident_client is None:
-            session_log.log_session_event("task_end", f"task_id={task_id}", log_file)
-    except Exception as exc:  # noqa: BLE001 -- must never break the session
-        print(
-            f"kyvvu: could not end task {task_id} on the session's serve ({type(exc).__name__}: {exc}).",
-            file=sys.stderr,
-        )
-        try:
-            session_log.log_session_event("task_end_failed", f"task_id={task_id} ({type(exc).__name__})", log_file)
-        except Exception:  # noqa: BLE001, S110 - best effort operation must not affect the primary result
-            pass
-    if claim is not None:
-        try:
-            claim.unlink()
-        except OSError:
-            pass
-
-
 def handle_session_start(
     event: dict[str, Any],
     config_dir: Path | None = None,
@@ -1050,13 +984,9 @@ def handle_session_start(
 ) -> dict[str, Any]:
     """Handle a ``SessionStart`` hook event.
 
-    Creates or resumes a session, refreshes policies, starts the session's
-    ``kyvvu-serve``, opens its task on it, and cleans up old session files.
-    A new task (``startup``, ``clear``, or a resume with no session to
-    resume) is opened on the serve before its session file is published, so
-    a session file always names a task the serve has open; resuming a session
-    whose task is already open (``resume``, ``compact``) reuses the serve and
-    opens nothing.
+    Open a new session's task before publishing its state. Every source for
+    an existing live session reuses its task and rule history. A clean empty
+    generation may start anew; a generation that held history cannot restart.
 
     Args:
         event: The hook event dict from Claude Code.
@@ -1082,7 +1012,6 @@ def handle_session_start(
             secure_tree(root, sidecar_socket=root / config_mod.SIDECAR_SOCKET_NAME)
         except OSError as exc:
             print(f"[kyvvu] could not repair the private state tree: {exc}", file=sys.stderr)
-    source = event.get("source", "startup")
 
     # A process per hook fetches before publishing a task, so its start policy
     # sees the current set. Through the boundary: a bad cache becomes a
@@ -1137,20 +1066,13 @@ def handle_session_start(
             ungoverned_reason = str(refused)
             print(f"[kyvvu] {refused}", file=sys.stderr)
 
-    # /clear normally arrives as SessionEnd(reason="clear") followed by
-    # SessionStart(source="clear"), and the SessionEnd handler ends the
-    # outgoing task on the serve before this runs. This branch's rotation is
-    # the fallback for when it did not: the SessionEnd hook was not
-    # installed, timed out, or crashed, and the outgoing task is
-    # ended here instead -- after the replacement is published, so the
-    # session never stands without a task, and outside the session lock, so
-    # no network wait is held across it.
+    # A source is descriptive, not authority to replace this session's task.
     with session_mod.rotate_session_txn(session_id, config_dir) as (
         previous,
         previous_claim,
         fresh,
     ):
-        if source == "clear" or previous is None:
+        if previous is None:
             # Open the fresh task on the serve BEFORE the state is published:
             # the transaction writes the state on clean exit from this block,
             # and a session file must always name a task already open on the
@@ -1161,20 +1083,13 @@ def handle_session_start(
             if serve_client is not None:
                 _record_task_start_on_serve(session_id, serve_client, cfg, config_dir, fresh.task_id)
             task_id = fresh.task_id
-            outgoing, outgoing_claim = previous, previous_claim
         else:
-            # Resuming a session that already exists (``resume``,
-            # ``compact``): a state file naming its task already exists.
-            # Publishing *fresh* would tell the serve a new task id it never
-            # opened, so the state is left exactly as it was: *fresh* carries
-            # the existing task's identity. The serve, though, may not be the
-            # one that opened it -- it exits on idle, on reboot, on upgrade,
-            # and the resume spawned an empty one -- so the task is opened on
-            # it again; the serve that still has it answers the idempotent
-            # "already open" 409, which is success.
+            # The live task is already open. The record route treats
+            # a duplicate start as an idempotent 409 without writing a step.
             if serve_client is not None:
                 _record_task_start_on_serve(session_id, serve_client, cfg, config_dir, previous.task_id)
             fresh.task_id = previous.task_id
+            fresh.step_counter = previous.step_counter
             fresh.created_at_ns = previous.created_at_ns
             fresh.started_at = previous.started_at
             fresh.last_activity_at = previous.last_activity_at
@@ -1187,21 +1102,8 @@ def handle_session_start(
             fresh.pending_spawn_by_tag = dict(previous.pending_spawn_by_tag)
             fresh.last_spawn_step = previous.last_spawn_step
             task_id = fresh.task_id
-            outgoing, outgoing_claim = None, None
             if previous_claim is not None:
                 previous_claim.unlink()
-
-    reset_from_task_id = outgoing.task_id if outgoing is not None else None
-    if outgoing is not None:
-        _close_out_task(
-            cfg,
-            session_id,
-            outgoing.task_id,
-            outgoing_claim,
-            log_file,
-            reason="clear",
-            config_dir=config_dir,
-        )
 
     # What this session learned about the cache has to reach the cache-only
     # PreToolUse processes that follow it, because they cannot find out for
@@ -1236,22 +1138,14 @@ def handle_session_start(
     session_mod.cleanup_stale_sessions(max_age_seconds=86400, config_dir=config_dir)
 
     # Session log
-    session_log.rotate(log_file)
+    if previous is None:
+        session_log.rotate(log_file)
     mode = "enforce" if cfg.enforce else "monitor"
     session_log.log_session_event(
-        "task_start",
+        "task_start" if previous is None else "task_resume",
         f"task_id={task_id}",
         log_file,
     )
-    # Must come AFTER rotate(): written before it, the line lands in the log
-    # rotate() truncates.
-    if reset_from_task_id is not None:
-        session_log.log_session_event(
-            "task_reset",
-            f"previous_task_id={reset_from_task_id} reason={source}",
-            log_file,
-        )
-
     # Must come AFTER rotate(): reporting before it would write the notice
     # into the log that rotate() then truncates.
     _report_policy_state(outcome, log_file)
@@ -1581,10 +1475,11 @@ def handle_hook(
         return {}
     except Exception as exc:
         traceback.print_exc(file=sys.stderr)
-        if hook_name == "PreToolUse":
-            try:
-                if config_mod.load(config_dir).fail_mode == "closed":
-                    return _failure_deny(f"hook failed ({type(exc).__name__}: {exc}).")
-            except Exception:  # noqa: S110 - best effort operation must not affect the primary result
-                pass  # The configured mode could not be read; retain the default open verdict.
-        return {}
+        if not hook_name:
+            return {}
+        from kyvvu_claude.hooks import no_verdict_response
+
+        message = f"no verdict from the session's kyvvu-serve: {type(exc).__name__}: {exc}"
+        cfg = config_mod.load(config_dir)
+        session_log.log_session_event(hook_name, message, log_file)
+        return no_verdict_response(event, enforce=cfg.enforce, message=message)

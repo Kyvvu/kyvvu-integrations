@@ -10,11 +10,8 @@ platform observe:
 - the same PreToolUse (same ``tool_use_id``) delivered twice gets the same
   non-deny verdict both times, and once the call completes and the session
   ends the platform holds exactly one step for that tool use;
-- a session state file written by the previous kyvvu-claude version (which
-  kept a ``history`` and a ``pending_export`` journal on disk, under a task
-  no per-session serve ever opened), with no serve running, does not deny
-  the next benign tool call, and that call's step reaches the platform with
-  the serve's ``meta["kyvvu.eval"]`` provenance.
+- a session state file from a previous version cannot make a tool hook
+  start a serve or replay its journal; fail_mode applies until SessionStart.
 
 Every subprocess carries a timeout a little above the hook's own budget, and
 the fixture kills every serve whose argv names this test's temporary tree, so
@@ -352,58 +349,40 @@ def _old_format_session_file(session_id: str) -> dict[str, Any]:
     }
 
 
-class TestASessionFileFromThePreviousVersionKeepsWorking:
-    """An upgrade mid-session does not turn the next tool call into a deny."""
+class TestASessionFileFromThePreviousVersionNeedsSessionStart:
+    """An on-disk journal cannot authorize a hook to start a new engine."""
 
-    def test_the_next_benign_tool_call_is_allowed_and_exported_with_provenance(
-        self, install: Install
+    @pytest.mark.parametrize('mode', ['open', 'closed'])
+    def test_a_tool_hook_does_not_start_or_replay_an_upgraded_session(
+        self, install: Install, mode: str
     ) -> None:
+        cfg = config_mod.load(install.config_dir)
+        cfg.fail_mode = mode
+        config_mod.save(cfg, install.config_dir)
         session_id = "b8b8b8b8-b8b8-48b8-88b8-b8b8b8b8b8b8"
         sessions_dir = install.config_dir / "sessions"
         sessions_dir.mkdir(parents=True, exist_ok=True)
         session_file = sessions_dir / f"{session_id}.json"
-        session_file.write_text(json.dumps(_old_format_session_file(session_id)), encoding="utf-8")
+        original = json.dumps(_old_format_session_file(session_id))
+        session_file.write_text(original, encoding="utf-8")
         os.chmod(session_file, 0o600)
-        assert install.serve_pids() == [], "a serve is already running for the upgraded session"
 
         tool_use_id = "toolu_after_upgrade_0001"
         response = install.pre_tool_use(session_id, tool_use_id)
-
-        assert _decision(response) not in ("deny", "ask"), (
-            "the first benign tool call after an upgrade, on a session file in "
-            f"the previous format with no serve running, was blocked: {response}"
-        )
-
+        assert _decision(response) == ('deny' if mode == 'closed' else None), response
+        assert f'fail_mode={mode}' in json.dumps(response)
         install.post_tool_use(session_id, tool_use_id)
         install.hook("SessionEnd", session_id, reason="other")
 
-        bash_steps = [
-            step
-            for step in install.exported_bash_steps()
-            if step.get("action_id") == tool_use_id
-        ]
-        assert bash_steps, (
-            "the tool call made after the upgrade never reached the platform; it saw "
-            f"{[(s.get('kind'), s.get('step_name')) for s in install.exported_steps()]}"
-        )
-        meta = bash_steps[0].get("meta") or {}
-        assert isinstance(meta.get("kyvvu.eval"), dict), (
-            "the tool call made after the upgrade was exported without the serve's "
-            f"meta['kyvvu.eval'] provenance: {bash_steps[0]}"
-        )
+        assert install.serve_pids() == []
+        assert install.exported_steps() == []
+        assert session_file.read_text(encoding="utf-8") == original
 
 
-class TestAResumedSessionWhoseServeIsGoneKeepsWorking:
-    """``claude --resume`` after the session's serve exited does not deny every call.
+class TestCleanResumeAndUnrecoverableUpgrade:
+    """SIGTERM with history ends governance; unverified old sessions are lost."""
 
-    The serve exits on its own (idle exit, a reboot, an upgrade), and the
-    session file outlives it. A ``resume`` SessionStart spawns a fresh serve
-    with an empty engine, so the session's task must be opened on it again;
-    otherwise every tool call is a 409 "task not open" and, under
-    ``fail_mode=closed``, a deny.
-    """
-
-    def test_a_resume_after_the_serve_exited_allows_the_next_benign_call(
+    def test_a_resume_after_serve_exit_with_history_requires_a_new_session(
         self, install: Install
     ) -> None:
         session_id = "c9c9c9c9-c9c9-49c9-89c9-c9c9c9c9c9c9"
@@ -416,11 +395,11 @@ class TestAResumedSessionWhoseServeIsGoneKeepsWorking:
         install.hook("SessionStart", session_id, source="resume")
         response = install.pre_tool_use(session_id, "toolu_after_resume_0001")
 
-        assert _decision(response) not in ("deny", "ask"), (
-            f"the first benign tool call after resuming a session whose serve had exited was blocked: {response}"
-        )
+        assert _decision(response) == "deny", response
+        assert "governance ended" in json.dumps(response)
+        assert install.serve_pids() == []
 
-    def test_a_resume_of_a_previous_version_session_file_allows_the_next_benign_call(
+    def test_a_previous_version_session_without_clean_history_is_lost(
         self, install: Install
     ) -> None:
         session_id = "d0d0d0d0-d0d0-40d0-80d0-d0d0d0d0d0d0"
@@ -430,9 +409,8 @@ class TestAResumedSessionWhoseServeIsGoneKeepsWorking:
         session_file.write_text(json.dumps(_old_format_session_file(session_id)), encoding="utf-8")
         os.chmod(session_file, 0o600)
 
-        install.hook("SessionStart", session_id, source="resume")
+        started = install.hook("SessionStart", session_id, source="resume")
         response = install.pre_tool_use(session_id, "toolu_after_upgrade_resume_0001")
-
-        assert _decision(response) not in ("deny", "ask"), (
-            f"the first benign tool call after resuming a previous-version session was blocked: {response}"
-        )
+        assert 'lost' in json.dumps(started), started
+        assert _decision(response) == "deny", response
+        assert install.serve_pids() == []

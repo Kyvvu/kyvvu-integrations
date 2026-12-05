@@ -20,7 +20,7 @@ def test_fail_open_names_http_failure(tmp_path, monkeypatch, error):
     client = Mock()
     client.health.side_effect = error
     monkeypatch.setattr(serve_process, '_client', lambda paths: client)
-    monkeypatch.setattr(serve_process, 'ensure_started', lambda *args: (
+    monkeypatch.setattr(serve_process, 'reuse', lambda *args: (
         serve_process._await_readiness(serve_process._paths(tmp_path, 'session'), 0.01)
     ))
     response = hooks.handle_hook(json.dumps({'session_id': 'session', 'hook_event_name': 'PreToolUse'}), tmp_path)
@@ -64,19 +64,31 @@ def test_diagnostics_request_app_and_fail_on_500(tmp_path, monkeypatch, command)
     assert requests == ['/health']
 
 
-def test_status_requests_existing_session_serve(tmp_path, monkeypatch):
+@pytest.mark.parametrize("command", ["status", "doctor", "plugin-status"])
+def test_legacy_session_without_lifecycle_is_not_governed(tmp_path, monkeypatch, command):
     monkeypatch.setattr(config, 'CONFIG_DIR', tmp_path)
     monkeypatch.setattr(config, 'CONFIG_FILE', tmp_path / 'config.json')
     config.save(config.Config(agent_id='agent'))
     session.create_session('existing', config_dir=tmp_path)
     monkeypatch.setattr(plugin, '_uninstalled_hook_events', lambda: [])
     client = Mock()
-    client.health.side_effect = serve_client.ServeFailed(500)
     monkeypatch.setattr(serve_process, '_client', lambda paths: client)
-    result = plugin.doctor()
-    assert result['status'] == 'fail'
-    assert '500' in result['detail']
-    client.health.assert_called_once()
+    monkeypatch.setattr(cli, '_uninstalled_hook_events', lambda: [])
+    response = hooks.handle_hook(json.dumps(dict(hook_event_name='PreToolUse', session_id='existing')), tmp_path)
+    assert 'not running' in json.dumps(response)
+    if command == 'doctor':
+        result = plugin.doctor()
+        assert result['status'] == 'fail', result
+        output = result['detail']
+    elif command == 'plugin-status':
+        output = plugin.status()
+        assert 'FAIL' in output
+    else:
+        result = CliRunner().invoke(cli.app, ['status'])
+        assert result.exit_code == 1, result.output
+        output = result.output
+    assert 'not governed (no verified serve lifecycle record)' in ' '.join(output.split())
+    client.health.assert_not_called()
 
 
 def test_offline_example_reports_start_failure_before_tool_block(monkeypatch, capsys):

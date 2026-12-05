@@ -68,6 +68,10 @@ def main() -> None:
         paths.pid.write_text(str(os.getpid()))
         paths.token.write_text(token)
         paths.token.chmod(0o600)
+        lifecycle = import_module('kyvvu_claude.serve_lifecycle')
+        lifecycle.write(paths.lifecycle, dict(session_id=session_id, state='running',
+                                              generation=secrets.token_hex(16), owner='conformance-worker',
+                                              process=lifecycle.process_identity(os.getpid())))
         config = uvicorn.Config(app, uds=str(paths.socket), log_level='error')
         environment = {'KYVVU_CLAUDE_CONFIG_DIR': str(root)}
     else:

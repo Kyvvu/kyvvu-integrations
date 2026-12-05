@@ -19,11 +19,11 @@ Hook path constraints, decided with the split:
   read exactly once at this boundary into frozen dataclasses
   (:class:`EvaluateResult`, :class:`RecordResult`); a health answer is the
   engine's :class:`~kyvvu_engine.PolicyStatus` itself.
-- **Failures are typed, not mapped.** The client distinguishes *no answer*
-  (:class:`ServeUnreachable`: socket missing, connection refused, timeout)
+- **Failures are typed, not mapped.** The client distinguishes *no connection*
+  (:class:`ServeUnreachable`: socket missing, connection refused, connect timeout)
   from *an answer that refused* (:class:`ServeRejected`: 4xx such as a 409
   task-state conflict or a 422 validation error) from *a server fault*
-  (:class:`ServeFailed`: 5xx). Mapping an unreachable server to the
+  (:class:`ServeFailed`: 5xx, malformed answer, or failure after connecting). Mapping an unreachable server to the
   configured ``fail_mode`` is the caller's decision, not the client's.
 """
 
@@ -65,12 +65,12 @@ class ServeError(RuntimeError):
 
 
 class ServeUnreachable(ServeError):
-    """The server gave no answer: socket missing, connection refused, timeout.
+    """Could not connect: socket missing, connection refused, connect timeout.
 
     The caller maps this to the configured ``fail_mode``; the client only
     names it. A missing socket means the session's server was never started
     or has already stopped; a refused one usually means it died mid-session.
-    Nothing is replayed either way.
+    Only SessionStart may start a serve, after lifecycle eligibility checks.
     """
 
 
@@ -93,7 +93,7 @@ class ServeRejected(ServeError):
 
 
 class ServeFailed(ServeError):
-    """The server answered a 5xx, or a success answer that does not parse.
+    """Connected, but received a 5xx, an unreadable answer or no answer.
 
     Unlike a rejection, retrying says nothing about whether the first attempt
     took effect, so the exception carries the answer the caller would need to
@@ -164,6 +164,8 @@ class ServeClient:
         """Address the server on *socket_path*, authenticated by *token_file*."""
         self._socket_path = Path(socket_path)
         self._token_file = Path(token_file)
+        # Observed by the hook's total deadline when an RPC is still waiting.
+        self.connected = False
 
     def hook(self, event: dict[str, Any], *, timeout: float = DEFAULT_TIMEOUT) -> dict[str, Any]:
         """Forward an unchanged agent event to the integration's sidecar handler."""
@@ -244,8 +246,14 @@ class ServeClient:
         four public methods above carry no error handling of their own.
         """
         token = self._token_file.read_text(encoding="utf-8").strip()
+        self.connected = False
         connection = _UnixHTTPConnection(self._socket_path, timeout)
         try:
+            try:
+                connection.connect()
+            except OSError as exc:
+                raise ServeUnreachable(f"kyvvu-serve at {self._socket_path} did not answer: {exc}") from exc
+            self.connected = True
             connection.request(
                 method,
                 path,
@@ -260,7 +268,7 @@ class ServeClient:
             raw = response.read()
             status = response.status
         except (OSError, http.client.HTTPException) as exc:
-            raise ServeUnreachable(f"kyvvu-serve at {self._socket_path} did not answer: {exc}") from exc
+            raise ServeFailed(None, f"connected to {self._socket_path} but received no verdict: {exc}") from exc
         finally:
             connection.close()
         payload = _parse_body(raw, status)
@@ -288,7 +296,11 @@ class _UnixHTTPConnection(http.client.HTTPConnection):
         """Open one AF_UNIX stream; a missing or dead socket raises OSError."""
         transport = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         transport.settimeout(self.timeout)
-        transport.connect(str(self._socket_path))
+        try:
+            transport.connect(str(self._socket_path))
+        except OSError:
+            transport.close()
+            raise
         self.sock = transport
 
 
@@ -307,7 +319,7 @@ def _jsonable(value: Behavior | EvalContext | Mapping[str, Any]) -> dict[str, An
 def _parse_body(raw: bytes, status: int) -> dict[str, Any]:
     """Parse a response body as a JSON object; anything else is a server fault."""
     if not raw:
-        return {}
+        raise ServeFailed(status, "the answer had no body")
     try:
         parsed = json.loads(raw)
     except ValueError as exc:
