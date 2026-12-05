@@ -69,6 +69,10 @@ class _LocalClient(ServeClient):
         from kyvvu_engine.serve import EndTaskRequest, end_task
 
         self._invoke(end_task, EndTaskRequest(task_id=task_id, agent_id=agent_id))
+        from kyvvu_claude import session_log
+
+        kind = 'task.error' if task_id in self._hard_blocks else 'task.end'
+        session_log.log_session_event(kind, f"task_id={task_id}")
         self._hard_blocks.discard(task_id)
 
     def _invoke(self, route: Any, request: Any) -> Any:

@@ -598,36 +598,3 @@ def restore_task(runner: Any, task_id: str, agent_id: str) -> None:
         agent_id: The agent the task belongs to.
     """
     runner.restore_task(task_id, agent_id)
-
-
-def _first_sentence(text: str) -> str:
-    """Return the first sentence of *text*, collapsed to a single line.
-
-    Used for the ``ask`` reason, which reads
-    ``[kyvvu] <policy name>: <description first sentence>``. Splits on the
-    first period that ends a sentence; falls back to the first non-empty line.
-    """
-    collapsed = " ".join(text.split())
-    if not collapsed:
-        return ""
-    head, _, _ = collapsed.partition(". ")
-    head = head.rstrip(".")
-    return head
-
-
-def _policy_descriptions(config_dir: Path | None) -> dict[str, str]:
-    """Map policy name -> description from the active (cached) policy set.
-
-    The ``PolicyResult`` the engine returns carries no description, and the set
-    a ``PreToolUse`` process enforces is loaded from the on-disk cache, so the
-    cache is the authoritative source for the ``ask`` reason text. Any read
-    failure yields an empty map; the reason then omits the description.
-    """
-    try:
-        return {
-            str(p.get("name", "")): str(p.get("description", ""))
-            for p in policy_cache.read(config_dir).policies
-            if isinstance(p, dict) and p.get("name")
-        }
-    except Exception:  # noqa: BLE001 — a missing description must never wedge the hook
-        return {}

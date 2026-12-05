@@ -363,7 +363,8 @@ def setup(
     environment: str | None = typer.Option(
         None,
         "--environment",
-        help="development, qa, staging or production. Default: KV_ENVIRONMENT, else production.",
+        help="development, qa, staging or production. Default: KV_ENVIRONMENT, else development with --local, "
+             "production otherwise.",
     ),
 ) -> None:
     """One-step setup: paste one API key, or ``--local`` for no account.
@@ -395,7 +396,8 @@ def setup(
     # Each value comes from its flag, an environment variable, or the default —
     # no prompts. ``--monitor`` forces monitor mode; otherwise enforce is on by
     # default, since ``config.Config.enforce`` defaults to True.
-    environment = (environment or defaults.environment).strip().lower()
+    environment = (environment or os.getenv("KV_ENVIRONMENT") or ("development" if local else "production"))
+    environment = environment.strip().lower()
     if environment not in _ENVIRONMENTS:
         raise typer.BadParameter(f"environment must be one of {', '.join(_ENVIRONMENTS)}")
     resolved_agent_key = (agent_key or defaults.agent_key).strip()
@@ -1333,6 +1335,11 @@ def status() -> None:
     else:
         console.print("  Permissions:  [green]private (0600 files, 0700 directories)[/green]")
 
+    from kyvvu_claude.diagnostics import serve_failure
+
+    failure = serve_failure(cfg, config_mod.CONFIG_DIR) if cfg.is_initialized else None
+    console.print(f"  Serve:        FAIL: {failure}" if failure else "  Serve:        OK")
+
     # Every installed event needs an unrestricted command hook.
     missing_events = _uninstalled_hook_events()
     if missing_events:
@@ -1341,6 +1348,8 @@ def status() -> None:
             console.print(f"    [red]{event_name}: missing or not wired to a kyvvu-claude script that exists[/red]")
         raise typer.Exit(exit_codes.ERROR)
     console.print("  Hooks:        [green]installed[/green]")
+    if failure:
+        raise typer.Exit(exit_codes.ERROR)
 
 
 # ---------------------------------------------------------------------------

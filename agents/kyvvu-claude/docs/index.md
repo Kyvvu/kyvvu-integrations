@@ -40,7 +40,7 @@ With those packages installed together, `kyvvu claude setup` runs terminal email
 when no key is configured. Standalone `kyvvu-claude setup --api-key <key>` also
 works, as does `KV_API_KEY`; without a key it prompts and names `kyvvu connect`.
 
-To use kyvvu-claude without an account, run `kyvvu-claude setup --local`. It enforces the bundled Claude Code Safety manifest, writes the trace to `~/.kyvvu/integrations/claude-code/trace.jsonl` and uses no network.
+To use kyvvu-claude without an account, run `kyvvu-claude setup --local`. Local setup defaults to `development`, as does `kyvvu try`; `--environment` or `KV_ENVIRONMENT` can override it. It enforces the bundled Claude Code Safety manifest, writes the trace to `~/.kyvvu/integrations/claude-code/trace.jsonl` and uses no network.
 
 Add `--monitor` to either command to log violations without denying or asking. `kyvvu-claude status` shows what is configured and whether every hook event is wired.
 
@@ -68,7 +68,8 @@ contract, a session containing a hard denial ends with `task.error` and
 `hard policy block recovered by host`, even if Claude later finishes normally.
 This preserves the failed policy outcome instead of reporting a successful
 `task.end`. Gate requests and warnings are distinct from hard denials.
-Denials also appear in `session.log` with the policy name and severity.
+Denials also appear in `session.log` with the policy name and severity, never tool input.
+Its terminal event matches the trace: `task.end` or `task.error`.
 
 ## Uninstall
 
@@ -159,7 +160,7 @@ The engine verdict and host permission checks decide what the developer is shown
 | gate-only block | ask or deny | Ask requires default permission mode and verifiable hook settings; the native answer cannot pass a Kyvvu human gate. |
 | other block | deny | The tool call is denied. |
 
-The Claude Code Safety manifest **blocks** data leaving the machine after a secret was read (shell network commands, web requests, MCP writes, and a network command naming a secret file), irreversible destruction (recursive deletes of `/`, home, parent traversals and system directories, and a force push to `main` or `master`), and persistence and self-protection (writes to credential stores, shell start-up files and system directories, and any change to kyvvu-claude's own state or Claude Code's settings). It **asks** before `git reset --hard`, other force pushes, writes outside the project, `sudo`, piping a download into a shell (`curl … | sh`), and publishing a package. It **records** secret reads, which also arm the tainted-path policies below for the last `enforcement_history_limit` steps of the task (default 10,000, transcript `step.model` entries included).
+The Claude Code Safety manifest **blocks** data leaving the machine after a secret was read (shell network commands, web requests, MCP writes, and a network command naming a secret file), irreversible destruction (recursive deletes of `/`, home, parent traversals and system directories, and a force push to `main` or `master`), and persistence and self-protection (writes to credential stores, shell start-up files and system directories, and any change to kyvvu-claude's own state or Claude Code's settings). It **asks** before `git reset --hard`, other force pushes, writes outside the project, `sudo`, piping a download into a shell (`curl … | sh`), and publishing a package. Secret reads proceed without an approval prompt and are **recorded** with their secret classification, which also arms the tainted-path policies below for the last `enforcement_history_limit` steps of the task (default 10,000, transcript `step.model` entries included).
 
 The policies deny or ask when `enforce` is `true`. In monitor mode (`--monitor`) they are evaluated and violations recorded, but nothing is denied or asked. Run `kyvvu-claude policies`, or open the agent in the dashboard (showing its assignments), for the current list. Unassigning a manifest removes its policies; see [Manifests](https://docs.kyvvu.com/concepts/manifests).
 
@@ -223,7 +224,7 @@ All settings are in `~/.kyvvu/integrations/claude-code/config.json`, written by 
 | `api_url` | `https://platform.kyvvu.com` | Kyvvu API URL |
 | `agent_key` | `claude-code-<hostname>-<user>` | The key the agent registers under. Set with `kyvvu-claude setup --agent-key` |
 | `owner_id` | (empty = the API key owner) | Email of the workspace member accountable for the agent, sent as `owner_id` at registration. Set with `kyvvu-claude setup --owner` |
-| `environment` | production | `development`, `qa`, `staging` or `production`; `KV_ENVIRONMENT` is the default and a saved value wins. Set with `kyvvu-claude setup --environment` |
+| `environment` | development with `--local`, otherwise production | `development`, `qa`, `staging` or `production`; `KV_ENVIRONMENT` is the default and a saved value wins. Set with `kyvvu-claude setup --environment` |
 | `enforce` | `true` | `true` denies and asks on violations; `false` (monitor) evaluates and records but allows. `--monitor` sets it false |
 | `fail_mode` | open | What the hook answers when evaluation cannot happen. `open` allows; `closed` denies a `PreToolUse`, even in monitor mode. Other hook events stay nonblocking. Set with `kyvvu-claude setup --fail-mode closed` or `kyvvu claude set fail-mode closed` |
 | `log_location` | auto | WHERE the trace goes. `auto` follows the policy source: the platform for a registered agent, a local file for `--local`. `stdout` prints the trace; a file path keeps it locally |
@@ -288,7 +289,9 @@ Every hook evaluates under the `agent_id` in `~/.kyvvu/integrations/claude-code/
 
 ### Hooks not firing
 
-`kyvvu-claude status` and `kyvvu doctor` check `~/.claude/settings.json` and name every hook event that is missing, including one whose command names a missing `kyvvu-claude-hook` script (a moved or rebuilt environment). If any are, run `kyvvu-claude hooks install`, which writes the path of the script the installer actually placed, wherever the installer put it: a virtualenv, `~/.local/bin` for a user install, or a `uv tool` environment. Hooks installed with `--project` are in `.claude/settings.json` of that project, which `status` reads only for the current directory.
+`kyvvu-claude status` and the Claude check in `kyvvu doctor` request the latest
+session's serve, or an in-process build when no session exists. HTTP errors and
+exceptions report FAIL with the cause. They also check `~/.claude/settings.json` and name every hook event that is missing, including one whose command names a missing `kyvvu-claude-hook` script (a moved or rebuilt environment). If any are, run `kyvvu-claude hooks install`, which writes the path of the script the installer actually placed, wherever the installer put it: a virtualenv, `~/.local/bin` for a user install, or a `uv tool` environment. Hooks installed with `--project` are in `.claude/settings.json` of that project, which `status` reads only for the current directory.
 
 ### Agent not appearing in dashboard
 

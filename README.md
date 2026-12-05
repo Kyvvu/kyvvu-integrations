@@ -2,6 +2,14 @@
 
 Framework integrations and harness integrations for the Kyvvu policy engine, plus shared templates and integration tools.
 
+Examples are source files in this repository and are not included in wheels.
+Clone the repository and run the example commands from its workspace:
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+```
+
 ```sh
 pip install kyvvu-cli kyvvu
 kyvvu try
