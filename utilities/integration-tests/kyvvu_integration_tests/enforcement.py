@@ -1,6 +1,6 @@
 """Adversarial real-host checks required for enforcement verification."""
 from importlib import import_module
-from threading import Event
+from threading import Barrier, Event
 from typing import Any, Annotated, TypedDict
 from uuid import uuid4
 
@@ -15,7 +15,9 @@ class ParallelState(TypedDict):
     value: Annotated[str, lambda a, b: b]
 
 
-def check_parallel_approval(graph: bool, mode: str) -> None:
+def check_parallel_approval(
+    graph: bool, mode: str, *, synchronize_validation: bool = False, approval_window: int | None = None,
+) -> None:
     tools = import_module('langchain_core.tools')
     api = import_module('langgraph.graph')
     types = import_module('langgraph.types')
@@ -26,7 +28,9 @@ def check_parallel_approval(graph: bool, mode: str) -> None:
     Command, Send = types.Command, types.Send
     InMemorySaver = memory.InMemorySaver
     tool = tools.tool
-    kv, handler, sink = setup(graph, approval=True)
+    # Action binding is independent of task-wide recency. A sibling's gate
+    # or open tool intent can expire a one-entry history window legitimately.
+    kv, handler, sink = setup(graph, approval=True, approval_window=approval_window)
     bodies: list[str] = []
     ready = Event()
 
@@ -35,7 +39,25 @@ def check_parallel_approval(graph: bool, mode: str) -> None:
         bodies.append(value)
         return value
 
-    operation_tool = tool(operation)
+    if synchronize_validation:
+        from pydantic import BaseModel, field_validator
+
+        validation = Barrier(2)
+
+        class Arguments(BaseModel):
+            value: str
+
+            @field_validator('value')
+            @classmethod
+            def synchronize(cls, value: str) -> str:
+                # Both callbacks have captured their approvals before either
+                # tool reaches final authorization. No timing assumptions.
+                validation.wait(timeout=10)
+                return value
+
+        operation_tool = tool(args_schema=Arguments)(operation)
+    else:
+        operation_tool = tool(operation)
 
     def node(state: ParallelState, config: Any) -> dict[str, Any]:
         if mode == 'interleaved' and state['value'] == 'a':

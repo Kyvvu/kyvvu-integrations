@@ -34,3 +34,20 @@ def test_oversized_final_arguments(async_call):
 def test_validated_approval_window():
     from kyvvu_integration_tests.enforcement import check_validated_approval_window
     check_validated_approval_window(True)
+
+
+@pytest.mark.parametrize('window', [None, 1])
+def test_parallel_approval_with_overlapping_validation(window):
+    from kyvvu import KyvvuBlockedError
+
+    def run():
+        check_parallel_approval(
+            True, 'parallel-valid', synchronize_validation=True, approval_window=window,
+        )
+
+    if window is None:
+        run()
+    else:
+        # The window counts all task history, including sibling open intents.
+        with pytest.raises(KyvvuBlockedError, match='resource approval'):
+            run()
