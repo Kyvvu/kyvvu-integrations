@@ -194,7 +194,8 @@ def install(app: Any) -> None:
                 empty = task_empty()
                 client.runner._evict_tasks(-1, idle_reason='shutdown', flush=True)
             with session._FileLock(record_paths.lock):
-                lifecycle.mark_stopped_clean(record_paths, generation, empty=empty)
+                lifecycle.mark_stopped_clean(record_paths, generation, empty=empty,
+                                             session_ended=empty_before_end is not None and client.ended)
 
     if session_id and generation:
         lifespan = app.router.lifespan_context

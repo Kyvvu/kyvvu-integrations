@@ -87,7 +87,7 @@ def test_clean_empty_stop_can_restart(installed, tmp_path, ended):
 
 
 @pytest.mark.parametrize("mode", ["open", "closed"])
-def test_session_end_with_history_cannot_restart(installed, tmp_path, mode):
+def test_session_end_with_history_cannot_restart(installed, tmp_path, monkeypatch, mode):
     installed("SessionStart")
     read = dict(tool_name="Read", tool_input={"file_path": "/project/.env"}, tool_use_id="read")
     assert installed("PreToolUse", **read) == {}
@@ -96,6 +96,22 @@ def test_session_end_with_history_cannot_restart(installed, tmp_path, mode):
     denied = installed("PreToolUse", **curl, tool_use_id="before-end")
     assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
     installed("SessionEnd")
+    from kyvvu_claude import cli, plugin
+    from typer.testing import CliRunner
+
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "_uninstalled_hook_events", lambda: [])
+    monkeypatch.setattr(plugin, "_uninstalled_hook_events", lambda: [])
+
+    def assert_healthy():
+        status = CliRunner().invoke(cli.app, ["status"])
+        assert status.exit_code == 0, status.output
+        assert "stopped-clean" in status.output
+        assert plugin.doctor()["status"] == "info"
+        assert "FAIL" not in plugin.status()
+
+    assert_healthy()
     cfg = config.load(tmp_path)
     cfg.fail_mode = mode
     config.save(cfg, tmp_path)
@@ -108,6 +124,16 @@ def test_session_end_with_history_cannot_restart(installed, tmp_path, mode):
         assert "governance ended for session durable" in json.dumps(result)
         assert "start a new Claude session" in json.dumps(result)
         spawn.assert_not_called()
+
+    # Refusing a resume must not turn a completed session into a diagnostic failure.
+    assert_healthy()
+    started = hooks.handle_hook(json.dumps(dict(hook_event_name="SessionStart", session_id="fresh")), tmp_path)
+    assert started.get("continue") is not False, started
+    denied = hooks.handle_hook(json.dumps(dict(hook_event_name="PreToolUse", session_id="fresh",
+                                              tool_name="Bash", tool_input={"command": "rm -rf /"},
+                                              tool_use_id="delete")), tmp_path)
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert_healthy()
 
 
 def test_concurrent_starts_share_one_generation(installed, tmp_path):

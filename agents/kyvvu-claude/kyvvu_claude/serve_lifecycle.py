@@ -75,11 +75,11 @@ def mark_lost(paths: Any, generation: str, reason: str) -> None:
         write(paths.lifecycle, record)
 
 
-def mark_stopped_clean(paths: Any, generation: str, *, empty: bool) -> None:
+def mark_stopped_clean(paths: Any, generation: str, *, empty: bool, session_ended: bool = False) -> None:
     """Publish only a stop fact, decided under the engine task lock."""
     record = read(paths.lifecycle)
     if (record is None or record['generation'] != generation
             or record['state'] not in {'starting', 'running'}):
         return
-    record.update(state='stopped-clean', empty=empty, stopped_at=now())
+    record.update(state='stopped-clean', empty=empty, session_ended=session_ended, stopped_at=now())
     write(paths.lifecycle, record)

@@ -23,10 +23,15 @@ def _session_records(root: Path) -> list[dict[str, object]]:
     return records
 
 
+def _informational_stop(record: dict[str, object]) -> bool:
+    """Only empty stops or completed SessionEnd stops need no active governance."""
+    return record['state'] == 'stopped-clean' and (record.get('empty') is True or record.get('session_ended') is True)
+
+
 def serve_information(root: Path) -> str:
-    """Clean empty stops are informational, including sessions whose state was removed."""
+    """Completed sessions and empty stops are informational, even after state removal."""
     return '; '.join(f"session {r['session_id']}: stopped-clean at {r.get('stopped_at')}"
-                     for r in _session_records(root) if r['state'] == 'stopped-clean' and r.get('empty') is True)
+                     for r in _session_records(root) if _informational_stop(r))
 
 
 def serve_failure(cfg: config.Config, root: Path) -> str | None:
@@ -37,7 +42,7 @@ def serve_failure(cfg: config.Config, root: Path) -> str | None:
         known = {str(r['session_id']) for r in records}
         for record in records:
             paths = serve_process._paths(root, str(record['session_id']))
-            if serve_process.cannot_restart(record):
+            if serve_process.cannot_restart(record) and not _informational_stop(record):
                 failures.append(str(serve_process._lost(paths, record)))
             elif record['state'] in {'running', 'starting'}:
                 try:
