@@ -116,3 +116,14 @@ def test_diagnostics_preserve_platform_transport_boundary():
     from kyvvu_integration_tests.architecture import check_platform_boundary
 
     check_platform_boundary(Path(__file__).parents[1] / 'kyvvu_claude')
+
+
+@pytest.mark.parametrize("state", ["running", "starting", "lost"])
+def test_dead_generation_remains_failure_even_after_session_end(tmp_path, state):
+    from kyvvu_claude import diagnostics, serve_lifecycle
+
+    paths = serve_process._paths(tmp_path, "dead")
+    serve_lifecycle.write(paths.lifecycle, dict(session_id="dead", generation="dead-generation",
+                                               state=state, process=None, claimant=None, session_ended=True))
+    failure = diagnostics.serve_failure(config.Config(), tmp_path)
+    assert "lost" in failure and "session dead" in failure

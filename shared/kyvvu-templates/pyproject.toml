@@ -10,6 +10,13 @@ description = "Kyvvu behaviour templates: map framework events to governed agent
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
 authors = [{ name = "Kyvvu B.V.", email = "info@kyvvu.com" }]
 dependencies = [
     # ActionKind, Verb and KyvvuConfigError: a template is checked against the

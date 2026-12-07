@@ -18,6 +18,16 @@ kyvvu try
 The `kyvvu` command comes from `kyvvu-cli`; `kyvvu` is the decorator integration.
 The trial runs offline without an account.
 
+For framework setup and an offline example that allows one call and blocks another:
+
+| Framework | Guide | Example |
+| --- | --- | --- |
+| Decorator | [README](frameworks/kyvvu-decorator/README.md) | [offline.py](frameworks/kyvvu-decorator/examples/offline.py) |
+| LangChain | [README](frameworks/kyvvu-langchain/README.md) | [offline.py](frameworks/kyvvu-langchain/examples/offline.py) |
+| LangGraph | [README](frameworks/kyvvu-langgraph/README.md) | [offline.py](frameworks/kyvvu-langgraph/examples/offline.py) |
+| CrewAI | [README](frameworks/kyvvu-crewai/README.md) | [offline.py](frameworks/kyvvu-crewai/examples/offline.py) |
+| Pydantic AI | [README](frameworks/kyvvu-pydantic-ai/README.md) | [offline.py](frameworks/kyvvu-pydantic-ai/examples/offline.py) |
+
 Write a manifest. This is the same format the manifests in [`Kyvvu/manifests`](https://github.com/Kyvvu/manifests) are written in, so anything there runs locally too:
 
 ```yaml

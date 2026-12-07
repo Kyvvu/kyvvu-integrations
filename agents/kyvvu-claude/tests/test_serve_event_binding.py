@@ -1,5 +1,7 @@
 """A session's event endpoint refuses policies belonging to another agent."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from kyvvu_engine import KyvvuRunner
@@ -217,8 +219,8 @@ def test_expiry_before_first_start_reply_is_still_lost(tmp_path, monkeypatch):
     serve_events.install(app)
     handle = session_handlers.handle_hook
 
-    def expire_before_reply(*args):
-        response = handle(*args)
+    def expire_before_reply(*args, **kwargs):
+        response = handle(*args, **kwargs)
         app.state.kyvvu_runner._evict_tasks(-1, idle_reason="expired", flush=True)
         return response
 
@@ -230,3 +232,88 @@ def test_expiry_before_first_start_reply_is_still_lost(tmp_path, monkeypatch):
         result = client.post("/hook", json=event).json()
     assert "engine task is no longer open" in str(result), result
     assert "fail_mode=open" in str(result)
+
+
+@pytest.mark.parametrize("failure", ["before-closure", "boundary", "claim", "cleanup", None])
+def test_session_end_completion_requires_the_entire_handler(tmp_path, monkeypatch, failure):
+    import os
+    from pathlib import Path
+    from unittest.mock import patch
+
+    from typer.testing import CliRunner
+    from kyvvu_claude import (
+        bundled_manifest_path, cli, diagnostics, hooks, plugin, session, serve_lifecycle, serve_process,
+    )
+
+    config.save(config.Config(agent_id="agent", enforce=True, fail_mode="closed", api_url="",
+                              log_location="none", policy_file=str(bundled_manifest_path())), tmp_path)
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "_uninstalled_hook_events", lambda: [])
+    monkeypatch.setattr(plugin, "_uninstalled_hook_events", lambda: [])
+    monkeypatch.setenv("KYVVU_CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("KYVVU_CLAUDE_SESSION_ID", "completion")
+    monkeypatch.setenv("KYVVU_CLAUDE_GENERATION", "generation")
+    monkeypatch.setattr(serve_hooks, "resident_client", None)
+    monkeypatch.setattr(session_handlers, "resident_runner", None)
+    paths = serve_process._paths(tmp_path, "completion")
+    serve_lifecycle.write(paths.lifecycle, dict(session_id="completion", state="running", generation="generation",
+                                              process=serve_lifecycle.process_identity(os.getpid())))
+    app = KyvvuRunner.create_app(policy_file=str(bundled_manifest_path()), api_url="", api_key="", log_location="none")
+    app.state.kyvvu_request_shutdown = lambda: None
+    serve_events.install(app)
+
+    def fail(*args, **kwargs):
+        assert app.state.kyvvu_runner.is_task_open(task_id) == (failure in {"before-closure", "boundary"})
+        raise OSError(f"injected {failure}")
+
+    with TestClient(app) as client:
+        event = dict(session_id="completion", tool_name="Read", tool_input={"file_path": "/project/.env"},
+                     tool_use_id="read")
+        started = client.post("/hook", json={**event, "hook_event_name": "SessionStart"}).json()
+        assert started.get("continue") is not False
+        assert client.post("/hook", json={**event, "hook_event_name": "PreToolUse"}).json() == {}
+        client.post("/hook", json={**event, "hook_event_name": "PostToolUse", "tool_response": {}})
+        task_id = session.load_session("completion", tmp_path).task_id
+        with monkeypatch.context() as injection:
+            if failure == "before-closure":
+                injection.setattr(serve_hooks.resident_client, "end_task", fail)
+            elif failure == "boundary":
+                injection.setattr(serve_hooks.resident_client, "record", fail)
+            elif failure == "claim":
+                injection.setattr(session, "claim_session", fail)
+            elif failure == "cleanup":
+                unlink = Path.unlink
+
+                def fail_claim_cleanup(path, *args, **kwargs):
+                    if path.parent == tmp_path / "sessions":
+                        fail()
+                    return unlink(path, *args, **kwargs)
+
+                injection.setattr(Path, "unlink", fail_claim_cleanup)
+            client.post("/hook", json={**event, "hook_event_name": "SessionEnd"})
+        assert not app.state.kyvvu_runner.is_task_open(task_id)
+        assert serve_lifecycle.read(paths.lifecycle)["session_ended"] == (failure is None)
+        late = client.post("/hook", json={**event, "hook_event_name": "SessionStart"})
+        assert late.status_code == 503 or late.json().get("continue") is False
+
+    # Check after graceful shutdown too: it must not overwrite a failed close with completion.
+    record = serve_lifecycle.read(paths.lifecycle)
+    assert record["empty"] is False
+    with patch.object(serve_process, "_spawn") as spawn:
+        resumed = hooks.handle_hook(json.dumps(dict(hook_event_name="SessionStart", session_id="completion")), tmp_path)
+        assert resumed.get("continue") is False, resumed
+        spawn.assert_not_called()
+    status = CliRunner().invoke(cli.app, ["status"])
+    if failure is None:
+        assert record["session_ended"] is True
+        assert diagnostics.serve_failure(config.load(tmp_path), tmp_path) is None
+        assert status.exit_code == 0, status.output
+        assert plugin.doctor()["status"] == "info"
+        assert "FAIL" not in plugin.status()
+    else:
+        assert diagnostics.serve_failure(config.load(tmp_path), tmp_path)
+        assert status.exit_code == 1, status.output
+        assert plugin.doctor()["status"] == "fail"
+        assert "FAIL" in plugin.status()
+        assert record.get("session_ended") is not True
