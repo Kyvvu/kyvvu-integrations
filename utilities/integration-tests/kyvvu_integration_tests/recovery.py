@@ -25,17 +25,21 @@ class Sink:
         pass
 
 
-def setup(graph: bool, approval: bool = False) -> tuple[Any, Any, Sink]:
+def setup(
+    graph: bool, approval: bool = False, *, approval_window: int | None = 1,
+) -> tuple[Any, Any, Sink]:
     kyvvu = import_module("kyvvu")
     module = import_module("kyvvu_langgraph" if graph else "kyvvu_langchain")
     handler_type = module.KyvvuLangGraphHandler if graph else module.KyvvuLangChainHandler
-    policy = {
+    policy: dict[str, Any] = {
         "name": "resource approval" if approval else "no resources",
         "rule_type": "step_requires_gate" if approval else "not",
-        "params": {"target_kinds": ["step.resource"], "gate_kind": "human", "bind": "action", "max_steps_since_gate": 1}
+        "params": {"target_kinds": ["step.resource"], "gate_kind": "human", "bind": "action"}
         if approval else {"condition": {"rule_type": "current_is", "params": {"kind": "step.resource"}}},
         "severity": "critical", "enforcement_point": "step_execution",
     }
+    if approval and approval_window is not None:
+        policy["params"]["max_steps_since_gate"] = approval_window
     kv = kyvvu.Kyvvu(agent_id="recovery", api_key="", policies=[policy], log_location="none")
     sink = Sink()
     kv.runner._exporters.append(sink)
