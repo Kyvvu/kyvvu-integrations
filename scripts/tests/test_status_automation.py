@@ -193,7 +193,7 @@ def test_proposal_names_only_changed_status_files(tmp_path):
     assert "steps.paths.outputs.list != ''" in publication['if']
 
     def git(*args):
-        subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=T', '-c', 'user.email=t@mail-test.kyvvu.com', *args],
+        subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=T', '-c', 'user.email=test@example.invalid', *args],
                        check=True, capture_output=True)
 
     for name in ('STATUS.md', 'CONFORMANCE.md', 'frameworks/a/README.md', 'frameworks/a/docs/index.md',
