@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/kyvvu-logo.png" alt="Kyvvu" width="96">
+</p>
+
 # kyvvu-integrations
 
 Framework integrations and harness integrations for the Kyvvu policy engine, plus shared templates and integration tools.
