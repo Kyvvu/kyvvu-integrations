@@ -83,10 +83,8 @@ local manifest offline with `kyvvu manifest validate policies.yaml`.
 - [Trace export and provenance](https://docs.kyvvu.com/reference/trace-export)
 - [Report an issue](https://github.com/Kyvvu/kyvvu-integrations/issues)
 
-The decorator integration is Apache-2.0 licensed. Its runtime dependency `kyvvu-engine` is
-source-available under BSL 1.1; the decorator integration's license does not extend to the engine.
-See [licensing](https://docs.kyvvu.com/reference/licensing) for the terms and
-[pricing](https://kyvvu.com/pricing) for commercial use.
+The Python client and its runtime dependency `kyvvu-engine` are licensed under
+the Apache License 2.0. See [licensing](https://docs.kyvvu.com/reference/licensing).
 
 Kyvvu guarantees that the callable it directly wraps receives exactly the
 arguments it evaluated. Transformers inside that callable are part of the
