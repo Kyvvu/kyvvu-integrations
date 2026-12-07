@@ -8,6 +8,6 @@ By submitting a contribution (pull request, patch, or other material) to this re
 
 3. **Your contribution is provided "as is"**, without warranty of any kind.
 
-4. **This agreement covers only contributions to this repository** (integrations, shared templates, tests, examples, and documentation). The Kyvvu engine is separately licensed; this agreement does not change its licence.
+4. **This agreement covers only contributions to this repository** (integrations, shared templates, tests, examples, and documentation). Contributions to the Kyvvu engine are made in its own repository under its own agreement.
 
 By opening a pull request, you acknowledge that you have read and agree to these terms.
