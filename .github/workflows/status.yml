@@ -82,11 +82,22 @@ jobs:
         run: |
           ENGINE_VERSION=$(uv run --no-sync python -c 'from importlib.metadata import version; print(version("kyvvu-engine"))')
           uv run --no-sync python scripts/status-issues.py prerelease-regressions.json --engine "$ENGINE_VERSION" --repo "$REPOSITORY"
+      # Actions may not open pull requests in this organisation, so the
+      # proposal is opened as the kyvvu-automerge App.
+      - name: Mint App token for the status proposal
+        id: app
+        if: github.event_name != 'pull_request'
+        uses: actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf # v2.2.1
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Propose generated status update
         if: github.event_name != 'pull_request'
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ github.token }}
+          token: ${{ steps.app.outputs.token }}
           branch: automation/integration-status
           commit-message: Refresh generated integration status
           title: Refresh generated integration status

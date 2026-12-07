@@ -154,7 +154,12 @@ def test_scheduled_status_is_published_through_a_pr():
     assert '--output STATUS-PRERELEASE.md' in candidate['run']
     assert 'STATUS-PRERELEASE.md' in publication['with']['add-paths']
     assert publication['uses'].startswith('peter-evans/create-pull-request@')
-    assert publication['with']['token'] == '${{ github.token }}'
+    # Organisation policy forbids Actions from opening PRs; the App opens it.
+    app = next(step for step in job['steps'] if step.get('id') == 'app')
+    assert app['uses'].startswith('actions/create-github-app-token@')
+    assert app['if'] == publication['if']
+    assert app['with']['permission-pull-requests'] == 'write'
+    assert publication['with']['token'] == '${{ steps.app.outputs.token }}'
     assert 'STATUS.md' in publication['with']['add-paths']
     assert 'status-regressions.json' not in publication['with']['add-paths']
     for folder in ('frameworks', 'agents'):
