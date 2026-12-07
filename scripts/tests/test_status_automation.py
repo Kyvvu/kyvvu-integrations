@@ -152,19 +152,13 @@ def test_scheduled_status_is_published_through_a_pr():
     assert '--candidate' in candidate['run']
     assert '--no-update-pages' in candidate['run']
     assert '--output STATUS-PRERELEASE.md' in candidate['run']
-    assert 'STATUS-PRERELEASE.md' in publication['with']['add-paths']
     assert publication['uses'].startswith('peter-evans/create-pull-request@')
     # Organisation policy forbids Actions from opening PRs; the App opens it.
     app = next(step for step in job['steps'] if step.get('id') == 'app')
     assert app['uses'].startswith('actions/create-github-app-token@')
-    assert app['if'] == publication['if']
+    assert app['if'] in publication['if']
     assert app['with']['permission-pull-requests'] == 'write'
     assert publication['with']['token'] == '${{ steps.app.outputs.token }}'
-    assert 'STATUS.md' in publication['with']['add-paths']
-    assert 'status-regressions.json' not in publication['with']['add-paths']
-    for folder in ('frameworks', 'agents'):
-        for page in ('README.md', 'docs/index.md'):
-            assert f'{folder}/*/{page}' in publication['with']['add-paths']
 
 
 def test_claude_certification_needs_live_host_evidence_for_current_head(monkeypatch):
@@ -185,3 +179,44 @@ def test_claude_certification_needs_live_host_evidence_for_current_head(monkeypa
         {'workflow_runs': [{'id': 42, 'head_sha': 'current', 'conclusion': 'success'}]})
     assert module.live_host_verified('example/integrations', 'current')
     assert not module.live_host_verified('example/integrations', 'new-head')
+
+
+def test_proposal_names_only_changed_status_files(tmp_path):
+    """git add fails on a pathspec that matches nothing, so only existing changes are proposed."""
+    import subprocess
+    import yaml
+    workflow = yaml.safe_load((ROOT / '.github/workflows/status.yml').read_text())
+    steps = workflow['jobs']['status']['steps']
+    paths = next(step for step in steps if step.get('id') == 'paths')
+    publication = next(step for step in steps if step.get('name') == 'Propose generated status update')
+    assert publication['with']['add-paths'] == '${{ steps.paths.outputs.list }}'
+    assert "steps.paths.outputs.list != ''" in publication['if']
+
+    def git(*args):
+        subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=T', '-c', 'user.email=t@mail-test.kyvvu.com', *args],
+                       check=True, capture_output=True)
+
+    for name in ('STATUS.md', 'CONFORMANCE.md', 'frameworks/a/README.md', 'frameworks/a/docs/index.md',
+                 'agents/b/README.md'):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('old\n')
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-qm', 'base')
+
+    def proposed():
+        output = tmp_path / 'output'
+        output.write_text('')
+        subprocess.run(['bash', '-e', '-c', paths['run']], cwd=tmp_path, check=True,
+                       env={'GITHUB_OUTPUT': str(output), 'PATH': '/usr/bin:/bin'})
+        header, *lines = output.read_text().splitlines()
+        name, delimiter = header.split('<<')
+        assert name == 'list' and lines[-1] == delimiter
+        return set(lines[:-1])
+
+    assert proposed() == set()
+    (tmp_path / 'STATUS.md').write_text('new\n')
+    (tmp_path / 'frameworks/a/README.md').write_text('new\n')
+    (tmp_path / 'STATUS-PRERELEASE.md').write_text('candidate\n')
+    (tmp_path / 'status-regressions.json').write_text('[]\n')
+    assert proposed() == {'STATUS.md', 'frameworks/a/README.md', 'STATUS-PRERELEASE.md'}

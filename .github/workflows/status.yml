@@ -93,8 +93,22 @@ jobs:
           private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - name: Propose generated status update
+      # git add refuses a pathspec that matches nothing (the prerelease pages
+      # exist only when PyPI has an engine), so name exactly what changed.
+      - name: Paths to propose
+        id: paths
         if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo 'list<<KYVVU_PATHS'
+            git ls-files --modified --others --exclude-standard -- \
+              STATUS.md STATUS-PRERELEASE.md CONFORMANCE.md CONFORMANCE-PRERELEASE.md \
+              'frameworks/*/README.md' 'frameworks/*/docs/index.md' \
+              'agents/*/README.md' 'agents/*/docs/index.md' | sort -u
+            echo KYVVU_PATHS
+          } >> "$GITHUB_OUTPUT"
+      - name: Propose generated status update
+        if: github.event_name != 'pull_request' && steps.paths.outputs.list != ''
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ steps.app.outputs.token }}
@@ -102,17 +116,7 @@ jobs:
           commit-message: Refresh generated integration status
           title: Refresh generated integration status
           body: Current-release results govern STATUS.md and package badges (the source pin when no compatible PyPI release exists). Candidate results appear separately in STATUS-PRERELEASE.md.
-          add-paths: |
-            STATUS.md
-            STATUS-PRERELEASE.md
-            CONFORMANCE-PRERELEASE.md
-            CONFORMANCE.md
-            frameworks/*/README.md
-            frameworks/*/docs/index.md
-            frameworks/*/docs/guide.md
-            agents/*/README.md
-            agents/*/docs/index.md
-            agents/*/docs/guide.md
+          add-paths: ${{ steps.paths.outputs.list }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
