@@ -1316,6 +1316,8 @@ def handle_session_end(
     event: dict[str, Any],
     config_dir: Path | None = None,
     log_file: Path | None = None,
+    *,
+    on_session_end: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Handle a ``SessionEnd`` hook event.
 
@@ -1327,6 +1329,7 @@ def handle_session_end(
         event: The hook event dict from Claude Code.
         config_dir: Override for the config directory.
         log_file: Override for the session log file.
+        on_session_end: Signal only after boundary, engine close, claim and cleanup succeed.
 
     Returns:
         Empty dict.
@@ -1355,9 +1358,9 @@ def handle_session_end(
     # what was recorded, and a task whose last write it is exports with no
     # ``task.end`` -- the trace the SDK's own close produces, unterminated.
     # ``/record`` takes the boundary even on a closing task, so recording it
-    # ahead of the end is never refused. A failure here is best-effort: the
-    # stop below still settles and exports the task, and the serve never
-    # blocks on the hook it is stopping for.
+    # ahead of the end is never refused.
+    # A boundary-record failure prevents completion because the exported trace lacks its terminal boundary.
+    close_succeeded = True
     if ending_task_id is not None:
         try:
             from kyvvu_engine import ActionKind
@@ -1372,6 +1375,7 @@ def handle_session_end(
                 timeout=2.0,
             )
         except Exception as exc:  # noqa: BLE001 - the close below must still run
+            close_succeeded = False
             print(f"[kyvvu] could not record the session's task end on its serve: {exc}", file=sys.stderr)
     try:
         _end_session_serve(
@@ -1381,21 +1385,26 @@ def handle_session_end(
             agent_id=cfg.agent_id or "",
         )
     except Exception as exc:  # noqa: BLE001 - reaping must not fail the hook
+        close_succeeded = False
         print(f"[kyvvu] could not stop the session's serve: {exc}", file=sys.stderr)
 
     # Claim the state -- read and remove in one locked step -- so a concurrent
     # /clear rotation finds no state and does not end the task a second time.
     if ending_task_id is not None:
         claimed = session_mod.claim_session(session_id, config_dir, max_created_ns=started_ns)
-        if claimed is not None:
+        if claimed is None:
+            close_succeeded = False
+        else:
             _state, claim_path = claimed
             if claim_path is not None:
                 try:
                     claim_path.unlink()
                 except OSError:
-                    pass
+                    close_succeeded = False
     if serve_hooks.resident_client is None:
         session_log.log_session_event("task_end", f"task_id={ending_task_id}", log_file)
+    if ending_task_id is not None and close_succeeded and on_session_end is not None:
+        on_session_end()
     return {}
 
 
@@ -1408,6 +1417,8 @@ def handle_hook(
     stdin_data: str | bytes | None = None,
     config_dir: Path | None = None,
     log_file: Path | None = None,
+    *,
+    on_session_end: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Read hook event from stdin, dispatch, write response to stdout.
 
@@ -1419,6 +1430,7 @@ def handle_hook(
         stdin_data: Override stdin input (used in tests).
         config_dir: Override for the config directory (used in tests).
         log_file: Override for the session log file (used in tests).
+        on_session_end: Completion signal passed to the SessionEnd handler.
 
     Returns:
         The hook response dict.
@@ -1453,7 +1465,7 @@ def handle_hook(
         elif hook_name == "SessionStart":
             result = handle_session_start(event, config_dir, log_file)
         elif hook_name == "SessionEnd":
-            result = handle_session_end(event, config_dir, log_file)
+            result = handle_session_end(event, config_dir, log_file, on_session_end=on_session_end)
         elif hook_name == "SubagentStart":
             result = handle_subagent_start(event, config_dir, log_file)
         elif hook_name == "SubagentStop":

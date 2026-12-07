@@ -135,6 +135,12 @@ def install(app: Any) -> None:
     started_task: str | None = None
     lost_reason: str | None = None
     empty_before_end: bool | None = None
+    session_end_completed = False
+
+    def complete_session_end() -> None:
+        # Engine closure alone says nothing about the handler's later cleanup.
+        nonlocal session_end_completed
+        session_end_completed = True
 
     def lose_task() -> str:
         nonlocal lost_reason
@@ -195,7 +201,7 @@ def install(app: Any) -> None:
                 client.runner._evict_tasks(-1, idle_reason='shutdown', flush=True)
             with session._FileLock(record_paths.lock):
                 lifecycle.mark_stopped_clean(record_paths, generation, empty=empty,
-                                             session_ended=empty_before_end is not None and client.ended)
+                                             session_ended=session_end_completed)
 
     if session_id and generation:
         lifespan = app.router.lifespan_context
@@ -261,7 +267,7 @@ def install(app: Any) -> None:
                     app.state.kyvvu_runner.fetch_policies()
                 first_start = False
             event = _settle_gate(event, root, client)
-            response = session_handlers.handle_hook(json.dumps(event), root)
+            response = session_handlers.handle_hook(json.dumps(event), root, on_session_end=complete_session_end)
             if event.get("hook_event_name") == "SessionStart":
                 state = session.load_session(event["session_id"], root)
                 if state is not None:
