@@ -34,6 +34,7 @@ evaluate could never come back ``allow``.
 from __future__ import annotations
 
 import os
+import http.client
 import secrets
 import socket
 import subprocess
@@ -176,6 +177,9 @@ def served(
         @app.middleware("http")
         async def broken_hook(request, call_next):
             if request.url.path == "/hook":
+                # The real JSON endpoint consumes the body before answering.
+                # Otherwise Connection: close can race the client's body send.
+                await request.body()
                 if fault in {"handler", "resident-error"}:
                     import json
                     from fastapi.responses import JSONResponse
@@ -348,3 +352,28 @@ def test_running_serve_without_verdict_uses_enforce(client, served, tmp_path, mo
 @pytest.mark.parametrize("served", ["verdict"], indirect=True)
 def test_explicit_json_empty_object_is_an_allow_verdict(client, served):
     assert client.hook({"hook_event_name": "PreToolUse", "session_id": "explicit-verdict"}) == {}
+
+
+@pytest.mark.parametrize("served", ["verdict"], indirect=True)
+def test_fake_verdict_waits_for_the_complete_request(served: Path, token_file: Path) -> None:
+    """Like the real JSON endpoint, the fake must read the body before allowing."""
+    body = b'{"hook_event_name": "PreToolUse", "session_id": "split-request"}'
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as transport:
+        transport.settimeout(0.1)
+        transport.connect(str(served))
+        transport.sendall(
+            b"POST /hook HTTP/1.1\r\nHost: localhost\r\n"
+            b"Authorization: Bearer " + token_file.read_bytes().strip() + b"\r\n"
+            b"Content-Type: application/json\r\nConnection: close\r\n"
+            b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n\r\n"
+        )
+        # Deliberately separate headers and body: an early answer used to close
+        # the connection here, racing HTTPConnection's second send (EPIPE).
+        with pytest.raises(socket.timeout):
+            transport.recv(1)
+        transport.settimeout(2.0)
+        transport.sendall(body)
+        response = http.client.HTTPResponse(transport)
+        response.begin()
+        assert response.status == 200
+        assert response.read() == b"{}"
