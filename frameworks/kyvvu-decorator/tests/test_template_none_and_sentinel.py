@@ -1,5 +1,5 @@
 """``template=None`` means no template; ``kyvvu.default_template`` means the
-built-in or ``KV_TEMPLATE_LOCATION`` (#560). A decorator-slot template must
+built-in or ``KV_TEMPLATE_LOCATION``. A decorator-slot template must
 cover all four ``task.*`` types, checked at construction."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Move per-user state left by releases before #922 into the current directory.
+"""Move per-user state left by releases before the state-directory migration into the current directory.
 
 Those releases kept everything under ``~/.kyvvu-claude``; it now lives under
 ``~/.kyvvu/integrations/claude-code`` (``config.CONFIG_DIR``).

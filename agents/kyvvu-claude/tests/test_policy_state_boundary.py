@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Determining the policy state must never fail *open* (#414, fix round).
+"""Determining the policy state must never fail *open* (non-enforcement reporting, fix round).
 
-The first round of #414 moved this package onto the engine's public loader and
+The first round of non-enforcement reporting moved this package onto the engine's public loader and
 taught it to parse a richer cache envelope. Both add **parsing on the
 enforcement path**, and ``handle_hook`` converts any exception into ``{}`` — an
 allow verdict. So every newly parsed field became a new fail-open, and the
@@ -271,7 +271,7 @@ class TestEveryUnreadableCacheDenies:
             "permissionDecisionReason"
         ]
         # And it left an audit line. The old behaviour left NONE -- worse than
-        # the "ALLOWED" line #414 was written to replace.
+        # the "ALLOWED" line non-enforcement reporting was written to replace.
         assert "BLOCKED" in log_file.read_text()
         assert "FAILED to determine the policy state" in capfd.readouterr().err
 
@@ -515,7 +515,7 @@ class TestHostileTimestampsAreNotFailOpens:
 
 
 class TestJunkInOnePolicyRefusesTheSetAndDenies:
-    """BLOCKER 2's kyvvu-claude half, restated for #582.
+    """BLOCKER 2's kyvvu-claude half, restated for atomic policy loading.
 
     It used to be that junk in one policy was dropped and the valid policy
     beside it kept enforcing. The engine now refuses the whole set, so the
@@ -808,7 +808,7 @@ class TestAnEmptyOrgGetsTheSameBlipTolerance:
     def test_an_expired_empty_answer_is_retained_as_stale_cache(
         self, tmp_config_dir: Path
     ) -> None:
-        """The last good empty answer survives an outage regardless of age (#991)."""
+        """The last good empty answer survives an outage regardless of age."""
         _config(tmp_config_dir, enforce=True)
         policy_cache.write([], tmp_config_dir, outcome=FetchOutcome.success)
         policy_cache.record_fetch_outcome(FetchOutcome.failed, tmp_config_dir)

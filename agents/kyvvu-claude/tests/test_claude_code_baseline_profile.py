@@ -1,4 +1,4 @@
-"""A Claude Code agent's default policies let it work and still stop the dangerous calls (#787).
+"""A Claude Code agent's default policies let it work and still stop the dangerous calls.
 
 The platform gives an agent registered by kyvvu-claude the ``claude-code``
 baseline profile: Claude Code Safety plus EU AI Act minimal, in place of the

@@ -1,0 +1,9 @@
+name: pydantic-ai
+kind: framework
+supported_versions:
+  Pydantic AI: ">=2.77.0,<2.78.0"
+certified: false
+framework: Pydantic AI
+recognition:
+  dependencies: [pydantic-ai, pydantic-ai-slim]
+  imports: [pydantic_ai]

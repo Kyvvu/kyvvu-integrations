@@ -1,4 +1,4 @@
-"""#233 P2.4 + P2.5: orphaned events are blocked; llm step carries model.
+"""the adapter contract P2.4 + P2.5: orphaned events are blocked; llm step carries model.
 
 P2.4 — tool/LLM events arriving with no active crew task (before
 crew_kickoff_started, or after a block cleared the task) must be blocked

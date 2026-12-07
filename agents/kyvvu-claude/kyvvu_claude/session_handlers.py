@@ -9,6 +9,8 @@ single resident runner and client before dispatching any event.
 
 from __future__ import annotations
 
+from kyvvu_templates.limits import MappingError
+
 import json
 import os
 import sys
@@ -45,7 +47,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 # Claude Code tool names that spawn a sub-agent. A PostToolUse for one of these
 # on the parent transcript marks the most-recent spawn step, used to wire the
-# parent->child back-reference for sub-agent steps (issue #237).
+# parent->child back-reference for sub-agent steps.
 #
 # Spawn back-reference lifecycle (no direct spawn-step ref in the payload):
 #   1. PostToolUse(Agent/Task) sets state.last_spawn_step (persisted state field).
@@ -63,7 +65,7 @@ def _load_policy_cache(config_dir: Path | None = None) -> list[dict[str, Any]]:
     ``policies`` table and the registration-policy evaluation in the CLI).
     Anything deciding whether a session is *governed* wants the envelope, not
     this: a bare list cannot distinguish an empty source from a failed fetch,
-    which is the whole of #414.
+    which is the whole of non-enforcement reporting.
 
     A *missing* cache legitimately means "no policies yet" and returns ``[]``.
     An *unreadable or malformed* cache does not: it means the policies that
@@ -106,7 +108,7 @@ def _load_runner_policies(
 
     Returns a :class:`~kyvvu_claude.policy_state.LoadOutcome` rather than a count,
     because a count cannot tell an unassigned agent from a failed fetch from a
-    fully rejected policy set — see :mod:`kyvvu_claude.policy_state` (#414).
+    fully rejected policy set — see :mod:`kyvvu_claude.policy_state`.
 
     When *fetch_from_api* is ``True`` (used by ``SessionStart``), attempts a
     live API fetch, which also refreshes the on-disk cache, and **records the
@@ -114,7 +116,7 @@ def _load_runner_policies(
     that follow can tell "the source has no policies" from "the fetch failed".
     On a failed fetch it falls back to whatever the cache holds, marked stale.
     A successful fetch also records **which agent** the platform served the
-    set for (#853), and is reported unavailable when that is not *agent_id*:
+    set for, and is reported unavailable when that is not *agent_id*:
     the runner would refuse every evaluation under it, and the cache-only
     hooks that follow must refuse it too.
 
@@ -194,7 +196,7 @@ def _policy_outcome(
     Args:
         runner: The ``KyvvuRunner`` to populate.
         config_dir: Override for the config directory.
-        agent_id: The ``agent_id`` the config names (#853).
+        agent_id: The ``agent_id`` the config names.
         fetch_from_api: Whether to attempt a live API fetch.
         trusted: Whether the cache is believed to describe reality.
 
@@ -326,7 +328,7 @@ def _unenforced_verdict(
 
     - ``policies_unavailable`` with ``enforce=True`` — **deny.** The session
       cannot tell whether the call is permitted, so it refuses instead of
-      allowing it unchecked (#414's tie-in to #413).
+      allowing it unchecked (even when diagnostics fail).
     - ``policies_unavailable`` in monitor mode — allow, logged ``UNCHECKED``.
     - ``no_policies_configured`` — allow, logged ``UNCHECKED``, in **both**
       modes. Denying here would make a legitimately empty organisation
@@ -425,7 +427,7 @@ def _session_banner(
 
     The notice **leads**. Buried as one of four comma-separated fields, "0
     loaded" read as a fact about a healthy session rather than as the notice
-    that nothing at all is being checked (#414) — and "Compliance monitoring
+    that nothing at all is being checked — and "Compliance monitoring
     active" as the opening line of an ungoverned session is the precise
     reassurance this issue exists to remove, including for a legitimately
     empty organisation.
@@ -577,7 +579,7 @@ def _tool_summary(tool_name: str, tool_input: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Serve routing (#1043/#1044)
+# Serve routing
 # ---------------------------------------------------------------------------
 
 
@@ -594,10 +596,9 @@ def _served_session_active(session_id: str, config_dir: Path | None) -> bool:
     prevent, and there is no journal any more.
 
     A session whose state names a task went through a SessionStart too, even
-    with no token: one started by a previous kyvvu-claude version, whose
-    serve -- if it had one -- is not this version's. It routes to the serve
-    as well, which starts one and re-opens the recorded task on it, rather
-    than leaving the session's calls unrecorded.
+    with no token: one started by a previous kyvvu-claude version. It routes
+    to the serve as well, which refuses it (no verified lifecycle record), so
+    its calls take the fail_mode verdict rather than an empty engine's.
     """
     root = config_dir or config_mod.CONFIG_DIR
     if serve_process._paths(root, session_id).token.exists():
@@ -616,19 +617,21 @@ def _serve_failure_verdict(
     summary: str,
     log_file: Path | None,
 ) -> dict[str, Any]:
-    """The verdict when the session's serve could not govern a tool call.
+    """Internal failures of a resident serve are no-verdict responses.
 
-    ``fail_mode`` decides: the serve is the session's transport to its engine,
-    and a serve that cannot apply the session's governance is exactly the
-    failure ``fail_mode`` names -- ``closed`` refuses with the serve's log
-    named, ``open`` allows unchecked, whatever ``enforce`` says. ``enforce``
-    governs a verdict the engine *reached*; it does not reach into the case
-    where no evaluation happened at all, which is what fail_mode exists for.
+    Transport failures outside the serve use fail_mode; a running resident
+    that cannot evaluate uses the shared enforce/monitor boundary.
     """
     reason = (
         f"the session's kyvvu-serve did not take the call "
         f"({type(exc).__name__}: {exc}); see {serve_hooks._serve_log_hint(session_id, config_dir)}"
     )
+    if resident_runner is not None:
+        from kyvvu_claude.hooks import no_verdict_response
+
+        message = f"no verdict from the session's kyvvu-serve: {reason}"
+        _log_quietly(session_log.log_session_event, "PreToolUse", message, log_file)
+        return no_verdict_response({"hook_event_name": "PreToolUse"}, enforce=cfg.enforce, message=message)
     if cfg.fail_mode == "closed":
         _log_quietly(
             session_log.log_blocked,
@@ -702,10 +705,12 @@ def _evaluate_headless_effect(
             agent_allowed_tools=declared_tools(cfg),
         )
         _result, verdict = evaluation.evaluate_tool_call(runner, behavior, context, enforce=cfg.enforce)
+    except MappingError:
+        raise
     except Exception as exc:  # noqa: BLE001 -- one failed evaluation is the governed verdict
         # ``enforce`` decides, as it does for every unenforced call: a governed
         # session whose one evaluation failed cannot allow the call unchecked
-        # under enforce, and allows it UNCHECKED in monitor mode (#414).
+        # under enforce, and allows it UNCHECKED in monitor mode.
         reason = (
             "the session's kyvvu-serve is unavailable and its cached policies "
             "could not be applied to this call"
@@ -761,8 +766,7 @@ def _headless_pre_tool_use(
     fixture wrote directly has no session serve to ask and no journal to fall
     back on. What governs the call is the session's cached policy state: a
     governed set is applied to the call (``_evaluate_headless_effect``), an
-    empty source is UNCHECKED, and an unavailable one denies under ``enforce``
-    (#414).
+    empty source is UNCHECKED, and an unavailable one denies under ``enforce``.
     """
     tool_name = str(event.get("tool_name", ""))
     raw_input = event.get("tool_input", {})
@@ -805,7 +809,7 @@ def _serve_pre_tool_use(
     """
     verdict: dict[str, Any]
     try:
-        verdict = serve_hooks.serve_pre_tool_use(event, cfg, session_id, config_dir)
+        verdict = serve_hooks.serve_pre_tool_use(event, cfg, session_id, config_dir, log_file=log_file)
     except serve_hooks.ServeGovernanceFailed as exc:
         # The serve went away or refused the call: the fail_mode verdict, with
         # the serve's log named so the refusal is diagnosable.
@@ -973,72 +977,6 @@ def _end_session_serve(session_id: str, root: Path, *, task_id: str | None, agen
     serve_process.stop(session_id, root, task_id=task_id, agent_id=agent_id)
 
 
-def _close_out_task(
-    cfg: config_mod.Config,
-    session_id: str,
-    task_id: str,
-    claim: Path | None,
-    log_file: Path | None = None,
-    *,
-    reason: str = "session_end",
-    config_dir: Path | None = None,
-) -> None:
-    """End *task_id* on the session's serve, then discard the claimed state.
-
-    Both ways a task can end -- ``SessionEnd`` and the rotation behind
-    ``/clear`` -- come through here, because they were previously two code
-    paths and only one of them ended the task: ``rotate_session`` returned
-    the outgoing state and its caller dropped it, so a ``/clear`` left an
-    orphan ``task.start`` server-side with no terminator (#416). Sharing the
-    path is what stops them drifting apart again.
-
-    The engine owns the history and its export, so the whole close is one
-    ``end_task``: the serve settles the task's record, stamps the provenance,
-    exports, and is stopped (``serve_process.stop`` reaps the process whether
-    or not the call took). The claimed state holds no steps, so nothing of
-    the task's trail is discarded with it: *claim* is the
-    exclusive-ownership marker (:func:`~kyvvu_claude.session.claim_session`,
-    :func:`~kyvvu_claude.session.rotate_session_txn`), unlinked once the end
-    has been asked of the serve.
-
-    Never raises. A serve that will not take the end is the session-died case
-    the design covers with ``--idle-exit``; the failure is logged, and the
-    claim is still discarded -- keeping it would only re-end a task the
-    engine already settled.
-
-    Args:
-        cfg: Current configuration.
-        session_id: The Claude Code session whose serve the task is on.
-        task_id: The task to end.
-        claim: The claimed state file to discard, or ``None``.
-        log_file: Override for the session log file.
-        reason: Why the task ended, for the session log.
-        config_dir: Override for the config directory.
-    """
-    try:
-        _end_session_serve(
-            session_id,
-            config_dir or config_mod.CONFIG_DIR,
-            task_id=task_id,
-            agent_id=cfg.agent_id or "",
-        )
-        session_log.log_session_event("task_end", f"task_id={task_id}", log_file)
-    except Exception as exc:  # noqa: BLE001 -- must never break the session
-        print(
-            f"kyvvu: could not end task {task_id} on the session's serve ({type(exc).__name__}: {exc}).",
-            file=sys.stderr,
-        )
-        try:
-            session_log.log_session_event("task_end_failed", f"task_id={task_id} ({type(exc).__name__})", log_file)
-        except Exception:  # noqa: BLE001, S110 - best effort operation must not affect the primary result
-            pass
-    if claim is not None:
-        try:
-            claim.unlink()
-        except OSError:
-            pass
-
-
 def handle_session_start(
     event: dict[str, Any],
     config_dir: Path | None = None,
@@ -1046,13 +984,9 @@ def handle_session_start(
 ) -> dict[str, Any]:
     """Handle a ``SessionStart`` hook event.
 
-    Creates or resumes a session, refreshes policies, starts the session's
-    ``kyvvu-serve``, opens its task on it, and cleans up old session files.
-    A new task (``startup``, ``clear``, or a resume with no session to
-    resume) is opened on the serve before its session file is published, so
-    a session file always names a task the serve has open; resuming a session
-    whose task is already open (``resume``, ``compact``) reuses the serve and
-    opens nothing.
+    Open a new session's task before publishing its state. Every source for
+    an existing live session reuses its task and rule history. A clean empty
+    generation may start anew; a generation that held history cannot restart.
 
     Args:
         event: The hook event dict from Claude Code.
@@ -1078,7 +1012,6 @@ def handle_session_start(
             secure_tree(root, sidecar_socket=root / config_mod.SIDECAR_SOCKET_NAME)
         except OSError as exc:
             print(f"[kyvvu] could not repair the private state tree: {exc}", file=sys.stderr)
-    source = event.get("source", "startup")
 
     # A process per hook fetches before publishing a task, so its start policy
     # sees the current set. Through the boundary: a bad cache becomes a
@@ -1088,7 +1021,7 @@ def handle_session_start(
     #
     # SessionStart is the one hook that fetches, so it names the session's
     # metering instance; every other hook reads the disk cache and builds a
-    # runner with no session id (#8i4.13 / a3412579). The fetch also refreshes
+    # runner with no session id. The fetch also refreshes
     # the shared on-disk cache the serve reads its policies from, so the
     # engine this session's hooks govern through sees the same set.
     runner = resident_runner if resident_runner is not None else evaluation.build_runner(
@@ -1133,20 +1066,13 @@ def handle_session_start(
             ungoverned_reason = str(refused)
             print(f"[kyvvu] {refused}", file=sys.stderr)
 
-    # /clear normally arrives as SessionEnd(reason="clear") followed by
-    # SessionStart(source="clear"), and the SessionEnd handler ends the
-    # outgoing task on the serve before this runs. This branch's rotation is
-    # the fallback for when it did not: the SessionEnd hook was not
-    # installed, timed out, or crashed (#416), and the outgoing task is
-    # ended here instead -- after the replacement is published, so the
-    # session never stands without a task, and outside the session lock, so
-    # no network wait is held across it.
+    # A source is descriptive, not authority to replace this session's task.
     with session_mod.rotate_session_txn(session_id, config_dir) as (
         previous,
         previous_claim,
         fresh,
     ):
-        if source == "clear" or previous is None:
+        if previous is None:
             # Open the fresh task on the serve BEFORE the state is published:
             # the transaction writes the state on clean exit from this block,
             # and a session file must always name a task already open on the
@@ -1157,20 +1083,13 @@ def handle_session_start(
             if serve_client is not None:
                 _record_task_start_on_serve(session_id, serve_client, cfg, config_dir, fresh.task_id)
             task_id = fresh.task_id
-            outgoing, outgoing_claim = previous, previous_claim
         else:
-            # Resuming a session that already exists (``resume``,
-            # ``compact``): a state file naming its task already exists.
-            # Publishing *fresh* would tell the serve a new task id it never
-            # opened, so the state is left exactly as it was: *fresh* carries
-            # the existing task's identity. The serve, though, may not be the
-            # one that opened it -- it exits on idle, on reboot, on upgrade,
-            # and the resume spawned an empty one -- so the task is opened on
-            # it again; the serve that still has it answers the idempotent
-            # "already open" 409, which is success.
+            # The live task is already open. The record route treats
+            # a duplicate start as an idempotent 409 without writing a step.
             if serve_client is not None:
                 _record_task_start_on_serve(session_id, serve_client, cfg, config_dir, previous.task_id)
             fresh.task_id = previous.task_id
+            fresh.step_counter = previous.step_counter
             fresh.created_at_ns = previous.created_at_ns
             fresh.started_at = previous.started_at
             fresh.last_activity_at = previous.last_activity_at
@@ -1183,21 +1102,8 @@ def handle_session_start(
             fresh.pending_spawn_by_tag = dict(previous.pending_spawn_by_tag)
             fresh.last_spawn_step = previous.last_spawn_step
             task_id = fresh.task_id
-            outgoing, outgoing_claim = None, None
             if previous_claim is not None:
                 previous_claim.unlink()
-
-    reset_from_task_id = outgoing.task_id if outgoing is not None else None
-    if outgoing is not None:
-        _close_out_task(
-            cfg,
-            session_id,
-            outgoing.task_id,
-            outgoing_claim,
-            log_file,
-            reason="clear",
-            config_dir=config_dir,
-        )
 
     # What this session learned about the cache has to reach the cache-only
     # PreToolUse processes that follow it, because they cannot find out for
@@ -1205,12 +1111,12 @@ def handle_session_start(
     # the case worth carrying is precisely the one where the cache file could
     # not be written.
     #
-    # Not for a refusal as too old (#820). That cause is only diagnosed from
+    # Not for a refusal as too old. That cause is only diagnosed from
     # a cache that DID record it (an unrecorded one diagnoses as
     # no_usable_cache), so the file describes reality; marking it untrusted
     # made every PreToolUse deny with the "no cache recording a successful
     # fetch" reason instead of the upgrade, while deciding exactly the same.
-    # Nor for a set served for another agent (#853): the cache records whose
+    # Nor for a set served for another agent: the cache records whose
     # set it is, and the hooks that follow must name that, not a missing cache.
     # Nor when nothing was fetched here: a cache read teaches the session
     # nothing that the hooks after it do not diagnose for themselves.
@@ -1232,22 +1138,14 @@ def handle_session_start(
     session_mod.cleanup_stale_sessions(max_age_seconds=86400, config_dir=config_dir)
 
     # Session log
-    session_log.rotate(log_file)
+    if previous is None:
+        session_log.rotate(log_file)
     mode = "enforce" if cfg.enforce else "monitor"
     session_log.log_session_event(
-        "task_start",
+        "task_start" if previous is None else "task_resume",
         f"task_id={task_id}",
         log_file,
     )
-    # Must come AFTER rotate(): written before it, the line lands in the log
-    # rotate() truncates.
-    if reset_from_task_id is not None:
-        session_log.log_session_event(
-            "task_reset",
-            f"previous_task_id={reset_from_task_id} reason={source}",
-            log_file,
-        )
-
     # Must come AFTER rotate(): reporting before it would write the notice
     # into the log that rotate() then truncates.
     _report_policy_state(outcome, log_file)
@@ -1291,7 +1189,7 @@ def handle_pre_tool_use(
     cfg = config_mod.load(config_dir)
     if not cfg.is_initialized:
         # No agent_id: there is no agent to evaluate for, and nothing is ever
-        # evaluated under an empty one (#853). A config that asks to enforce
+        # evaluated under an empty one. A config that asks to enforce
         # is refused, as an unusable policy set is.
         if cfg.enforce or cfg.fail_mode == "closed":
             return _failure_deny(
@@ -1299,9 +1197,14 @@ def handle_pre_tool_use(
             )
         return {}
 
+    from kyvvu_claude import native_approval
+
     session_id: str = event.get("session_id", "unknown")
     if serve_hooks.resident_client is not None or _served_session_active(session_id, config_dir):
         return _serve_pre_tool_use(event, cfg, session_id, config_dir, log_file)
+    conflicts = native_approval.input_conflicts(event) if cfg.enforce else []
+    if conflicts:
+        return _failure_deny(native_approval.input_denial_reason(conflicts))
     return _headless_pre_tool_use(cfg, event, config_dir, log_file)
 
 
@@ -1329,7 +1232,7 @@ def handle_post_tool_use(
 
     session_id: str = event.get("session_id", "unknown")
     if _served_session_active(session_id, config_dir):
-        # The session's serve owns the record (#1043/#1044): the completion
+        # The session's serve owns the record: the completion
         # settles the intent its PreToolUse registered, and the engine stamps
         # the export's provenance. A serve that cannot take it is a governance
         # failure worth logging -- PostToolUse never blocks, so the verdict is
@@ -1348,7 +1251,7 @@ def handle_subagent_start(
 ) -> dict[str, Any]:
     """Handle a ``SubagentStart`` hook event.
 
-    Establishes the parent->child back-reference for sub-agent steps (issue #237).
+    Establishes the parent->child back-reference for sub-agent steps.
 
     Payload note (confirmed against the Claude Code hooks reference):
     ``SubagentStart`` carries ``session_id`` (the parent's), ``transcript_path``
@@ -1377,7 +1280,6 @@ def handle_subagent_start(
         # The spawn link is a column of the session's state, not engine
         # history: the serve owns the history and knows no spawn linkage, so
         # the hook keeps the link itself; nothing here calls the serve
-        # (#1043/#1044).
         serve_hooks.serve_subagent_start(event, cfg, session_id, config_dir)
     session_log.log_session_event("subagent_start", f"agent={agent_id_val}", log_file)
     return {}
@@ -1442,7 +1344,7 @@ def handle_session_end(
         else None
     )
 
-    # One serve per session (#1044): SessionEnd ends its task on it and stops
+    # One serve per session: SessionEnd ends its task on it and stops
     # the process, BEFORE the state is claimed. The engine owns the history
     # and its export, so ending on the serve is the whole close; the claim
     # afterwards is only the exclusion that makes exactly one closer. A serve
@@ -1492,7 +1394,8 @@ def handle_session_end(
                     claim_path.unlink()
                 except OSError:
                     pass
-    session_log.log_session_event("task_end", f"task_id={ending_task_id}", log_file)
+    if serve_hooks.resident_client is None:
+        session_log.log_session_event("task_end", f"task_id={ending_task_id}", log_file)
     return {}
 
 
@@ -1560,6 +1463,11 @@ def handle_hook(
 
         return result
 
+    except MappingError as exc:
+        print(f"[kyvvu] mapping failed: {exc}", file=sys.stderr)
+        if hook_name == "PreToolUse":
+            return _failure_deny("template mapping failed.")
+        return {}
     except config_mod.ConfigLoadError as exc:
         print(f"[kyvvu] {exc}", file=sys.stderr)
         if hook_name == "PreToolUse":
@@ -1567,10 +1475,11 @@ def handle_hook(
         return {}
     except Exception as exc:
         traceback.print_exc(file=sys.stderr)
-        if hook_name == "PreToolUse":
-            try:
-                if config_mod.load(config_dir).fail_mode == "closed":
-                    return _failure_deny(f"hook failed ({type(exc).__name__}: {exc}).")
-            except Exception:  # noqa: S110 - best effort operation must not affect the primary result
-                pass  # The configured mode could not be read; retain the default open verdict.
-        return {}
+        if not hook_name:
+            return {}
+        from kyvvu_claude.hooks import no_verdict_response
+
+        message = f"no verdict from the session's kyvvu-serve: {type(exc).__name__}: {exc}"
+        cfg = config_mod.load(config_dir)
+        session_log.log_session_event(hook_name, message, log_file)
+        return no_verdict_response(event, enforce=cfg.enforce, message=message)

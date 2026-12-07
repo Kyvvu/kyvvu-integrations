@@ -187,3 +187,44 @@ def test_overlay_preserves_rule_format_and_colliding_id(tmp_path, format_version
     assert result.properties['literal'] == (literal if format_version == 1 else 7)
     assert result.properties['items'] == ([literal] if format_version == 1 else [7])
     assert result.input == {'value': 7}
+
+
+@pytest.mark.parametrize("format_version", [1, 2])
+def test_replacement_omitting_bash_still_denies_unknown(tmp_path, monkeypatch, format_version):
+    from fastapi.testclient import TestClient
+    from kyvvu_engine import KyvvuRunner
+    from kyvvu_claude import serve_events, serve_hooks, session_handlers
+
+    template_path = tmp_path / "read-only.yaml"
+    template_path.write_text(f"""format_version: {format_version}
+rules:
+  - id: read
+    match: {{tool_name: Read}}
+    behavior: {{kind: step.resource, verb: GET}}
+""")
+    monkeypatch.setenv("KYVVU_CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(serve_hooks, "resident_client", None)
+    monkeypatch.setattr(session_handlers, "resident_runner", None)
+    config_mod.save(config_mod.Config(
+        agent_id="agent", agent_key="agent", api_url="", enforce=True,
+        template_file=str(template_path),
+    ), tmp_path)
+    app = KyvvuRunner.create_app(api_key="", api_url="", log_location="none", policies=[{
+        "name": "Deny unknown", "rule_type": "not", "severity": "critical",
+        "enforcement_point": "step_execution", "params": {"condition": {
+            "rule_type": "current_is", "params": {"kind": "step.unknown"},
+        }},
+    }])
+    serve_events.install(app)
+    with TestClient(app) as client:
+        event = {"session_id": "replacement", "hook_event_name": "SessionStart"}
+        assert client.post("/hook", json=event).status_code == 200
+        result = client.post("/hook", json={
+            **event, "hook_event_name": "PreToolUse", "tool_name": "Bash",
+            "tool_input": {"command": "echo hello"}, "tool_use_id": "call-one",
+        }).json()
+    assert _decision(result) == "deny", result
+    assert "Deny unknown" in str(result)
+    behavior = mapper.map_tool_to_behavior("Bash", {"command": "echo hello"}, "t", 1,
+                                            template_path=str(template_path))
+    assert behavior.kind.value == "step.unknown"

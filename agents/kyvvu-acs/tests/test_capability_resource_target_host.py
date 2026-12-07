@@ -1,6 +1,6 @@
 """A capability-classed resource step records its target host from a URL, else a path.
 
-#896's mapping table: "resource by capability ... properties.target.host from
+the ACS mapping contract's mapping table: "resource by capability ... properties.target.host from
 url_host or path". A ``domain.action`` capability (``datastore.read``,
 ``filesystem.write``, ...) maps to a ``step.resource`` whose
 ``properties.target.host`` names what the call reaches: the host of a URL

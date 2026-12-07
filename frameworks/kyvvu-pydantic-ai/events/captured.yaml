@@ -1,0 +1,369 @@
+cases:
+- id: success-wrap_run
+  event: wrap_run
+  rule: run-start
+  input: &id001 {}
+  context:
+    event: wrap_run
+    prompt: local probe
+  expected:
+    kind: task.start
+    aag_version: '1.0'
+    step_name: pydantic-ai
+- id: success-wrap_model_request
+  event: wrap_model_request
+  rule: model-request
+  input: *id001
+  context:
+    event: wrap_model_request
+    model_name: 'function:model_fn:'
+    model_settings: null
+    streaming: false
+  expected:
+    kind: step.model
+    step_name: model-request
+    input:
+      model_name: 'function:model_fn:'
+      model_settings: null
+      streaming: false
+    properties:
+      model: 'function:model_fn:'
+    output: null
+- id: success-wrap_tool_execute
+  event: wrap_tool_execute
+  rule: tool-execute
+  input: *id001
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: local_tool
+      args:
+        value: hello
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: local_tool
+      parameters_json_schema:
+        additionalProperties: false
+        properties:
+          value:
+            type: string
+        required:
+        - value
+        type: object
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args:
+      value: hello
+  expected:
+    kind: step.exec
+    step_name: local_tool
+    input:
+      value: hello
+    properties:
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
+- id: success-run_finished
+  event: run_finished
+  rule: run-end
+  input: *id001
+  context:
+    event: run_finished
+    result: done
+  expected:
+    kind: task.end
+    step_name: pydantic-ai
+- id: tool-failure-wrap_run
+  event: wrap_run
+  rule: run-start
+  input: &id002
+    tool_error: true
+  context:
+    event: wrap_run
+    prompt: local probe
+  expected:
+    kind: task.start
+    aag_version: '1.0'
+    step_name: pydantic-ai
+- id: tool-failure-wrap_model_request
+  event: wrap_model_request
+  rule: model-request
+  input: *id002
+  context:
+    event: wrap_model_request
+    model_name: 'function:model_fn:'
+    model_settings: null
+    streaming: false
+  expected:
+    kind: step.model
+    step_name: model-request
+    input:
+      model_name: 'function:model_fn:'
+      model_settings: null
+      streaming: false
+    properties:
+      model: 'function:model_fn:'
+    output: null
+- id: tool-failure-wrap_tool_execute
+  event: wrap_tool_execute
+  rule: tool-execute
+  input: *id002
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: local_tool
+      args:
+        value: hello
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: local_tool
+      parameters_json_schema:
+        additionalProperties: false
+        properties:
+          value:
+            type: string
+        required:
+        - value
+        type: object
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args:
+      value: hello
+  expected:
+    kind: step.exec
+    step_name: local_tool
+    input:
+      value: hello
+    properties:
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
+- id: tool-failure-run_failed
+  event: run_failed
+  rule: run-error
+  input: *id002
+  context:
+    event: run_failed
+    error: tool failed
+    error_type: ValueError
+  expected:
+    kind: task.error
+    step_name: pydantic-ai
+    properties:
+      error: tool failed
+      error_type: ValueError
+- id: model-failure-wrap_run
+  event: wrap_run
+  rule: run-start
+  input: &id003
+    model_error: true
+  context:
+    event: wrap_run
+    prompt: local probe
+  expected:
+    kind: task.start
+    aag_version: '1.0'
+    step_name: pydantic-ai
+- id: model-failure-wrap_model_request
+  event: wrap_model_request
+  rule: model-request
+  input: *id003
+  context:
+    event: wrap_model_request
+    model_name: 'function:model_fn:'
+    model_settings: null
+    streaming: false
+  expected:
+    kind: step.model
+    step_name: model-request
+    input:
+      model_name: 'function:model_fn:'
+      model_settings: null
+      streaming: false
+    properties:
+      model: 'function:model_fn:'
+    output: null
+- id: model-failure-run_failed
+  event: run_failed
+  rule: run-error
+  input: *id003
+  context:
+    event: run_failed
+    error: model failed
+    error_type: RuntimeError
+  expected:
+    kind: task.error
+    step_name: pydantic-ai
+    properties:
+      error: model failed
+      error_type: RuntimeError
+- id: approval-wrap_run
+  event: wrap_run
+  rule: run-start
+  input: &id004
+    approved: true
+  context:
+    event: wrap_run
+    prompt: null
+  expected:
+    kind: task.start
+    aag_version: '1.0'
+    step_name: pydantic-ai
+- id: approval-tool_approval
+  event: tool_approval
+  rule: tool-approval
+  input: *id004
+  context:
+    event: tool_approval
+    call:
+      tool_name: local_tool
+      args:
+        value: hello
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    approved: true
+  expected:
+    kind: step.gate
+    step_name: tool-approval
+    properties:
+      kind: human
+      approves: call-1
+      tool_call_id: call-1
+    output: null
+- id: approval-wrap_tool_execute
+  event: wrap_tool_execute
+  rule: tool-execute
+  input: *id004
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: local_tool
+      args:
+        value: hello
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: local_tool
+      parameters_json_schema:
+        additionalProperties: false
+        properties:
+          value:
+            type: string
+        required:
+        - value
+        type: object
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args:
+      value: hello
+  expected:
+    kind: step.exec
+    step_name: local_tool
+    input:
+      value: hello
+    properties:
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
+- id: approval-wrap_model_request
+  event: wrap_model_request
+  rule: model-request
+  input: *id004
+  context:
+    event: wrap_model_request
+    model_name: 'function:model_fn:'
+    model_settings: null
+    streaming: false
+  expected:
+    kind: step.model
+    step_name: model-request
+    input:
+      model_name: 'function:model_fn:'
+      model_settings: null
+      streaming: false
+    properties:
+      model: 'function:model_fn:'
+    output: null
+- id: approval-run_finished
+  event: run_finished
+  rule: run-end
+  input: *id004
+  context:
+    event: run_finished
+    result: done
+  expected:
+    kind: task.end
+    step_name: pydantic-ai

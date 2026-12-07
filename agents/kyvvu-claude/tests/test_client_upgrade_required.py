@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""kyvvu-claude announces itself and maps a version refusal onto #414 (#791).
+"""kyvvu-claude announces itself and maps a version refusal onto non-enforcement reporting.
 
 The platform answers a too-old client with ``426 client_upgrade_required``.
 With a cached set the session stays governed (``stale_cache``) and says it
@@ -215,9 +215,9 @@ class TestTheRefusalMapsOntoTheEnforceDecision:
 
 
 class TestTheTroubleshootingTableNamesTheTooOldStates:
-    """#816: the docs table shows the strings these two states really print."""
+    """Regression: the docs table shows the strings these two states really print."""
 
-    _DOC = Path(__file__).resolve().parents[3] / "agents/kyvvu-claude/docs/guide.md"
+    _DOC = Path(__file__).resolve().parents[3] / "agents/kyvvu-claude/docs/index.md"
 
     def _outcome(self, config_dir: Path, *, cached: bool) -> policy_state.LoadOutcome:
         cfg = _config(config_dir, enforce=True)
@@ -258,7 +258,7 @@ class TestTheTroubleshootingTableNamesTheTooOldStates:
 
 
 class TestTooOldIsSaidOnceAndConsistently:
-    """#820: the words match the (unchanged) decision in every state."""
+    """upgrade diagnostics: the words match the (unchanged) decision in every state."""
 
     def _session_start(self, config_dir: Path) -> dict[str, Any]:
         with patch("urllib.request.urlopen", _refusing_urlopen([])), \

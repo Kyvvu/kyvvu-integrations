@@ -10,7 +10,7 @@ governed agent step: its kind, verb, step name and properties.
 pip install kyvvu-templates
 ```
 
-The `kyvvu` Python client and every Kyvvu integration already depend on it.
+The decorator integration (`kyvvu`) and every other Kyvvu integration already depend on it.
 
 ## Usage
 
@@ -38,6 +38,7 @@ and `match()` results are unchanged for format 1 user templates.
 
 ```yaml
 name: example
+context_keys: [event, arguments, path]
 version: "1.1"
 format_version: 2
 context:
@@ -94,13 +95,24 @@ The available functions are:
 - `truncate(value, max_length=2000)` bounds strings with the original-length
   marker and leaves other values intact.
 
+`set(values)` and set literals deduplicate in insertion order and return lists,
+so iteration and work counts are independent of the process hash seed. Dictionary
+views are materialized and charged. Membership scans, sorting comparisons,
+string expansion and numeric conversions spend the same event work budget;
+exhaustion stops mapping before dispatch.
+
 Read-only data methods are allowed: dict `get/keys/values/items`; string
 `lower/upper/strip/rstrip/split/rsplit/rpartition/startswith/endswith/`
 `removeprefix/removesuffix/join/replace`. Calls cannot mutate captured values.
 Names beginning with `_` and methods outside this list are forbidden.
 
-`base.overlay(data)` replaces rules while inheriting context and finalization;
-`base.overlay(data, extend=True)` prepends rules. Other mappings deep-merge.
+`base.overlay(data)` replaces the base rules while inheriting context and
+finalization. `base.overlay(data, extend=True)` prepends user rules to the base
+rules. Other mappings deep-merge. The template's `replacement_rules` lists the
+specific built-in rules retained after user rules even in a replacement. These
+cover events whose kinds previously came directly from integration code, such
+as native gates; ordinary omitted events remain unmapped. An explicit user
+mapping (including a catch-all rule) wins over these retained rules.
 This preserves the derived fields old user templates already received, while
 letting format 2 templates change those derivations. Claude uses replacement;
 ACS uses prepend, preserving their established configuration behavior.
@@ -109,6 +121,15 @@ user templates (task boundaries and Claude transcript calls). Those rules stay
 ahead of format 1 replacements/overlays. A format 2 overlay opts into governing
 those events too.
 
+A template can declare `boundary_key`, a context key that is true when an event
+is a task boundary. It names one of the template's own `context_keys`. This
+matters when a boundary can be implied by an ordinary event, for example when the
+first event of a session is also that session's `task.start`. A format 2 overlay
+rule then matches a boundary only if its `match` states the boundary key. A rule
+that does not mention it is skipped whenever the key is true in the derived
+context, so an overlay keyed on a tool name cannot turn a session's `task.start`
+into that tool's step. Without `boundary_key` nothing changes.
+
 Privacy names are declared by literal `match.tool_name` or literal tokens in
 anchored `name_pattern` alternations, never by event input. `declared_names()`
 reads this registry. A `finalize.trusted_step_name` claim is checked against
@@ -116,7 +137,149 @@ that registry by `capture()`; an unknown claim becomes empty. Null leaves the
 engine's normal naming behavior intact. `casefold_names: true` enables the
 ACS registry's existing case-insensitive lookup.
 
+## Deterministic resource budgets
+
+Conditions and ordered context derivations evaluate the **full original values**.
+No projection, prefix, omitted collection entry or truncation marker is supplied
+as condition input. This includes commands, file paths and network hosts.
+`prepare_context()` likewise derives values from the complete event.
+
+Each event has independent counters shared by context derivation, rule matching,
+interpolation and finalization. Mapping never reads the clock. Input size `B`
+counts UTF-8 bytes in strings (including keys), plus one unit per scalar and
+container, including repeated aliases. Cycles and nesting beyond 128 are rejected
+with `kyvvu_templates.limits.BudgetError` before selection.
+Integer sizes also count their magnitude in bytes. Integers in input, templates
+and evaluated results are limited to **8,192 bits** (absolute magnitude), including
+nested values. Larger integers raise `BudgetError`; this bounds the operand size
+of native arithmetic as well as conversions.
+
+Iterator-producing helpers (currently `enumerate`) and dictionary view methods
+return materialised lists. Every yielded element spends an iteration and its
+expanded size, including integer bytes, before template code can consume the list.
+Thus membership, `len()` and `str()` share charged, deterministic values, including
+iterators nested inside other collections. String conversion rejects unsupported
+objects whose representations could contain process-specific addresses.
+
+The total work allowance is **4,194,304 + 1,024 × B**. Work is expression
+operations + regex VM steps + expanded bytes/entries of evaluated results.
+Results that merely reference input are conservatively charged too. The
+allocation allowance is **8,388,608 + 256 × B**; operations and iterations also
+have caps of **50,000 + 1,024 × B** and **10,000 + 1,024 × B** respectively.
+Comprehensions and native collection calls share these counters, rather than a
+fixed entry limit. Scope copying and sorting work are charged before copying or
+sorting. Native string expansion is checked before allocation. Thus repeated
+scans and pathological patterns must finish within an allowance linear in the
+complete event's input size, or fail explicitly.
+
+The coefficient 1,024 was selected from counted benchmarks of every packaged
+capture fixture, a 1 MiB history for each template, Claude's 70,000-character
+command and secret path, and ACS's 1,001 nested arguments. Reproduce from the
+repository root:
+
+```bash
+uv run --no-sync python scripts/benchmark-template-budgets.py
+```
+
+Measured peak work/input ratios (the additive base is not subtracted):
+
+| Template | Maximum units per input byte |
+| --- | ---: |
+| ACS | 62.06 |
+| Claude Code | 577.01 |
+| CrewAI | 29.33 |
+| Decorator | 17.89 |
+| LangChain | 18.88 |
+| LangGraph | 19.34 |
+| Pydantic AI | 7.88 |
+
+Claude's command used 40,412,252 units for 70,037 input units, including
+37,801,860 regex units; its allowance is 75,912,192. The coefficient provides
+about 1.77 times the measured worst slope, plus the base allowance. These
+measurements establish headroom for the packaged cases, not a promise that an
+arbitrary user regex will finish. Small and large pathological equivalents can
+have different outcomes: the small one may classify, while the large one raises
+a mapping error. A budget failure never returns an allowed `step.unknown`.
+
+After selection and full-value rendering, the copied `input`, `output`,
+`properties` and `meta` are bounded when the result exceeds 262,144 size units.
+The selected kind, verb and step name are retained; they must themselves fit the
+output limit. A copied payload receives 65,536 units, strings at most 16,384
+characters, containers at most 1,000 entries, and nesting at most 16. Each child
+gets an equal allowance so one sibling cannot consume another's share. Overlong
+keys are omitted rather than renamed. Conditions never read this copy.
+Frameworks with separately captured input use `BehaviorTemplate.copy_payload()`
+and put its returned input and properties into the recorded step. Pydantic AI
+uses this template truncation contract without a separate tool-argument bound.
+
+Shortened copied paths are marked in `properties.template_truncation`:
+
+```yaml
+properties:
+  template_truncation:
+    - path: [input, messages, 0, content]
+      original_size: 1048576
+      unit: characters
+```
+
+Paths refer to the recorded step, not the source context. Markers count original
+characters for strings and direct entries for containers. Provenance retains at
+most 32 markers, each path at most 256 characters across at most 16 components;
+long paths are flagged `path_clipped: true` and additional markers are omitted.
+It is an indication of truncation,
+not an exhaustive inventory. Traversal, marker construction and copied results
+are charged to the work/allocation budgets. The final result including provenance
+must fit 262,144 units. Normal engine payload privacy settings apply to the
+truncated input and its provenance.
+
+Exhaustion logs a warning and raises the dedicated `limits.BudgetError` from
+`match()`, `capture()` and `prepare_context()`. A later event gets fresh counters.
+Only an actual no-match returns `None`. Every integration stops governed action
+dispatch on mapping budget failure, including Claude `fail_mode=open` and ACS
+`on_decision_failure=proceed`: those settings govern service/policy unavailability,
+not failed mapping. Completion callbacks cannot undo an already executed action.
+
+Template size is limited to 1,048,576 units; expressions to 16,384 characters,
+1,024 AST nodes and depth 48 at load time. Regex VM states charge one unit plus
+pending instructions and capture slots. Queued continuations are charged before
+copying. Fixed-width native character/anchor sequences charge their worst-case
+scan cost; branching, repetition and assertions run in the counted VM. There is
+no wall-clock timeout or listing fallback after a failed mapping.
+
+The supported Python regex subset includes literals, character classes,
+categories, anchors, alternation, capturing/noncapturing and named groups,
+scoped flags, greedy/lazy/bounded repetition, lookahead and fixed-width lookbehind.
+Pattern backreferences, capture-dependent conditionals, atomic groups and
+possessive repetition are rejected. Replacement backreferences remain supported.
+Rule selectors and literal patterns passed to expression regex functions are
+checked at load time. Patterns derived from context values are checked at runtime
+before matching; unsupported patterns raise `BudgetError` with a warning. Patterns are
+limited to 4,096 characters and nesting depth 48; the conservative product of
+numeric repeat bounds cannot exceed 10,000. These compilation limits apply even to cached patterns.
+The interpreter isolates Python's private regex parser/compiler in `regex_vm.py`;
+compatibility with supported Python versions is covered by matching tests.
+Missing private modules or incompatible parser/compiler shapes fail closed with
+`TemplateError`, without falling back to unrestricted regex matching.
+
 ## Licence
 
 Apache License 2.0. See
 `LICENSE`, included in the distribution.
+
+[Documentation](https://docs.kyvvu.com/)
+
+Before authorizing dispatch, integrations call `kyvvu_templates.limits.require_policy_payload(input, properties)`.
+It refuses truncated payloads and full policy inputs/properties exceeding `MAX_OUTPUT`
+(262,144 UTF-8 bytes plus container entries). Mapping and classification can still inspect
+larger events; bounded trace copies do not establish authorization. Catch the mapping
+failure and deny dispatch even when ordinary policy-service failures would fail open.
+
+### Context declarations
+
+Templates declare `context_keys`, a list of the context root names available to
+rules (raw capture fields and derived context). Match dot paths are checked by
+root; built-in regex selectors remain available without a declaration. Unknown
+match keys log one warning per key per load, including the rule ID. This retains
+compatibility with existing user templates that omit declarations. Invalid
+declarations are load errors. Overlays inherit the base declaration and union
+any additional declared keys, including when prepending rules.

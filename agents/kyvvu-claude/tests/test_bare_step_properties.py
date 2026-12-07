@@ -16,7 +16,7 @@ from kyvvu_engine.schemas import Action, ActionKind, Behavior, EvalContext
 
 
 ROOT = Path(__file__).resolve().parents[3]
-# The 2.0.0 safety manifest ships inside this package (#857).
+# The 2.0.0 safety manifest ships inside this package.
 MANIFESTS = [
     ROOT / "agents/kyvvu-claude/kyvvu_claude/manifests/claude-code-safety.yaml",
 ]

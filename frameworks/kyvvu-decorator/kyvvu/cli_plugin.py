@@ -14,7 +14,7 @@ def try_cmd(
         help="Manifest YAML to enforce (repeatable). Default: the decorator example manifest.",
     ),
     steps: Optional[str] = typer.Option(
-        None, "--steps", help="YAML file describing your own behaviour path."
+        None, "--steps", help="YAML file describing your own behavior path."
     ),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON instead of a report."),
     record_trial: bool = typer.Option(
@@ -38,3 +38,6 @@ def try_cmd(
     )
 
 
+
+kind = 'library'
+install_hint = 'pip install kyvvu'

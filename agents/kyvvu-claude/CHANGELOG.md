@@ -2,6 +2,15 @@
 
 ## [2.0.0] - Unreleased
 
+- Persist session serve generations and verified process identities; permit restart only after clean empty stops and permanently report ended governance after stops with history, unclean death, or engine task expiry. SessionStart is required after mid-session installation.
+- Deny every no-verdict response from a running serve under enforcement, including HTTP errors, empty bodies, timeouts and handler exceptions; allow them in monitor mode. Check all sessions in status and doctor.
+
+- Deny unverifiable tool calls alongside foreign PreToolUse or PermissionRequest hooks,
+  including previously policy-allowed calls; inspect discovered settings on every delivery.
+- Verify final-input refusal and native approval isolation with the real Claude Code
+  executable and a deterministic local provider, including sibling action-bound calls.
+
+
 - Avoid repeated scanning of long shell arguments when detecting secret reads.
 
 - Move the complete event mapping into the behaviour template using template format 2. Capture and decisions retain their existing behavior; legacy user templates retain their derived context.
@@ -9,7 +18,7 @@
 - Define stable command exit codes 0–5. Setup returns 5 for a missing or rejected API key, retaining 1 for other registration failures. The hook protocol is unchanged.
 - Add integration metadata, the standard documentation and skill placeholders, and an offline example using the packaged manifest.
 - Move the bundled behaviour template into `templates/`, preserving template discovery names.
-- Hooks forward events to the session sidecar and hold no task state. All warnings use the native permission prompt; gate-only blocks ask, and other blocks deny. Native execution events settle human gates; unresolved prompts close as deny.
+- Hooks forward events to the session sidecar and hold no task state. All warnings use the native permission prompt; gate-only blocks ask, and other blocks deny. Native prompts and executions produce unverified annotations without a decision; they never pass human gates.
 
 - **Fixed:** `kyvvu-claude setup` opens the dashboard root and directs you to sign in and select Workspace → API Keys in the sidebar.
 - Add `kyvvu-claude uninstall` and `kyvvu claude uninstall` to remove Kyvvu hooks while preserving other settings and commands in shared hook matchers. Repeated removal leaves the settings file untouched. `hooks remove` remains available.

@@ -1731,3 +1731,40 @@ cases:
     aag_version: null
     input: null
     trusted_step_name: null
+- id: native_gate
+  event: native_gate
+  rule: native_gate
+  input:
+    function: make_internal_behavior
+    event: native_gate
+  context:
+    event: native_gate
+    name: ''
+  expected:
+    kind: step.gate
+    step_name: approval
+    properties:
+      kind: agent_native_unverified
+      description: Agent approval prompt offered; human answer not verified by Kyvvu.
+    input: null
+    output: null
+    aag_version: null
+    trusted_step_name: null
+- id: input_denial
+  event: input_denial
+  rule: input_denial
+  input:
+    function: make_internal_behavior
+    event: input_denial
+    name: Bash
+  context:
+    event: input_denial
+    name: Bash
+  expected:
+    kind: step.unknown
+    step_name: Bash
+    properties: {}
+    input: null
+    output: null
+    aag_version: null
+    trusted_step_name: null

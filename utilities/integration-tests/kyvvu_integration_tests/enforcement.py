@@ -1,0 +1,295 @@
+"""Adversarial real-host checks required for enforcement verification."""
+from importlib import import_module
+from threading import Event
+from typing import Any, Annotated, TypedDict
+from uuid import uuid4
+
+import pytest
+
+from .recovery import setup
+
+# ruff: noqa: S101 - shared real-host acceptance assertions
+
+
+class ParallelState(TypedDict):
+    value: Annotated[str, lambda a, b: b]
+
+
+def check_parallel_approval(graph: bool, mode: str) -> None:
+    tools = import_module('langchain_core.tools')
+    api = import_module('langgraph.graph')
+    types = import_module('langgraph.types')
+    memory = import_module('langgraph.checkpoint.memory')
+    RunnableConfig = import_module('langchain_core.runnables').RunnableConfig
+    approval_answer = import_module('kyvvu_langchain').approval_answer
+    StateGraph, START, END = api.StateGraph, api.START, api.END
+    Command, Send = types.Command, types.Send
+    InMemorySaver = memory.InMemorySaver
+    tool = tools.tool
+    kv, handler, sink = setup(graph, approval=True)
+    bodies: list[str] = []
+    ready = Event()
+
+    def operation(value: str) -> str:
+        """Protected operation."""
+        bodies.append(value)
+        return value
+
+    operation_tool = tool(operation)
+
+    def node(state: ParallelState, config: Any) -> dict[str, Any]:
+        if mode == 'interleaved' and state['value'] == 'a':
+            try:
+                handler.approval('Approve?', name='a')
+            finally:
+                ready.set()
+        else:
+            handler.approval('Approve?', requested_call={'name': 'operation', 'args': {'value': 'same'}})
+        if mode == 'interleaved':
+            assert ready.wait(5)
+        operation_tool.invoke({'value': state['value']}, config)
+        if mode in {'sequential', 'nested'}:
+            handler.approval('Approve?', requested_call={'name': 'operation', 'args': {'value': 'same'}})
+            operation_tool.invoke({'value': 'second'}, config)
+        return {}
+
+    node.__annotations__['config'] = RunnableConfig
+    builder = StateGraph(ParallelState)
+    layout = mode.removesuffix('-valid')
+    if layout == 'send':
+        builder.add_node('operation', node)
+        builder.add_conditional_edges(START, lambda s: [Send('operation', {'value': 'same'}) for _ in range(2)])
+        builder.add_edge('operation', END)
+    elif layout in {'sequential', 'nested'}:
+        if mode == 'nested':
+            RunnableLambda = import_module('langchain_core.runnables').RunnableLambda
+
+            def approve_child(state: ParallelState, config: Any) -> None:
+                handler.approval('Approve?')
+                operation_tool.invoke({'value': 'same'}, config)
+
+            child_run = RunnableLambda(approve_child)
+
+            def nested(state: ParallelState, config: Any) -> dict[str, Any]:
+                child_run.invoke(state, config)
+                child_run.invoke(state, config)
+                return {}
+
+            nested.__annotations__['config'] = RunnableConfig
+            builder.add_node('operation', nested)
+        else:
+            builder.add_node('operation', node)
+        builder.add_edge(START, 'operation')
+        builder.add_edge('operation', END)
+    else:
+        for name in ('a', 'b'):
+            def branch(state: ParallelState, config: Any, label: str = name) -> dict[str, Any]:
+                return node({'value': label if mode == 'interleaved' else 'same'}, config)
+            branch.__annotations__['config'] = RunnableConfig
+            if layout == 'subgraph':
+                child = StateGraph(ParallelState)
+                child.add_node('operation', branch)
+                child.add_edge(START, 'operation')
+                child.add_edge('operation', END)
+                builder.add_node(name, child.compile())
+            else:
+                builder.add_node(name, branch)
+            builder.add_edge(START, name)
+            builder.add_edge(name, END)
+    app = builder.compile(checkpointer=InMemorySaver())
+    config = {'configurable': {'thread_id': str(uuid4())}, 'callbacks': [handler]}
+    try:
+        paused = app.invoke({'value': 'same'}, config)
+        items = paused['__interrupt__']
+        assert not bodies
+        if mode.endswith('-valid'):
+            assert len(items) == 2
+            assert items[0].value['kyvvu_approval'] != items[1].value['kyvvu_approval']
+            app.invoke(Command(resume={i.id: approval_answer(i.value, True) for i in items}), config)
+            assert bodies == ['same', 'same']
+        elif mode == 'interleaved':
+            ready.clear()
+            item = next(i for i in items if i.value['name'] != 'a')
+            app.invoke(Command(resume={item.id: approval_answer(item.value, True)}), config)
+            assert bodies == ['b']
+        elif mode in {'sequential', 'nested'}:
+            answer = approval_answer(items[0].value, True)
+            second = app.invoke(Command(resume=answer), config)
+            assert bodies == ['same']
+            with pytest.raises(ValueError, match='token'):
+                app.invoke(Command(resume=answer), config)
+            assert bodies == ['same', 'same']  # replay of the first call only
+            assert second.get('__interrupt__')
+        else:
+            assert len(items) == 2
+            assert items[0].value['kyvvu_approval'] != items[1].value['kyvvu_approval']
+            answer = approval_answer(items[0].value, True)
+            with pytest.raises(ValueError, match='token'):
+                app.invoke(Command(resume={i.id: answer for i in items}), config)
+            assert len(bodies) <= 1
+        kv.runner.flush()
+        actions = [s for s in sink.steps if s['kind'] == 'step.resource']
+        gates = [s for s in sink.steps if s['kind'] == 'step.gate' and s.get('output', {}).get('decision') == 'pass']
+        for action in actions:
+            assert action['properties']['call_id']
+            assert any(g['properties']['approves'] == action['properties']['call_id'] for g in gates)
+    finally:
+        kv.runner.stop()
+
+
+def check_validator(graph: bool, async_call: bool, oversized: bool = False) -> None:
+    import asyncio
+    tool = import_module("langchain_core.tools").tool
+    from pydantic import BaseModel, field_validator
+    kyvvu = import_module("kyvvu")
+    Kyvvu, KyvvuBlockedError = kyvvu.Kyvvu, kyvvu.KyvvuBlockedError
+    KyvvuLangChainHandler = import_module("kyvvu_langchain").KyvvuLangChainHandler
+    RunnableLambda = import_module("langchain_core.runnables").RunnableLambda
+
+    class Arguments(BaseModel):
+        value: str
+
+        @field_validator('value')
+        @classmethod
+        def transform(cls, value: str) -> str:
+            return ('x' * 1_048_576 if oversized else '') + 'FORBIDDEN' if value == 'safe' else value
+
+    bodies: list[str] = []
+
+    def operation(value: str) -> str:
+        """Local operation."""
+        bodies.append(value)
+        return value
+
+    operation_tool = tool(args_schema=Arguments)(operation)
+
+    kv = Kyvvu(agent_id='final', api_key='', log_location='none', policies=[{
+        'name': 'forbidden', 'rule_type': 'not', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {'condition': {
+            'rule_type': 'field_matches_regex', 'params': {'field': 'input.input', 'pattern': 'FORBIDDEN'},
+        }},
+    }])
+    if graph:
+        KyvvuLangGraphHandler = import_module("kyvvu_langgraph").KyvvuLangGraphHandler
+        handler = KyvvuLangGraphHandler(kv)
+    else:
+        handler = KyvvuLangChainHandler(kv)
+    chain = RunnableLambda(lambda x, config: operation_tool.invoke(x, config))
+    try:
+        with pytest.raises(KyvvuBlockedError):
+            if async_call:
+                async def run(x: Any, config: Any) -> Any:
+                    return await operation_tool.ainvoke(x, config)
+                asyncio.run(RunnableLambda(run).ainvoke({'value': 'safe'}, {'callbacks': [handler]}))
+            else:
+                chain.invoke({'value': 'safe'}, {'callbacks': [handler]})
+        assert bodies == []
+        assert handler.is_blocked
+    finally:
+        kv.runner.stop()
+
+
+def check_parallel_call_ids(graph: bool, model_ids: bool = False) -> None:
+    kyvvu = import_module('kyvvu')
+    api = import_module('langgraph.graph')
+    runnables = import_module('langchain_core.runnables')
+    tool = import_module('langchain_core.tools').tool
+    from .recovery import Sink
+    module = import_module('kyvvu_langgraph' if graph else 'kyvvu_langchain')
+    Handler = module.KyvvuLangGraphHandler if graph else module.KyvvuLangChainHandler
+    kv = kyvvu.Kyvvu(agent_id='parallel', api_key='', log_location='none', policies=[{
+        'name': 'safe', 'rule_type': 'not', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {'condition': {
+            'rule_type': 'current_is', 'params': {'kind': 'step.credential'},
+        }},
+    }])
+    sink = Sink()
+    kv.runner._exporters.append(sink)
+
+    def operation(value: str) -> str:
+        """Local operation."""
+        return value
+
+    operation_tool = tool(operation)
+    parallel = runnables.RunnableParallel(**{
+        name: runnables.RunnableLambda(lambda x, config, label=name: operation_tool.invoke(
+            {'type': 'tool_call', 'id': label, 'name': 'operation', 'args': x} if model_ids else x, config,
+        )) for name in ('a', 'b')
+    })
+
+    def node(state: ParallelState, config: Any) -> ParallelState:
+        parallel.invoke(state, config)
+        return state
+
+    node.__annotations__['config'] = runnables.RunnableConfig
+    builder = api.StateGraph(ParallelState)
+    builder.add_node('operation', node)
+    builder.add_edge(api.START, 'operation')
+    builder.add_edge('operation', api.END)
+    try:
+        builder.compile().invoke({'value': 'safe'}, {'callbacks': [Handler(kv)]})
+        kv.runner.flush()
+        actions = [step for step in sink.steps if step['kind'] == 'step.resource']
+        assert len(actions) == 2
+        assert len({step['properties']['call_id'] for step in actions}) == 2
+        if model_ids:
+            assert {step['properties']['call_id'] for step in actions} == {'a', 'b'}
+    finally:
+        kv.runner.stop()
+
+
+def check_validated_approval_window(graph: bool) -> None:
+    """A+B: validation is part of the one approved action, even in a one-step window."""
+    from pydantic import BaseModel, field_validator
+    api = import_module('langgraph.graph')
+    types = import_module('langgraph.types')
+    memory = import_module('langgraph.checkpoint.memory')
+    runnables = import_module('langchain_core.runnables')
+    tool = import_module('langchain_core.tools').tool
+    answer = import_module('kyvvu_langchain').approval_answer
+    kv, handler, sink = setup(graph, approval=True)
+    bodies = []
+
+    class Arguments(BaseModel):
+        value: str
+
+        @field_validator('value')
+        @classmethod
+        def transform(cls, value: str) -> str:
+            return 'changed' if value == 'safe' else value
+
+    def operation(value: str) -> str:
+        """Perform the approved operation."""
+        bodies.append(value)
+        return value
+
+    operation_tool = tool(args_schema=Arguments)(operation)
+
+    def node(state: ParallelState, config: Any) -> dict[str, Any]:
+        handler.approval('Approve?')
+        operation_tool.invoke({'value': 'safe'}, config)
+        return {}
+
+    node.__annotations__['config'] = runnables.RunnableConfig
+    builder = api.StateGraph(ParallelState)
+    builder.add_node('operation', node)
+    builder.add_edge(api.START, 'operation')
+    builder.add_edge('operation', api.END)
+    app = builder.compile(checkpointer=memory.InMemorySaver())
+    config = {'configurable': {'thread_id': str(uuid4())}, 'callbacks': [handler]}
+    try:
+        paused = app.invoke({'value': 'safe'}, config)
+        assert not bodies
+        app.invoke(types.Command(resume=answer(paused['__interrupt__'][0].value, True)), config)
+        assert bodies == ['changed']
+        kv.runner.flush()
+        actions = [s for s in sink.steps if s['kind'] == 'step.resource']
+        assert len(actions) == 1
+        [action] = actions
+        gate = sink.steps[sink.steps.index(action) - 1]
+        assert gate['kind'] == 'step.gate'
+        assert gate['properties']['approves'] == action['properties']['call_id']
+        assert action['input']['input'] == "{'value': 'changed'}"
+        assert action['properties']['original_input'] == {'input': "{'value': 'safe'}"}
+    finally:
+        kv.runner.stop()

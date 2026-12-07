@@ -16,9 +16,6 @@ dependencies = [
     # engine's vocabulary. The engine does not depend on this package.
     "kyvvu-engine>=2.0.0,<3.0.0",
     "PyYAML>=6.0",
-    "regex>=2024.11.6",
-    # This py.typed package exposes the regex boundary to type-checking consumers.
-    "types-regex>=2024.11.6",
 ]
 
 [project.urls]
@@ -28,7 +25,7 @@ Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.4.0", "mypy>=1.0.0", "types-PyYAML>=6.0",
+    "pytest>=7.4.0", "pytest-timeout>=2.4.0", "mypy>=1.0.0", "types-PyYAML>=6.0",
     # Strict typing follows the engine's optional serve API.
     "fastapi>=0.100.0",
 ]
@@ -52,7 +49,7 @@ include = ["kyvvu_templates", "kyvvu_templates.*"]
 kyvvu_templates = ["py.typed", "_build_info.json"]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 
@@ -65,7 +62,7 @@ strict = true
 module = "re2"
 ignore_missing_imports = true
 
-# The rule set is kyvvu-engine's, where this code lived until #940.
+# The rule set is kyvvu-engine's, where this code lived until the template package split.
 [tool.ruff]
 target-version = "py311"
 line-length = 160

@@ -6,7 +6,7 @@ backend-path = ["."]
 [project]
 name = "kyvvu"
 dynamic = ["version"]
-description = "Kyvvu Python client: instrument an agent and evaluate its actions with the Kyvvu engine"
+description = "Kyvvu decorator integration: instrument an agent and evaluate its actions with the Kyvvu engine"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -23,6 +23,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 keywords = ["ai", "compliance", "eu-ai-act", "monitoring", "logging", "policy-enforcement"]
 dependencies = [
@@ -31,7 +32,7 @@ dependencies = [
     # spelled those `step.task_*`, so an older engine breaks at import. (kept
     # verbatim: it names the OLD spelling on purpose)
     #
-    # Raised to 0.11.0 for the release that carries #441/#427/#426: this
+    # Raised to 0.11.0 for the release that carries policy load reporting/construction-time validation/local policy support: this
     # package imports `PolicyLoadState`, `PolicySourceKind`, `announce_once`,
     # `AUTO_LOG_LOCATION`, `load_manifest_policies`, `ManifestError`,
     # `PATH_LIST_SEPARATOR` and `split_path_list`, none of which exist in
@@ -40,12 +41,12 @@ dependencies = [
     # at import rather than at resolution.
     #
     # 1.0.0: the release. The engine's logger computes the per-step `hash`
-    # (#860), and 1.0 is where the rule contract is frozen (#630); <2.0.0 is the
+    # The 1.0 release is where the rule contract is frozen; <2.0.0 is the
     # semver promise that contract carries.
     "kyvvu-engine>=2.0.0,<3.0.0",
     # The template system: `BehaviorTemplate`, `deep_merge` and template
-    # discovery left the engine for this package (#940).
-    "kyvvu-templates>=1.0.0,<2.0.0",
+    # discovery left the engine for this package.
+    "kyvvu-templates>=1.3.0,<2.0.0",
     "pyyaml>=6.0",
     "typer>=0.15",
     "rich>=13",
@@ -77,7 +78,6 @@ dev = [
     "ruff>=0.16.9",
     "mypy>=1.0.0",
     # Strict mypy follows the engine sources, including its optional serve modules.
-    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
     "types-PyYAML>=6.0",
 ]
 
@@ -112,7 +112,7 @@ kyvvu = [
 ]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 pythonpath = ["."]

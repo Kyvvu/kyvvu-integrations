@@ -1,5 +1,15 @@
 name: langgraph
 kind: framework
 supported_versions:
-  langgraph: ">=1.0,<2"
+  langgraph: '>=1.0,<2'
 certified: false
+framework: LangGraph
+recognition:
+  dependencies:
+  - langgraph
+  imports:
+  - langgraph.graph
+  patterns:
+  - StateGraph
+  - ToolNode
+  - graph.compile

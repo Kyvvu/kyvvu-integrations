@@ -1,10 +1,22 @@
 # kyvvu-integrations
 
-Framework and agent integrations for the Kyvvu policy engine, plus shared templates and integration tools.
+Framework integrations and harness integrations for the Kyvvu policy engine, plus shared templates and integration tools.
+
+Examples are source files in this repository and are not included in wheels.
+Clone the repository and run the example commands from its workspace:
 
 ```sh
-pip install kyvvu
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
 ```
+
+```sh
+pip install kyvvu-cli kyvvu
+kyvvu try
+```
+
+The `kyvvu` command comes from `kyvvu-cli`; `kyvvu` is the decorator integration.
+The trial runs offline without an account.
 
 Write a manifest. This is the same format the manifests in [`Kyvvu/manifests`](https://github.com/Kyvvu/manifests) are written in, so anything there runs locally too:
 
@@ -74,4 +86,4 @@ except KyvvuBlockedError as exc:
 
 The three repositories work together: `kyvvu-engine` contains the engine and CLI; `kyvvu-integrations` contains integrations and templates; the hosted platform is developed separately. Integrations may depend on the engine and one another; the engine does not depend on integrations.
 
-Documentation: https://docs.kyvvu.com.
+[Documentation](https://docs.kyvvu.com/)

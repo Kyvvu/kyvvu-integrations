@@ -1,5 +1,12 @@
 # kyvvu-crewai
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
+Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
+and use the cloned workspace for the example commands below.
+
 The offline example in `examples/` runs with the packaged manifest and
 shows an allowed step and a blocked step. `integration.yaml` declares supported
 versions. `docs/index.md` documents the integration and its generated event
@@ -44,3 +51,44 @@ guardrail as well for CrewAI to retry or stop. See
 The workspace lock records the tested CrewAI release; the declared range starts at 1.15.21.
 This package requires Python 3.11 through 3.13: CrewAI does not support 3.14
 yet.
+
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. CrewAI hook contexts keep approvals
+separate even when asynchronous tasks ask identical questions.
+
+For final-response blocks, only `listener.kickoff(crew)` raises CrewAI's
+`HookAborted` to the caller, with the original `KyvvuBlockedError` as its cause.
+Direct `crew.kickoff()` collects completion-listener exceptions and can return
+the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
+exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
+returned answer. Completion-listener exceptions cannot change the direct kickoff return path.
+
+## Run the example and tests
+
+The examples are source files and are not included in wheels. With Python and
+pip, clone the repository and run the offline example (no uv or test extras needed):
+
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-crewai
+python frameworks/kyvvu-crewai/examples/offline.py
+```
+
+From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-crewai python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-crewai pytest tests/ -q
+```
+
+Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
+`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
+that only the allowed body ran.
+
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.

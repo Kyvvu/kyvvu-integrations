@@ -1,4 +1,4 @@
-"""The handler owns the task it opens (#584).
+"""The handler owns the task it opens.
 
 It refuses to start inside a task someone else opened, closes only its own, and
 notices when user code ended it mid-chain.

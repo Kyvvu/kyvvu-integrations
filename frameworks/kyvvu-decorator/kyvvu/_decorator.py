@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Step decorator integration for Kyvvu SDK.
+"""Step decorator implementation for the decorator integration.
 
 Provides ``create_step_decorator`` -- the factory used by
 :class:`~kyvvu.core.Kyvvu` to expose ``@kv.step``.
@@ -96,7 +96,10 @@ def create_step_decorator(
            (``output.status == "blocked"``, with its evaluation), and the task
            is left **open**.
         5. Execute the wrapped function.
-        6. Call ``runner.record()`` with the completed step -- unless the task
+        6. Apply the template's ``output`` defaults to a successful completion,
+           retaining the captured result, measured timing and actual gate
+           decision. Failed calls ignore those defaults. Call
+           ``runner.record()`` with the completed step -- unless the task
            closed while the function ran (it called ``kv.end_task()``, or
            another context closed it), in which case the record is dropped
            with a warning and the function's result is still returned. For a
@@ -160,6 +163,8 @@ def create_step_decorator(
                     f"ran. Decorate the function that consumes the generator "
                     f"instead (for example one that returns list(gen()))."
                 )
+            if hasattr(func, "raw_function") and getattr(func, "__wrapped__", None) is func.raw_function:
+                raise TypeError("Place @kv.step inside @validate_call so Kyvvu sees validated arguments")
             # Decide once at decoration time whether to use async or sync wrapper.
             if inspect.iscoroutinefunction(func):
                 @wraps(func)
@@ -188,7 +193,7 @@ def create_step_decorator(
                     # (closed from another context) -- refuse, never re-open.
                     kyvvu_instance.require_open_task(task_id)
 
-                    intended, context = _build_step(
+                    intended, context, completion = _build_step(
                         kyvvu_instance, template, func, args, kwargs,
                         _kind, _verb, step_name, properties, meta,
                         capture_input, agent_id, task_id,
@@ -198,7 +203,7 @@ def create_step_decorator(
                     # the engine has recorded the blocked step, and the caller
                     # chooses (error_task, end_task, or an approval gate and a
                     # retry in the same task).
-                    eval_result = kyvvu_instance.runner.evaluate(intended, context)
+                    eval_result = kyvvu_instance.evaluate_step(intended, context)
                     intended = intended.model_copy(update={"action_id": eval_result.action_id})
                     logger.debug("step %r: evaluate returned action=%s", intended.step_name, eval_result.action.value)
 
@@ -209,6 +214,7 @@ def create_step_decorator(
 
                         output: Dict[str, Any] = {
                             "status": "success",
+                            **completion,
                             "execution_time_seconds": round(elapsed, 4),
                         }
                         if capture_output:
@@ -271,7 +277,7 @@ def create_step_decorator(
                     # (closed from another context) -- refuse, never re-open.
                     kyvvu_instance.require_open_task(task_id)
 
-                    intended, context = _build_step(
+                    intended, context, completion = _build_step(
                         kyvvu_instance, template, func, args, kwargs,
                         _kind, _verb, step_name, properties, meta,
                         capture_input, agent_id, task_id,
@@ -281,7 +287,7 @@ def create_step_decorator(
                     # the engine has recorded the blocked step, and the caller
                     # chooses (error_task, end_task, or an approval gate and a
                     # retry in the same task).
-                    eval_result = kyvvu_instance.runner.evaluate(intended, context)
+                    eval_result = kyvvu_instance.evaluate_step(intended, context)
                     intended = intended.model_copy(update={"action_id": eval_result.action_id})
                     logger.debug("step %r: evaluate returned action=%s", intended.step_name, eval_result.action.value)
 
@@ -292,6 +298,7 @@ def create_step_decorator(
 
                         output: Dict[str, Any] = {
                             "status": "success",
+                            **completion,
                             "execution_time_seconds": round(elapsed, 4),
                         }
                         if capture_output:
@@ -363,9 +370,10 @@ def _check_caller_payloads(
             payloads["properties"] = properties
         if meta is not None:
             payloads["meta"] = meta
-        Behavior(
-            agent_id="", task_id="probe", kind=ActionKind.step_model,
-            step_name="probe", **payloads,
+        from kyvvu.templates import load
+
+        load("decorator").capture(
+            {"event": "payload_probe", "name": "probe"}, agent_id="", task_id="probe", **payloads,
         )
     except ValidationError as exc:
         raise KyvvuValidationError(
@@ -413,7 +421,7 @@ def _refuse_framework_tool(func: Callable[..., Any]) -> None:
     """Raise if *func* is the framework tool a handler is currently running.
 
     A handler records every tool it runs, so ``@kv.step`` on the tool itself
-    would record the one call twice (#585). Matching is by name, because the
+    would record the one call twice. Matching is by name, because the
     framework hands the handler a name, not the function.
 
     Raises:
@@ -445,8 +453,8 @@ def _build_step(
     capture_input: bool,
     agent_id: str,
     task_id: str,
-) -> tuple[Behavior, EvalContext]:
-    """Build the intended Behavior and EvalContext for a regular step.
+) -> tuple[Behavior, EvalContext, Dict[str, Any]]:
+    """Build the intent, evaluation context and template completion defaults.
 
     Shared by both sync and async wrappers.
     """
@@ -480,6 +488,9 @@ def _build_step(
             merged["verb"] = _verb.value
         if properties:
             merged["properties"] = properties
+
+    merged = BehaviorTemplate.copy_payload(merged, input_data)
+    input_data = merged.get("input")
 
     resolved_kind = ActionKind(merged.get("kind", _kind.value))
     raw_verb = merged.get("verb")
@@ -516,7 +527,7 @@ def _build_step(
 
     context = kyvvu_instance.make_eval_context(agent_id, task_id)
 
-    return intended, context
+    return intended, context, dict(to_ijson_capture(merged.get("output") or {}))
 
 
 def _handle_task_step(
@@ -608,20 +619,20 @@ def _capture_input(func: Callable[..., Any], args: tuple, kwargs: dict) -> Optio
 
     Returns:
         Dict mapping parameter names to JSON-serialisable values,
-        or ``None`` when there are no arguments.
+        including an empty dict when there are no arguments.
     """
     try:
         sig = inspect.signature(func)
         bound = sig.bind(*args, **kwargs)
         bound.apply_defaults()
         filtered: Dict[str, Any] = {
-            k: _safe_json(v)
+            k: to_ijson_capture(v)
             for k, v in bound.arguments.items()
             if k not in ("self", "cls")
         }
-        return filtered or None
+        return filtered
     except Exception:
-        return {"args": _safe_json(args), "kwargs": _safe_json(kwargs)}
+        return {"args": to_ijson_capture(args), "kwargs": to_ijson_capture(kwargs)}
 
 
 def _safe_json(obj: Any) -> Any:

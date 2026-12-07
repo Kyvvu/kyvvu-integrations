@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""A blocked registration denies under ``enforce``, like an unavailable set (#772).
+"""A blocked registration denies under ``enforce``, like an unavailable set.
 
 The engine puts a runner whose registration violates a blocking policy into
 the registration-blocked state (``PolicyStatus.registration_blocked``). This

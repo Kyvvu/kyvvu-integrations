@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Kyvvu Python client: instrument an agent and evaluate its actions with the Kyvvu engine.
+"""Kyvvu decorator integration: instrument an agent and evaluate its actions with the Kyvvu engine.
 
 Documentation: https://docs.kyvvu.com/
 """
@@ -75,11 +75,11 @@ __all__ = [
     "EvalResult",
     "PolicyResult",
     "Action",
-    # Policy load state (#441)
+    # Policy load state
     "PolicyStatus",
     "PolicyLoadState",
     "PolicySourceKind",
-    # Client/platform compatibility (#791)
+    # Client/platform compatibility
     "StaleCause",
     "register_client",
     # Offline policy source: a manifest of your own

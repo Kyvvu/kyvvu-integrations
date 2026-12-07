@@ -1,5 +1,5 @@
 name: Publish integration
-run-name: "Publish ${{ inputs.target || 'pypi' }} ${{ inputs.package || github.ref_name }} ${{ inputs.commit || github.sha }} ${{ inputs.tag || github.ref_name }}"
+run-name: "Publish ${{ inputs.target || 'testpypi' }} ${{ inputs.package || github.ref_name }} ${{ inputs.commit || github.sha }} ${{ inputs.tag || github.ref_name }}"
 on:
   push:
     tags: ['*-v*']
@@ -17,6 +17,10 @@ on:
         type: string
       tag:
         required: true
+        type: string
+      candidate_hashes:
+        description: Frozen candidate file inventory as JSON; required for PyPI promotion
+        required: false
         type: string
 permissions:
   contents: read
@@ -44,11 +48,12 @@ jobs:
           PACKAGE: ${{ inputs.package }}
           COMMIT: ${{ inputs.commit || github.sha }}
         run: python3 scripts/build-release.py
-      - name: Reuse the tag publication for a platform dispatch
+      - name: Promote frozen TestPyPI candidate for a platform dispatch
         if: github.event_name == 'workflow_dispatch' && inputs.target == 'pypi'
         env:
           TAG: ${{ inputs.tag }}
           COMMIT: ${{ inputs.commit }}
+          CANDIDATE_HASHES: ${{ inputs.candidate_hashes }}
         run: python3 scripts/reuse-publication.py
       - uses: actions/upload-artifact@v7
         with:
@@ -57,10 +62,13 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    environment: ${{ inputs.target || 'pypi' }}
+    environment: ${{ inputs.target || 'testpypi' }}
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.sha }}
       - uses: actions/download-artifact@v8
         with:
           name: distribution
@@ -68,15 +76,29 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: '0.12.5'
+      # Real PyPI stays closed until the release (G5) sets the repository variable
+      # PYPI_PUBLISH_ENABLED to true. Tag pushes select TestPyPI regardless of that gate.
+      - name: Require release approval for PyPI
+        if: (inputs.target || 'testpypi') == 'pypi' && vars.PYPI_PUBLISH_ENABLED != 'true'
+        run: |
+          echo "::error::PyPI publication is closed. Set the repository variable PYPI_PUBLISH_ENABLED to true at release, or dispatch with target testpypi."
+          exit 1
       # Account-scoped API tokens until trusted publishers are configured on PyPI
       # (planned after go-live); the token never reaches the build job.
       - name: Publish to TestPyPI
-        if: (inputs.target || 'pypi') == 'testpypi'
+        if: (inputs.target || 'testpypi') == 'testpypi'
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.TEST_PYPI_TOKEN }}
         run: uv publish --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple dist/*
       - name: Publish to PyPI
-        if: (inputs.target || 'pypi') == 'pypi'
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'pypi' && vars.PYPI_PUBLISH_ENABLED == 'true'
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
         run: uv publish --check-url https://pypi.org/simple dist/*
+      - name: Verify published PyPI inventory and bytes
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'pypi' && vars.PYPI_PUBLISH_ENABLED == 'true'
+        env:
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+          CANDIDATE_HASHES: ${{ inputs.candidate_hashes }}
+        run: python3 scripts/reuse-publication.py --verify-pypi

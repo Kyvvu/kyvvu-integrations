@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Schemas for Kyvvu SDK.
+"""Schemas for the decorator integration.
 
 The v0.05 vocabulary types (ActionKind, Verb, Behavior, EvalContext, EvalResult,
 PolicyResult, Action) are re-exported from the kyvvu_engine public interface.
 Agent-registration helpers (Environment, RiskClassification,
-AgentRegistrationPayload) live here because they are SDK-only concerns that
+AgentRegistrationPayload) live here because they are decorator integration concerns that
 the engine does not own.
 
 All twelve step types live in the ``step.*`` namespace. Four of them mark task
@@ -57,11 +57,11 @@ __all__ = [
     "EvalResult",
     "PolicyResult",
     "Action",
-    # Policy load state (#441) — what is, and is not, being enforced
+    # Policy load state — what is, and is not, being enforced
     "PolicyStatus",
     "PolicyLoadState",
     "PolicySourceKind",
-    # Agent-registration helpers (SDK-only)
+    # Agent-registration helpers (decorator integration only)
     "Environment",
     "RiskClassification",
     "AgentRegistrationPayload",

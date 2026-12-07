@@ -31,12 +31,13 @@ from typing import Any
 
 from kyvvu_engine import Behavior
 
-from kyvvu_templates import expressions, limits
+from kyvvu_templates import expressions, limits, projection
+from kyvvu_templates.helpers import interpolate_dict
 from kyvvu_templates.loader import load_yaml
-from kyvvu_templates.matcher import _first_match
+from kyvvu_templates.matcher import _select_rule
 from kyvvu_templates.mcp import derive_mcp_verb
 from kyvvu_templates.merge import deep_merge
-from kyvvu_templates.schema import TemplateError, validate_rules
+from kyvvu_templates.schema import TemplateError, validate_context_keys, validate_rules
 
 
 class BehaviorTemplate:
@@ -45,11 +46,15 @@ class BehaviorTemplate:
     Instantiate via :meth:`from_path` (or the :func:`load_template` alias).
 
     Attributes:
-        name: Template identifier (e.g. ``"langchain"``).
+        name: Template identifier (e.g. ``"my-template"``).
         version: Version string from the YAML file.
+        context_keys: Immutable set of context roots declared in the YAML file.
     """
 
-    def __init__(self, data: dict[str, Any], *, _rule_formats: dict[str, int] | None = None) -> None:
+    def __init__(
+        self, data: dict[str, Any], *, _rule_formats: dict[str, int] | None = None,
+        _boundary_guarded: frozenset[str] | None = None,
+    ) -> None:
         """Construct from a parsed YAML dict.
 
         Prefer :meth:`from_path` over calling this directly.
@@ -81,7 +86,8 @@ class BehaviorTemplate:
         if format_version == 1 and any(key in data for key in ("context", "finalize")):
             raise TemplateError("context/finalize require format_version: 2")
         name = data.get("name", "unnamed")
-        validate_rules(data["rules"], str(name))
+        self.context_keys = validate_context_keys(data.get("context_keys", []))
+        validate_rules(data["rules"], str(name), context_keys=self.context_keys)
         if format_version == 2:
             expressions.validate({key: value for key, value in data.items() if key != "rules"})
             for rule in data["rules"]:
@@ -91,6 +97,19 @@ class BehaviorTemplate:
                 if not isinstance(data.get(key, {}), dict):
                     raise TemplateError(f"{key} must be a mapping")
         self._rule_formats = _rule_formats or {rule["id"]: format_version for rule in data["rules"]}
+        boundary_key = data.get("boundary_key")
+        if boundary_key is not None and (
+            not isinstance(boundary_key, str) or not boundary_key
+            or boundary_key not in self.context_keys
+        ):
+            raise TemplateError("boundary_key must name a declared context key")
+        # The context key that marks a task boundary, declared by the template.
+        self._boundary_key: str | None = boundary_key
+        # Ids of format-2 overlay rules that do not state the boundary key: they
+        # never match while that key is true in the derived context.
+        self._boundary_guarded: frozenset[str] = frozenset(_boundary_guarded or ())
+        # Overlay results already distinguish guarded user rules from shipped rules.
+        self._is_overlay = _boundary_guarded is not None
         self._data: dict[str, Any] = data
         self.name: str = name
         self.version: str = str(data.get("version", ""))
@@ -126,40 +145,63 @@ class BehaviorTemplate:
         Returns:
             Dict with behavior fields (``kind``, ``verb``, ``step_name``,
             ``properties``, ...), or ``None`` when no rule matches.
+            Truncated source/output paths are recorded in
+            ``properties.template_truncation``.
+
+        Raises:
+            limits.BudgetError: Evaluation cannot finish within the event budget.
         """
         return self._map(context)
 
     def _map(self, context: dict[str, Any], *, finalize_unmatched: bool = False) -> dict[str, Any] | None:
         try:
-            with limits.event_budget():
+            with limits.event_budget(limits.data_size(context, 2**63 - 1)):
                 prepared = self._prepare_context(context)
-                matched = _first_match(self._rules, prepared, rule_formats=self._rule_formats)
-                if matched is None and not finalize_unmatched:
+                rules = self._rules
+                if self._boundary_guarded and self._boundary_key and prepared.get(self._boundary_key):
+                    rules = [rule for rule in rules if rule["id"] not in self._boundary_guarded]
+                rule = _select_rule(rules, prepared)
+                if rule is None and not finalize_unmatched:
                     return None
-                scope = {**prepared, "matched": matched or {}}
-                result = {**(matched or {}), **expressions.render(self._data.get("finalize", {}), scope)}
+                matched = interpolate_dict(
+                    rule['behavior'], prepared, typed_expressions=self._rule_formats[rule['id']] == 2,
+                ) if rule is not None else {}
+                scope = {**prepared, "matched": matched}
+                result = {**matched, **expressions.render(self._data.get("finalize", {}), scope)}
+                result = projection.payload(result)
                 limits.data_size(result)
                 return result
-        except (limits.BudgetError, TimeoutError) as exc:
+        except limits.BudgetError as exc:
             self._warn_budget(exc)
-            return None
+            raise
+
+    @staticmethod
+    def copy_payload(fields: dict[str, Any], input_data: Any) -> dict[str, Any]:
+        """Bound a separately captured input using the same payload contract.
+
+        Frameworks supplying input outside the template must use the returned
+        input and properties when constructing the recorded step.
+        """
+        fields = {**fields, "input": input_data}
+        with limits.event_budget(limits.data_size(fields, 2**63 - 1)):
+            return projection.payload(fields)
 
     def _warn_budget(self, exc: Exception) -> None:
         logging.getLogger("kyvvu.templates").warning(
-            "Template %s evaluation budget exceeded (%s); event unmatched", self.name, type(exc).__name__,
+            "Template %s evaluation budget exceeded (%s); mapping failed", self.name, str(exc),
         )
 
     def prepare_context(self, context: dict[str, Any]) -> dict[str, Any]:
-        """Derive declared values; a budget breach warns and leaves facts unset."""
+        """Derive values over the full event; budget failures propagate."""
         try:
-            with limits.event_budget():
+            with limits.event_budget(limits.data_size(context, 2**63 - 1)):
                 return self._prepare_context(context)
-        except (limits.BudgetError, TimeoutError) as exc:
+        except limits.BudgetError as exc:
             self._warn_budget(exc)
-            return dict.fromkeys(self._data.get("context", {}))
+            raise
 
     def _prepare_context(self, context: dict[str, Any]) -> dict[str, Any]:
-        limits.data_size(context, limits.MAX_INPUT)
+        limits.current().tick()
         if self._data.get("format_version", 1) == 1:
             return dict(context)
         scope = {**context, "raw": context}
@@ -170,20 +212,35 @@ class BehaviorTemplate:
     def overlay(self, data: dict[str, Any] | BehaviorTemplate, *, extend: bool = False) -> BehaviorTemplate:
         """Replace rules (or prepend them), inheriting the capture context.
 
-        Old user templates still receive the same derived context. Explicit
-        context/finalize values override defaults, and rules replace by default.
+        Replacements retain only explicitly declared replacement rules and
+        legacy protected rules. Explicit context/finalize values override defaults.
         """
         overlay_data = data._data if isinstance(data, BehaviorTemplate) else data
+        keys = sorted(self.context_keys | validate_context_keys(overlay_data.get("context_keys", [])))
         source = data if isinstance(data, BehaviorTemplate) else BehaviorTemplate({
-            "format_version": data.get("format_version", 1), "rules": data.get("rules", []),
+            "format_version": data.get("format_version", 1),
+            "context_keys": keys, "rules": data.get("rules", []),
         })
         merged = deep_merge(self._data, overlay_data)
+        merged["context_keys"] = keys
         merged["format_version"] = max(self._data.get("format_version", 1), source._data.get("format_version", 1))
         protected_ids = self._data.get("legacy_protected_rules", []) if source._data.get("format_version", 1) == 1 else []
         protected = [rule for rule in self.rules if rule["id"] in protected_ids]
-        inherited = self.rules if extend else protected
+        retained_ids = set(protected_ids) | set(self._data.get("replacement_rules", []))
+        inherited = self.rules if extend else [rule for rule in self.rules if rule["id"] in retained_ids]
         used = {rule["id"] for rule in inherited}
         formats = {rule["id"]: self._rule_formats[rule["id"]] for rule in inherited}
+        guarded = {rule["id"] for rule in inherited if rule["id"] in self._boundary_guarded}
+        # A format-2 overlay is not kept behind the legacy protected rules, so in
+        # a template whose boundary_key can be true for an ordinary event (the
+        # first event of a session can also be its task.start) its rules would
+        # also match that boundary. A user rule matches a boundary only if its
+        # match states the boundary key; one that does not is guarded.
+        boundary_key = merged.get("boundary_key")
+        guard_new = (
+            not source._is_overlay and source._data.get("format_version", 1) == 2
+            and isinstance(boundary_key, str)
+        )
         user_rules = []
         for rule in source.rules:
             rule_id = rule["id"]
@@ -192,8 +249,16 @@ class BehaviorTemplate:
             used.add(rule_id)
             user_rules.append({**rule, "id": rule_id})
             formats[rule_id] = source._rule_formats[rule["id"]]
+            if guard_new and boundary_key not in rule.get("match", {}):
+                logging.getLogger("kyvvu.templates").warning(
+                    "Overlay rule %s does not state boundary key %s in match; "
+                    "it will not match task boundaries", rule_id, boundary_key,
+                )
+                guarded.add(rule_id)
+            elif rule["id"] in source._boundary_guarded:
+                guarded.add(rule_id)
         merged["rules"] = protected + user_rules + [rule for rule in inherited if rule["id"] not in protected_ids]
-        return BehaviorTemplate(merged, _rule_formats=formats)
+        return BehaviorTemplate(merged, _rule_formats=formats, _boundary_guarded=frozenset(guarded))
 
     def declared_names(self, *, lowercase: bool = False) -> list[str]:
         """Literal names declared by trusted rules, excluding regex patterns."""

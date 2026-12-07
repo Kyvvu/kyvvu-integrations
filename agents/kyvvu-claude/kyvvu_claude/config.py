@@ -18,7 +18,7 @@ from typing import Any, ClassVar
 
 from kyvvu_claude.secure_storage import secure_dir, secure_write
 
-CONFIG_DIR = Path.home() / ".kyvvu" / "integrations" / "claude-code"
+CONFIG_DIR = Path(os.environ.get("KYVVU_CLAUDE_CONFIG_DIR", Path.home() / ".kyvvu" / "integrations" / "claude-code"))
 
 #: The resident sidecar's socket, bound inside :data:`CONFIG_DIR`. It is the one
 #: non-regular file that directory is meant to hold (see ``secure_tree``), and
@@ -26,7 +26,7 @@ CONFIG_DIR = Path.home() / ".kyvvu" / "integrations" / "claude-code"
 SIDECAR_SOCKET_NAME = "sidecar.sock"
 
 CONFIG_FILE = CONFIG_DIR / "config.json"
-# Where releases before #922 kept everything now under CONFIG_DIR.
+# Where releases before the state-directory migration kept everything now under CONFIG_DIR.
 LEGACY_CONFIG_DIR = Path.home() / ".kyvvu-claude"
 
 
@@ -57,15 +57,15 @@ class Config:
             (EU AI Act Article 16), sent as ``owner_id`` at registration. Empty
             leaves it to the platform, which uses the API key owner's email.
         enforce: ``True`` to block violations; ``False`` for monitor-only.
-        fail_mode: ``"open"`` allows hook failures; ``"closed"`` denies
-            PreToolUse calls when evaluation cannot complete.
+        fail_mode: ``"open"`` allows service/policy unavailability; ``"closed"``
+            denies those PreToolUse calls. Template mapping budget failures always deny.
         environment: Deployment environment (development/staging/production).
             A saved value wins; otherwise ``KV_ENVIRONMENT``, else ``production``
-            (the Python client and engine default, #567).
+            (the decorator integration and engine default, environment selection).
         risk_classification: EU AI Act risk tier for this agent.
         session_idle_timeout_seconds: Auto-close task after idle period.
         policy_sync_interval_seconds: Removed (the session's ``kyvvu-serve``
-            refreshes policies on its own schedule, #1043/#1044). Still
+            refreshes policies on its own schedule, per-session serving). Still
             accepted for compatibility with installs whose ``config.json``
             names it; ignored, and ``load`` names a non-default value on stderr.
         flush_threshold: Removed (the engine in the session's serve owns
@@ -112,7 +112,7 @@ class Config:
     risk_classification: str = "limited"
     session_idle_timeout_seconds: int = 300
     # Removed knobs of the retired hook-side journal and self-export
-    # (#1043/#1044): the session's ``kyvvu-serve`` owns policy sync, history
+    # The session's ``kyvvu-serve`` owns policy sync, history
     # and export now, so nothing reads these. They stay as fields so a
     # ``config.json`` written by ``kyvvu-claude setup`` before the removal
     # still loads; ``load`` names a non-default value on stderr.

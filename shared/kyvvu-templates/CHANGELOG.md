@@ -2,7 +2,10 @@
 
 ## [1.3.0] - Unreleased
 
-- Bound template loading, expression complexity, event iterations, allocations and output; reject cycles. Regex execution uses hard timeouts, with separate compilation limits. Exhausted events warn and map to an unmatched step.
+- **Changed:** format 2 overlays supplied as loaded templates also require an explicit boundary key to match task boundaries. Guarded rules now warn when loaded, naming the rule and required key. Boundary keys must always be declared in `context_keys`.
+
+- Add `boundary_key`: a template names the context key that marks a task boundary. A format 2 overlay rule then matches a boundary only when its `match` states that key; a rule that does not mention it no longer maps a session's implicit `task.start`.
+- Bound template loading, expression complexity, event iterations, allocations and output; reject cycles. Regex execution counts interpreter work, with separate compilation limits and a documented Python regex subset. Event mapping has no wall-clock limit. Exhausted events warn and map to an unmatched step.
 - Preserve legacy rule semantics and colliding user rules when overlaying format 2 templates; render nested behavior lists only in format 2.
 
 - Add opt-in format 2 typed expressions, ordered context derivation and finalization, with no arbitrary code execution. Format 1 user templates remain compatible.

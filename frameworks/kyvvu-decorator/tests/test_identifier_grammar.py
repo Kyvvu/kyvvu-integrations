@@ -1,4 +1,4 @@
-"""Identifier grammar in the engine (chain v2 forward compatibility, #630).
+"""Identifier grammar in the engine (chain v2 forward compatibility, the rule-contract freeze).
 
 - Public engine checks use the engine's single grammar and error messages.
 - A ``task_id`` the caller passes is refused with ``KyvvuValidationError``

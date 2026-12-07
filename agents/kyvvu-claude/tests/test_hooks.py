@@ -166,7 +166,7 @@ class TestSessionStartHook:
         assert not hasattr(state, "history")
         assert state.task_id
 
-    def test_clear_rotates_task(
+    def test_clear_delivery_with_same_session_id_reuses_task(
         self, tmp_config_dir: Path, initialized_config: config_mod.Config,
         scripted_serve: tuple[Path, ScriptedServe],
     ) -> None:
@@ -185,13 +185,13 @@ class TestSessionStartHook:
         )
         state2 = session_mod.load_session("s2", config_dir=tmp_config_dir)
         assert state2 is not None
-        assert state2.task_id != task_id_1
+        assert state2.task_id == task_id_1
 
-    def test_clear_ends_the_outgoing_task_on_the_serve(
+    def test_clear_delivery_does_not_close_the_existing_task(
         self, tmp_config_dir: Path, initialized_config: config_mod.Config,
         scripted_serve: tuple[Path, ScriptedServe],
     ) -> None:
-        """A /clear ends the outgoing task exactly once via the serve."""
+        """A SessionStart source cannot discard the rule history of the same id."""
         _write_policy_cache(tmp_config_dir, [])
         _, serve = scripted_serve
         handle_session_start(
@@ -206,10 +206,10 @@ class TestSessionStartHook:
             config_dir=tmp_config_dir,
         )
 
-        assert before.task_id in serve.ended_tasks
+        assert before.task_id not in serve.ended_tasks
         after = session_mod.load_session("s-clear", config_dir=tmp_config_dir)
         assert after is not None
-        assert after.task_id != before.task_id
+        assert after.task_id == before.task_id
 
     def test_resume_reuses_the_open_task(
         self, tmp_config_dir: Path, initialized_config: config_mod.Config,
@@ -365,7 +365,7 @@ class TestPreToolUseHook:
         self, tmp_config_dir: Path, initialized_config: config_mod.Config,
         scripted_serve: tuple[Path, ScriptedServe],
     ) -> None:
-        """A high warn becomes a Claude Code ``ask`` under enforce (#987)."""
+        """A high warn becomes a Claude Code ``ask`` under enforce."""
         _write_policy_cache(tmp_config_dir, _warn_policy())
         _, serve = scripted_serve
         serve.action = "warn"
@@ -460,10 +460,10 @@ class TestHookDispatch:
         result = handle_hook(stdin_data="not json at all", config_dir=tmp_config_dir)
         assert result == {}
 
-    def test_exception_in_handler_returns_empty(
+    def test_exception_in_handler_denies_under_enforce(
         self, tmp_config_dir: Path, initialized_config: config_mod.Config
     ) -> None:
-        """Handlers that crash still return {} (fail-open)."""
+        """Handler failures are a no-verdict denial under enforce."""
         event = json.dumps({
             "hook_event_name": "PreToolUse",
             "session_id": "s1",
@@ -472,7 +472,8 @@ class TestHookDispatch:
         })
         with patch("kyvvu_claude.session_handlers.handle_pre_tool_use", side_effect=RuntimeError("boom")):
             result = handle_hook(stdin_data=event, config_dir=tmp_config_dir)
-        assert result == {}
+        assert result["hookSpecificOutput"]["permissionDecision"] == "deny"
+        assert "no verdict" in result["hookSpecificOutput"]["permissionDecisionReason"]
 
     def test_dispatches_to_session_start(
         self, tmp_config_dir: Path, initialized_config: config_mod.Config,

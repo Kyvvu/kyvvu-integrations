@@ -23,11 +23,10 @@ dependencies = [
     # and the hook then deletes the only copy of a task the API never received
     # -- silently, and exactly when the API is down.
     #
-    # 1.0.0: the hook reads `ChainHead` from the engine (#860), which 0.x does
-    # not have, and 1.0 is where the rule contract is frozen (#630).
+    # 1.0.0: the hook reads `ChainHead` from the engine, which 0.x does
+    # not have, and 1.0 is where the rule contract is frozen.
     "kyvvu-engine[serve]>=2.0.0,<3.0.0",
-    # the only copy of (#1004).
-    # The mapper loads and matches the claude-code template (#940).
+    # The mapper loads and matches the claude-code template.
     "kyvvu-templates>=1.3.0,<2.0.0",
     "httpx>=0.27",
     "typer>=0.12",
@@ -86,7 +85,7 @@ include = ["kyvvu_claude", "kyvvu_claude.*"]
 kyvvu_claude = ["py.typed", "_build_info.json", "templates/*.template.yaml", "manifests/*.yaml"]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
 testpaths = ["tests"]
 pythonpath = ["."]

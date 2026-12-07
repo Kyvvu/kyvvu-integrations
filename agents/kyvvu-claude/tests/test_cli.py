@@ -35,7 +35,7 @@ def _refreshed(count: int) -> RefreshResult:
     """A successful, persisted refresh of *count* policies.
 
     ``_refresh_policies`` returns a :class:`RefreshResult` rather than an int
-    since #414: a fetch that succeeds and fails to *cache* is neither a
+    since non-enforcement reporting: a fetch that succeeds and fails to *cache* is neither a
     success nor a fetch failure, and reporting it as either was wrong at four
     separate surfaces.
     """
@@ -57,7 +57,7 @@ class TestInitCommand:
     def test_init_one_paste_installs_hooks(
         self, tmp_path: Path, platform: PlatformServer,
     ) -> None:
-        """One-paste setup (#987) registers and always installs the hooks.
+        """One-paste setup registers and always installs the hooks.
 
         With ``--api-url`` and the key pasted on stdin, WP2's setup asks nothing
         else, enforces by default and installs the hooks unconditionally — there
@@ -452,6 +452,12 @@ policies:
 
             cfg = config_mod.load(config_dir)
             assert cfg.policy_file == str(bundled_manifest_path().resolve())
+            status = runner.invoke(app, ["status"])
+            assert status.exit_code == 0, status.output
+            assert "19 local" in status.output
+            assert str(bundled_manifest_path()) in "".join(status.output.split())
+            assert "cached" not in status.output
+            assert "workspace-wide" not in status.output
             assert self._pre_read(config_dir) is None
 
     def test_manifest_without_local_is_rejected(self, tmp_path: Path) -> None:
@@ -501,3 +507,20 @@ def test_host_setup_gets_credentials_from_provider(tmp_path, host_url, agent, mo
     assert save.call_args.args[0].api_key == "provided-agent-key"
     if agent:
         assert save.call_args.args[0].agent_key == agent
+
+
+@pytest.mark.parametrize(('options', 'env_value', 'expected'), [
+    ([], None, 'development'),
+    (['--environment', 'staging'], None, 'staging'),
+    ([], 'qa', 'qa'),
+])
+def test_local_setup_environment(tmp_path, monkeypatch, options, env_value, expected):
+    monkeypatch.setattr(config_mod, 'CONFIG_DIR', tmp_path)
+    monkeypatch.setattr(config_mod, 'CONFIG_FILE', tmp_path / 'config.json')
+    if env_value:
+        monkeypatch.setenv('KV_ENVIRONMENT', env_value)
+    else:
+        monkeypatch.delenv('KV_ENVIRONMENT', raising=False)
+    result = runner.invoke(app, ['setup', '--local', *options])
+    assert result.exit_code == 0, result.output
+    assert config_mod.load().environment == expected

@@ -170,6 +170,12 @@ def _dispatch(
     if method.startswith(_NOT_NEGOTIATED_PREFIXES):
         raise AcsError(AcsErrorCode.CAPABILITY_NOT_NEGOTIATED, f"{method} is not negotiated by this Guardian")
 
+    # §17.1: a steps/* method with no HOOK_TABLE row does not exist and is
+    # refused like any other unknown method, never decided. The wrapped-MCP
+    # namespace has no rows by design and still reaches the decider.
+    if method.startswith("steps/") and spec_for(method) is None:
+        raise AcsError(AcsErrorCode.METHOD_NOT_FOUND, f"unknown method {method!r}")
+
     if method.startswith("steps/") or method.startswith(MCP_PREFIX):
         return _handle_hook(
             request,

@@ -14,9 +14,10 @@ Extends :class:`KyvvuLangChainHandler` with LangGraph-specific enrichments:
   ``properties.langgraph.thread_id`` (and ``checkpoint_ns`` when LangGraph
   supplies one) from the checkpointer config.
 
-Interrupts and resumption: ``interrupt()`` is recorded as a ``step.gate``
-(``output.decision == "deny"``, ``status == "interrupted"``). LangGraph then
-finishes the root run normally, so the task is closed with ``task.end``.
+Interrupts and resumption: ``interrupt()`` creates a pending ``step.gate``
+without a decision. LangGraph then finishes the root run normally, so the task
+closes with ``task.end`` and the unanswered intent is recorded as abandoned.
+A retained hard block instead closes the root task with ``task.error``.
 **In 1.0 a resumed graph run (``Command(resume=...)``) is recorded as a new
 task**; the shared ``thread_id`` on both ``task.start`` markers is the only
 relation between them. Linking an interrupted task to its resumption is
@@ -382,12 +383,12 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             gate_run_id = f"{run_id}__interrupt_gate"
             context: Dict[str, Any] = {
                 "event": self._event("on_interrupt"),
-                "kind": "step.gate",
                 "name": "interrupt",
                 "task_id": root_task_id,
             }
             self.emit_step(context, input_data={"interrupt": str(error)}, step_run_id=gate_run_id)
-            self.record_step(gate_run_id, output={"decision": "deny", "status": "interrupted"})
+            # Keep the unanswered question outside evaluated task history.
+            # Only a host answer can complete a human gate.
             return
 
         super().on_chain_error(error, run_id=run_id, parent_run_id=parent_run_id, **kwargs)

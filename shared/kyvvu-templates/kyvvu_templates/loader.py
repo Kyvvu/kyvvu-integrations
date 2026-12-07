@@ -7,8 +7,7 @@ Loads a template YAML file from the filesystem. Requires ``pyyaml>=6.0``;
 raises :class:`ImportError` with an install hint when ``yaml`` is missing.
 
 This is the integration-agnostic loader: callers pass the path to their own
-template file. The templates themselves live with their integration (e.g. the
-SDK's ``kyvvu/templates/*.template.yaml`` or kyvvu-claude's template).
+template file. The templates themselves live with their integration.
 """
 
 from __future__ import annotations

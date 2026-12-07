@@ -1,20 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""The ACS template's match keys are known context keys, so loading it is quiet.
-
-``kyvvu_templates`` logs a warning for a match key outside ``KNOWN_MATCH_KEYS``
-so a typo is visible. Every key the ACS context builder sets is a real context
-key, so the shipped template must load without one, and a key added to the
-builder later must be added to ``KNOWN_MATCH_KEYS`` too.
-"""
+"""ACS declares the context keys its own template derives and matches."""
 
 from __future__ import annotations
 
 import logging
 
 import pytest
-from kyvvu_templates.schema import KNOWN_MATCH_KEYS
 
 from kyvvu_acs.acs.decider import Hook
 from kyvvu_acs.mapping import build_context, load_acs_template
@@ -34,5 +27,5 @@ def test_every_tool_call_request_context_key_is_a_known_match_key() -> None:
         timestamp="2026-01-01T00:00:00Z",
         payload={"tool": {"name": "Bash"}, "arguments": {"command": {"value": "ls"}}},
     )
-    unknown = sorted(set(build_context(hook)) - KNOWN_MATCH_KEYS)
+    unknown = sorted(set(build_context(hook)) - load_acs_template().context_keys)
     assert unknown == []

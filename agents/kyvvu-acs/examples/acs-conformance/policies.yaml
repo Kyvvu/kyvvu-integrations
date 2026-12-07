@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ACS contract suite example: a cap of 100 units on budget.consume per
+# session, and each operation id let through once. Load it with
+# template.yaml, which puts the amount and the operation id in the step's
+# properties.
+
+name: "ACS contract suite: budget.consume cap"
+description: |
+  Cap the cumulative budget.consume amount at 100 units per session and
+  refuse a second call for an operation id that was already let through.
+version: "1.0.0"
+
+policies:
+  - name: "budget.consume cap per session"
+    description: |
+      Refuse the budget.consume call that would take the session's total
+      amount above 100 units.
+    rule_type: usage_budget
+    params:
+      kind: step.unknown
+      property_path: budget.amount
+      budget: 100
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "budget.consume once per operation id"
+    description: |
+      Refuse a budget.consume call whose operation id was already let
+      through in this session, so a retry after a lost acknowledgement is
+      not executed twice.
+    rule_type: property_unique
+    params:
+      kind: step.unknown
+      property_path: budget.operation_id
+    severity: critical
+    enforcement_point: step_execution

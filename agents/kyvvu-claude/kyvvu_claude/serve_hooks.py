@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from kyvvu_engine import Action, ActionKind, Behavior, EvalContext, PolicyResult, compliant_action_id
+from kyvvu_engine import Action, Behavior, EvalContext, PolicyResult, capture_step_name, compliant_action_id
 from kyvvu_engine import agent_decision
 
 from kyvvu_claude import config as config_mod
@@ -26,9 +26,12 @@ from kyvvu_claude import evaluation, native_approval
 from kyvvu_claude import serve_process
 from kyvvu_claude import session as session_mod
 from kyvvu_claude.agent import declared_tools
+from kyvvu_templates import limits
+from kyvvu_templates.limits import MappingError
+
 from kyvvu_claude.mapper import make_llm_call_behavior, map_tool_to_behavior
 from kyvvu_claude import subagent as subagent_mod
-from kyvvu_claude.serve_client import ServeClient, ServeError, ServeRejected, ServeUnreachable
+from kyvvu_claude.serve_client import ServeClient, ServeError, ServeRejected
 from kyvvu_claude.transcript import read_new_llm_calls
 
 # Bound only by the event extension inside kyvvu-serve; hooks never set this.
@@ -83,14 +86,6 @@ class _ServedSession:
     task_id: str
 
 
-def _adopting(session_id: str, root: Path) -> bool:
-    """Whether the session was started by a previous kyvvu-claude version.
-
-    This version's SessionStart leaves the serve token before anything else
-    (``serve_process._sweep_for_spawn``), and a serve that later dies leaves
-    it too; only a session started before serves existed has none.
-    """
-    return not serve_process._paths(root, session_id).token.exists()
 
 
 def _session_client(
@@ -101,18 +96,15 @@ def _session_client(
     A hook never spawns: spawning is SessionStart's, and a tool hook that
     arrived before any SessionStart, or after its serve died, would otherwise
     start a serve nothing ever ends on the session's behalf. Reuse only --
-    ``serve_process.reuse`` takes a live one and refuses otherwise. The one
-    exception is *adopting*: a session a previous kyvvu-claude version
-    started has no serve of this version's, and ``ensure_started`` starts
-    one to open its recorded task. A refusal, like an unreachable one, is
-    the caller's fail_mode verdict.
+    ``serve_process.reuse`` takes a live one and refuses otherwise, including
+    a session started by a previous kyvvu-claude version, which has no
+    verified lifecycle record. A refusal, like an unreachable one, is the
+    caller's fail_mode verdict.
     """
     if resident_client is not None:
         return resident_client
     root = config_dir or config_mod.CONFIG_DIR
     try:
-        if _adopting(session_id, root):
-            return serve_process.ensure_started(session_id, cfg, root)
         return serve_process.reuse(session_id, root)
     except serve_process.StartRefused as exc:
         raise ServeGovernanceFailed(str(exc)) from exc
@@ -135,16 +127,7 @@ def _served_session(
     ``/evaluate`` would only 409. Both are the same governance failure, and
     the state read teaches the hook the task id without writing any session
     state of its own.
-
-    A session whose task was recorded with no serve token beside it was
-    started by a previous kyvvu-claude version, whose serve -- if it had one
-    -- never opened the task on this version's: the serve started here adopts
-    the session by opening its recorded task, so the call is governed and
-    exported rather than refused. A serve that dies after this version started
-    it leaves its token, and stays the fail_mode verdict.
     """
-    root = config_dir or config_mod.CONFIG_DIR
-    adopting = _adopting(session_id, root)
     client = _session_client(session_id, cfg, config_dir)
     state = session_mod.load_session(session_id, config_dir)
     task_id = state.task_id if state is not None else ""
@@ -153,19 +136,13 @@ def _served_session(
             "the session has no recorded task (it never went through "
             "SessionStart); its kyvvu-serve cannot govern it"
         )
-    served = _ServedSession(client, task_id)
-    if adopting:
-        try:
-            _reprime_task(served, cfg, event)
-        except ServeError as exc:
-            raise _governance_failure(exc, session_id, config_dir) from exc
-    return served
+    return _ServedSession(client, task_id)
 
 
 def _governance_failure(exc: BaseException, session_id: str, config_dir: Path | None) -> ServeGovernanceFailed:
     """Name a serve call's failure for the verdict, with the serve log.
 
-    A 4xx rejection the one re-prime did not fix means the hook and its serve
+    A 4xx rejection means the hook and its serve
     disagree about the session in a way the task record cannot settle (a
     task state the serve does not have, a duplicate it already took): nothing
     further is replayed, and the disagreement is the fail_mode verdict, as
@@ -177,30 +154,6 @@ def _governance_failure(exc: BaseException, session_id: str, config_dir: Path | 
         f"the session's kyvvu-serve did not take the call "
         f"({type(exc).__name__}: {exc}); see {log}"
     )
-
-
-def _reprime_task(served: _ServedSession, cfg: config_mod.Config, event: dict[str, Any]) -> None:
-    """Re-open the session's task on a serve that lost it, once.
-
-    A respawned serve starts with an empty engine: its ``/evaluate`` of an
-    open session's first step would 409 for a task it never opened, and the
-    session's every later call would be the fail_mode verdict even though a
-    healthy serve answers. SessionStart's record of the task is the one fact
-    that re-arms it, so a refused call re-records ``task.start`` exactly as
-    SessionStart recorded it -- the idempotent "already open" 409 is success
-    too. A serve that refuses the re-prime any other way is not empty; it
-    keeps its disagreement, and the refused call is not replayed into it.
-    """
-    from kyvvu_claude import session_handlers as hooks  # deferred: hooks imports this module
-
-    behavior = hooks._record_task_start_boundary_for_task(served.task_id, cfg)
-    context = _serve_context(cfg, served.task_id, event)
-    try:
-        served.client.record(behavior, context, timeout=5.0)
-    except ServeRejected as exc:
-        if exc.status == 409 and "already open" in exc.detail:
-            return  # the serve never lost the task; the refusal is the verdict
-        raise
 
 
 def _delivered_verdict(
@@ -223,8 +176,8 @@ def _note_verdict(
         with session_mod.mutate_session(session_id, config_dir, create_if_missing=False) as state:
             if state.task_id == task_id:
                 state.note_verdict(tool_use_id, verdict)
-    except FileNotFoundError:
-        return
+    except Exception as exc:  # noqa: BLE001 - bookkeeping must not replace a decided verdict
+        print(f"[kyvvu] could not cache the tool verdict: {exc}", file=sys.stderr)
 
 
 def _settle_verdict(session_id: str, tool_use_id: str, config_dir: Path | None) -> None:
@@ -309,7 +262,7 @@ def _serve_context(cfg: config_mod.Config, task_id: str, event: dict[str, Any]) 
         environment=cfg.environment,
         risk_classification=cfg.risk_classification,
         # The allowlist policy fails closed on an empty list, so without this
-        # every resource, exec and credential call is denied (#786).
+        # every resource, exec and credential call is denied.
         agent_allowed_tools=declared_tools(cfg),
         project_root=hooks._project_root(event),
     )
@@ -337,9 +290,11 @@ def _map_call(
         agent_id=cfg.agent_id or "",
         template_path=cfg.template_file.strip() or None,
     )
-    return behavior.model_copy(
-        update={"action_id": compliant_action_id(tool_use_id) if tool_use_id else uuid4().hex}
-    )
+    call_id = tool_use_id or uuid4().hex
+    return behavior.model_copy(update={
+        "action_id": compliant_action_id(call_id),
+        "properties": {**behavior.properties, "call_id": call_id},
+    })
 
 
 def _stamp_subagent(behavior: Any, session_id: str, transcript_path: Any, config_dir: Path | None) -> Any:
@@ -396,11 +351,34 @@ def _note_parent_spawn(
         return
 
 
+def _input_denial(
+    served: _ServedSession, event: dict[str, Any], cfg: config_mod.Config, config_dir: Path | None,
+    behavior: Behavior, reason: str, conflicts: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Return the refusal even if retaining it for recovery fails."""
+    verdict = {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": "[kyvvu] " + reason,
+    }}
+    try:
+        served.client.record(behavior.model_copy(update={
+            "action_id": str(uuid4()), "output": {"status": "blocked", "error": reason},
+            "properties": {**behavior.properties, "input_unverifiable": True,
+                           **({"conflicting_hooks": conflicts} if conflicts is not None else {})},
+        }), _serve_context(cfg, served.task_id, event))
+    except Exception as exc:  # noqa: BLE001 - recording must not replace an input denial
+        print(f"[kyvvu] could not record the input denial: {exc}", file=sys.stderr)
+    if event.get("tool_use_id"):
+        _note_verdict(event["session_id"], served.task_id, event["tool_use_id"], verdict, config_dir)
+    return verdict
+
+
 def serve_pre_tool_use(
     event: dict[str, Any],
     cfg: config_mod.Config,
     session_id: str,
     config_dir: Path | None,
+    *, log_file: Path | None = None,
 ) -> dict[str, Any]:
     """Govern one ``PreToolUse`` on the session's serve.
 
@@ -422,6 +400,22 @@ def serve_pre_tool_use(
     with _serve_call_lock(session_id):
         served = _served_session(session_id, cfg, config_dir, event)
         delivered = _delivered_verdict(session_id, tool_use_id, config_dir)
+        try:
+            # Bound full input before expensive template classification. The
+            # hook deadline must not expire before its refusal is retained.
+            limits.data_size(tool_input)
+        except MappingError as exc:
+            from kyvvu_claude.mapper import make_internal_behavior
+
+            behavior = make_internal_behavior(
+                "input_denial", served.task_id, 0, cfg.agent_id or "", capture_step_name(tool_name or "tool"),
+            ).model_copy(update={"properties": {"call_id": tool_use_id or uuid4().hex}})
+            return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
+        conflicts = native_approval.input_conflicts(event) if cfg.enforce else []
+        if conflicts:
+            behavior = _map_call(cfg, served.task_id, tool_name, tool_input, tool_use_id)
+            return _input_denial(served, event, cfg, config_dir, behavior,
+                                 native_approval.input_denial_reason(conflicts), conflicts)
         if delivered is not None:
             # A redelivery of a PreToolUse already evaluated: the serve took
             # its action_id once, so the call keeps the verdict it got.
@@ -438,18 +432,12 @@ def serve_pre_tool_use(
         behavior = _stamp_subagent(behavior, session_id, transcript_path, config_dir)
         context = _serve_context(cfg, served.task_id, event)
         try:
-            result = served.client.evaluate(behavior, context, timeout=10.0)
-        except ServeUnreachable:
-            # A reused serve that had gone away: its respawned engine is
-            # empty. Re-record the session's task and try the call once more.
-            try:
-                _reprime_task(served, cfg, event)
-                result = served.client.evaluate(behavior, context, timeout=10.0)
-            except ServeError as exc:
-                raise _governance_failure(exc, session_id, config_dir) from exc
+            result = evaluation.evaluate_behavior(served.client, behavior, context, timeout=10.0)
+        except MappingError as exc:
+            return _input_denial(served, event, cfg, config_dir, behavior, str(exc))
         except ServeError as exc:
             raise _governance_failure(exc, session_id, config_dir) from exc
-        verdict = _verdict_response(cfg, result, config_dir)
+        verdict = _verdict_response(cfg, result, config_dir, event=event, log_file=log_file)
         policies = [PolicyResult.model_validate(entry) for entry in result.policies]
         if cfg.enforce and result.action == "block" and agent_decision(
             Action(result.action), policies, can_show_warning=False
@@ -461,9 +449,9 @@ def serve_pre_tool_use(
                 return verdict
             if not tool_use_id:
                 raise ServeGovernanceFailed("an approval requires a tool_use_id")
-            gate_result = served.client.evaluate(native_gate(behavior), context)
+            gate_result = evaluation.evaluate_behavior(served.client, native_gate(behavior), context)
             if gate_result.action == "block":
-                verdict = _verdict_response(cfg, gate_result, config_dir)
+                verdict = _verdict_response(cfg, gate_result, config_dir, event=event, log_file=log_file)
                 verdict["hookSpecificOutput"]["permissionDecision"] = "deny"
             else:
                 with session_mod.mutate_session(session_id, config_dir) as state:
@@ -483,12 +471,10 @@ def _approval_denial(verdict: dict[str, Any]) -> dict[str, Any]:
 
 def native_gate(original: Behavior) -> Behavior:
     """Annotation only: Claude does not provide verified human answers."""
-    return Behavior(
-        task_id=original.task_id, agent_id=original.agent_id, seq=0,
-        kind=ActionKind.step_gate, step_name="approval", verb=None,
-        properties={"kind": "agent_native_unverified",
-                    "description": "Agent approval prompt offered; human answer not verified by Kyvvu."},
-        action_id=compliant_action_id(f"{original.action_id}.gate"),
+    from kyvvu_claude.mapper import make_internal_behavior
+
+    return make_internal_behavior("native_gate", original.task_id, 0, original.agent_id).model_copy(
+        update={"action_id": compliant_action_id(f"{original.action_id}.gate")},
     )
 
 
@@ -547,14 +533,6 @@ def serve_post_tool_use(
         behavior = _stamp_subagent(behavior, session_id, transcript_path, config_dir)
         try:
             record_result = served.client.record(behavior, timeout=10.0)
-        except ServeUnreachable:
-            # A reused serve that had gone away: its respawned engine is
-            # empty. Re-record the session's task and try the call once more.
-            try:
-                _reprime_task(served, cfg, event)
-                record_result = served.client.record(behavior, timeout=10.0)
-            except ServeError as exc:
-                raise _governance_failure(exc, session_id, config_dir) from exc
         except ServeError as exc:
             raise _governance_failure(exc, session_id, config_dir) from exc
         if tool_use_id:
@@ -612,7 +590,10 @@ def serve_subagent_start(
         return
 
 
-def _verdict_response(cfg: config_mod.Config, result: Any, config_dir: Path | None) -> dict[str, Any]:
+def _verdict_response(
+    cfg: config_mod.Config, result: Any, config_dir: Path | None,
+    *, event: dict[str, Any] | None = None, log_file: Path | None = None,
+) -> dict[str, Any]:
     """The Claude Code verdict of the serve's typed ``EvaluateResult``.
 
     The severity-to-decision table is the one the in-process path and
@@ -629,6 +610,14 @@ def _verdict_response(cfg: config_mod.Config, result: Any, config_dir: Path | No
     if verdict.decision == "deny":
         policy_name = verdict.policy_name or "unknown"
         severity = verdict.severity or "unknown"
+        if event is not None:
+            from kyvvu_claude import session_handlers, session_log
+
+            tool_name = str(event.get("tool_name", ""))
+            session_handlers._log_quietly(
+                session_log.log_blocked, tool_name, "",
+                policy_name, severity, log_file or (config_dir or config_mod.CONFIG_DIR) / "session.log",
+            )
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -640,12 +629,7 @@ def _verdict_response(cfg: config_mod.Config, result: Any, config_dir: Path | No
         }
     if verdict.decision == "ask":
         policy_name = verdict.policy_name or "unknown"
-        description = evaluation._first_sentence(
-            evaluation._policy_descriptions(config_dir).get(policy_name, "")
-        )
-        reason = f"[kyvvu] {policy_name}"
-        if description:
-            reason = f"{reason}: {description}"
+        reason = f"[kyvvu] Your approval is required by policy: {policy_name}."
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",

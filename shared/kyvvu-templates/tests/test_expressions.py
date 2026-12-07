@@ -142,3 +142,162 @@ def test_read_only_methods_are_type_checked():
 def test_malformed_expression_node_is_rejected_at_load():
     with pytest.raises(TemplateError, match="exactly"):
         template(context={"value": {"$expr": "1", "extra": 2}})
+
+
+@pytest.mark.parametrize("format_version", [1, 2])
+@pytest.mark.parametrize("as_template", [False, True])
+def test_replacement_removes_unmatched_rules_and_preserves_user_precedence(format_version, as_template):
+    base = template(context={"path": "original"})
+    data = {"format_version": format_version, "rules": [{
+        "id": "read", "match": {"event": "custom"},
+        "behavior": {"kind": "step.model", "step_name": "user-won"},
+    }]}
+    replacement = base.overlay(BehaviorTemplate(data) if as_template else data)
+    assert replacement.match({"event": "read"}) is None
+    assert base.overlay(data, extend=True).match({"event": "read"}) == base.match({"event": "read"})
+    assert replacement.match({"event": "custom"}) == {"kind": "step.model", "step_name": "user-won"}
+    assert replacement.match({"event": "unknown"}) is None
+    # An explicit mapping for the original event still wins, even with the same ID.
+    data["rules"][0]["match"] = {"event": "read"}
+    assert base.overlay(data).match({"event": "read"})["step_name"] == "user-won"
+    data["rules"][0]["match"] = {}
+    assert base.overlay(data).match({"event": "read"})["step_name"] == "user-won"
+
+
+@pytest.mark.parametrize("format_version", [1, 2])
+@pytest.mark.parametrize("extend", [False, True])
+def test_replacement_retains_only_explicit_mappings(format_version, extend):
+    base = BehaviorTemplate({"format_version": 2,
+        "replacement_rules": ["gate"], "legacy_protected_rules": ["boundary"], "rules": [
+            {"id": "boundary", "match": {"event": "start"}, "behavior": {"kind": "task.start"}},
+            {"id": "gate", "match": {"event": "gate"}, "behavior": {"kind": "step.gate"}},
+            {"id": "exec", "match": {"event": "exec"}, "behavior": {"kind": "step.exec"}},
+        ]})
+    overlay = base.overlay({"format_version": format_version, "rules": []}, extend=extend)
+    assert overlay.match({"event": "gate"}) == {"kind": "step.gate"}
+    assert overlay.match({"event": "exec"}) == ({"kind": "step.exec"} if extend else None)
+    assert overlay.match({"event": "start"}) == ({"kind": "task.start"} if extend or format_version == 1 else None)
+    custom = {"format_version": format_version, "rules": [
+        {"id": "gate", "match": {}, "behavior": {"kind": "step.unknown"}},
+    ]}
+    assert base.overlay(custom, extend=extend).match({"event": "gate"}) == {"kind": "step.unknown"}
+    expected = "task.start" if format_version == 1 else "step.unknown"
+    assert base.overlay(custom, extend=extend).match({"event": "start"})["kind"] == expected
+
+
+def _hook_boundary_base(key="is_boundary", *, declare=True):
+    """A base whose boundary is derived from an ordinary event (lifecycle open)."""
+    return BehaviorTemplate({
+        "format_version": 2,
+        "context_keys": ["event", key, "tool_name"],
+        "legacy_protected_rules": ["task_boundary"],
+        **({"boundary_key": key} if declare else {}),
+        "context": {
+            "event": {"$expr": "raw.get('event', '')"},
+            "tool_name": {"$expr": "raw.get('tool_name', '')"},
+            key: {"$expr": "raw.get('lifecycle') == 'open'"},
+        },
+        "rules": [
+            {"id": "task_boundary", "match": {key: True}, "behavior": {"kind": "task.start"}},
+            {"id": "unknown", "match": {}, "behavior": {"kind": "step.unknown"}},
+        ],
+    })
+
+
+_CONSUME = {"rules": [{
+    "id": "consume", "match": {"event": "toolCallRequest", "tool_name": "budget.consume"},
+    "behavior": {"kind": "step.unknown", "properties": {"budget": {"amount": 40}}},
+}]}
+_HOOK = {"event": "toolCallRequest", "tool_name": "budget.consume"}
+
+
+@pytest.mark.parametrize("as_object", [False, True])
+def test_format_two_overlay_rule_without_is_boundary_leaves_task_start_intact(as_object):
+    data = {**_CONSUME, "format_version": 2}
+    overlaid = _hook_boundary_base().overlay(BehaviorTemplate(data) if as_object else data, extend=True)
+    assert overlaid.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    assert overlaid.match(_HOOK) == {"kind": "step.unknown", "properties": {"budget": {"amount": 40}}}
+
+
+def test_format_two_replacement_rule_without_is_boundary_does_not_map_the_boundary():
+    """A replacement drops the base boundary rule; the guarded rule still does not take it."""
+    overlaid = _hook_boundary_base().overlay({**_CONSUME, "format_version": 2})
+    assert overlaid.match({**_HOOK, "lifecycle": "open"}) is None
+    assert overlaid.match(_HOOK)["properties"] == {"budget": {"amount": 40}}
+
+
+def test_format_two_overlay_rule_matches_a_boundary_only_with_is_boundary_true():
+    rules = [{"id": "start", "match": {"is_boundary": True}, "behavior": {"kind": "task.error"}}]
+    overlaid = _hook_boundary_base().overlay({"format_version": 2, "rules": rules}, extend=True)
+    assert overlaid.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.error"
+
+
+def test_boundary_guard_survives_a_second_overlay():
+    """kyvvu-acs merges the user overlay, then overlays the merged template again."""
+    base = _hook_boundary_base()
+    merged = base.overlay({**_CONSUME, "format_version": 2}, extend=True)
+    active = base.overlay(merged)
+    assert active.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    assert active.match(_HOOK)["properties"] == {"budget": {"amount": 40}}
+
+
+def test_template_declares_its_own_boundary_key():
+    """The guard reads the template's boundary_key; no key name is built in."""
+    overlaid = _hook_boundary_base("at_task_edge").overlay({**_CONSUME, "format_version": 2}, extend=True)
+    assert overlaid.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    rules = [{"id": "start", "match": {"at_task_edge": True}, "behavior": {"kind": "task.error"}}]
+    stated = _hook_boundary_base("at_task_edge").overlay({"format_version": 2, "rules": rules}, extend=True)
+    assert stated.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.error"
+
+
+def test_template_without_boundary_key_keeps_format_two_overlay_behaviour():
+    """Without a declaration nothing is guarded, even if a context key is called is_boundary."""
+    base = _hook_boundary_base(declare=False)
+    overlaid = base.overlay({**_CONSUME, "format_version": 2}, extend=True)
+    assert overlaid.match({**_HOOK, "lifecycle": "open"})["properties"] == {"budget": {"amount": 40}}
+
+
+@pytest.mark.parametrize("boundary_key", ["", 7, "not_a_context_key"])
+def test_boundary_key_must_name_a_declared_context_key(boundary_key):
+    with pytest.raises(TemplateError, match="boundary_key"):
+        BehaviorTemplate({"format_version": 2, "context_keys": ["event"], "boundary_key": boundary_key,
+                          "rules": [{"id": "r", "match": {}, "behavior": {"kind": "step.unknown"}}]})
+
+
+@pytest.mark.parametrize("declarations", [{}, {"context_keys": []}])
+def test_boundary_key_requires_membership_even_without_context_keys(declarations):
+    with pytest.raises(TemplateError, match="boundary_key"):
+        BehaviorTemplate({"boundary_key": "typo", "rules": [], **declarations})
+
+
+@pytest.mark.parametrize("as_object", [False, True])
+def test_guarded_overlay_warns_at_load_time(caplog, as_object):
+    data = {"format_version": 2, "rules": [{
+        "id": "boundary_override", "match": {"event": "toolCallRequest"},
+        "behavior": {"kind": "task.error"},
+    }]}
+    base = _hook_boundary_base()
+    overlaid = base.overlay(BehaviorTemplate(data) if as_object else data, extend=True)
+    assert "boundary_override" in caplog.text
+    assert "is_boundary" in caplog.text
+    assert "boundary" in caplog.text
+    assert overlaid.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    caplog.clear()
+    base.overlay(overlaid)
+    assert not caplog.records
+
+
+def test_second_overlay_preserves_shipped_rules_without_boundary_key_in_match():
+    base = BehaviorTemplate({
+        "format_version": 2, "context_keys": ["event", "is_boundary", "tool_name"],
+        "boundary_key": "is_boundary",
+        "context": {"is_boundary": {"$expr": "raw.get('lifecycle') == 'open'"}},
+        "rules": [{
+            "id": "shipped_start", "match": {"event": "toolCallRequest"},
+            "behavior": {"kind": "task.start"},
+        }],
+    })
+    merged = base.overlay({**_CONSUME, "format_version": 2}, extend=True)
+    active = base.overlay(merged)
+    assert active.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.start"
+    assert active.match(_HOOK)["properties"] == {"budget": {"amount": 40}}

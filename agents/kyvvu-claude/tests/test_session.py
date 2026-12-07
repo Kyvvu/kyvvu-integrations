@@ -150,7 +150,7 @@ class TestConcurrentAccess:
 
 
 class TestPerPathTranscriptCursor:
-    """Per-transcript_path read cursors (issue #237, concern 1).
+    """Per-transcript_path read cursors (sub-agent correlation).
 
     A single Claude Code session produces multiple transcript files (main +
     one per sub-agent). A single shared int cursor applies file A's offset to
@@ -212,7 +212,7 @@ class TestPerPathTranscriptCursor:
 
 
 class TestLegacyCursorMigration:
-    """Migration of the pre-#237 single-int ``transcript_lines_read``."""
+    """Migration of the legacy single-int ``transcript_lines_read``."""
 
     def test_legacy_int_migrates_to_first_path(self, tmp_config_dir: Path) -> None:
         # Simulate an old session file with the legacy scalar cursor.
@@ -241,7 +241,7 @@ class TestLegacyCursorMigration:
 
 
 class TestTransactionalConcurrency:
-    """Held-lock read-modify-write (issue #237, concern 2).
+    """Held-lock read-modify-write (sub-agent correlation).
 
     The plain load -> mutate -> update pattern releases the lock between read
     and write, so two processes can both read N and both write N+1, losing a

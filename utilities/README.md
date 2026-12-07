@@ -1,7 +1,11 @@
 # Integration factory
 
-The guide for writing an integration. Copy `skeletons/framework/` or
-`skeletons/agent/`, replace the `__tokens__`, and implement the placeholders.
+The guide for writing an integration. Checkout paths are repository-relative;
+paths within an integration describe the package being authored. Markdown links
+are relative to this document. Coding agents should follow
+[AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) from documentation research through
+the verified package. Copy `utilities/skeletons/framework/` or
+`utilities/skeletons/agent/`, replace the `__tokens__`, and implement the placeholders.
 The skeleton is a required minimum: packages may add files. `__module__` is the
 Python import package, `__name__` the integration identity, `__distribution__`
 the installed distribution and console command, `__host__` the upstream product,
@@ -38,7 +42,7 @@ One package holds one integration:
 
 `integration.yaml` declares `name`, `kind` (`framework` or `agent`),
 `supported_versions` (upstream product to version range), and `certified`
-(a boolean, initially `false`). **Nothing else declares the kind.** A
+(a boolean, initially `false`). **Nothing else independently declares the kind; skill front matter repeats it for downloads.** A
 framework integration imports the engine into the host process. An agent
 integration calls a separate `kyvvu-serve` process alongside the host.
 
@@ -56,7 +60,7 @@ identity `claude-code`. Preserve these existing public names.
 | `events/` | Event catalogue, captured fixtures, and ignored events with a reason per event. The YAML evidence format is defined below. |
 | `examples/offline.py` | Offline, no account, packaged manifest; an allowed step and a blocked step whose body never runs. |
 | `docs/index.md` | The six sections below; coverage is generated. Coverage markers are checked by the shared suite. |
-| `skill/SKILL.md` | Reserved for the coding-agent skill authored in the integration-skills work. |
+| `skill/SKILL.md` | Coding-agent instructions: recognition, release install, local block and the platform command. |
 | `tests/` | Package behaviour tests and, the shared suite from test extras. |
 
 Agent integrations also provide:
@@ -116,7 +120,7 @@ answered question is not a passed policy gate.
 
 ## The docs page
 
-Copy `docs-template/index.md`. Its six sections, in order, are:
+Copy `utilities/docs-template/index.md`. Its six required sections, in order, are:
 
 1. What it is
 2. Install
@@ -125,11 +129,15 @@ Copy `docs-template/index.md`. Its six sections, in order, are:
 5. Version support
 6. Known limitations
 
+The integration's own sections belong between "Example" and "What Kyvvu sees",
+at their own heading levels. Other `###` headings are allowed outside "Known
+limitations"; its four `###` parts are exactly those below.
+
 What Kyvvu sees is the coverage statement generated from the event catalogue,
 template and ignore list. Nobody writes coverage by hand. Known limitations
 always includes these four parts: AAG action kinds and verbs never emitted;
 captured but ignored events and their reasons; operations that emit no event;
-and decisions that cannot be enforced, with the fallback behaviour (including
+and decisions that cannot be enforced, with the fallback behavior (including
 warnings).
 
 ## Event evidence format
@@ -174,7 +182,7 @@ changes the mapper's returned action. Fixtures contain no account data or secret
 
 ## Shared tests and coverage generator
 
-`integration-tests/` is the installable `kyvvu-integration-tests` package. Each
+`utilities/integration-tests/` is the installable `kyvvu-integration-tests` package. Each
 integration's `test` extra requires it; `tests/test_factory_contract.py` subclasses
 IntegrationTests and supplies its package directory, replay callable, configuration
 factory and registration callable. It imports no CLI. The reference replay drivers
@@ -199,11 +207,9 @@ to verify it without writing.
 
 The command replaces only the single BEGIN/END GENERATED COVERAGE marker pair in
 `docs/index.md`. Its statement is a deterministic function of the catalogue,
-template and ignore list. Copy that generated statement and limitations to the
-existing docs guide and its docs-site pair until the site reads package pages.
-`coverage-generator/README.md` documents the entry point; no second generator
-implementation exists. The rule-proposal tool and coding-agent instructions are
-future factory work. These tests do not claim verification or certification.
+template and ignore list. The site imports this package page directly.
+`utilities/coverage-generator/README.md` documents the entry point; no second generator
+implementation exists. The status runner adds the verification path below; capture evidence alone does not grant verified.
 
 ## Complete behaviour templates
 
@@ -221,9 +227,12 @@ only when the template's literal rule registry declares them; an event cannot
 declare its own trusted name. The `kyvvu-templates` package README documents
 the complete expression syntax.
 
-Template evaluation has per-event budgets for input and output size, expression
-work, collections and regular expressions. A budget breach logs a warning and
-leaves the event unmatched; capture uses the unknown-action fallback. Keep
+Template conditions evaluate full event values under deterministic work budgets
+that scale linearly with input size. Only copied payloads receive size limits;
+expression work, collections and regular expressions share the event budget. Oversized payloads
+are truncated with provenance in `properties.template_truncation`, keeping the matched
+kind. A budget breach logs a warning and raises a mapping error; integrations
+must stop governed dispatch rather than substitute an allowed unknown action. Keep
 context derivations ordered and preserve that order when serializing overlays.
 The limits are defined by `kyvvu-templates` and exercised by its mapping-limit tests.
 
@@ -236,3 +245,156 @@ and this factory's shared test package in `utilities/integration-tests`.
 Test agents live in `utilities/zoo`. Run coverage commands with the package path
 from the repository root. New packages join the matching workspace folder and
 use workspace sources for sibling integrations; the root owns the engine pin.
+
+## Build a catalogue from documentation
+
+Read the upstream versioned event reference and inherited callbacks/hooks, then
+transcribe every documented event, including unsupported ones. Follow payload
+schema links, preserve exact names, and record nested fields as dotted paths.
+Compare the finished list with the public callback API; the helper does not
+fetch pages or discover missing events. Record the event timing and any synthetic
+contexts in descriptions and explain the capture procedure in `events/README.md`.
+Use a pinned documentation version or dated snapshot for every URL.
+
+Create `documented-events.yaml` with this input shape:
+
+```yaml
+events:
+  - url: https://example.com/framework/2.0/events
+    version: "2.0"
+    name: before_file_read
+    description: Fires before opening a file; path is relative to the workspace.
+    payload_fields: [path, options.encoding]
+```
+
+With the integration test extra installed (or after workspace sync), run:
+
+```bash
+uv run --no-sync python -m kyvvu_integration_tests.import_catalogue documented-events.yaml --output catalogue.draft.yaml
+```
+
+The helper validates names, HTTPS URLs, versions and field lists, preserves order,
+deduplicates sources and retains each event's source and payload fields. It writes
+only the new output file and refuses to overwrite an existing one. Review it
+against the documentation before moving it to `<package>/events/catalogue.yaml`.
+Rules start empty; create `ignored.yaml` and `captured.yaml` using the evidence
+format above. Pending catalogues are expected to fail the finished shared suite.
+An optional `payload_fields` list and per-event `source` in the catalogue retain
+documentation evidence; existing catalogues without them remain supported.
+
+## Propose rules for review
+
+After capturing deterministic cases, run from the repository root:
+
+```bash
+uv run --no-sync python -m kyvvu_integration_tests.propose frameworks/kyvvu-example --output example.rules.review.yaml
+```
+
+The command lists every catalogue event with neither rule IDs nor an ignore entry
+and writes a new format-2 template draft. The output must be outside the integration
+and must not already exist. It never writes the integration template or evidence.
+The implementation lives beside the coverage generator in `utilities/integration-tests/`;
+no network access, model service or account is required.
+
+Each proposal includes an exact event selector, inferred AAG kind/verb and a typed
+`input` expression preserving the captured context. Names take priority over
+payload-field hints; unknown names/shapes produce `step.unknown`. If captures use
+another event discriminator, the proposer selects a field holding the event name
+in all its captured cases. Missing/ambiguous evidence is flagged for review.
+Lifecycle and run wrapper names produce `step.unknown` with a `review: lifecycle`
+warning so prompt or tool payloads cannot imply a message or execution step.
+Approval and gate names produce `step.gate` candidates requiring review of the
+native answer and its call binding. Completion events may settle existing actions
+rather than warrant another action.
+
+The draft's `review` list retains the catalogue entry, case IDs, inference reason,
+warnings and up to three closest existing rules. Similarity uses event/rule name
+tokens and captured field paths with deterministic ordering; scores are Jaccard
+overlap, not confidence. Neighbour rules are references, never copied mapping or
+trust decisions. Captured payload values are not copied into proposed behaviours.
+The draft loads with `BehaviorTemplate.from_path()` for experiments, but it does
+not inherit the existing template's context/finalization and may need adaptation.
+
+Review selectors, AAG meaning, properties, timing and conditional variants against
+the docs and real captures. Then manually merge only accepted rules into the
+integration's format-2 template, update catalogue rule IDs, or record ignore
+reasons instead. Remove draft review metadata, add complete reviewed expectations,
+run the shared suite and regenerate coverage. Never treat a proposal as verified
+coverage. See [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) for the full workflow.
+
+## Verification and generated status
+
+Run `uv run --no-sync python -m kyvvu_integration_tests.status` from the repository
+root. The runner combines each package's capture contract with the remaining
+verification steps, writes `STATUS.md`, updates generated status blocks in its
+README and docs pages, and prints every missing or failing step. Contributions
+with incomplete verification remain contributed. Package quality checks remain
+mandatory and run separately from the optional verification path.
+
+The [suite README](integration-tests/README.md) defines native acceptance-test
+selection and conformance replay evidence. Frameworks take steps 1–11; agents
+also take steps 12–13. Both kinds additionally require steps 14–17 (final
+arguments, action-bound approval, hard-block recovery and oversized events). A skip never grants verification. Only verified
+integrations can set `certified: true`, with current-head Kyvvu owner approval.
+Engine source conformance files are read from the exact root uv source pin;
+there is no vendored copy to drift. Set `KYVVU_ENGINE_SOURCE` to a checkout of
+that exact commit when the uv Git cache is elsewhere.
+
+## Skills consumed by the documentation site
+
+The site importer consumes `integration.yaml`, `docs/index.md` and `skill/SKILL.md`
+from a pinned integration release. In addition to the factory fields, metadata
+supplies a `framework` or `agent` display name (matching `kind`) and a
+`recognition` mapping describing dependencies, imports, files or code patterns.
+The site uses that mapping in its machine-readable skill index.
+
+Each skill starts with YAML front matter containing `name`, `description`,
+`kind`, the matching `framework` or `agent`, and the same `recognition` mapping.
+Use Markdown only: no raw HTML, fence attributes, private links or issue numbers.
+Public instructions contain no secrets. The site sanitizes contributed content
+and adds its own source notice; contribution instructions do not override the
+consuming agent's policies.
+
+Skills explain the smallest integration change, install the PyPI release version,
+prove a first local block with the packaged manifest, and name `kyvvu connect`
+for the platform. Framework
+Python fences are complete offline probes. Agent skills use their actual setup
+or serve commands and the offline hook replay. Never import the host CLI to test
+these instructions. The shared `IntegrationTests` suite checks every integration's
+skill metadata, release install, checkout commands, console entry points and
+flags; it executes framework Python fences with network access denied and runs
+agent replay examples. Console flags are checked against the installed command's
+help; existing setup tests exercise configuration and mocked registration.
+
+The bundled/example manifests and factory skeletons include a baseline warning
+for `step.unknown`. This highlights events needing template review while allowing
+the action; mapping failures still deny dispatch independently of manifest policy.
+
+## Approval scope and task failure
+
+For per-call approval, set `bind: action` in the `step_requires_gate`
+policy parameters with `gate_kind: human` and the protected `target_kinds`.
+Every governed call has a non-empty `properties.call_id`; its passed human gate
+records the same value in `properties.approves`. The engine checks that equality,
+so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+subgraphs and asynchronous tasks may interleave without borrowing approval.
+Request a fresh approval for each call. LangGraph checkpoints a unique request
+occurrence, so identical questions in different branches accept different answers.
+
+Required native verification steps 14, 15, 16 and 17 prove final-argument
+input enforcement, action-bound approval, hard-block recovery and oversized-event
+meaning respectively.
+Declare their test targets in `tests/verification.yaml`; missing, skipped or
+failed evidence cannot grant verified status.
+
+Integrations retain hard blocks through host recovery and close the task with
+`task.error`. The decorator refuses successful closure after a caught hard block.
+CrewAI's completion event bus cannot withhold a direct kickoff result;
+use `listener.kickoff()` to raise a final-response block to the caller.
+
+Step 17 (D) requires native small/oversized event comparisons: preserve kind,
+verb and classification with `properties.template_truncation`, or deny dispatch.
+
+Policy evaluation requires the complete mapped input and properties within the shared 262,144-byte payload budget (UTF-8 bytes plus container entries). If mapping has truncated either field, dispatch is denied before execution; the bounded trace copy is never used as policy input. Mapping conditions still inspect the full event.
+
+Required A evidence includes oversized transformed tool input (A+D) and validation after an action-bound human gate with `max_steps_since_gate: 1` (A+B). The corresponding cases are also selected by B and D so isolated checks cannot miss those interactions.

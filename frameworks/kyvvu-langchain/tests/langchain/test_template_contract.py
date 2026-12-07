@@ -1,5 +1,5 @@
-"""One template governs a handler's steps AND its task boundaries (#561), and a
-template that cannot do its job fails at construction, never mid-run (#560).
+"""One template governs a handler's steps AND its task boundaries, and a
+template that cannot do its job fails at construction, never mid-run.
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def test_config_error_from_task_start_is_not_swallowed() -> None:
 
 
 def test_unmatched_tool_event_is_recorded_as_step_unknown() -> None:
-    """#573: a custom template without a rule for an event records step.unknown."""
+    """unknown-step recording: a custom template without a rule for an event records step.unknown."""
     kv = _kv()
     # Complete the boundaries but say nothing about tools.
     data = dict(load("langchain")._data)

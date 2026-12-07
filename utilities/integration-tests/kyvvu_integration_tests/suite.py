@@ -9,6 +9,10 @@ import ast
 import copy
 import importlib.util
 import os
+import re
+import shlex
+import subprocess
+from importlib.metadata import distribution
 from pathlib import Path
 import socket
 from typing import Any, ClassVar
@@ -27,7 +31,7 @@ from kyvvu_integration_tests.coverage import render_coverage
 SECTIONS = ["What it is", "Install", "Example", "What Kyvvu sees", "Version support", "Known limitations"]
 LIMITATIONS = [
     "AAG action kinds and verbs never emitted", "Captured but ignored events and reasons",
-    "Operations with no event", "Decisions that cannot be enforced and fallback behaviour",
+    "Operations with no event", "Decisions that cannot be enforced and fallback behavior",
 ]
 BOUNDARY_VALUES = {kind.value for kind in TASK_BOUNDARY_KINDS}
 
@@ -60,8 +64,12 @@ class IntegrationTests:
 
     def test_step_1_kind_and_layout(self) -> None:
         metadata = read_yaml(self.package / "integration.yaml")
-        assert set(metadata) == {"name", "kind", "supported_versions", "certified"}
+        assert {"name", "kind", "supported_versions", "certified"} <= metadata.keys() <= {
+            "name", "kind", "supported_versions", "certified", "framework", "agent", "recognition",
+        }
         assert metadata["kind"] in {"framework", "agent"}
+        from kyvvu_integration_tests.status import check_folder
+        check_folder(self.package, metadata["kind"])
         assert isinstance(metadata["certified"], bool)
         assert metadata["supported_versions"]
         module = module_path(self.package)
@@ -80,6 +88,45 @@ class IntegrationTests:
             project = tomllib.loads((self.package / "pyproject.toml").read_text())["project"]
             assert project["name"] in project["scripts"]
             assert (module / "cli.py").is_file()
+
+    def test_skill_commands_and_metadata(self) -> None:
+        text = (self.package / "skill/SKILL.md").read_text()
+        assert text.startswith("---\n"), "skill requires YAML front matter"
+        front = yaml.safe_load(text.split("---", 2)[1])
+        metadata = read_yaml(self.package / "integration.yaml")
+        for field in ("name", "kind", metadata["kind"], "recognition"):
+            assert front[field] == metadata[field], field
+        assert front["description"] and front["recognition"]
+        assert not re.search(r"#\d+|github\.com/Kyvvu/(?:platform|issues)|Placeholder", text)
+        project = tomllib.loads((self.package / "pyproject.toml").read_text())["project"]
+        installed = distribution(project["name"])
+        relative = self.package.relative_to(self.package.parents[1]).as_posix()
+        commands = re.findall(r"^```sh\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+        assert commands, "skill must document executable commands"
+        lines = [shlex.split(line) for block in commands for line in block.splitlines() if line.strip()]
+        assert ["uv", "pip", "install", f"{project['name']}=={installed.version}"] in lines
+        for command in lines:
+            if command[:3] == ["uv", "pip", "install"]:
+                assert command == ["uv", "pip", "install", f"{project['name']}=={installed.version}"]
+            elif command[0] == "uv":
+                assert command[:5] == ["uv", "run", "--no-sync", "--directory", relative]
+                assert command[5:] in (["python", "examples/offline.py"], ["pytest", "tests/", "-q"])
+                assert (self.package / command[6]).exists()
+            else:
+                entries = {entry.name: entry for entry in installed.entry_points if entry.group == "console_scripts"}
+                assert command[0] in entries, command
+                entries[command[0]].load()
+                result = subprocess.run(  # noqa: S603 - installed console script, help only
+                    [command[0], command[1], "--help"], capture_output=True, text=True, check=True,
+                )
+                help_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+                for flag in (arg for arg in command[2:] if arg.startswith("--")):
+                    assert flag in help_text, flag
+        # The skill names `kyvvu connect` for the platform (utilities/README.md); the
+        # kyvvu-cli and secrets boundaries are rules for authors, kept in that README.
+        assert "kyvvu connect" in text
+        # For the coding agent that follows the skill.
+        assert "Never put an API key in source code, prompts, traces or committed files" in " ".join(text.split())
 
     def test_step_2_events_captured_or_explained(self) -> None:
         catalogue = load_catalogue(self.package)
@@ -169,7 +216,10 @@ class IntegrationTests:
                     violations.append(f"{path.name}:{node.lineno}: classification outside template")
         assert not violations, violations
 
-    def test_step_6_example_runs_offline(self, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
+    @pytest.mark.parametrize("source", ["example", "skill"])
+    def test_step_6_example_runs_offline(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: Any, tmp_path: Path, source: str,
+    ) -> None:
         def no_network(*args: Any, **kwargs: Any) -> Any:
             raise AssertionError("offline example attempted a network connection")
         # Deny IP sockets; local agent IPC remains available.
@@ -183,7 +233,17 @@ class IntegrationTests:
         for key in list(os.environ):
             if key.startswith(("KV_", "OPENAI_", "ANTHROPIC_", "LANGSMITH_")):
                 monkeypatch.delenv(key)
-        spec = importlib.util.spec_from_file_location("factory_offline", self.package / "examples/offline.py")
+        path = self.package / "examples/offline.py"
+        if source == "skill":
+            text = (self.package / "skill/SKILL.md").read_text()
+            snippets = re.findall(r"^```python\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+            if read_yaml(self.package / "integration.yaml")["kind"] == "framework":
+                assert len(snippets) == 1, "framework skill needs one runnable local example"
+                path = tmp_path / "skill_example.py"
+                path.write_text(snippets[0])
+            else:
+                assert not snippets, "agent skills use setup commands and the hook replay example"
+        spec = importlib.util.spec_from_file_location("factory_offline", path)
         assert spec is not None and spec.loader is not None
         example = importlib.util.module_from_spec(spec)
         # Examples may configure optional host telemetry/storage in their process.
@@ -197,14 +257,18 @@ class IntegrationTests:
 
     def test_step_7_docs(self) -> None:
         page = (self.package / "docs/index.md").read_text()
-        assert [line[3:] for line in page.splitlines() if line.startswith("## ")] == SECTIONS
-        assert [line[4:] for line in page.splitlines() if line.startswith("### ")] == LIMITATIONS
+        headings = [line[3:] for line in page.splitlines() if line.startswith("## ")]
+        assert headings[:3] == SECTIONS[:3]
+        assert headings[-3:] == SECTIONS[-3:]
+        assert [heading for heading in headings if heading in SECTIONS] == SECTIONS
+        limitations = page.split("## Known limitations\n", 1)[1]
+        assert [line[4:] for line in limitations.splitlines() if line.startswith("### ")] == LIMITATIONS
         assert render_coverage(self.package) in page
         assert "TODO" not in page and "PLACEHOLDER" not in page
         for part in page.split("### ")[1:]:
             assert part.split("\n", 1)[1].strip(), part
 
-    def test_credentials_and_registration(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def test_step_5_credentials_and_registration(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         for key in list(os.environ):
             if key.startswith("KV_"):
                 monkeypatch.delenv(key)

@@ -69,7 +69,7 @@ def mapped(method: str, payload: dict[str, Any]) -> Any:
     return to_behavior(hook(method, payload), task_id="t", seq=1)
 
 
-# ── The exec/command bug (#896 §2) ───────────────────────────────────────────
+# ── The exec/command bug ───────────────────────────────────────────
 
 
 def test_bash_with_command_argument_is_exec_with_command() -> None:
@@ -97,7 +97,7 @@ def test_raw_command_still_wins() -> None:
     assert ctx["command"] == "ls -la"
 
 
-# ── trigger_type (#896 §2) ────────────────────────────────────────────────────
+# ── trigger_type ────────────────────────────────────────────────────
 
 
 def test_user_message_trigger_is_step_message_get() -> None:
@@ -131,7 +131,7 @@ def test_non_message_trigger_is_task_start_or_inbound_message(trigger_type: str,
     assert message["properties"]["message"]["channel"] == trigger_type, message
 
 
-# ── task.end / task.error split (#896 §2) ─────────────────────────────────────
+# ── task.end / task.error split ─────────────────────────────────────
 
 
 @pytest.mark.parametrize("reason", ["error", "timeout"])
@@ -157,7 +157,7 @@ def test_subagent_stop_outcomes(outcome: str, kind: ActionKind) -> None:
     assert b.kind == kind
 
 
-# ── Tool-name classes and capabilities (#896 §2 coverage) ─────────────────────
+# ── Tool-name classes and capabilities ─────────────────────
 
 
 @pytest.mark.parametrize("name", ["Read", "read_file", "Glob", "Grep"])
@@ -197,7 +197,7 @@ def test_filesystem_capabilities(capability: str, verb: Verb) -> None:
     assert b.kind == ActionKind.step_resource and b.verb == verb
 
 
-# ── MCP (#896 §2) ─────────────────────────────────────────────────────────────
+# ── MCP ─────────────────────────────────────────────────────────────
 
 
 def test_mcp_tools_call_derives_verb() -> None:
@@ -219,7 +219,7 @@ def test_mcp_tools_call_derives_verb() -> None:
     ],
 )
 def test_mcp_tools_call_classifies_writes_by_name(tool: str, verb: Verb) -> None:
-    """tools/call takes its verb from the shared write list kyvvu-claude also uses (#987)."""
+    """tools/call takes its verb from the shared write list kyvvu-claude also uses."""
     b = mapped("protocols/MCP/tools/call", {"params": {"name": tool}, "server": "s"})
     assert b.kind == ActionKind.step_resource and b.verb == verb
 
@@ -230,7 +230,7 @@ def test_mcp_resources_read_is_get() -> None:
 
 
 def test_mcp_other_method_is_resource_get() -> None:
-    """A protocols/MCP/* method other than tools/call or resources/read is resource GET (#896)."""
+    """A protocols/MCP/* method other than tools/call or resources/read is resource GET."""
     b = mapped("protocols/MCP/prompts/list", {"server": "s"})
     assert b.kind == ActionKind.step_resource and b.verb == Verb.GET
 

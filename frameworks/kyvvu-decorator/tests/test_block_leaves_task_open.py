@@ -1,4 +1,4 @@
-"""A policy block never ends the task, on any surface (#575, settles #566).
+"""A policy block never ends the task, on any surface.
 
 ``@kv.step`` (sync and async) and ``kv.add_step`` raise and leave the task
 open. The engine records the blocked step inside ``evaluate()`` (D1); the mock
@@ -124,7 +124,7 @@ class TestDecoratorBlock:
         kv.runner.end_task.assert_called_once_with(tid)
         assert tid not in kv._active_tasks
 
-    def test_the_caller_can_end_the_task_normally_afterwards(self) -> None:
+    def test_a_hard_block_refuses_successful_closure_afterwards(self) -> None:
         kv = _kv()
 
         @kv.step(ActionKind.step_exec)
@@ -133,7 +133,9 @@ class TestDecoratorBlock:
         tid = kv.start_task()
         with pytest.raises(KyvvuBlockedError):
             danger()
-        kv.end_task()
+        with pytest.raises(KyvvuBlockedError):
+            kv.end_task()
+        assert _recorded(kv)[-1].kind is ActionKind.task_error
         kv.runner.end_task.assert_called_once_with(tid)
 
     def test_a_step_after_a_block_runs_in_the_same_task(self) -> None:
@@ -333,6 +335,7 @@ class TestApproveAndRetryInOneTask:
             assert kv.current_task_id == tid
             with pytest.raises(KyvvuBlockedError):
                 kv.add_step(ActionKind.step_exec, "run")
-            kv.end_task()
+            with pytest.raises(KyvvuBlockedError):
+                kv.end_task()
         finally:
             kv.runner.stop()

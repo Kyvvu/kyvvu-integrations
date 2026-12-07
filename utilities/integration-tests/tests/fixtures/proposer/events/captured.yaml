@@ -1,0 +1,13 @@
+cases:
+- id: read
+  event: on_file_read
+  rule: existing_read
+  context: {event: on_file_read, path: /example/read.txt}
+- id: write
+  event: on_file_write
+  rule: null
+  context: {event: on_file_write, path: /example/write.txt, content: example}
+- id: command
+  event: on_command_start
+  rule: null
+  context: {event: on_command_start, command: echo example}

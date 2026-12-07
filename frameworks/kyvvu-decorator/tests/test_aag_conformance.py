@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from kyvvu_integration_tests.engine_source import engine_source
+
 import hashlib
 import json
 import re
@@ -15,10 +17,10 @@ import yaml
 from kyvvu_engine import KyvvuSettings
 from pydantic import ValidationError
 
-from kyvvu import Kyvvu
+from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu.schemas import ActionKind, Behavior, Verb
 
-AAG = Path(__file__).resolve().parents[3] / "conformance/aag"
+AAG = engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag"
 SCHEMA = AAG / "action.schema.json"
 VOCABULARY = AAG / "vocabulary.yaml"
 OTLP_MAPPING = AAG / "otlp-mapping.md"
@@ -46,7 +48,7 @@ SOURCE_BLOBS_BY_COMMIT = {
         "vocabulary.yaml": "c7d3505c2bca27753c60b4a5ab4a700cb70cb7f7",
         "otlp-mapping.md": "6059e1ce9ce753771a2286645460da9e7ba49b06",
     },
-    # Kyvvu/AAG#18 merged: the same three files, unchanged from its head above.
+    # The upstream AAG changes merged: the same three files, unchanged from its head above.
     "be0d286405f58d4d3972801ec0a4047fa3ae643c": {
         "action.schema.json": "1e81f9a16f8309a77d263aaa6996009c37e355e7",
         "vocabulary.yaml": "c7d3505c2bca27753c60b4a5ab4a700cb70cb7f7",
@@ -528,7 +530,7 @@ def test_allowed_differences_identify_the_fields_they_exempt(
     _load_contract()
     invalid = tmp_path / "allowed_differences.yaml"
     invalid.write_text(yaml.safe_dump([
-        {"id": "credential_verb_set", "field": "unrelated.field", "issue": "#593"},
+        {"id": "credential_verb_set", "field": "unrelated.field", "issue": "credential verb validation"},
     ]))
     monkeypatch.setitem(_load_contract.__globals__, "ALLOWED", invalid)
     with pytest.raises(AssertionError, match="must document field"):
@@ -657,3 +659,32 @@ def test_exported_task_boundaries_carry_agent_context_without_redundant_task_fie
                 "risk_classification": "minimal",
                 "environment": "production",
             }
+
+
+@pytest.mark.parametrize('mode', ['full', 'metadata_only'])
+def test_oversized_payload_and_provenance_obey_export_privacy(mode):
+    kv, sink = _client(mode)
+    value = 'private-payload-' * 100_000
+
+    @kv.step(kind='step.exec')
+    def execute(value):
+        return len(value)
+
+    try:
+        kv.start_task(task_id='oversize-privacy')
+        with pytest.raises(KyvvuBlockedError):
+            execute(value)
+        with pytest.raises(KyvvuBlockedError):
+            kv.end_task()
+        assert kv.runner.flush()
+        steps = [step for batch in sink.batches for step in batch.steps]
+        step = next(s for s in steps if s['kind'] == 'step.exec')
+        if mode == 'full':
+            assert len(step['input']['value']) < 65_536
+            assert step['input']['value'].startswith('private-payload-')
+            assert step['properties']['template_truncation']
+        else:
+            assert 'private-payload-' not in str(step)
+            assert 'template_truncation' not in step.get('properties', {})
+    finally:
+        kv.runner.stop()

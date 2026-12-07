@@ -445,3 +445,45 @@ def test_plugin_reports_registration_and_hook_readiness(
     assert result.exit_code == 0, result.output
     assert plugin.doctor()["status"] == "ok"
     assert AGENT_ID in plugin.doctor()["detail"]
+
+
+@pytest.mark.parametrize("settings", [None, {}, {"hooks": {"PreToolUse": [
+    {"hooks": [{"type": "command", "command": "other-tool hook"}]}],
+}}])
+def test_doctor_is_informational_before_setup(isolated_home, monkeypatch, settings):
+    from kyvvu_claude import plugin
+
+    monkeypatch.chdir(isolated_home)
+    path = isolated_home / ".claude" / "settings.json"
+    if settings is not None:
+        path.parent.mkdir()
+        path.write_text(json.dumps(settings), encoding="utf-8")
+
+    check = plugin.doctor()
+    assert check["status"] == "info", check
+    assert "not set up" in check["detail"]
+
+
+def test_doctor_warns_for_incomplete_configuration(isolated_home, monkeypatch):
+    from kyvvu_claude import plugin
+
+    monkeypatch.chdir(isolated_home)
+    claude_config.save(Config(agent_key="incomplete-setup"))
+
+    assert plugin.doctor()["status"] == "warn"
+
+
+@pytest.mark.parametrize("project", [False, True])
+def test_doctor_warns_for_hooks_without_registration(isolated_home, tmp_path, monkeypatch, project):
+    from kyvvu_claude import plugin
+
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    monkeypatch.chdir(project_dir)
+    path = (project_dir if project else isolated_home) / ".claude" / "settings.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
+        {"type": "command", "command": "/gone/kyvvu-claude-hook PreToolUse"},
+    ]}]}}), encoding="utf-8")
+
+    assert plugin.doctor()["status"] == "warn"

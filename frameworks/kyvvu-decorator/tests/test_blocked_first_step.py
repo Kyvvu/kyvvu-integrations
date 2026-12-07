@@ -9,6 +9,8 @@ When task.start is blocked by a policy, the SDK must:
 """
 from __future__ import annotations
 
+from kyvvu_integration_tests.engine_source import engine_source
+
 import json
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -86,7 +88,8 @@ class TestBlockedFirstStepFlush:
         kv.runner.end_task.assert_called_once_with("t1")
 
     def test_blocked_task_start_retains_the_pinned_aag_version(self):
-        expected = json.loads((Path(__file__).resolve().parents[3] / "conformance/aag/pin.json").read_text())["version"]
+        pin = engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag/pin.json"
+        expected = json.loads(pin.read_text())["version"]
         kv = _make_kv(block_start=True)
 
         with pytest.raises(KyvvuBlockedError):

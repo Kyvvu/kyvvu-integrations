@@ -251,7 +251,7 @@ def test_blocked_step_raises_before_execution(kv):
 
     # The wrapped function never runs.
     assert executed == []
-    # #575: a block never ends the task, so the caller can approve and retry,
+    # blocked-step recording: a block never ends the task, so the caller can approve and retry,
     # or call error_task / end_task itself. The engine records the blocked
     # step inside evaluate() (D1); the decorator records nothing of its own.
     kv.runner.record.assert_not_called()
@@ -321,3 +321,32 @@ def test_task_boundary_step_type_emits_in_the_step_namespace():
     assert intended.kind is ActionKind.task_start
     assert intended.kind.value == "task.start"
     assert not hasattr(intended, "granularity")
+
+
+def test_empty_call_captures_an_empty_input(kv):
+    @kv.step(ActionKind.step_resource, Verb.GET)
+    def operation():
+        return 'done'
+
+    operation()
+    assert kv.runner.evaluate.call_args[0][0].input == {}
+
+
+def test_policy_input_preserves_long_strings_and_collections(kv):
+    from kyvvu_engine import MAX_STRING_LENGTH, MAX_COLLECTION_ITEMS
+
+    @kv.step(ActionKind.step_resource, Verb.GET)
+    def operation(value):
+        return 'done'
+
+    value = {'text': 'x' * (MAX_STRING_LENGTH + 1), 'items': list(range(MAX_COLLECTION_ITEMS + 1))}
+    operation(value)
+    assert kv.runner.evaluate.call_args[0][0].input == {'value': value}
+
+
+def test_a_pending_gate_needs_an_explicit_boolean_answer(kv):
+    pending = kv.start_gate('Approve?')
+    kv.runner.reset_mock()
+    with pytest.raises(ValueError, match='boolean'):
+        kv.finish_gate(pending, 'yes')
+    kv.runner.record.assert_not_called()

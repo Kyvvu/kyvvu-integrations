@@ -1,4 +1,4 @@
-"""name_pattern searches the name, case-insensitively (#576)."""
+"""name_pattern searches the name, case-insensitively."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Functional tainted-path enforcement through KyvvuLangGraphHandler (#285).
+"""Functional tainted-path enforcement through KyvvuLangGraphHandler.
 
 Same block/allow scenarios as the LangChain functional test, but driven through
 the flagship LangGraph handler with a REAL ``KyvvuRunner`` (policies pre-loaded,

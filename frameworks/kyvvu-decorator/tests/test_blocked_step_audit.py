@@ -1,4 +1,4 @@
-"""Blocked steps and the audit trail (#219, D1).
+"""Blocked steps and the audit trail (blocked-step auditing, D1).
 
 The engine records a blocked step itself inside ``runner.evaluate()`` before it
 raises ``KyvvuBlockedError``. These tests use a mock runner, so they check the
@@ -218,7 +218,8 @@ def test_add_step_blocked_step_preserves_input() -> None:
     assert recorded_kinds == ["task.start"]
     intended = kv.runner.evaluate.call_args.args[0]  # type: ignore[union-attr]
     assert intended.input == {"prompt": "test"}
-    assert intended.properties == {"model": "gpt-4"}
+    assert intended.properties == {"model": "gpt-4", "call_id": intended.properties["call_id"]}
+    assert intended.properties["call_id"]
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +251,7 @@ def test_record_failure_does_not_suppress_blocked_error() -> None:
 
 
 def test_base_blocked_step_leaves_task_open() -> None:
-    """When emit_step blocks, the task is NOT ended (#575)."""
+    """When emit_step blocks, the task is NOT ended."""
     handler = _make_langchain_handler()
     kv = handler.kv  # type: ignore[attr-defined]
 
@@ -287,7 +288,7 @@ def test_base_emit_step_without_an_open_task_is_refused() -> None:
 
 
 def test_langgraph_blocked_step_leaves_task_open() -> None:
-    """LangGraph emit_step leaves the task open after a block (#575)."""
+    """LangGraph emit_step leaves the task open after a block."""
     handler = _make_langgraph_handler()
     kv = handler.kv  # type: ignore[attr-defined]
 
@@ -307,7 +308,7 @@ def test_langgraph_blocked_step_leaves_task_open() -> None:
 
 
 def test_langchain_block_then_chain_error_closes_the_task_once() -> None:
-    """#575: the block leaves the task open; the framework's chain error closes it."""
+    """blocked-step recording: the block leaves the task open; the framework's chain error closes it."""
     from uuid import uuid4
 
     handler = _make_langchain_handler()

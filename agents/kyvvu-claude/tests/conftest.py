@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,16 @@ import pytest
 from kyvvu_claude import session_log
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+
+@pytest.fixture(autouse=True)
+def _isolate_host_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Host-hook inspection must not depend on the developer's hook config."""
+    # Nested native suites still need the exact engine source in uv's cache.
+    monkeypatch.setenv("UV_CACHE_DIR", os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", tempfile.gettempdir())
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -87,7 +99,7 @@ def _fresh_policy_signal_ledger() -> Iterator[None]:
     """Model what a hook actually is: a brand-new process every time.
 
     The engine's non-enforcement signal is deduplicated per *process* by an
-    outcome signature (#441), which is right for a long-lived SDK agent and
+    outcome signature, which is right for a long-lived SDK agent and
     wrong for this package — every hook invocation is its own subprocess, so a
     real session announces on each one. Left alone, the first test to reach an
     ungoverned state silences every later test that reaches the same one, and
@@ -162,18 +174,21 @@ def _reap_spawned_serves() -> Iterator[None]:
     from kyvvu_claude import serve_process
 
     real_spawn = serve_process._spawn
-    pids: list[int] = []
+    identities: list[dict[str, Any]] = []
 
     def _recording_spawn(*args: Any, **kwargs: Any) -> int:
         pid = real_spawn(*args, **kwargs)
-        pids.append(pid)
+        identity = serve_process.lifecycle.process_identity(pid)
+        if identity is not None:
+            identities.append(identity)
         return pid
 
     with patch.object(serve_process, "_spawn", _recording_spawn):
         yield
-    for pid in pids:
+    for identity in identities:
         try:
-            os.kill(pid, signal.SIGKILL)
+            if serve_process.lifecycle.matches(identity):
+                os.kill(identity["pid"], signal.SIGKILL)
         except OSError:
             pass
 

@@ -1,0 +1,66 @@
+name: pydantic-ai
+context_keys:
+- approved
+- args
+- call
+- error
+- error_type
+- event
+- model_name
+- model_settings
+- prompt
+- result
+- streaming
+- tool_def
+version: '1.0'
+format_version: 2
+rules:
+  - id: run-start
+    match: {event: wrap_run}
+    behavior:
+      kind: task.start
+      aag_version: '1.0'
+      step_name: pydantic-ai
+  - id: run-end
+    match: {event: run_finished}
+    behavior: {kind: task.end, step_name: pydantic-ai}
+  - id: run-error
+    match: {event: run_failed}
+    behavior:
+      kind: task.error
+      step_name: pydantic-ai
+      properties:
+        error: {$expr: "raw['error']"}
+        error_type: {$expr: "raw['error_type']"}
+  - id: model-request
+    match: {event: wrap_model_request}
+    behavior:
+      kind: step.model
+      step_name: model-request
+      input:
+        model_name: {$expr: "raw['model_name']"}
+        model_settings: {$expr: "raw['model_settings']"}
+        streaming: {$expr: "raw['streaming']"}
+      properties:
+        model: {$expr: "raw['model_name']"}
+      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+  - id: tool-execute
+    match: {event: wrap_tool_execute}
+    behavior:
+      kind: step.exec
+      step_name: "{{ call.tool_name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+  - id: tool-approval
+    match: {event: tool_approval}
+    behavior:
+      kind: step.gate
+      step_name: tool-approval
+      properties:
+        kind: human
+        approves: {$expr: "raw['call']['tool_call_id']"}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "{'decision': 'pass'} if raw.get('completed') else None"}

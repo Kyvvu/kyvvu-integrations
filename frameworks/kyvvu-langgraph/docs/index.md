@@ -1,28 +1,72 @@
 # LangGraph
 
+<!-- BEGIN GENERATED STATUS -->
+Status: **verified** ([suite results](../../../STATUS.md)).
+<!-- END GENERATED STATUS -->
+
 ## What it is
 
-Connects LangGraph graph callbacks to Kyvvu, extending the LangChain handler with node metadata, thread identifiers and interrupt capture. Import KyvvuLangGraphHandler from kyvvu_langgraph.
+`kyvvu-langgraph` governs LangGraph tool and model callbacks. Its
+`KyvvuLangGraphHandler` extends the LangChain handler with graph node metadata,
+checkpointer thread identifiers and interrupt recording.
 
 ## Install
 
-```bash
-pip install kyvvu-langgraph
-```
+Run `pip install kyvvu-langgraph`.
 
-Without an API key, Kyvvu runs locally. For platform registration, construct `Kyvvu(api_key=..., framework="langgraph")` and call `register_agent(name=...)`. The API key is the only credential. The URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden with `agent_key=`. Registration uses PlatformClient.register_agent with `metadata.integration` and assigns no manifest. Register before executing framework callbacks.
+Import the handler from its own package:
+
+<!-- sample: langchain/langgraph -->
+```python
+from kyvvu_langgraph import KyvvuLangGraphHandler
+
+handler = KyvvuLangGraphHandler(kv)
+result = app.invoke(input_data, config={"callbacks": [handler]})
+```
+<!-- /sample -->
+
+Pass the handler to the compiled graph through `config["callbacks"]`. The handler
+opens and closes the task; do not wrap it in an explicit `kv.start_task()`.
+See [LangChain](https://docs.kyvvu.com/integrations/langchain/) for shared tool declarations, template overrides
+and callback behavior.
 
 ## Example
 
-From this integration's source directory after installing its test extras:
+Examples are source files and are not included in wheels. With Python and pip:
 
-```bash
-python examples/offline.py
+```sh
+git clone https://github.com/Kyvvu/kyvvu-integrations.git
+cd kyvvu-integrations
+python -m pip install kyvvu-langgraph
+python frameworks/kyvvu-langgraph/examples/offline.py
 ```
 
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `write_record` before its body runs. Only the allowed operation appears in the returned execution list.
+It runs a real `StateGraph`, loads `kyvvu_langgraph/manifests/example.yaml`
+from the installed package, allows a local read, and blocks a write before the
+tool body executes. No account, model key or network is needed.
+
+Expected output: `ALLOWED: read_record`, then
+`BLOCKED: write_record (body did not run)`.
 
 ## What Kyvvu sees
+
+Each action has a `kind` field such as `step.model`, `step.resource`,
+`step.message` or `step.gate`. Model calls, tool calls, retriever calls and custom events use the bundled
+`langgraph` behavior template. The trace is flat; graph transitions add no
+pseudo-steps. Steps carry `properties.langgraph.node_name` when the framework
+provides it. Root `task.start` markers include checkpointer `thread_id` and
+`checkpoint_ns` when provided. `GraphInterrupt` creates a pending `step.gate`
+without an `output.decision`. The engine records its unanswered intent as
+`output.status == "abandoned"` when the task closes.
+
+The behavioral trace stays flat — there are no node-transition pseudo-steps. The shared `KyvvuLangChainHandler` can also receive graph callbacks; use `KyvvuLangGraphHandler` for graph metadata and interrupt recording.
+
+| Graph detail | Trace |
+| --- | --- |
+| Originating node | `properties.langgraph.node_name`, when callback metadata supplies it. |
+| Checkpointer identity | Root `task.start` properties include `thread_id` and `checkpoint_ns`, when provided. |
+| `GraphInterrupt` | A pending `step.gate` without `output.decision`; unanswered intent becomes `abandoned` at normal task closure. |
+| Graph transitions and stream modes | No synthetic node-transition actions; stream modes are not subscribed to. |
 
 <!-- BEGIN GENERATED COVERAGE -->
 
@@ -67,9 +111,8 @@ Catalogue sources:
 
 ## Version support
 
-- langgraph: `>=1.0,<2`.
-
-These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
+Requires Python 3.11 or newer and LangGraph `>=1.0,<2`. The package depends on
+`kyvvu-langchain>=2.0.0,<3.0.0` and `kyvvu-engine>=2.0.0,<3.0.0`.
 
 ## Known limitations
 
@@ -79,12 +122,45 @@ The default template never emits step.exec, step.credential or step.self. Ordina
 
 ### Captured but ignored events and reasons
 
-The generated table above lists each event without a template mapping and its individual reason. Completion events may settle a pending action without emitting a new action. Unsubscribed events are explicitly marked as not capturable. For agent integrations, lifecycle paths outside the tool template are identified separately; this is a current limitation of template coverage.
+- Internal chain callbacks collapse into the root task. `on_agent_finish` is
+  ignored because root `on_chain_end` owns task closure.
+
+See the generated table above for individual events and reasons, and [LangChain capture conventions](https://docs.kyvvu.com/integrations/langchain/#captured-but-ignored-events-and-reasons).
 
 ### Operations with no event
 
+- Operations performed outside framework callbacks are invisible. Instrument
+  such helpers separately with the [decorator](https://docs.kyvvu.com/integrations/decorator/).
+
+- Graph node functions that make no instrumented callback create no action;
+  policies on such work cannot fire.
+
 Internal graph state transitions and operations inside nodes that emit no callback are invisible. Stream modes are not subscribed to by this integration.
 
-### Decisions that cannot be enforced and fallback behaviour
+### Decisions that cannot be enforced and fallback behavior
 
-Blocks stop model/tool calls through callback exceptions. Warnings are logged. interrupt() is recorded as a denied gate with interrupted status. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
+- A block raises `KyvvuBlockedError` before the call. A warn continues and emits
+  a Python warning. LangGraph owns approval and resumption; an interrupt records
+  a pending gate without a decision. Its unanswered intent is abandoned when
+  the root task closes normally. Resuming creates a new task,
+  related only by the shared thread identifier. Concurrent sibling calls have
+  no guaranteed order; the handler does not serialize the graph dispatcher.
+
+Input above the engine's payload limit is denied before the action runs.
+
+Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
+
+See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for checkpointed approval and the interrupt value.
+
+See [LangChain approval call binding](https://docs.kyvvu.com/integrations/langchain/#human-approval) for requested-call fingerprints.
+
+A denied gate cannot satisfy a policy that requires
+approval, so the protected tool raises before its body runs.
+
+See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for per-call approval.
+
+See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for checkpoint resumption and replay.
+
+See [LangChain recovery after a hard block](https://docs.kyvvu.com/integrations/langchain/#recovery-after-a-hard-block).
+
+See [LangChain final input enforcement](https://docs.kyvvu.com/integrations/langchain/#final-input-enforcement).

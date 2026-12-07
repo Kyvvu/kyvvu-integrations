@@ -1,4 +1,4 @@
-"""End to end: a ``domain_allowlist`` policy driven through ``@kv.step`` (#577).
+"""End to end: a ``domain_allowlist`` policy driven through ``@kv.step``.
 
 The rule is scoped to ``step.resource`` and treats a missing host as a
 violation, so a destination passed in a parameter the template does not read

@@ -16,7 +16,7 @@ authors = [
 dependencies = [
     # The Kyvvu half (mapping/ + kyvvu_decider.py) evaluates on an in-process
     # KyvvuRunner and reads the engine's task-boundary members and ChainHead
-    # (#860); 1.0 is where the rule contract is frozen (#630).
+    # The 1.0 release is where the rule contract is frozen.
     "kyvvu-engine>=2.0.0,<3.0.0",
     # The mapper loads and matches the acs template.
     "kyvvu-templates>=1.3.0,<2.0.0",
@@ -36,6 +36,7 @@ dependencies = [
 
 [project.scripts]
 kyvvu-acs = "kyvvu_acs.cli:app"
+kyvvu-acs-hook = "kyvvu_acs.hook_entry:main"
 
 [project.entry-points."kyvvu.cli_plugins"]
 acs = "kyvvu_acs.plugin"
@@ -92,9 +93,9 @@ exclude = ["tests", "tests.*"]
 kyvvu_acs = ["py.typed", "_build_info.json", "manifests/*.yaml", "templates/*.template.yaml", "acs/schema_data/**/*.json"]
 
 [tool.pytest.ini_options]
-# A hanging test fails at 120 s instead of holding the run (#1018).
+# A hanging test fails at 120 s instead of holding the run.
 timeout = 120
-testpaths = ["tests", "examples/claude-code/tests"]
+testpaths = ["tests", "examples/claude-code/tests", "examples/acs-conformance/tests"]
 pythonpath = ["."]
 addopts = "-v --strict-markers --tb=short"
 markers = [

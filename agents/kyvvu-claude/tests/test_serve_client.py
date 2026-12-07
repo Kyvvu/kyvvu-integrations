@@ -1,6 +1,6 @@
 """The hook-to-``kyvvu-serve`` client, against the real server it talks to.
 
-Issues #1043/#1044 decided that ``kyvvu-serve`` owns the one long-lived
+The per-session design specifies that ``kyvvu-serve`` owns the one long-lived
 engine runner for a Claude session, and that the Claude hooks are short-lived
 AAG emitters: each hook maps its event to a Behaviour client-side and calls
 ``POST /evaluate``, ``/record`` and ``/end_task`` on ``kyvvu-serve`` over a
@@ -147,7 +147,9 @@ def _await_http(sock: Path, token: str, timeout: float = 10.0) -> None:
 
 
 @pytest.fixture()
-def served(tmp_path: Path, policy_file: Path, token_file: Path) -> Iterator[Path]:
+def served(
+    tmp_path: Path, policy_file: Path, token_file: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
     """The socket of a running ``kyvvu-serve --policy-file ... --uds ...``.
 
     In-process uvicorn serving ``KyvvuRunner.create_app(...)`` — the same app
@@ -166,6 +168,43 @@ def served(tmp_path: Path, policy_file: Path, token_file: Path) -> Iterator[Path
         api_key="",
         agent_key="",
     )
+    fault = getattr(request, "param", None)
+    if fault:
+        from fastapi.responses import PlainTextResponse
+        import asyncio
+
+        @app.middleware("http")
+        async def broken_hook(request, call_next):
+            if request.url.path == "/hook":
+                if fault in {"handler", "resident-error"}:
+                    import json
+                    from fastapi.responses import JSONResponse
+                    from kyvvu_claude import session_handlers, serve_hooks
+
+                    def crash(*args, **kwargs):
+                        if fault == "resident-error":
+                            raise serve_hooks.ServeGovernanceFailed("injected internal serve rejection")
+                        raise RuntimeError("injected handler exception")
+
+                    if fault == "resident-error":
+                        monkeypatch.setattr(session_handlers, "resident_runner", app.state.kyvvu_runner)
+                        monkeypatch.setattr(serve_hooks, "resident_client", object())
+                        monkeypatch.setattr(serve_hooks, "serve_pre_tool_use", crash)
+                    else:
+                        monkeypatch.setattr(session_handlers, "handle_pre_tool_use", crash)
+                    return JSONResponse(session_handlers.handle_hook(json.dumps(await request.json()), tmp_path))
+                if fault == "verdict":
+                    return PlainTextResponse("{}", media_type="application/json")
+                if fault == "timeout":
+                    await asyncio.sleep(0.5)
+                return PlainTextResponse(
+                    ""
+                    if fault in {"204", "empty"}
+                    else ('{"detail": "refused"}' if fault.isdigit() else "broken answer"),
+                    status_code=int(fault) if fault.isdigit() else 200,
+                )
+            return await call_next(request)
+
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     previous_umask = os.umask(0o077)
     try:
@@ -178,8 +217,8 @@ def served(tmp_path: Path, policy_file: Path, token_file: Path) -> Iterator[Path
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    _await_http(sock, token)
     try:
+        _await_http(sock, token)
         yield sock
     finally:
         server.should_exit = True
@@ -221,9 +260,7 @@ class TestHookLifecycleOverTheSocket:
 class TestRefusalsAreTyped:
     """The caller maps outcomes to fail_mode; the client must name them."""
 
-    def test_a_wrong_token_is_serve_rejected_401(
-        self, served: Path, tmp_path: Path
-    ) -> None:
+    def test_a_wrong_token_is_serve_rejected_401(self, served: Path, tmp_path: Path) -> None:
         wrong = tmp_path / "wrong-token"
         wrong.write_text("not-the-install-token\n", encoding="utf-8")
         wrong.chmod(0o600)
@@ -232,9 +269,7 @@ class TestRefusalsAreTyped:
             intruder.health()
         assert excinfo.value.status == 401
 
-    def test_recording_against_an_unopened_task_is_serve_rejected_409(
-        self, client: ServeClient
-    ) -> None:
+    def test_recording_against_an_unopened_task_is_serve_rejected_409(self, client: ServeClient) -> None:
         """The engine owns the task lifecycle: no task.start, no record."""
         step = dict(_bash_intent())
         step["task_id"] = "never-opened"
@@ -246,9 +281,7 @@ class TestRefusalsAreTyped:
 class TestUnreachableIsNotARefusal:
     """A dead server must not read as an answered request."""
 
-    def test_a_missing_socket_is_serve_unreachable_within_the_timeout(
-        self, tmp_path: Path, token_file: Path
-    ) -> None:
+    def test_a_missing_socket_is_serve_unreachable_within_the_timeout(self, tmp_path: Path, token_file: Path) -> None:
         absent = tmp_path / "no-such.sock"
         unreachable = ServeClient(absent, token_file)
         started = time.monotonic()
@@ -256,8 +289,7 @@ class TestUnreachableIsNotARefusal:
             unreachable.health(timeout=0.5)
         elapsed = time.monotonic() - started
         assert elapsed < 1.5, (
-            f"ServeUnreachable took {elapsed:.2f}s to surface; the hook waits "
-            "on a bounded call, not on the OS"
+            f"ServeUnreachable took {elapsed:.2f}s to surface; the hook waits on a bounded call, not on the OS"
         )
 
 
@@ -278,3 +310,41 @@ class TestTheHookPathImportStaysCheap:
             timeout=60,
         )
         assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "served",
+    ["500", "401", "403", "409", "422", "302", "204", "empty", "malformed", "timeout", "handler", "resident-error"],
+    indirect=True,
+)
+@pytest.mark.parametrize("enforce", [False, True])
+@pytest.mark.parametrize("mode", ["open", "closed"])
+def test_running_serve_without_verdict_uses_enforce(client, served, tmp_path, monkeypatch, enforce, mode):
+    import json
+    from kyvvu_claude import config, hooks, serve_process
+
+    config.save(config.Config(agent_id="agent", enforce=enforce, fail_mode=mode), tmp_path)
+    paths = serve_process._paths(tmp_path, "fault-session")
+    paths.pid.parent.mkdir(parents=True, exist_ok=True)
+    paths.pid.write_text(str(os.getpid()))
+    monkeypatch.setattr(serve_process, "reuse", lambda *args: client)
+    monkeypatch.setattr(hooks, "HOOK_TIMEOUTS", {"PreToolUse": 0.3})
+    result = hooks.handle_hook(
+        json.dumps(
+            dict(
+                hook_event_name="PreToolUse",
+                session_id="fault-session",
+                tool_name="Bash",
+                tool_input={"command": "rm -rf /"},
+            )
+        ),
+        tmp_path,
+    )
+    assert result.get("hookSpecificOutput", {}).get("permissionDecision") == ("deny" if enforce else None)
+    assert "no verdict" in json.dumps(result)
+    assert "fail_mode=" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("served", ["verdict"], indirect=True)
+def test_explicit_json_empty_object_is_an_allow_verdict(client, served):
+    assert client.hook({"hook_event_name": "PreToolUse", "session_id": "explicit-verdict"}) == {}

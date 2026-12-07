@@ -45,6 +45,7 @@ from kyvvu_engine import __version__ as _ENGINE_VERSION
 from kyvvu_engine.agent_decision import agent_decision
 from kyvvu_engine.io.exceptions import KyvvuBlockedError
 from kyvvu_templates import BehaviorTemplate
+from kyvvu_templates.limits import MappingError, require_policy_payload
 
 from kyvvu_acs import register_client_once
 from kyvvu_acs.acs.decider import AcsDecision, AskDetails, DecisionMetadata, Hook
@@ -129,6 +130,10 @@ class KyvvuGuardian:
             agent_id = self._bind_agent(hook.agent_id)
             try:
                 return self._dispatch(hook, agent_id)
+            except MappingError:
+                return AcsDecision(
+                    decision="deny", reasoning="template mapping failed", reason_codes=["mapping_error"],
+                )
             except KyvvuConfigError as exc:
                 # An agent/identity mismatch inside the runner (e.g. the platform
                 # serves a different agent for this key) reads as a clear
@@ -270,12 +275,11 @@ class KyvvuGuardian:
 
     def _gate(self, hook: Hook, state: _TaskState, agent_id: str, request_id: str, *, decision: str | None) -> Behavior:
         """Build the ``step.gate`` for *request_id*: intended (``None``), or ``pass`` / ``deny``."""
-        return Behavior(
-            agent_id=agent_id, task_id=state.task_id, seq=state.next_seq(),
-            kind=ActionKind.step_gate, verb=None, step_name="approval", input=None,
-            output={"decision": decision} if decision else None,
-            timestamp=datetime.fromisoformat(hook.timestamp),
-            properties={"kind": "human", "acs": {"agent_id": hook.agent_id}}, action_id=f"{request_id}.gate",
+        from kyvvu_acs.mapping.mapper import to_gate
+
+        return to_gate(
+            hook, self._template, agent_id=agent_id, task_id=state.task_id, seq=state.next_seq(),
+            request_id=request_id, decision=decision,
         )
 
     def _open(self, hook: Hook, child: str, agent_id: str) -> AcsDecision:
@@ -321,10 +325,13 @@ class KyvvuGuardian:
         """Evaluate a decision-eligible step and record its outcome."""
         behavior = to_behavior(hook, self._template, agent_id=agent_id, task_id=state.task_id, seq=state.next_seq())
         behavior = behavior.model_copy(
-            update={"action_id": hook.request_id or None}
+            update={"action_id": hook.request_id or None, "properties": {
+                **behavior.properties, "call_id": hook.request_id or behavior.action_id,
+            }}
         )
         context = self._context(agent_id, state.task_id)
         started = time.monotonic()
+        require_policy_payload(behavior.input, behavior.properties)
         try:
             result = self._runner.evaluate(behavior, context)
         except KyvvuBlockedError as blocked:
@@ -372,6 +379,8 @@ class KyvvuGuardian:
         behavior = to_behavior(hook, self._template, agent_id=agent_id, task_id=state.task_id, seq=state.next_seq())
         # A RESULT hook is a completed step; a step.* record needs an output.
         output = behavior.output if behavior.output is not None else {"status": "ok"}
+        if is_result and payload.get("exit_status") in {"failure", "blocked"}:
+            output = {**(output if isinstance(output, dict) else {"raw": output}), "status": "failed"}
         request = state.open_requests.pop(ref, None) if is_result else None
         if request is not None:
             completed = request.model_copy(update={

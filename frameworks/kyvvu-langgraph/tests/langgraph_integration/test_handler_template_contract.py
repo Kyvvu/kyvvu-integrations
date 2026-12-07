@@ -1,5 +1,5 @@
 """LangGraph: the handler's template governs its boundaries and is validated
-at construction (#561, #560)."""
+at construction."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -52,7 +52,7 @@ def test_langgraph_none_is_refused() -> None:
 
 
 def test_langgraph_handler_refuses_an_already_active_task() -> None:
-    """#584 applies to LangGraph through the shared chain callbacks."""
+    """task ownership applies to LangGraph through the shared chain callbacks."""
     import pytest
 
     from kyvvu.exceptions import KyvvuConfigError
@@ -64,7 +64,7 @@ def test_langgraph_handler_refuses_an_already_active_task() -> None:
 
 
 def test_langgraph_refuses_a_decorated_tool() -> None:
-    """#585 applies through the shared tool callbacks."""
+    """tool-call ownership applies through the shared tool callbacks."""
     import pytest
 
     from kyvvu._task_context import _active_tools

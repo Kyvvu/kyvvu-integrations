@@ -97,8 +97,8 @@ class TestHTTPErrors:
         assert exc.response == {"detail": '{"detail":"Invalid API key"}'}
         message = str(exc)
         assert message.startswith(
-            "API key rejected by https://platform.kyvvu.com "
-            "(POST https://platform.kyvvu.com/api/v1/agents): "
+            "API key rejected by https://platform.kyvvu.com"
+            ": "
             '{"detail":"Invalid API key"}.'
         )
         assert "another environment" in message
@@ -111,7 +111,7 @@ class TestHTTPErrors:
         kv = Kyvvu(api_key="KvKey-prod", agent_key="my-bot")
         kv._runner = MagicMock()
         message = str(self._rejected(kv))
-        assert message.startswith("API key rejected by https://platform.example.com ")
+        assert message.startswith("API key rejected by https://platform.example.com:")
         assert "KV_API_URL is unset" not in message
         assert "issued by https://platform.example.com" in message
 
@@ -120,7 +120,7 @@ class TestHTTPErrors:
     ) -> None:
         monkeypatch.delenv("KV_API_URL", raising=False)
         message = str(self._rejected(_make_kv()))
-        assert message.startswith("API key rejected by http://test (POST http://test/api/v1/agents)")
+        assert message.startswith("API key rejected by http://test:")
         assert "KV_API_URL is unset" not in message
 
     @pytest.mark.parametrize("retry_after", [60, None])

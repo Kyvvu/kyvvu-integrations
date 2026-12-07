@@ -1,4 +1,34 @@
 name: langgraph
+context_keys:
+- data
+- documents_retrieved
+- error
+- error_type
+- event
+- input
+- inputs
+- kind
+- metadata
+- name
+- outputs
+- serialized
+- status
+- tags
+- task_id
+format_version: 2
+context:
+  kind:
+    $expr: >-
+      {
+        'on_llm_start': 'step.model',
+        'on_chat_model_start': 'step.model',
+        'on_retriever_start': 'step.resource',
+        'on_tool_start': 'step.resource',
+        'on_custom_event': 'step.unknown',
+        'on_message_in': 'step.message',
+        'on_message_out': 'step.message',
+        'on_interrupt': 'step.gate',
+      }.get(raw.get('event'), raw.get('kind'))
 version: "1.0"
 description: |
   Maps LangGraph callback events to Kyvvu atomic behaviors.

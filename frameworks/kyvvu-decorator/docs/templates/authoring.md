@@ -4,9 +4,12 @@
 
 ---
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## When you need a custom template
 
-The client and installed integration packages provide these templates:
+The decorator integration and other installed integration packages provide these templates:
 
 - **`decorator`** -- for Python agents using `@kv.step` decorators.
 - **`langchain`** -- from `kyvvu-langchain`, for LangChain agents using the callback handler.
@@ -15,8 +18,8 @@ The client and installed integration packages provide these templates:
 
 You need a custom template when you want different mappings or properties from the built-in for a framework, or when you're integrating a framework that none of the built-ins cover and isn't using `@kv.step` decorators. Examples: a custom HTTP-based agent, a Microsoft AutoGen agent, or any framework that emits its own event types. The template system (loading, matching, interpolation) is the `kyvvu-templates` package, imported as `kyvvu_templates`; the YAML files live with their integration.
 
-Writing and testing a template needs only that package. The Python client and
-every integration already bring it with them:
+Writing and testing a template needs only that package. The decorator integration and
+every other integration already bring it with them:
 
 ```bash
 pip install kyvvu-templates

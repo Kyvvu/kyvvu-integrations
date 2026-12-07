@@ -1,6 +1,6 @@
 """Claude hooks govern a session through that session's one ``kyvvu-serve``.
 
-Issues #1043/#1044 split the engine out of the hook process: one ``kyvvu
+The per-session design splits the engine out of the hook process: one ``kyvvu
 serve`` per Claude session owns the long-lived runner, and the short-lived
 hooks map their event to a behaviour client-side and call ``POST /evaluate``,
 ``/record`` and ``/end_task`` on that serve. Provenance follows the split:

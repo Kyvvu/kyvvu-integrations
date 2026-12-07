@@ -15,7 +15,7 @@ Supported condition keys
 
 ``name_pattern``
     Case-insensitive regex search against ``context["name"]``, the one name key
-    on every surface (the decorator's function name, a callback's tool, model
+    on every surface (a function name, a callback's tool, model
     or chain name).  ``{"name_pattern": "^search.*"}`` →
     ``re.search(r"^search.*", name, re.I)``.  The pattern may match anywhere in
     the name; anchor with ``^`` and ``$`` when you mean the whole name.  A context with no ``name`` never
@@ -27,7 +27,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kyvvu_templates import limits
 from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.helpers import _dotget
 
@@ -71,6 +70,6 @@ def _check_one(context: dict[str, Any], key: str, expected: Any) -> bool:
 
 def _regex_match(pattern: str, value: str) -> bool:
     try:
-        return bool(compile_pattern(pattern, re.IGNORECASE).search(value, timeout=limits.REGEX_TIMEOUT))
+        return bool(compile_pattern(pattern, re.IGNORECASE).search(value))
     except re.error:
         return False

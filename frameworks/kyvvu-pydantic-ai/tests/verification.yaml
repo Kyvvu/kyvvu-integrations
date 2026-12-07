@@ -1,0 +1,28 @@
+steps:
+  5:
+    - tests/test_verification.py::test_policy_sources_enforce_in_real_host
+  8:
+    - tests/test_verification.py::test_engine_exports_real_host_trace
+  10:
+    - tests/test_denials.py
+    - tests/test_dispatch_safety.py
+    - tests/test_native.py::test_block_before_body
+    - tests/test_native.py::test_model_block_prevents_provider_call
+    - tests/test_native.py::test_warning_is_visible_and_body_runs
+    - tests/test_native.py::test_native_gate_defers_and_resumes
+    - tests/test_native.py::test_streamed_run_is_governed
+  11:
+    - tests/test_native.py::test_concurrent_runs_keep_separate_tasks_and_settle_errors
+    - tests/test_native.py::test_failure_settles_intent_and_closes_task
+  14:
+  - tests/test_denials.py::test_final_tool_arguments_are_authorised
+  15:
+  - tests/test_denials.py::test_native_approval_only_covers_immediately_following_call[bound]
+  - tests/test_denials.py::test_bound_approval_does_not_cover_later_parallel_tool_calls
+  16:
+  - tests/test_denials.py::test_recovery_cannot_swallow_hard_block
+  17:
+  - tests/test_denials.py::test_final_tool_arguments_are_authorised
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind
+missing_evidence:
+  4: No native conformance driver yet preserves arbitrary engine-case identities, clocks, pending operations and action sequences across Pydantic AI's mandatory run/model lifecycle. Focused native regressions are not full policy conformance.

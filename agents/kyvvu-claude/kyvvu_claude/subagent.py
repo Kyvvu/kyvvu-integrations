@@ -1,4 +1,4 @@
-"""Sub-agent correlation tagging for the flat task trail (issue #237).
+"""Sub-agent correlation tagging for the flat task trail.
 
 kyvvu-claude merges every sub-agent's inner tool calls into the parent
 session's single flat task trail. Flat *storage* is correct, but treating the

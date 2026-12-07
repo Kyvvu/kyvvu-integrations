@@ -26,9 +26,6 @@ def test_total_deadline_returns_closed_denial(tmp_path, monkeypatch, stall):
     token.write_text('test-only-token')
     client = ServeClient(sock, token)
 
-    def refuse_spawn(*args):
-        raise serve_process.StartRefused('test startup released after deadline')
-
     if stall in {'rpc', 'startup-then-rpc'}:
         # A real socket accepts the connection but never sends an HTTP answer.
         def start(*args):
@@ -36,10 +33,12 @@ def test_total_deadline_returns_closed_denial(tmp_path, monkeypatch, stall):
                 time.sleep(0.15)
             return client
 
-        monkeypatch.setattr(serve_process, 'ensure_started', start)
+        monkeypatch.setattr(serve_process, 'reuse', start)
     else:
-        # Exercise the actual startup claim's file lock, shared by both callers.
-        monkeypatch.setattr(serve_process, '_sweep_for_spawn', refuse_spawn)
+        # Both callers must yield to the same in-flight SessionStart claim.
+        paths = serve_process._paths(tmp_path, 'session')
+        paths.claim.parent.mkdir(parents=True, exist_ok=True)
+        paths.claim.touch()
     callers = [threading.Thread(target=lambda: results.append(hooks.handle_hook(event, tmp_path))) for _ in range(2)]
     started = time.monotonic()
     try:
@@ -85,8 +84,11 @@ if sys.argv[2] == 'rpc':
     token = root / 'token'
     token.write_text('test-only-token')
     client = ServeClient(path, token)
-    serve_process.ensure_started = lambda *args: client
+    serve_process.reuse = lambda *args: client
 else:
+    paths = serve_process._paths(root, 'session')
+    paths.claim.parent.mkdir(parents=True, exist_ok=True)
+    paths.claim.touch()
     lock = session._FileLock(session._lock_path('session', root))
     lock.__enter__()
 main()

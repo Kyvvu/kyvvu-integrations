@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Published registration snippets survive the bundled baseline (#792).
+"""Published registration snippets survive the bundled baseline.
 
 Every agent registered on the platform gets the bundled baseline, and its
 allowlist policy fails closed: with ``declared_tools`` empty, every
@@ -42,7 +42,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Medium severity: a registration warning, not a block. The decorator and
 # add_step pages do not pass ``owner_id`` (first-agent.md shows that incident
-# on purpose); the LangChain and CrewAI platform snippets do (#815).
+# on purpose); the LangChain and CrewAI platform snippets do.
 _TOLERATED_REGISTRATION_WARNINGS = {"Agent must have a designated owner"}
 
 
@@ -132,7 +132,7 @@ def _assert_registration_clean(kv: kyvvu.Kyvvu) -> None:
 
 
 def test_decorator_basic_usage_runs_its_tool_step(built: List[_OfflineKyvvu]) -> None:
-    doc = _REPO_ROOT / "frameworks/kyvvu-decorator/docs/guide.md"
+    doc = _REPO_ROOT / "frameworks/kyvvu-decorator/docs/index.md"
     namespace: Dict[str, Any] = {
         "__name__": "__doc_snippet__",
         "llm": mock.Mock(complete=lambda prompt: "Hi there"),
@@ -161,7 +161,7 @@ def test_decorator_custom_template_snippet_can_start_a_task(
     (tmp_path / "my_template.yaml").write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    doc = _REPO_ROOT / "frameworks/kyvvu-decorator/docs/guide.md"
+    doc = _REPO_ROOT / "frameworks/kyvvu-decorator/docs/index.md"
     namespace: Dict[str, Any] = {"__name__": "__doc_snippet__"}
     _run(
         _python_block_after(doc, "To use a custom template:"),
@@ -219,12 +219,12 @@ def _keyword(call: ast.Call, name: str) -> Optional[ast.expr]:
 
 
 def test_the_published_register_calls_are_found() -> None:
-    """The scan below is not vacuous: it sees the pages #792 named."""
+    """The scan below is not vacuous: it sees the documented integration pages."""
     pages = {where.rsplit(":", 1)[0] for where, _ in _register_calls()}
     assert {
-        "frameworks/kyvvu-decorator/docs/guide.md",
-        "frameworks/kyvvu-crewai/docs/guide.md",
-        "frameworks/kyvvu-langchain/docs/guide.md",
+        "frameworks/kyvvu-decorator/docs/index.md",
+        "frameworks/kyvvu-crewai/docs/index.md",
+        "frameworks/kyvvu-langchain/docs/index.md",
     } <= pages
 
 
@@ -256,12 +256,12 @@ def test_every_published_registration_declares_tools_and_a_purpose(
     )
 
 
-_FRAMEWORK_PAGES = ("frameworks/kyvvu-langchain/docs/guide.md", "frameworks/kyvvu-crewai/docs/guide.md")
+_FRAMEWORK_PAGES = ("frameworks/kyvvu-langchain/docs/index.md", "frameworks/kyvvu-crewai/docs/index.md")
 
 
 @pytest.mark.parametrize("page", _FRAMEWORK_PAGES)
 def test_the_framework_platform_snippets_name_an_owner(page: str) -> None:
-    """The LangChain and CrewAI platform snippets pass ``owner_id`` (#815).
+    """The LangChain and CrewAI platform snippets pass ``owner_id``.
 
     Without it every first run warned "Agent must have a designated owner" and
     opened an incident, which those pages never mentioned. Neither snippet
@@ -301,7 +301,7 @@ def _kyvvu_constructions(page: str) -> List[ast.Call]:
 
 @pytest.mark.parametrize("page", _FRAMEWORK_PAGES)
 def test_the_framework_platform_snippets_set_an_environment(page: str) -> None:
-    """A platform client on those pages names its environment (#815).
+    """A platform client on those pages names its environment.
 
     Left out, the agent registers as ``production`` (``KV_ENVIRONMENT``'s
     default); the CrewAI page did so while the LangChain one did not.

@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from kyvvu_integration_tests.suite import IntegrationTests
-from kyvvu_integration_tests import reference
+from kyvvu_integration_tests import reference, host_conformance
 from typing import Any
 from kyvvu import Kyvvu
 
@@ -17,6 +17,7 @@ def register_agent(settings: Any) -> Any:
 
 class TestIntegration(IntegrationTests):
     package = Path(__file__).resolve().parents[1]
+    conformance = staticmethod(host_conformance.decorator)
     replay = staticmethod(reference.decorator)
     config = staticmethod(config)
     register = staticmethod(register_agent)

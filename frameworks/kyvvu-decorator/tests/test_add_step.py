@@ -156,7 +156,8 @@ class TestAddStep:
         assert behavior.input is None
         assert behavior.output is None
         assert behavior.verb is None
-        assert behavior.properties == {"kind": "human"}
+        assert behavior.properties == {"kind": "human", "call_id": behavior.properties["call_id"]}
+        assert behavior.properties["call_id"]
 
     def test_add_step_bad_step_type_raises_validation_error(self):
         """Unknown step_type string raises KyvvuValidationError listing valid values."""

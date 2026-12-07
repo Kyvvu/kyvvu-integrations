@@ -391,16 +391,33 @@ class TestAnUnstartableServeIsTheFailModeVerdictOnPreToolUse:
         )
 
 
-def test_a_tool_hook_starts_the_missing_sidecar_and_governs_the_call(install: Install) -> None:
-    session_id = 'mid-session-install'
+@pytest.mark.parametrize('mode', ['open', 'closed'])
+def test_a_tool_hook_without_session_start_does_not_spawn(install: Install, mode: str) -> None:
+    install.write_config(fail_mode=mode)
     response = install.hook(install.event(
-        'PreToolUse', session_id, tool_name='Bash',
-        tool_input={'command': 'rm -rf /'}, tool_use_id='blocked-call',
-    ))
-    assert response['hookSpecificOutput']['permissionDecision'] == 'deny', response
-    install.wait_for_one_serve()
-    allowed = install.hook(install.event(
-        'PreToolUse', session_id, tool_name='Bash',
+        'PreToolUse', 'never-started', tool_name='Bash',
         tool_input={'command': 'git status'}, tool_use_id='safe-call',
     ))
-    assert allowed == {}
+    assert response.get('hookSpecificOutput', {}).get('permissionDecision') == ('deny' if mode == 'closed' else None)
+    assert 'not running' in json.dumps(response)
+    assert install.serve_pids() == []
+
+
+def test_denial_is_logged_by_real_session_serve(install: Install) -> None:
+    session_id = 'denial-audit'
+    trace = install.config_dir / 'trace.jsonl'
+    install.write_config(log_location=str(trace), log_format='jsonl')
+    started = install.hook(install.event('SessionStart', session_id, source='startup'))
+    assert 'stopReason' not in started
+    event = install.event('PreToolUse', session_id, tool_name='Bash',
+                          tool_input={'command': 'rm -rf /'}, tool_use_id='denied-call')
+    for _ in range(2):
+        result = install.hook(event)
+        assert result['hookSpecificOutput']['permissionDecision'] == 'deny'
+    install.hook(install.event('SessionEnd', session_id, reason='prompt_input_exit'))
+    log = (install.config_dir / 'session.log').read_text()
+    assert log.count('BLOCKED') == 1
+    assert 'policy: No recursive delete of root, severity: critical' in log
+    steps = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert steps[-1]['kind'] == 'task.error'
+    assert steps[-1]['properties']['error'] == 'hard policy block recovered by host'

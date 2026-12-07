@@ -1,4 +1,4 @@
-"""What a governed CrewAI run prints, with the bundled baseline loaded (#800).
+"""What a governed CrewAI run prints, with the bundled baseline loaded.
 
 A successful ``listener.kickoff()`` logged ``CrewAI event has no live kickoff``
 once per tool and model call, because CrewAI parents those events on the

@@ -83,7 +83,7 @@ def test_tool_error_records_failure(listener, event_bus) -> None:  # type: ignor
 
 
 def test_decorated_tool_is_refused_and_context_cleared(listener, event_bus) -> None:  # type: ignore[no-untyped-def]
-    """#585 applies to the CrewAI listener's tool events."""
+    """tool-call ownership applies to the CrewAI listener's tool events."""
     import pytest
 
     from kyvvu._task_context import _active_tools

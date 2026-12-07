@@ -38,7 +38,12 @@ def run() -> list[str]:
                 [executable], input=json.dumps(event), text=True, capture_output=True,
                 env=env, cwd=directory, timeout=30, check=True,
             )
-            return json.loads(result.stdout) if result.stdout.strip() else {}
+            response = json.loads(result.stdout) if result.stdout.strip() else {}
+            reason = response.get("stopReason", "") or response.get("systemMessage", "")
+            decision_reason = response.get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+            if response.get("continue") is False or "fail_mode=" in reason or "fail_mode=" in decision_reason:
+                raise RuntimeError(f"Serve failure: {reason or decision_reason}")
+            return response
 
         try:
             hook("SessionStart", source="startup")

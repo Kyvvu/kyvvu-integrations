@@ -1,0 +1,26 @@
+# Native acceptance evidence; missing entries remain contributed.
+steps:
+  5:
+  - tests/test_policy_modes.py
+  8:
+  - tests/test_trace_privacy.py
+  10:
+  - tests/test_status_approval.py
+  11:
+  - tests/test_status_lifecycle.py
+  14:
+  - tests/test_enforcement.py::test_final_arguments
+  - tests/test_enforcement.py::test_validated_approval_window
+  - tests/test_enforcement.py::test_oversized_final_arguments
+  15:
+  - tests/test_enforcement.py::test_bound_approval
+  - tests/test_enforcement.py::test_parallel_children_have_distinct_call_ids
+  - tests/test_recovered_blocks.py::test_two_approvals_in_one_checkpointed_node
+  - tests/test_recovered_blocks.py::test_pending_approval_resumed_with_fresh_handler
+  - tests/test_recovered_blocks.py::test_replayed_approval_stays_bound_to_one_call
+  - tests/test_enforcement.py::test_validated_approval_window
+  16:
+  - tests/test_enforcement.py::test_recovered_block
+  17:
+  - tests/test_enforcement.py::test_oversized_final_arguments
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind

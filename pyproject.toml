@@ -13,7 +13,7 @@ default-groups = ["test"]
 
 [tool.uv.sources]
 # Switch to Kyvvu/kyvvu-engine at the release candidate, then PyPI at release.
-kyvvu-engine = { git = "https://github.com/Kyvvu/platform", subdirectory = "kyvvu-engine", rev = "1a09c731004140abdc1168fa85016af8d17722c3" }
+kyvvu-engine = { git = "https://github.com/Kyvvu/platform", subdirectory = "kyvvu-engine", rev = "9d41b8fa45db59e38f6ea08b709c3390428d25da" }
 
 [tool.ruff]
 target-version = "py311"

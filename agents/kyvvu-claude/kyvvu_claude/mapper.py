@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from kyvvu_engine import ActionKind, Behavior, compliant_action_id
 from kyvvu_templates import BehaviorTemplate
+from kyvvu_templates.limits import mapping_errors
 from kyvvu_templates.expressions import truncate, truncate_dict
 
 _truncate = truncate
@@ -44,10 +45,11 @@ def map_tool_to_behavior(
     template_path: str | None = None,
 ) -> Behavior:
     """Pass the captured tool call unchanged to the active template."""
-    return _template(template_path).capture(
-        {"tool_name": tool_name, "tool_input": tool_input, "tool_output": tool_output},
-        task_id=task_id, seq=seq, agent_id=agent_id,
-    )
+    with mapping_errors():
+        return _template(template_path).capture(
+            {"tool_name": tool_name, "tool_input": tool_input, "tool_output": tool_output},
+            task_id=task_id, seq=seq, agent_id=agent_id,
+        )
 
 
 def transcript_timestamp(value: Any) -> datetime:
@@ -80,17 +82,18 @@ def make_llm_call_behavior(
     llm_call: dict[str, Any], task_id: str, seq: int, agent_id: str = "",
 ) -> Behavior:
     """Pass captured transcript metadata to the template, preserving identity."""
-    raw_action_id = llm_call.get("action_id")
-    action_id = (
-        compliant_action_id(raw_action_id)
-        if raw_action_id is not None and raw_action_id != ""
-        else "llm:" + uuid4().hex
-    )
-    return _template().capture(
-        {"event": "llm_call", "llm_call": llm_call},
-        task_id=task_id, seq=seq, agent_id=agent_id, action_id=action_id,
-        timestamp=transcript_timestamp(llm_call.get("timestamp")),
-    )
+    with mapping_errors():
+        raw_action_id = llm_call.get("action_id")
+        action_id = (
+            compliant_action_id(raw_action_id)
+            if raw_action_id is not None and raw_action_id != ""
+            else "llm:" + uuid4().hex
+        )
+        return _template().capture(
+            {"event": "llm_call", "llm_call": llm_call},
+            task_id=task_id, seq=seq, agent_id=agent_id, action_id=action_id,
+            timestamp=transcript_timestamp(llm_call.get("timestamp")),
+        )
 
 
 def make_task_behavior(
@@ -98,12 +101,22 @@ def make_task_behavior(
     properties: dict[str, Any] | None = None,
 ) -> Behavior:
     """Pass a captured lifecycle boundary and its properties to the template."""
-    return _template().capture(
-        {"event": "task_boundary", "kind": kind.value, "properties": properties},
-        task_id=task_id, seq=seq, agent_id=agent_id,
-    )
+    with mapping_errors():
+        return _template().capture(
+            {"event": "task_boundary", "kind": kind.value, "properties": properties},
+            task_id=task_id, seq=seq, agent_id=agent_id,
+        )
 
 # Compatibility for callers inspecting the shared secret-file definition.
 _SECRET_FILE = _template()._data["context"]["secret_file"]
 _ENV_FILE = _template()._data["context"]["env_file"]
 _ENV_TEMPLATE = _template()._data["context"]["env_template"]
+
+
+def make_internal_behavior(
+    event: str, task_id: str, seq: int, agent_id: str = "", name: str = "",
+) -> Behavior:
+    """Capture transport-only approval and refusal events through the template."""
+    return _template().capture(
+        {"event": event, "name": name}, task_id=task_id, seq=seq, agent_id=agent_id,
+    )

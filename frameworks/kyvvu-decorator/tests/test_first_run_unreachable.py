@@ -1,4 +1,4 @@
-"""What a first run does when the platform cannot be reached (#796).
+"""What a first run does when the platform cannot be reached.
 
 ``docs/getting-started/first-agent.md`` documents this behaviour, and these
 tests pin it:
@@ -72,7 +72,7 @@ def test_first_run_unreachable_fails_closed(_sleep: MagicMock, isolated_home: Pa
     assert err.status_code is None
     message = str(err)
     assert message.startswith("register_agent connection error:")
-    assert f"POST {UNREACHABLE}/api/v1/agents" in message
+    assert f"Registration at {UNREACHABLE}" in message
     assert "no cached registration for agent_key 'my-agent'" in message
     assert "a first run needs the platform" in message
     assert "KV_API_URL" in message

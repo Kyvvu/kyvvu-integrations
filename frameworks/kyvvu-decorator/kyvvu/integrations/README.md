@@ -1,4 +1,6 @@
-# Kyvvu client integrations
+<a id="kyvvu-client-integrations"></a>
+
+# Framework integrations
 
 Framework adapters that bind a third-party agent framework's event stream to
 the Kyvvu atomic-behaviour vocabulary, so policies are evaluated in-process
@@ -7,6 +9,9 @@ before each step executes.
 - **Functional documentation**: https://docs.kyvvu.com/integrations
 
 ---
+
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
 
 ## Three integration patterns
 

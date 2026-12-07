@@ -1,7 +1,7 @@
 """The engine boundary for the Claude Code integration.
 
 Everything that constructs a :class:`~kyvvu_engine.io.runner.KyvvuRunner` or
-calls its ``evaluate`` / ``record`` / ``restore_*`` methods lives here, so the
+calls its ``evaluate`` / ``record`` methods lives here, so the
 hook path and the history report share one way of turning a mapped tool call
 into a decision and cannot drift apart.
 
@@ -12,7 +12,7 @@ The module owns three things:
   and classifying the result into the decision Claude Code is shown
   (:func:`evaluate_tool_call`, :func:`classify_pretool_result`);
 - feeding prior steps back into a runner so path and taint rules see them
-  (:func:`record_behavior`, :func:`restore_intent`, :func:`restore_task`).
+  (:func:`record_behavior`).
 
 The agent decision table (:func:`classify_pretool_result`) is defined
 once here. The live ``PreToolUse`` hook and ``kyvvu-claude report`` both read
@@ -22,7 +22,6 @@ identical result.
 
 from __future__ import annotations
 
-import hashlib
 import sys
 import threading
 from dataclasses import dataclass
@@ -30,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kyvvu_engine import KyvvuClientUpgradeRequired, PolicyLoadState, PolicySourceKind
+from kyvvu_templates.limits import require_policy_payload
 
 from kyvvu_claude import config as config_mod
 from kyvvu_claude import policy_cache
@@ -38,6 +38,11 @@ from kyvvu_claude.secure_storage import secure_dir
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from kyvvu_claude.policy_state import LoadOutcome
+
+from kyvvu_claude.serve_settings import (
+    POLICY_TTL_SECONDS as POLICY_TTL_SECONDS,
+    session_instance_id as session_instance_id,
+)
 
 
 # Cache files are replaced atomically. Keep one diagnosis per resident runner,
@@ -77,36 +82,6 @@ def clear_policy_cache() -> None:
     with _POLICY_CACHE_LOCK:
         _POLICY_CACHE.clear()
 
-
-POLICY_TTL_SECONDS = 3600
-"""How long a hook honours a fetched policy answer, and the ``policy_ttl`` it reports.
-
-``SessionStart`` fetches and every hook reads the disk cache. The platform
-meters each instance's fetch as a window this long (capped at one hour), so
-the value it is told is the normal freshness window:
-``policy_cache_max_age_seconds`` is set to the same number. During outages,
-the last good answer remains available as ``stale_cache``.
-"""
-
-
-def session_instance_id(session_id: str) -> str:
-    """The platform instance id for every hook of one Claude Code session.
-
-    Each hook is its own process, so a random per-process id would bill every
-    fetching hook its own metering window. Deriving it from the session id
-    gives one session's hooks one window and different sessions different ones.
-    It is a digest rather than the id itself, so usage records do not name a
-    local transcript, and it always fits the platform's identifier grammar.
-
-    Args:
-        session_id: The Claude Code session id, already validated by the hook
-            dispatcher.
-
-    Returns:
-        A stable ``claude-code:<hex>`` instance identifier.
-    """
-    digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32]
-    return f"claude-code:{digest}"
 
 
 def build_runner(
@@ -149,15 +124,14 @@ def build_runner(
     """
     from kyvvu_engine import KyvvuRunner, PlatformClient
 
-    from kyvvu_claude import __version__
-    from kyvvu_engine import register_client
+    from kyvvu_claude._registration import register_client
 
-    register_client("kyvvu-claude", __version__)
+    register_client()
     settings = _runner_settings(config, config_dir)
     # ``sweep_enabled`` is a runner keyword rather than a settings field so
     # that the runner records it as an explicit choice and does not warn that
     # task memory is unbounded: a hook is one process per call, and exits
-    # long before that matters (#798).
+    # long before that matters.
     #
     # A hook that knows its session names a stable metering instance derived
     # from it, so one session's fetches count as one window; a session-less
@@ -289,7 +263,7 @@ def load_runner_policies(
 
     Returns a :class:`~kyvvu_claude.policy_state.LoadOutcome` rather than a count,
     because a count cannot tell an unassigned agent from a failed fetch from a
-    fully rejected policy set — see :mod:`kyvvu_claude.policy_state` (#414).
+    fully rejected policy set — see :mod:`kyvvu_claude.policy_state`.
 
     When *fetch_from_api* is ``True`` (used by ``SessionStart``), attempts a
     live API fetch, which also refreshes the on-disk cache, and **records the
@@ -297,7 +271,7 @@ def load_runner_policies(
     that follow can tell "the source has no policies" from "the fetch failed".
     On a failed fetch it falls back to whatever the cache holds, marked stale.
     A successful fetch also records **which agent** the platform served the
-    set for (#853), and is reported unavailable when that is not *agent_id*:
+    set for, and is reported unavailable when that is not *agent_id*:
     the runner would refuse every evaluation under it, and the cache-only
     hooks that follow must refuse it too.
 
@@ -350,10 +324,10 @@ def load_runner_policies(
         try:
             persisted = runner.fetch_policies() is True
         except KyvvuClientUpgradeRequired:
-            # Not absorbed here (#791): the cache records it, and
+            # Not absorbed here: the cache records it, and
             # load_from_cache below decides -- the cached set keeps enforcing
             # (stale_cache), and with none the session is unavailable and
-            # denies under enforce. Nor printed here (#820): the exception was
+            # denies under enforce. Nor printed here: the exception was
             # raised before the cache was consulted, so it can only say
             # "nothing can be enforced", which a held cache then contradicts.
             # The runner announces the one upgrade line, naming what is really
@@ -524,6 +498,12 @@ def classify_pretool_result(result: Any, *, enforce: bool) -> PreToolVerdict:
     )
 
 
+def evaluate_behavior(evaluator: Any, behavior: Any, context: Any, **kwargs: Any) -> Any:
+    """Require complete policy input for every local or served evaluation."""
+    require_policy_payload(behavior.input, behavior.properties)
+    return evaluator.evaluate(behavior, context, **kwargs)
+
+
 def evaluate_tool_call(runner: Any, behavior: Any, context: Any, *, enforce: bool) -> tuple[Any, PreToolVerdict]:
     """Evaluate one mapped tool call and classify the result.
 
@@ -550,7 +530,7 @@ def evaluate_tool_call(runner: Any, behavior: Any, context: Any, *, enforce: boo
     from kyvvu_engine import KyvvuBlockedError
 
     try:
-        result = runner.evaluate(behavior, context)
+        result = evaluate_behavior(runner, behavior, context)
     except KyvvuBlockedError as exc:
         result = exc.result
     return result, classify_pretool_result(result, enforce=enforce)
@@ -576,7 +556,7 @@ def evaluate_task_boundary(runner: Any, behavior: Any, context: Any) -> str | No
     from kyvvu_engine import KyvvuBlockedError
 
     try:
-        runner.evaluate(behavior, context)
+        evaluate_behavior(runner, behavior, context)
     except KyvvuBlockedError as exc:
         return str(exc)
     return None
@@ -594,60 +574,3 @@ def record_behavior(runner: Any, behavior: Any, context: Any | None = None) -> N
         runner.record(behavior)
     else:
         runner.record(behavior, context)
-
-
-def restore_intent(runner: Any, behavior: Any) -> None:
-    """Restore a still-open intent into the runner's task history.
-
-    Args:
-        runner: The ``KyvvuRunner`` holding the open task.
-        behavior: The open-intent :class:`~kyvvu_engine.schemas.Behavior`.
-    """
-    runner.restore_intent(behavior)
-
-
-def restore_task(runner: Any, task_id: str, agent_id: str) -> None:
-    """Reopen a task in the runner without replaying its ``task.start``.
-
-    Used when the bounded session history has trimmed the ``task.start`` the
-    runner needs before it will take any further step.
-
-    Args:
-        runner: The ``KyvvuRunner`` to reopen the task in.
-        task_id: The task to reopen.
-        agent_id: The agent the task belongs to.
-    """
-    runner.restore_task(task_id, agent_id)
-
-
-def _first_sentence(text: str) -> str:
-    """Return the first sentence of *text*, collapsed to a single line.
-
-    Used for the ``ask`` reason, which reads
-    ``[kyvvu] <policy name>: <description first sentence>``. Splits on the
-    first period that ends a sentence; falls back to the first non-empty line.
-    """
-    collapsed = " ".join(text.split())
-    if not collapsed:
-        return ""
-    head, _, _ = collapsed.partition(". ")
-    head = head.rstrip(".")
-    return head
-
-
-def _policy_descriptions(config_dir: Path | None) -> dict[str, str]:
-    """Map policy name -> description from the active (cached) policy set.
-
-    The ``PolicyResult`` the engine returns carries no description, and the set
-    a ``PreToolUse`` process enforces is loaded from the on-disk cache, so the
-    cache is the authoritative source for the ``ask`` reason text. Any read
-    failure yields an empty map; the reason then omits the description.
-    """
-    try:
-        return {
-            str(p.get("name", "")): str(p.get("description", ""))
-            for p in policy_cache.read(config_dir).policies
-            if isinstance(p, dict) and p.get("name")
-        }
-    except Exception:  # noqa: BLE001 — a missing description must never wedge the hook
-        return {}

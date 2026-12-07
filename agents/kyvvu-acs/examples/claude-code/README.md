@@ -20,6 +20,9 @@ rather than a replay, and the `PostToolUse` result's `request_id_ref` names the
 `PreToolUse` request it reports on. An event missing either id is denied without
 being sent.
 
+For the `kyvvu` commands below, install the CLI separately with
+`pip install kyvvu-cli`.
+
 ## Four steps
 
 1. **Start the Guardian** with the example manifest, the file-write gate, and

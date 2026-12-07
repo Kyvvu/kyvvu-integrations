@@ -28,12 +28,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import regex
-
 from kyvvu_templates import limits
+from kyvvu_templates.bounded_regex import compile_pattern
 
-# Finds every {{ ... }} block (non-greedy so adjacent blocks work).
-_EXPR = regex.compile(r"\{\{(.+?)\}\}")
+# Compile at use time so importing the package needs no private regex API.
+# Non-greedy matching keeps adjacent {{ ... }} blocks separate.
+_EXPR = r"\{\{(.+?)\}\}"
 
 _DEFAULT_SEP = " | default("
 _OMIT_SUFFIX = "| omit_empty"
@@ -49,16 +49,25 @@ def interpolate(template_str: str, context: dict[str, Any]) -> str:
     Returns:
         Fully interpolated string.
     """
+    with limits.event_budget(context=context):
+        return str(limits.current().result(_interpolate(template_str, context)))
+
+
+def _interpolate(template_str: str, context: dict[str, Any]) -> str:
+    limits.current().result(template_str)
+    if "{{" not in template_str:
+        limits.current().check_allocation(len(template_str))
+        return template_str
     parts: list[str] = []
     start = size = 0
-    for match in _EXPR.finditer(template_str, timeout=limits.REGEX_TIMEOUT):
+    for match in compile_pattern(_EXPR).finditer(template_str):
         literal = template_str[start:match.start()]
-        replacement = _resolve(match.group(1).strip(), context)
+        replacement = _resolve((match.group(1) or "").strip(), context)
         size += len(literal) + len(replacement)
-        limits.check_size(size)
+        limits.current().allocate(len(literal) + len(replacement))
         parts.extend((literal, replacement))
         start = match.end()
-    limits.check_size(size + len(template_str) - start)
+    limits.current().check_allocation(size + len(template_str) - start)
     parts.append(template_str[start:])
     return "".join(parts)
 
@@ -80,6 +89,13 @@ def interpolate_dict(
     Returns:
         New dict with all string values interpolated.
     """
+    with limits.event_budget(context=context):
+        return _interpolate_dict(d, context, typed_expressions=typed_expressions)
+
+
+def _interpolate_dict(
+    d: dict[str, Any], context: dict[str, Any], *, typed_expressions: bool,
+) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in d.items():
         if typed_expressions and isinstance(v, dict) and "$expr" in v:
@@ -114,8 +130,8 @@ def _interpolate_item(value: Any, context: dict[str, Any]) -> Any:
 
 def _is_omit_empty(value: str) -> bool:
     """True when *value* is exactly one ``{{ path | omit_empty }}`` expression."""
-    m = _EXPR.fullmatch(value.strip(), timeout=limits.REGEX_TIMEOUT)
-    return m is not None and m.group(1).strip().endswith(_OMIT_SUFFIX)
+    m = compile_pattern(_EXPR).fullmatch(value.strip())
+    return m is not None and (m.group(1) or "").strip().endswith(_OMIT_SUFFIX)
 
 
 def _resolve(expr: str, context: dict[str, Any]) -> str:
@@ -133,7 +149,7 @@ def _resolve(expr: str, context: dict[str, Any]) -> str:
         expr = path.strip()
 
     val = _dotget(context, expr)
-    return str(val) if val is not None else fallback
+    return limits.stringify(val) if val is not None else fallback
 
 
 def _dotget(context: dict[str, Any], dotpath: str) -> Any:

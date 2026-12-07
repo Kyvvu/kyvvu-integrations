@@ -1217,3 +1217,28 @@ cases:
       acs:
         agent_id: offline-contract
     trusted_step_name: null
+- id: native_gate
+  event: native_gate
+  rule: native_gate
+  input:
+    method: native_gate
+    payload: {}
+    decision: pass
+  context:
+    event: native_gate
+    request_id: contract-request
+    agent_id: offline-contract
+    decision: pass
+  expected:
+    kind: step.gate
+    step_name: approval
+    input: null
+    output:
+      decision: pass
+    properties:
+      kind: human
+      approves: contract-request
+      acs:
+        agent_id: offline-contract
+    trusted_step_name: approval
+    aag_version: null

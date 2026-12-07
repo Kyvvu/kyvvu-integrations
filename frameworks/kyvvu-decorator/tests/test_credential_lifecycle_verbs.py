@@ -1,5 +1,6 @@
 """The SDK recognizes credential reads, creation, rotation, and revocation."""
 
+from kyvvu_integration_tests.engine_source import engine_source
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -47,7 +48,7 @@ def test_manual_credential_step_preserves_verb_in_evaluation_and_recording(verb:
 
 
 def test_credential_verbs_need_no_aag_conformance_exception() -> None:
-    allowed = Path(__file__).resolve().parents[3] / "conformance/aag" / "allowed_differences.yaml"
+    allowed = engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag" / "allowed_differences.yaml"
     entries = yaml.safe_load(allowed.read_text(encoding="utf-8"))
     assert not any(entry["id"] == "credential_verb_set" for entry in entries)
 

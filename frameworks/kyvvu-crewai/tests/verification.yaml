@@ -1,0 +1,23 @@
+# Native acceptance evidence; missing entries remain contributed.
+steps:
+  5:
+  - tests/test_policy_modes.py
+  8:
+  - tests/test_real_crewai_trace.py
+  10:
+  - tests/test_conformance_replay.py
+  - tests/test_native_block_contract.py
+  - tests/test_native_approval.py
+  - tests/test_real_crewai_trace.py
+  - tests/test_real_crewai_gate.py
+  11:
+  - tests/test_real_crewai_gate.py
+  14:
+  - tests/test_final_arguments.py
+  15:
+  - tests/test_approval_scope_recovery.py
+  16:
+  - tests/test_approval_scope_recovery.py::test_direct_kickoff_collects_final_block_but_wrapper_raises
+  17:
+  - tests/test_final_arguments.py
+  - tests/test_oversized_events.py::test_oversized_event_keeps_kind

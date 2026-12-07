@@ -1,4 +1,4 @@
-"""Tests for ``kyvvu claude report`` — history replay (#987).
+"""Tests for ``kyvvu claude report`` — history replay.
 
 The report replays past Claude Code transcripts through the same mapper and
 engine the hooks use and prints what the bundled Claude Code Safety manifest
@@ -226,10 +226,7 @@ class TestJsonOutput:
         session = data["sessions"][0]
         assert session["tool_calls"] == 2
         flagged = session["flagged"]
-        assert len(flagged) == 2
-        assert flagged[0]["decision"] == "ask"
-        assert flagged[0]["policy"] == "Record secret reads"
-        flagged = flagged[1:]
+        assert len(flagged) == 1
         assert flagged[0]["decision"] == "deny"
         assert flagged[0]["policy"] == "No shell network command after secret read"
         assert flagged[0]["severity"] == "critical"

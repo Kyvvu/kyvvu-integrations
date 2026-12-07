@@ -28,6 +28,8 @@ from kyvvu_claude.mapper import _TEMPLATE_PATH
 # the same list the documented mapping table enumerates; the table and this
 # tuple must be edited together.
 DOCUMENTED_RULES: tuple[tuple[str, str, str, str], ...] = (
+    ("native_gate", "native_gate", "step.gate", ""),
+    ("input_denial", "input_denial", "step.unknown", ""),
     ("task_boundary", "task_boundary", "{{ kind }}", ""),
     ("llm_call", "llm_call", "step.model", ""),
     ("bash_write_secret", "Bash", "step.exec", ""),

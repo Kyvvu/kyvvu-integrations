@@ -148,3 +148,11 @@ events:
   rules:
   - llm_call
   description: Synthetic context extracted from assistant transcript entries; not a Claude Code hook.
+- name: native_gate
+  description: Synthetic transport context captured by this integration.
+  rules:
+  - native_gate
+- name: input_denial
+  description: Synthetic transport context captured by this integration.
+  rules:
+  - input_denial

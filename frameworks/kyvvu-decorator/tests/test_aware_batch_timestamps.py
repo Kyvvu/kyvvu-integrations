@@ -1,5 +1,6 @@
 """SDK batches carry aware emission times without a conformance exception."""
 
+from kyvvu_integration_tests.engine_source import engine_source
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -38,7 +39,7 @@ def test_sdk_exports_aware_timestamps_for_task_markers_and_actions() -> None:
 
 def test_defaulted_emission_time_is_not_an_aag_difference() -> None:
     differences = yaml.safe_load(
-        (Path(__file__).resolve().parents[3] / "conformance/aag/allowed_differences.yaml")
+        (engine_source(Path(__file__).resolve().parents[3]) / "conformance/aag/allowed_differences.yaml")
         .read_text(encoding="utf-8")
     )
     assert "defaulted_timestamp" not in {entry["id"] for entry in differences}

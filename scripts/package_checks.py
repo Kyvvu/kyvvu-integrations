@@ -14,7 +14,7 @@ def run_tests(package: Path) -> None:
     if any((package / 'examples').rglob('test_*.py')):
         suites.append('examples/')
     for suite in suites:
-        with tempfile.TemporaryDirectory(prefix='k') as directory:
+        with tempfile.TemporaryDirectory(prefix='k', dir='/tmp') as directory:
             subprocess.run([
                 os.environ.get('UV', 'uv'), 'run', '--no-sync', '--directory', str(package),
                 'pytest', suite, '-q', '--basetemp=' + directory,

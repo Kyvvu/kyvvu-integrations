@@ -1,0 +1,110 @@
+---
+name: pydantic-ai
+description: Add Kyvvu policy enforcement to Pydantic AI agents.
+kind: framework
+framework: Pydantic AI
+recognition:
+  dependencies: [pydantic-ai, pydantic-ai-slim]
+  imports: [pydantic_ai]
+---
+
+# Add Kyvvu to Pydantic AI
+
+Recognize projects importing `pydantic_ai.Agent` or depending on `pydantic-ai`
+or `pydantic-ai-slim`. Attach one `KyvvuCapability` to the agent's capability
+list; close it after all runs. Avoid global patches. Supported upstream range
+is 2.77.x. Do not silently add an allow-all manifest.
+
+Install the release:
+
+```sh
+uv pip install kyvvu-pydantic-ai==0.1.0
+```
+
+Prove a local block with the packaged manifest and the framework's test model:
+
+```python
+"""Run real Pydantic AI function tools locally, without credentials or network."""
+from importlib.resources import files
+
+from kyvvu_engine import KyvvuBlockedError
+from pydantic_ai import Agent
+from pydantic_ai.models.test import TestModel
+
+from kyvvu_pydantic_ai import Config, KyvvuCapability
+
+
+def run() -> list[str]:
+    executed: list[str] = []
+    capability = KyvvuCapability(
+        policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'),
+        config=Config(api_key=None),
+    )
+    try:
+        allowed = Agent(TestModel(), capabilities=[capability])
+
+        @allowed.tool_plain
+        def safe() -> str:
+            executed.append('safe')
+            return 'local result'
+
+        allowed.run_sync('Call the local tool')
+        print('ALLOWED: safe')
+        denied = Agent(TestModel(), capabilities=[capability])
+
+        @denied.tool_plain
+        def forbidden() -> str:
+            executed.append('forbidden')
+            return 'must never run'
+
+        try:
+            denied.run_sync('Call the local tool')
+        except KyvvuBlockedError:
+            print('BLOCKED: forbidden before execution')
+        else:
+            raise AssertionError('Expected a policy block')
+        return executed
+    finally:
+        capability.close()
+
+
+if __name__ == '__main__':
+    run()
+
+```
+
+From this repository checkout:
+
+```sh
+uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offline.py
+uv run --no-sync --directory frameworks/kyvvu-pydantic-ai pytest tests/ -q
+```
+
+The probe prints ALLOWED and BLOCKED, returning only the allowed body. Templates
+can be replaced with `template_path=`; preserve task lifecycle rules and review
+all tool meanings. Warnings use Python warnings. Human tool gates use native
+`ApprovalRequired` and `DeferredToolRequests`: the application authenticates a
+human answer and resumes with `DeferredToolResults`. Denial never executes the
+body. Approval provenance (`DeferredToolResults` supplied by the caller) is the
+application's responsibility; authenticate the human and bind the answer to
+the intended pending call. For per-call approval, use `step_requires_gate` with
+`target_kinds: [step.exec]`, `gate_kind: human`, and `bind: action`.
+The gate records `properties.approves` equal to the host `tool_call_id`; the
+action records it as `properties.call_id`. The engine checks their equality
+under `bind: action`, so parallel calls cannot borrow another call's approval.
+Run/model gates cannot defer and stay blocked. Final dispatch guards authorize
+ordinary hook replacements; hard denials survive host error recovery. Custom
+toolset/provider implementations and later innermost wrappers remain trusted
+application code. Output functions and validators are not governed tools.
+
+For platform operation obtain a key through `kyvvu connect`, supply `KV_API_KEY`
+or explicit `Config`, call `register(config)`, then assign platform policies.
+The only required credential is the key; agent identity is derived unless
+overridden, and the URL defaults to https://platform.kyvvu.com. Registration
+assigns no manifest. Never put an API key in source code, prompts, traces or
+committed files. Never import
+or depend on `kyvvu-cli` in this integration. The engine owns network and trace
+handling. See `docs/index.md` for unsupported surfaces and task-resumption limits.
+
+For the platform commands below, install the CLI separately with
+`pip install kyvvu-cli`.

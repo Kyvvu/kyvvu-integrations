@@ -1,4 +1,4 @@
-"""LangGraph tool metadata forwarding + node_name coexistence (#285).
+"""LangGraph tool metadata forwarding + node_name coexistence.
 
 Proves that ``KyvvuLangGraphHandler.build_properties`` composes with the
 LangChain base hook via ``super()``: a tool's ``metadata['kyvvu']`` self-
@@ -151,4 +151,5 @@ def test_langgraph_node_only_no_stray_props(handler) -> None:  # type: ignore[no
     assert props == {
         "target": {"resource_type": "tool"},
         "langgraph": {"node_name": "tools"},
+        "call_id": str(handler.kv.runner.evaluate.call_args[0][0].action_id),
     }

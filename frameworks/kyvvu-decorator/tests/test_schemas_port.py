@@ -1,4 +1,4 @@
-"""#233 — schemas port to (str, Enum) + Pydantic v2 AgentRegistrationPayload.
+"""the adapter contract — schemas port to (str, Enum) + Pydantic v2 AgentRegistrationPayload.
 
 Covers the back-compat contract the port must preserve:
 - Environment/RiskClassification are str-enums (members == their value).

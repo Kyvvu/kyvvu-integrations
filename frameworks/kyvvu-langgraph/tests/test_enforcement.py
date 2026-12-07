@@ -1,0 +1,36 @@
+"""Inherited enforcement must hold in the LangGraph handler too."""
+import pytest
+from kyvvu_integration_tests.enforcement import check_validator, check_parallel_approval
+from kyvvu_integration_tests.recovery import check_fallback_block, check_toolnode_block
+
+
+@pytest.mark.parametrize('async_call', [False, True])
+def test_final_arguments(async_call):
+    check_validator(True, async_call)
+
+
+@pytest.mark.parametrize('mode', ['parallel', 'send', 'subgraph', 'sequential', 'interleaved',
+                                  'nested', 'parallel-valid', 'send-valid', 'subgraph-valid'])
+def test_bound_approval(mode):
+    check_parallel_approval(True, mode)
+
+
+def test_recovered_block():
+    check_fallback_block(True)
+    check_toolnode_block()
+
+
+@pytest.mark.parametrize('model_ids', [False, True])
+def test_parallel_children_have_distinct_call_ids(model_ids):
+    from kyvvu_integration_tests.enforcement import check_parallel_call_ids
+    check_parallel_call_ids(True, model_ids)
+
+
+@pytest.mark.parametrize('async_call', [False, True])
+def test_oversized_final_arguments(async_call):
+    check_validator(True, async_call, oversized=True)
+
+
+def test_validated_approval_window():
+    from kyvvu_integration_tests.enforcement import check_validated_approval_window
+    check_validated_approval_window(True)

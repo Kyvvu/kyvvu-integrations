@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import ast
 import operator
-import shlex
-from collections.abc import Callable, Iterator
-from functools import lru_cache
+import re
+from collections.abc import Callable, ItemsView, Iterator, KeysView, ValuesView
+from functools import cmp_to_key, lru_cache
+from inspect import signature
 from ipaddress import ip_address
 from typing import Any
 from urllib.parse import urlparse
@@ -20,8 +21,8 @@ from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.schema import TemplateError
 
 
-def _search(pattern: str, text: str, group: int = 0, flags: int = 0) -> str:
-    match = compile_pattern(pattern, flags).search(text, timeout=limits.REGEX_TIMEOUT)
+def _search(pattern: str, text: str, group: int | str = 0, flags: int = 0) -> str:
+    match = compile_pattern(pattern, flags).search(text)
     return (match.group(group) or "") if match else ""
 
 
@@ -31,11 +32,11 @@ def _split(pattern: str, text: str, maxsplit: int = 0, flags: int = 0) -> list[A
     result: list[Any] = []
     start = 0
     size = 0
-    for match in compile_pattern(pattern, flags).finditer(text, timeout=limits.REGEX_TIMEOUT):
+    for match in compile_pattern(pattern, flags).finditer(text):
         limits.current().tick(iteration=True)
         parts = [text[start:match.start()], *match.groups()]
         size += sum(len(part) + 1 if isinstance(part, str) else 1 for part in parts)
-        limits.check_size(size)
+        limits.current().check_allocation(size)
         result.extend(parts)
         start = match.end()
         if maxsplit and len(result) // (1 + len(match.groups())) >= maxsplit:
@@ -47,8 +48,8 @@ def _split(pattern: str, text: str, maxsplit: int = 0, flags: int = 0) -> list[A
 def _sub(pattern: str, replacement: str, text: str, count: int = 0, flags: int = 0) -> str:
     # Backreferences may copy the whole input at every matching position.
     expansion = len(replacement) * (len(text) if "\\" in replacement else 1)
-    limits.check_size(len(text) + (len(text) + 1) * expansion)
-    return compile_pattern(pattern, flags).sub(replacement, text, count, timeout=limits.REGEX_TIMEOUT)
+    limits.current().allocate(len(text) + (len(text) + 1) * expansion)
+    return compile_pattern(pattern, flags).sub(replacement, text, count)
 
 
 def _host(value: str) -> str:
@@ -61,10 +62,143 @@ def _host(value: str) -> str:
 
 
 def _words(value: str) -> list[str]:
-    try:
-        return shlex.split(value)
-    except ValueError:
+    # POSIX shlex.split(comments=False), joining once instead of concatenating.
+    words: list[str] = []
+    token: list[str] = []
+    quote = ""
+    escaped = started = False
+    for char in value:
+        limits.current().tick(iteration=True)
+        if escaped:
+            if quote == '"' and char not in {'"', "\\"}:
+                token.append("\\")
+            token.append(char)
+            escaped = False
+        elif char == "\\" and quote != "'":
+            escaped = started = True
+        elif quote:
+            if char == quote:
+                quote = ""
+            else:
+                token.append(char)
+        elif char in {"'", '"'}:
+            quote = char
+            started = True
+        elif char in " \t\r\n":
+            if started:
+                words.append("".join(token))
+                token = []
+                started = False
+        else:
+            token.append(char)
+            started = True
+    if quote or escaped:
         return []
+    if started:
+        words.append("".join(token))
+    return words
+
+
+def _set_key(value: Any) -> str:
+    """Randomized string hashes, preserving numeric equality (True == 1)."""
+    if isinstance(value, (int, float)):
+        numerator, denominator = value.as_integer_ratio()
+        return f"number:{numerator:x}/{denominator:x}"
+    if isinstance(value, tuple):
+        parts = [_set_key(item) for item in value]
+        key = "tuple:" + "".join(f"{len(part)}:{part}" for part in parts)
+        limits.current().result(key)
+        return key
+    if isinstance(value, (list, dict, set)):
+        raise TypeError(f"unhashable type: {type(value).__name__}")
+    return type(value).__name__ + ":" + repr(value)
+
+
+def _dedupe(values: Any = ()) -> list[Any]:
+    seen: set[str] = set()
+    result = []
+    for value in values:
+        limits.current().tick(iteration=True)
+        key = _set_key(value)
+        limits.current().result(key)
+        if key not in seen:
+            seen.add(key)
+            result.append(value)
+    return result
+
+
+def _comparison_work(left: Any, right: Any, *, membership: bool = False) -> None:
+    budget = limits.current()
+    a = limits.data_size(left, budget.allocation_limit)
+    b = limits.data_size(right, budget.allocation_limit)
+    # A membership scan may compare its needle with every nested value.
+    cost = a * b if membership or isinstance(left, (list, tuple, dict)) else a + b
+    budget.allocate(cost)
+
+
+def _sort_compare(left: Any, right: Any) -> int:
+    _comparison_work(left, right)
+    return int(left > right) - int(left < right)
+
+
+def _order_key(value: Any, key: Any) -> Any:
+    if key is None:
+        return value
+    limits.current().tick(iteration=True)
+    limits.current().result(value)
+    if key is str:
+        return limits.stringify(value)
+    if key is dict:
+        return limits.current().result(_dict(value))
+    if key is list:
+        return _bounded_values(value)
+    if key is int and isinstance(value, str):
+        limits.current().allocate(len(value) ** 2)
+    if key is not int and key is not bool:
+        raise TemplateError("Ordering keys must be data conversion types")
+    return limits.current().result(key(value))
+
+
+def _sorted(values: Any, *, key: Any = None, reverse: bool = False) -> list[Any]:
+    comparison_key = cmp_to_key(_sort_compare)
+    return sorted(values, key=lambda value: comparison_key(_order_key(value, key)), reverse=reverse)
+
+
+def _insert(result: dict[Any, Any], key: Any, value: Any) -> None:
+    # Native numeric hashes are predictable. Charge the worst collision scan
+    # before insertion, including arbitrarily large integer comparisons.
+    if not isinstance(key, str):
+        _comparison_work(key, result, membership=True)
+    result[key] = value
+
+
+def _dict(value: Any = (), /, **kwargs: Any) -> dict[Any, Any]:
+    result: dict[Any, Any] = {}
+    for key, item in value.items() if isinstance(value, dict) else value:
+        limits.current().tick(iteration=True)
+        _insert(result, key, item)
+    result.update(kwargs)
+    return result
+
+
+def _extreme(*values: Any, maximum: bool, **kwargs: Any) -> Any:
+    iterator = iter(values[0] if len(values) == 1 else values)
+    sentinel = object()
+    best = next(iterator, sentinel)
+    if best is sentinel:
+        if "default" in kwargs:
+            return kwargs["default"]
+        raise ValueError("min/max of an empty sequence")
+    best_key = _order_key(best, kwargs.get("key"))
+    for value in iterator:
+        limits.current().tick(iteration=True)
+        value_key = _order_key(value, kwargs.get("key"))
+        comparison = _sort_compare(value_key, best_key)
+        better = comparison > 0 if maximum else comparison < 0
+        if better:
+            best = value
+            best_key = value_key
+    return best
 
 
 def _loopback(value: str) -> bool:
@@ -87,13 +221,19 @@ def truncate_dict(value: dict[str, Any], max_length: int = 2000) -> dict[str, An
             for k, v in value.items()}
 
 
+_REGEX_FUNCTIONS: dict[str, Callable[..., Any]] = {
+    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s)),
+    "split": _split, "sub": _sub,
+}
+_REGEX_SIGNATURES = {name: signature(function) for name, function in _REGEX_FUNCTIONS.items()}
 _FUNCTIONS: dict[str, Callable[..., Any]] = {
-    "str": str, "int": int, "bool": bool, "dict": dict, "list": list,
-    "len": len, "min": min, "max": max, "sorted": sorted, "set": set,
+    "str": limits.stringify, "int": int, "bool": bool, "dict": _dict, "list": list,
+    "len": len, "min": lambda *v, **kw: _extreme(*v, maximum=False, **kw),
+    "max": lambda *v, **kw: _extreme(*v, maximum=True, **kw),
+    "sorted": _sorted, "set": _dedupe,
     "any": any, "all": all, "isinstance": isinstance, "enumerate": enumerate,
     "first": lambda values, default=None: next(iter(values), default),
-    "search": _search, "fullmatch": lambda p, s: bool(compile_pattern(p).fullmatch(s, timeout=limits.REGEX_TIMEOUT)),
-    "split": _split, "sub": _sub, "host": _host, "shell_words": _words,
+    **_REGEX_FUNCTIONS, "host": _host, "shell_words": _words,
     "loopback": _loopback, "truncate": truncate,
 }
 _METHODS: dict[type[Any], frozenset[str]] = {
@@ -112,6 +252,29 @@ _NODES = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Store, ast.Dict,
           ast.Tuple, ast.Set, ast.Subscript, ast.Slice, ast.IfExp, ast.BoolOp, ast.And, ast.Or,
           ast.UnaryOp, ast.Not, ast.USub, ast.BinOp, ast.Add, ast.Compare, *_COMPARE,
           ast.Call, ast.keyword, ast.Attribute, ast.ListComp, ast.DictComp, ast.comprehension)
+
+
+def _validate_regex_call(node: ast.Call) -> None:
+    if not isinstance(node.func, ast.Name) or node.func.id not in _REGEX_SIGNATURES:
+        return
+    parameters = _REGEX_SIGNATURES[node.func.id]
+    try:
+        bound = parameters.bind_partial(*node.args, **{kw.arg: kw.value for kw in node.keywords if kw.arg is not None})
+    except TypeError:
+        return  # Invalid argument bindings are reported by the runtime callable.
+    pattern = bound.arguments.get(next(iter(parameters.parameters)))
+    flags_node = bound.arguments.get('flags', ast.Constant(value=0))
+    try:
+        flags = ast.literal_eval(flags_node)
+    except (ValueError, TypeError):
+        return  # Context-dependent flags must be validated with their runtime value.
+    if not isinstance(flags, int):
+        return
+    if isinstance(pattern, ast.Constant) and isinstance(pattern.value, str):
+        try:
+            compile_pattern(pattern.value, flags)
+        except (re.error, limits.BudgetError) as exc:
+            raise TemplateError(f'Invalid expression regex: {exc}') from exc
 
 
 @lru_cache(maxsize=2048)
@@ -141,6 +304,7 @@ def parse(expression: str) -> ast.expr:
             raise TemplateError("Use dictionary unpacking inside a literal, not keyword unpacking")
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _FUNCTIONS:
+                _validate_regex_call(node)
                 continue
             if isinstance(node.func, ast.Attribute):
                 continue
@@ -185,23 +349,20 @@ def _bind(target: ast.expr, value: Any, scope: dict[str, Any]) -> None:
 
 
 def _scopes(
-    generators: list[ast.comprehension], scope: dict[str, Any], count: list[int] | None = None,
+    generators: list[ast.comprehension], scope: dict[str, Any],
 ) -> Iterator[dict[str, Any]]:
-    if count is None:
-        count = [0]
     if not generators:
         yield scope
         return
     head, *tail = generators
     for value in _evaluate(head.iter, scope):
         limits.current().tick(iteration=True)
-        count[0] += 1
-        if count[0] > limits.MAX_COMPREHENSION:
-            raise limits.BudgetError("Comprehension iteration budget exceeded")
+        limits.current().result(value)
+        limits.current().allocate(len(scope))
         child = dict(scope)
         _bind(head.target, value, child)
         if all(_evaluate(condition, child) for condition in head.ifs):
-            yield from _scopes(tail, child, count)
+            yield from _scopes(tail, child)
 
 
 def _evaluate(node: ast.expr, scope: dict[str, Any]) -> Any:
@@ -216,16 +377,25 @@ def _sequence(node: ast.List | ast.Tuple | ast.Set, scope: dict[str, Any]) -> An
     values = [_evaluate(item, scope) for item in node.elts]
     if isinstance(node, ast.Tuple):
         return tuple(values)
-    return set(values) if isinstance(node, ast.Set) else values
+    return _dedupe(values) if isinstance(node, ast.Set) else values
 
 
 def _dictionary(node: ast.Dict, scope: dict[str, Any]) -> dict[Any, Any]:
-    result = {}
+    result: dict[Any, Any] = {}
     for key, value in zip(node.keys, node.values, strict=True):
         if key is None:
-            result.update(_evaluate(value, scope))
+            for name, item in _evaluate(value, scope).items():
+                limits.current().tick(iteration=True)
+                _insert(result, name, item)
         else:
-            result[_evaluate(key, scope)] = _evaluate(value, scope)
+            _insert(result, _evaluate(key, scope), _evaluate(value, scope))
+    return result
+
+
+def _dict_comprehension(node: ast.DictComp, scope: dict[str, Any]) -> dict[Any, Any]:
+    result: dict[Any, Any] = {}
+    for child in _scopes(node.generators, scope):
+        _insert(result, _evaluate(node.key, child), _evaluate(node.value, child))
     return result
 
 
@@ -242,6 +412,7 @@ def _comparison(node: ast.Compare, scope: dict[str, Any]) -> bool:
     left = _evaluate(node.left, scope)
     for operation, right_node in zip(node.ops, node.comparators, strict=True):
         right = _evaluate(right_node, scope)
+        _comparison_work(left, right, membership=isinstance(operation, (ast.In, ast.NotIn)))
         if not _COMPARE[type(operation)](left, right):
             return False
         left = right
@@ -250,11 +421,11 @@ def _comparison(node: ast.Compare, scope: dict[str, Any]) -> bool:
 
 def _bounded_values(value: Any) -> list[Any]:
     result = []
-    for index, item in enumerate(value):
+    for item in value:
         limits.current().tick(iteration=True)
-        if index >= limits.MAX_COLLECTION:
-            raise limits.BudgetError("Native collection iteration budget exceeded")
+        limits.current().result(item)
         result.append(item)
+    limits.current().result(result)
     return result
 
 
@@ -275,16 +446,27 @@ def _call(node: ast.Call, scope: dict[str, Any]) -> Any:
         values = _bounded_values(args[0])
         if node.func.id != "dict" or not isinstance(args[0], dict):
             args[0] = values
+    if isinstance(node.func, ast.Attribute) and isinstance(receiver, dict):
+        if args and not isinstance(args[0], str):
+            _comparison_work(args[0], receiver, membership=True)
+    if isinstance(node.func, ast.Name) and node.func.id == "int" and args and isinstance(args[0], str):
+        limits.current().allocate(len(args[0]) ** 2)
     if isinstance(node.func, ast.Attribute) and isinstance(receiver, str):
+        for argument in [*args, *kwargs.values()]:
+            _comparison_work(argument, receiver, membership=True)
         if node.func.attr == "replace":
             old = args[0] if args else kwargs.get("old", "")
             new = args[1] if len(args) > 1 else kwargs.get("new", "")
-            limits.check_size(len(receiver) + (len(receiver) // max(1, len(old)) + 1) * len(new))
+            limits.current().allocate(len(receiver) + (len(receiver) // max(1, len(old)) + 1) * len(new))
         elif node.func.attr == "join" and args:
             values = _bounded_values(args[0])
-            limits.check_size(sum(len(value) for value in values) + len(receiver) * len(values))
+            limits.current().allocate(sum(len(value) for value in values) + len(receiver) * len(values))
             args[0] = values
-    return function(*args, **kwargs)
+    result = function(*args, **kwargs)
+    # No helper may expose lazy work or an address-bearing iterator repr.
+    if isinstance(result, (Iterator, KeysView, ValuesView, ItemsView)):
+        return _bounded_values(result)
+    return result
 
 
 # Dispatch by AST type, never by attributes or callables obtained from input.
@@ -308,7 +490,5 @@ _HANDLERS: dict[type[ast.AST], Callable[..., Any]] = {
     ast.Compare: _comparison,
     ast.Call: _call,
     ast.ListComp: lambda node, scope: [_evaluate(node.elt, child) for child in _scopes(node.generators, scope)],
-    ast.DictComp: lambda node, scope: {
-        _evaluate(node.key, child): _evaluate(node.value, child) for child in _scopes(node.generators, scope)
-    },
+    ast.DictComp: _dict_comprehension,
 }

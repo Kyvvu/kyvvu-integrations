@@ -6,17 +6,20 @@ import pytest
 import tomllib
 import yaml
 
+from kyvvu_integration_tests.status import discover
+
 ROOT = Path(__file__).resolve().parents[2]
 SKELETONS = ROOT / "utilities/skeletons"
-PACKAGES = tuple(sorted(path.parent.relative_to(ROOT).as_posix()
-                        for path in ROOT.glob("*/*/integration.yaml")))
+PACKAGES = tuple(path.relative_to(ROOT).as_posix() for path in discover(ROOT))
 
 
 def check_layout(package: Path) -> None:
     metadata_path = package / "integration.yaml"
     assert metadata_path.is_file(), f"{package.name}: missing integration.yaml"
     metadata = yaml.safe_load(metadata_path.read_text())
-    assert set(metadata) == {"name", "kind", "supported_versions", "certified"}
+    assert {"name", "kind", "supported_versions", "certified"} <= metadata.keys() <= {
+        "name", "kind", "supported_versions", "certified", "framework", "agent", "recognition",
+    }
     assert metadata["kind"] in {"framework", "agent"}
     assert isinstance(metadata["name"], str) and metadata["name"]
     assert isinstance(metadata["supported_versions"], dict) and metadata["supported_versions"]
@@ -24,6 +27,8 @@ def check_layout(package: Path) -> None:
     assert isinstance(metadata["certified"], bool)
     assert (package / "pyproject.toml").is_file(), "missing pyproject.toml"
     project = tomllib.loads((package / "pyproject.toml").read_text())
+    expected_folder = "frameworks" if metadata["kind"] == "framework" else "agents"
+    assert package.parent.name == expected_folder, f"step 1: {package} belongs in {expected_folder}/"
     module = project["tool"]["setuptools"]["packages"]["find"]["include"][0]
     skeleton = SKELETONS / metadata["kind"]
     assert skeleton.is_dir(), f"missing skeleton: {skeleton}"
@@ -48,6 +53,8 @@ def test_integration_layout(name: str) -> None:
 
 
 def _example_package(directory: Path, kind: str) -> Path:
+    if directory.parent.name not in {"frameworks", "agents"}:
+        directory = directory / ("frameworks" if kind == "framework" else "agents") / "example"
     replacements = {
         "__module__": "kyvvu_example", "__name__": "example",
         "__distribution__": "kyvvu-example", "__host__": "host",
@@ -90,7 +97,7 @@ def test_metadata_selects_the_kind(tmp_path: Path) -> None:
     package = _example_package(tmp_path, "framework")
     metadata = package / "integration.yaml"
     metadata.write_text(metadata.read_text().replace("kind: framework", "kind: agent"))
-    with pytest.raises(AssertionError, match="missing.*cli.py"):
+    with pytest.raises(AssertionError, match="step 1.*agents"):
         check_layout(package)
 
 
@@ -130,4 +137,10 @@ def test_guard_rejects_an_undeclared_kind(tmp_path: Path, kind: str | None) -> N
     metadata["kind"] = kind
     path.write_text(yaml.safe_dump(metadata))
     with pytest.raises(AssertionError):
+        check_layout(package)
+
+
+def test_guard_rejects_kind_in_wrong_repository_folder(tmp_path: Path) -> None:
+    package = _example_package(tmp_path / "agents" / "example", "framework")
+    with pytest.raises(AssertionError, match="step 1.*frameworks"):
         check_layout(package)

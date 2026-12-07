@@ -1,9 +1,7 @@
 """Hostile templates and captured data stay bounded at the public boundary."""
-import time
-
 import pytest
 
-from kyvvu_templates import BehaviorTemplate, TemplateError
+from kyvvu_templates import BehaviorTemplate, TemplateError, limits
 
 
 def mapping(expression):
@@ -20,33 +18,43 @@ def mapping(expression):
     'raw["text"].replace("", raw["text"] )',
     'sub("", raw["text"], raw["text"])',
 ])
-def test_budget_breach_maps_to_unmatched_with_warning(expression, caplog):
+def test_budget_breach_raises_with_warning(expression, caplog, monkeypatch):
+    monkeypatch.setattr(limits, "WORK_PER_BYTE", 0)
+    monkeypatch.setattr(limits, "MAX_REGEX_STEPS", 50000)
+    monkeypatch.setattr(limits, "MAX_ALLOCATIONS", 262144)
     tpl = mapping(expression)
-    captured = tpl.capture({'items': list(range(30)), 'text': 'a' * 2000}, agent_id='a', task_id='t', seq=1)
-    assert captured.kind.value == 'step.unknown'
-    assert captured.properties == {}
+    with pytest.raises(limits.BudgetError):
+        tpl.capture({'items': list(range(30)), 'text': 'a' * 2000}, agent_id='a', task_id='t', seq=1)
     assert 'budget' in caplog.text.lower()
     # The next event has a fresh budget.
     assert mapping('1').match({})['properties']['value'] == 1
 
 
-@pytest.mark.parametrize('expression', [
-    "search('(a+)+$', raw['text'])", "fullmatch('(a+)+$', raw['text'])",
-    "split('(a+)+$', raw['text'])", "sub('(a+)+$', 'x', raw['text'])",
+@pytest.mark.parametrize('expression,expected', [
+    ("search('(a+)+$', raw['text'])", None),
+    ("fullmatch('(a+)+$', raw['text'])", False),
+    ("split('(a+)+$', raw['text'])", None),
+    ("sub('(a+)+$', 'x', raw['text'])", None),
 ])
-def test_regex_is_bounded(expression, caplog):
+@pytest.mark.timeout(30)
+def test_regex_is_bounded(expression, expected, caplog):
     tpl = mapping(expression)
-    start = time.monotonic()
-    result = tpl.match({'text': 'a' * 10000 + '!'})
-    assert time.monotonic() - start < 0.3
-    assert result is None
-    assert 'budget' in caplog.text.lower()
+    if expected is None:
+        with limits.event_budget() as budget, pytest.raises(limits.BudgetError):
+            tpl.match({'text': 'a' * 10000 + '!'})
+        assert budget.regex_steps > limits.MAX_REGEX_STEPS
+        assert 'budget' in caplog.text.lower()
+    else:
+        with limits.event_budget() as budget:
+            result = tpl.match({'text': 'a' * 10000 + '!'})
+        # Memoization proves the anchored mismatch within the work allowance.
+        assert budget.regex_steps <= limits.MAX_REGEX_STEPS
+        assert result['properties']['value'] is expected
 
 
+@pytest.mark.timeout(30)
 def test_original_regex_probe_completes():
-    start = time.monotonic()
     assert mapping("search('(a+)+$', raw['text'])").match({'text': 'a' * 26 + '!'})['properties']['value'] == ''
-    assert time.monotonic() - start < 0.3
 
 
 @pytest.mark.parametrize('expression', [' + '.join(['1'] * 600), 'not ' * 70 + 'True', repr('x' * 20000)])
@@ -70,10 +78,12 @@ def test_template_size_rejected_before_yaml_parse(tmp_path):
         BehaviorTemplate.from_path(path)
 
 
-def test_event_depth_and_size_fall_back(caplog):
-    for value in ['x' * 1_100_000, nested_data(150)]:
-        assert mapping('raw').match({'value': value}) is None
-    assert 'budget' in caplog.text.lower()
+def test_large_event_is_copied_with_truncation_but_excessive_depth_denies():
+    result = mapping('raw').match({'value': 'x' * 1_100_000})
+    assert result['properties']['template_truncation']
+    limits.data_size(result)
+    with pytest.raises(limits.BudgetError, match='depth'):
+        mapping('raw').match({'value': nested_data(150)})
 
 
 def nested_data(depth):
@@ -94,12 +104,14 @@ def test_list_rendering_respects_source_format(format_version):
     assert tpl.match({'value': 7})['properties']['items'] == [{'nested': expected}]
 
 
-def test_total_iterations_are_shared_across_context_and_finalization(caplog):
+def test_total_iterations_are_shared_across_context_and_finalization(caplog, monkeypatch):
+    monkeypatch.setattr(limits, "WORK_PER_BYTE", 0)
     values = {f'value{i}': {'$expr': '[x for x in raw["items"]]'} for i in range(25)}
     tpl = BehaviorTemplate({'format_version': 2, 'context': values, 'rules': [{
         'id': 'all', 'match': {}, 'behavior': {'kind': 'step.model'},
     }]})
-    assert tpl.match({'items': list(range(500))}) is None
+    with pytest.raises(limits.BudgetError):
+        tpl.match({'items': list(range(500))})
     assert 'budget' in caplog.text.lower()
 
 
@@ -113,42 +125,54 @@ def test_repeated_aliases_are_allowed_but_expansion_is_bounded(tmp_path):
         BehaviorTemplate.from_path(path)
 
 
-def test_rule_regex_timeout_uses_the_same_unmatched_fallback(caplog):
+@pytest.mark.timeout(30)
+def test_rule_regex_steps_fail_closed(caplog):
     tpl = BehaviorTemplate({'rules': [{
         'id': 'regex', 'match': {'name_pattern': '(a+)+$'}, 'behavior': {'kind': 'step.model'},
     }]})
-    start = time.monotonic()
-    assert tpl.match({'name': 'a' * 10000 + '!'}) is None
-    assert time.monotonic() - start < 0.3
+    with limits.event_budget() as budget:
+        with pytest.raises(limits.BudgetError):
+            tpl.match({'name': 'a' * 10000 + '!'})
+    assert budget.regex_steps > limits.MAX_REGEX_STEPS
     assert 'budget' in caplog.text.lower()
 
 
-def test_interpolated_output_is_bounded(caplog):
+def test_interpolated_output_is_bounded(caplog, monkeypatch):
+    monkeypatch.setattr(limits, "MAX_ALLOCATIONS", 262144)
+    monkeypatch.setattr(limits, "ALLOCATION_PER_BYTE", 0)
     tpl = BehaviorTemplate({'rules': [{
         'id': 'all', 'match': {}, 'behavior': {'kind': 'step.model', 'properties': {
             'expanded': '{{ value }}' * 200,
         }},
     }]})
-    assert tpl.match({'value': 'a' * 2000}) is None
+    with pytest.raises(limits.BudgetError):
+        tpl.match({'value': 'a' * 2000})
     assert 'budget' in caplog.text.lower()
 
 
-def test_regex_split_output_is_bounded(caplog):
-    assert mapping("split('()()()()()', raw['text'])").match({'text': 'a' * 60000}) is None
+def test_regex_split_output_is_bounded(caplog, monkeypatch):
+    monkeypatch.setattr(limits, "WORK_PER_BYTE", 0)
+    monkeypatch.setattr(limits, "MAX_ALLOCATIONS", 262144)
+    monkeypatch.setattr(limits, "ALLOCATION_PER_BYTE", 0)
+    with pytest.raises(limits.BudgetError):
+        mapping("split('()()()()()', raw['text'])").match({'text': 'a' * 60000})
     assert 'budget' in caplog.text.lower()
 
 
 @pytest.mark.parametrize('pattern', ['a{10001}', 'a{,10001}', '(a{101}){101}', 'a' * 4097])
 def test_oversized_regex_compilation_is_rejected_before_allocation(caplog, pattern):
-    # The regex engine expands bounded repeats while compiling, before its
-    # execution timeout starts. Exercise a small rejected pattern here.
-    assert mapping("search(raw['pattern'], 'a')").match({'pattern': pattern}) is None
+    # Reject large repeat bounds before compiling or matching the pattern.
+    with pytest.raises(limits.BudgetError):
+        mapping("search(raw['pattern'], 'a')").match({'pattern': pattern})
     assert 'budget' in caplog.text.lower()
 
 
 @pytest.mark.parametrize('function', ['list', 'dict', 'set', 'sorted', 'min', 'max', 'any', 'all'])
-def test_native_collection_calls_share_iteration_limits(function, caplog):
-    assert mapping(f'{function}(raw["items"])').match({'items': {str(i): i for i in range(1200)}}) is None
+def test_native_collection_calls_share_iteration_limits(function, caplog, monkeypatch):
+    monkeypatch.setattr(limits, "MAX_ITERATIONS", 1000)
+    monkeypatch.setattr(limits, "WORK_PER_BYTE", 0)
+    with pytest.raises(limits.BudgetError):
+        mapping(f'{function}(raw["items"])').match({'items': {str(i): i for i in range(1200)}})
     assert 'budget' in caplog.text.lower()
 
 
@@ -159,3 +183,13 @@ def test_regex_keeps_standard_library_ascii_flags():
 def test_format_two_invalid_rule_id_is_a_template_error():
     with pytest.raises(TemplateError):
         BehaviorTemplate({'format_version': 2, 'rules': [{'id': [], 'match': {}, 'behavior': {}}]})
+
+
+def test_literal_output_within_size_budget_needs_no_regex_work():
+    value = 'a' * 200000
+    tpl = BehaviorTemplate({'rules': [{
+        'id': 'literal', 'match': {}, 'behavior': {
+            'kind': 'step.model', 'properties': {'value': value},
+        },
+    }]})
+    assert tpl.match({})['properties']['value'] == value

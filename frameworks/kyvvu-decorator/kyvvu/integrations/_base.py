@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-# History: #584
 """Shared base class for framework integrations.
 
 :class:`FrameworkAdapter` provides the common machinery that every
@@ -30,6 +29,7 @@ from __future__ import annotations
 
 import logging
 import time
+from uuid import uuid4
 from importlib import resources
 from typing import Any, Callable, ClassVar, Dict, Mapping, Optional, Sequence
 
@@ -124,7 +124,7 @@ class FrameworkAdapter:
         self.root_run_ids: Dict[str, str] = {}
         self.runs_by_root: Dict[str, set[str]] = {}
         self.ended_tasks: set[str] = set()
-        # Tasks this adapter opened. It closes only these (#584): a task that
+        # Tasks this adapter opened. It closes only these: a task that
         # someone else opened is refused at start, and one that user code has
         # already ended is not ended a second time.
         self.owned_tasks: set[str] = set()
@@ -291,6 +291,27 @@ class FrameworkAdapter:
         """Compare a callback name with client declarations."""
         return name in declarations
 
+    def complete_approval(
+        self, intended: Behavior, approved: bool, *, task_id: str, call_run_id: str, call_id: Optional[str] = None,
+    ) -> None:
+        """Settle a native approval immediately before its identified host call.
+
+        Checkpoint resumption can open a new task. In that case the old intent
+        has already been abandoned, and the answer becomes a gate in the new
+        task. Otherwise settle the original intent, so it cannot hide the gate
+        from a history-window policy as a second, still-pending step.
+        """
+        properties = {"kind": "human", "approved_run_id": call_run_id, "approves": call_id or call_run_id,
+                      "call_id": intended.properties.get("call_id") or intended.action_id or str(uuid4())}
+        output = {"decision": "pass" if approved else "deny"}
+        if intended.task_id == task_id:
+            self.kv.finish_gate(intended.model_copy(update={"properties": properties}), approved)
+        else:
+            self.kv.add_step(
+                intended.kind, intended.step_name, task_id=task_id,
+                properties=properties, output=output,
+            )
+
     def on_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
         """Handle a blocked step after its recording, leaving its task open.
 
@@ -357,7 +378,7 @@ class FrameworkAdapter:
             # same thing the shipped templates' catch-all rules do. Never
             # dropped, because a dropped step is a step no policy ever saw.
             matched = {
-                "kind": ActionKind.step_unknown.value,
+                "kind": self.template.capture(context, agent_id=self.kv.agent_id or "", task_id="unmatched").kind.value,
                 "step_name": capture_step_name(context.get("name") or context.get("event") or "unknown"),
             }
 
@@ -367,14 +388,21 @@ class FrameworkAdapter:
         # never started here) rather than start a second record of it.
         self.kv.require_open_task(task_id)
 
-        kind = ActionKind(matched.get("kind", "step.unknown"))
+        kind = (
+            ActionKind(matched["kind"]) if "kind" in matched
+            else self.template.capture(context, agent_id=agent_id, task_id=task_id).kind
+        )
         raw_verb = matched.get("verb")
         verb: Optional[Verb] = Verb(raw_verb) if raw_verb else None
 
         # Everything below is captured from the framework: coerce to I-JSON
         # so an unrepresentable value never fails the host's callback.
-        properties = to_ijson_capture(self.build_properties(matched, context, step_run_id))
-        input_data = capture_dict(input_data)
+        matched = BehaviorTemplate.copy_payload({
+            **matched, "properties": self.build_properties(matched, context, step_run_id),
+        }, input_data)
+        properties = to_ijson_capture(matched.get("properties") or {})
+        properties.setdefault("call_id", str(context.get("call_id") or step_run_id))
+        input_data = capture_dict(matched.get("input"))
 
         if context.get("event") in ("on_tool_start", "tool_usage_started"):
             tool_name = str(context.get("name") or "tool")
@@ -422,7 +450,11 @@ class FrameworkAdapter:
         eval_ctx = self.kv.make_eval_context(agent_id, task_id)
         logger.debug("kyvvu: emit step run_id=%s kind=%s", step_run_id, kind.value)
         try:
-            eval_result = self.kv.runner.evaluate(behavior, eval_ctx)
+            self.kv.require_full_input(behavior)
+            eval_result = (self.kv.preview_step(behavior, eval_ctx)
+                           if context.get("event") in {"on_tool_start", "tool_usage_started"}
+                           else self.kv.evaluate_pending_gate(behavior, eval_ctx) if kind is ActionKind.step_gate
+                           else self.kv.runner.evaluate(behavior, eval_ctx))
         except KyvvuBlockedError as exc:
             # The engine has recorded the blocked step, with its evaluation:
             # recording it here too would be refused as a duplicate.
@@ -456,6 +488,31 @@ class FrameworkAdapter:
             update={"action_id": eval_result.action_id}
         )
         self.start_times[step_run_id] = time.monotonic()
+
+    def authorize_final_input(self, step_run_id: str, input_data: Dict[str, Any]) -> None:
+        """Authorize the final input as the same action after host validation."""
+        intended = self.pending_steps.get(step_run_id)
+        if intended is None:
+            return
+        captured = capture_dict(input_data)
+        properties = dict(intended.properties)
+        if intended.input != captured:
+            properties["original_input"] = intended.input
+        copied = BehaviorTemplate.copy_payload({"properties": properties}, input_data)
+        final = intended.model_copy(update={
+            "input": capture_dict(copied.get("input")),
+            "properties": to_ijson_capture(copied.get("properties") or {}),
+        })
+        try:
+            self.kv.require_full_input(final)
+            result = self.kv.runner.evaluate(final, self.kv.make_eval_context(final.agent_id, final.task_id))
+        except KyvvuBlockedError as exc:
+            # This call was only previewed, so its refusal settles the one action.
+            self.pending_steps.pop(step_run_id, None)
+            self.start_times.pop(step_run_id, None)
+            self.on_block(final.task_id, exc)
+            raise
+        self.pending_steps[step_run_id] = final.model_copy(update={"action_id": result.action_id})
 
     def _record_failed_evaluation(
         self, behavior: Behavior, task_id: str, step_run_id: str, exc: BaseException,
@@ -613,7 +670,7 @@ class FrameworkAdapter:
             self.kv.clear_active_tools()
 
     # ------------------------------------------------------------------
-    # Current tool (read by @kv.step, #585)
+    # Current tool (read by @kv.step, tool-call ownership)
     # ------------------------------------------------------------------
 
     def enter_tool(self, name: str, run_id: str) -> None:
@@ -790,7 +847,7 @@ def _check_boundary_coverage(
     (``kind`` plus the event keys), so a template passes here exactly when
     it would match at run time. There is no fall-back to the built-in: a
     template that cannot do its job is a configuration error at construction,
-    not a warning mid-run (#560).
+    not a warning mid-run.
 
     Args:
         template: The template to validate.

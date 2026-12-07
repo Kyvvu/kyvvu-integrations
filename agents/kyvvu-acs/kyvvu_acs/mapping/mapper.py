@@ -9,6 +9,7 @@ from typing import Any
 
 from kyvvu_engine import Behavior
 from kyvvu_templates import BehaviorTemplate
+from kyvvu_templates.limits import mapping_errors
 
 from kyvvu_acs.acs.decider import Hook
 
@@ -33,7 +34,8 @@ def merge_overlay_template(overlay: dict[str, Any]) -> BehaviorTemplate:
 
 def is_message_trigger(payload: dict[str, Any]) -> bool:
     """Ask the template whether this activation carries a user message."""
-    return bool(_TEMPLATE.prepare_context({"payload": payload})["message_trigger"])
+    with mapping_errors():
+        return bool(_TEMPLATE.prepare_context({"payload": payload})["message_trigger"])
 
 
 def to_behavior(
@@ -47,10 +49,24 @@ def to_behavior(
     parent_task_id: str | None = None,
 ) -> Behavior:
     """Pass every hook field and its unchanged payload to the active template."""
+    with mapping_errors():
+        active = _TEMPLATE.overlay(template) if template is not None else _TEMPLATE
+        return active.capture(
+            {**asdict(hook), "lifecycle": lifecycle, "parent_task_id": parent_task_id},
+            task_id=task_id, seq=seq,
+            agent_id=hook.agent_id if agent_id is None else agent_id,
+            timestamp=datetime.fromisoformat(hook.timestamp),
+        )
+
+
+def to_gate(
+    hook: Hook, template: BehaviorTemplate | None = None, *, task_id: str, seq: int,
+    agent_id: str, request_id: str, decision: str | None,
+) -> Behavior:
+    """Capture the host's approval answer without assigning it an action kind."""
     active = _TEMPLATE.overlay(template) if template is not None else _TEMPLATE
     return active.capture(
-        {**asdict(hook), "lifecycle": lifecycle, "parent_task_id": parent_task_id},
-        task_id=task_id, seq=seq,
-        agent_id=hook.agent_id if agent_id is None else agent_id,
-        timestamp=datetime.fromisoformat(hook.timestamp),
+        {"event": "native_gate", "request_id": request_id, "agent_id": hook.agent_id, "decision": decision},
+        agent_id=agent_id, task_id=task_id, seq=seq,
+        timestamp=datetime.fromisoformat(hook.timestamp), action_id=f"{request_id}.gate",
     )

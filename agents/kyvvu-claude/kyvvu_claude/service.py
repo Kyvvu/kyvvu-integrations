@@ -1,6 +1,6 @@
 """Removal of the retired per-user resident Claude service.
 
-Issues #1043/#1044 made one ``kyvvu-serve`` per Claude session -- started at
+The per-session design uses one ``kyvvu-serve`` per Claude session -- started at
 SessionStart, stopped at SessionEnd -- the owner of the engine runner, so the
 per-user launchd/systemd service an earlier release installed is retired and
 this package installs no service at all. What is left here is the upgrade
