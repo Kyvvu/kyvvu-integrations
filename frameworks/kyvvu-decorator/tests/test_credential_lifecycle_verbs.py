@@ -1,4 +1,4 @@
-"""The SDK recognizes credential reads, creation, rotation, and revocation."""
+"""The decorator integration recognizes credential reads, creation, rotation, and revocation."""
 
 from kyvvu_integration_tests.engine_source import engine_source
 from pathlib import Path

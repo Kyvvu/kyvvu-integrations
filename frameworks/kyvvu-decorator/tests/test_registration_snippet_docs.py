@@ -184,7 +184,7 @@ def test_decorator_custom_template_snippet_can_start_a_task(
 
 def _published_pages() -> List[Path]:
     pages = sorted(_REPO_ROOT.glob("frameworks/*/docs/*.md"))
-    pages += sorted(_REPO_ROOT.glob("agents/*/docs/*.md"))
+    pages += sorted(_REPO_ROOT.glob("harnesses/*/docs/*.md"))
     pages += sorted(_REPO_ROOT.glob("*/*/README.md"))
     return pages
 
@@ -265,7 +265,7 @@ def test_the_framework_platform_snippets_name_an_owner(page: str) -> None:
 
     Without it every first run warned "Agent must have a designated owner" and
     opened an incident, which those pages never mentioned. Neither snippet
-    can run in the SDK's environment (they need LangChain or CrewAI), so the
+    can run in the decorator integration's environment (they need LangChain or CrewAI), so the
     call is read; ``kyvvu-crewai/tests`` also runs the CrewAI one.
     """
     calls = [call for where, call in _register_calls() if where.startswith(page + ":")]

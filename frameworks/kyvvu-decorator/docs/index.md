@@ -234,7 +234,7 @@ The caller decides what comes next:
 - **Do nothing**: a task nobody closes is evicted by the stale-task sweeper after `KV_TASK_MAX_AGE_SECONDS`.
 
 The decorator retains a hard policy denial even if application code or a
-host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+framework fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
 `kv.end_task()` instead records `task.error` and raises the retained denial.
 A gate-only refusal may still be resolved by approval and a retry.
 
@@ -350,7 +350,7 @@ Input above the engine's payload limit is denied before the action runs.
 A block raises KyvvuBlockedError before the body runs. Warnings are logged and execution continues. A gate is an explicitly decorated function; it is not an automatic approval prompt.
 
 The decorator retains a hard policy denial even if application code or a
-host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+framework fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
 `kv.end_task()` instead records `task.error` and raises the retained denial.
 A gate-only refusal may still be resolved by approval and a retry.
 

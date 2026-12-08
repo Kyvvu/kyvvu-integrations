@@ -1,6 +1,6 @@
 # Zoo — Test Agents
 
-**These are testing agents for validating the decorator integration with popular frameworks.** For offline examples, see the integration packages under `frameworks/` and `agents/`.
+**These are testing agents for validating the decorator integration with popular frameworks.** For offline examples, see the integration packages under `frameworks/` and `harnesses/`.
 
 Each agent is a standalone script adapted from the framework's official documentation, with Kyvvu instrumentation added. The goal is to verify that Kyvvu's behavioral tracing and policy enforcement works correctly across frameworks.
 

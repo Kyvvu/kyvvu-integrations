@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""SDK steps and bundled templates use kind as the behavior category."""
+"""decorator integration steps and bundled templates use kind as the behavior category."""
 
 from __future__ import annotations
 

@@ -1,4 +1,0 @@
-# TODO: map the host event catalogue to AAG actions; no mapping in Python.
-name: __name__
-context_keys: [event, name]
-rules: []

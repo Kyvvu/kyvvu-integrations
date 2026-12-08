@@ -508,7 +508,7 @@ When a policy blocks a step during a LangChain callback:
 
 3. The integration filters LangChain's duplicate callback warning for `KyvvuBlockedError`. Unexpected callback exceptions still log normally; policy evidence remains in the engine trace.
 
-4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If host code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
+4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If framework code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
 
 5. The agent code can catch `KyvvuBlockedError` at the top level.
 
@@ -527,7 +527,7 @@ except KyvvuBlockedError as exc:
 ### Human approval
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The host interrupts first.
+inside an agent node before its protected operation. The framework interrupts first.
 Import `approval_answer` from `kyvvu_langchain` (also exported by
 `kyvvu_langgraph`), then resume with
 `Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
@@ -587,7 +587,7 @@ checkpointed node or LangGraph task to avoid replaying that pair.
 
 ### Recovery after a hard block
 
-If a host recovery path such as `with_fallbacks` catches a hard block, the
+If a framework recovery path such as `with_fallbacks` catches a hard block, the
 handler retains it. When the root run completes, the handler records `task.error`
 and raises the original `KyvvuBlockedError` from the root completion callback,
 so a normal `invoke()` raises even if an inner fallback produced a result.

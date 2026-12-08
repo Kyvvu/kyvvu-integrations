@@ -220,11 +220,11 @@ Traverses `context["kwargs"]["url"]` using dot-path notation.
 
 ### Leaving a key out: `omit_empty`
 
-`{{ path | omit_empty }}` resolves like a plain lookup, but when it is the **whole value** of a key and the lookup yields nothing (missing, `None` or `""`), the key is left out of the result instead of being emitted as `""`. Use it where "absent" and "empty" mean different things. The case that matters is `target.host`: a rule such as `domain_allowlist` blocks a step whose host is empty or absent, but only if the step is one the policy applies to, and an empty string would hide from you that the step never said where it was going. `omit_empty` keeps the honest version, no host at all. It applies only when the expression is the entire value; mixed into a longer string it renders as an ordinary lookup.
+`{{ path | omit_empty }}` resolves like a plain lookup, but when it is the **whole value** of a key and the lookup yields nothing (missing, `None` or `""`), the key is left out of the result instead of being emitted as `""`. Use it where "absent" and "empty" mean different things. The case that matters is `target.host`: a rule such as `domain_allowlist` blocks a step whose framework is empty or absent, but only if the step is one the policy applies to, and an empty string would hide from you that the step never said where it was going. `omit_empty` keeps the honest version, no framework at all. It applies only when the expression is the entire value; mixed into a longer string it renders as an ordinary lookup.
 
 ### Mapping to Kyvvu's property schema
 
-Properties are grouped by purpose. The standard groups (from the [Behaviours reference](https://docs.kyvvu.com/concepts/behaviours)) are:
+Properties are grouped by purpose. The standard groups (from the [Behaviors reference](https://docs.kyvvu.com/concepts/behaviors)) are:
 
 | Group | Used with | Example keys |
 |-------|-----------|--------------|
@@ -405,6 +405,6 @@ assert r["kind"] == "step.unknown"
 ## Next steps
 
 - [Templates overview](../templates.md) -- deep-merge semantics and built-in template details
-- [Atomic Behaviours](https://docs.kyvvu.com/concepts/behaviours) -- the 12 behavior types and property groups
+- [Atomic Behaviors](https://docs.kyvvu.com/concepts/behaviors) -- the 12 behavior types and property groups
 - [Writing a New Integration](../custom.md) -- the `FrameworkAdapter` base class for hooking into frameworks
 - [Pattern templates](./) -- reference snippets for common agent architectures (RAG, ReAct, human-in-the-loop, multi-agent)

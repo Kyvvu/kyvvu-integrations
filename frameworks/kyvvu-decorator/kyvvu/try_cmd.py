@@ -93,7 +93,7 @@ _DEMO_STEPS: Tuple[Dict[str, Any], ...] = tuple(_load_template("decorator")._dat
 # ``declared_tools`` — and it fails closed: leave it unset and step one blocks
 # on "Tool calls must be in the declared allowlist", and step four's block gets
 # attributed to the allowlist instead of to OWASP ASI05, which destroys the
-# demonstration. The SDK fills this in from ``declared_tools`` at registration;
+# demonstration. The decorator integration fills this in from ``declared_tools`` at registration;
 # a direct caller has to supply it.
 _DEMO_ALLOWED_TOOLS: Tuple[str, ...] = (
     "fetch_user_data",
@@ -271,7 +271,7 @@ def _render_table(decisions: Sequence[_Decision]) -> None:
     table.add_column("VIOLATED POLICY")
 
     for index, decision in enumerate(decisions, start=1):
-        behaviour = decision.kind + (f" {decision.verb}" if decision.verb else "")
+        behavior = decision.kind + (f" {decision.verb}" if decision.verb else "")
         violated = (
             "; ".join(
                 f"{name} ({severity}, {severity_effect(severity).value})"
@@ -282,7 +282,7 @@ def _render_table(decisions: Sequence[_Decision]) -> None:
             str(index),
             Text(decision.action.upper(), style=_DECISION_STYLES.get(decision.action, "")),
             f"{decision.risk_score:.2f}",
-            Text(f"{behaviour} {decision.step_name}"),
+            Text(f"{behavior} {decision.step_name}"),
             Text(violated),
         )
     console.print(table)

@@ -1,4 +1,4 @@
-"""SDK batches carry aware emission times without a conformance exception."""
+"""decorator integration batches carry aware emission times without a conformance exception."""
 
 from kyvvu_integration_tests.engine_source import engine_source
 from datetime import datetime

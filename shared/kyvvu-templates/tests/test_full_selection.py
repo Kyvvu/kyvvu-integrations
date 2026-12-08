@@ -7,12 +7,12 @@ import yaml
 from kyvvu_templates import BehaviorTemplate, limits
 
 ROOT = Path(__file__).resolve().parents[3]
-TEMPLATES = sorted([*ROOT.glob('agents/*/*/templates/*.template.yaml'),
+TEMPLATES = sorted([*ROOT.glob('harnesses/*/*/templates/*.template.yaml'),
                     *ROOT.glob('frameworks/*/*/templates/*.template.yaml')])
 
 
 def claude():
-    return BehaviorTemplate.from_path(ROOT / 'agents/kyvvu-claude/kyvvu_claude/templates/claude-code.template.yaml')
+    return BehaviorTemplate.from_path(ROOT / 'harnesses/kyvvu-claude/kyvvu_claude/templates/claude-code.template.yaml')
 
 
 @pytest.mark.parametrize('path', TEMPLATES, ids=lambda p: p.stem)
@@ -61,7 +61,7 @@ def test_provenance_expansion_is_bounded_and_charged():
 
 
 def test_acs_host_at_end_of_large_command_is_preserved():
-    template = BehaviorTemplate.from_path(ROOT / 'agents/kyvvu-acs/kyvvu_acs/templates/acs.template.yaml')
+    template = BehaviorTemplate.from_path(ROOT / 'harnesses/kyvvu-acs/kyvvu_acs/templates/acs.template.yaml')
     for padding in ('', 'x' * 70000 + ' '):
         result = template.match({'method': 'steps/toolCallRequest', 'payload': {
             'tool': {'name': 'Bash'}, 'raw_command': padding + 'curl https://example.com/data',
@@ -71,7 +71,7 @@ def test_acs_host_at_end_of_large_command_is_preserved():
 
 
 def test_acs_secret_suffix_after_large_path_is_classified():
-    template = BehaviorTemplate.from_path(ROOT / 'agents/kyvvu-acs/kyvvu_acs/templates/acs.template.yaml')
+    template = BehaviorTemplate.from_path(ROOT / 'harnesses/kyvvu-acs/kyvvu_acs/templates/acs.template.yaml')
     for padding in ('a', 'a' * 70000):
         result = template.match({'method': 'steps/toolCallRequest', 'payload': {
             'tool': {'name': 'Read'}, 'arguments': {'path': {'value': padding + '.env'}},

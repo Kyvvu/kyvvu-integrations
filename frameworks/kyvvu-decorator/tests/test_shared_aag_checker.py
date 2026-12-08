@@ -1,4 +1,4 @@
-"""The SDK and its conformance job use one documented AAG checker."""
+"""The decorator integration and its conformance job use one documented AAG checker."""
 
 from __future__ import annotations
 

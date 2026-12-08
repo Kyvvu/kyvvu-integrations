@@ -1,5 +1,0 @@
-version: 1
-sources:
-  - url: https://example.com/replace-with-host-event-documentation
-    version: __version_range__
-events: []  # Fill from the documented host surface, including unsupported events.

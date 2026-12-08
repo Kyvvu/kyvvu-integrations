@@ -22,7 +22,7 @@ _PATTERNS = (
 
 
 def test_reference_patterns_are_kept_in_docs_outside_the_sdk_package() -> None:
-    """All four reference patterns move together and leave no SDK copies."""
+    """All four reference patterns move together and leave no decorator integration copies."""
     assert {path.name for path in _DOCS.glob("*.pattern.yaml")} == set(_PATTERNS)
     assert (_DOCS / "README.md").is_file()
     assert list(_SDK_PATTERNS.glob("*.pattern.yaml")) == []

@@ -2,7 +2,7 @@
 
 The engine records a blocked ``step.*`` itself inside ``evaluate()``, with its
 evaluation under ``meta["kyvvu.eval"]``, before it raises
-``KyvvuBlockedError`` (D1). The SDK, the adapters and ``kyvvu try`` must not
+``KyvvuBlockedError`` (D1). The decorator integration, the adapters and ``kyvvu try`` must not
 record it again: a second record of the action_id is refused. The caller still
 gets ``KyvvuBlockedError`` exactly as before, and the task stays open.
 """

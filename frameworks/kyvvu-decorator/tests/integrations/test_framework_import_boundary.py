@@ -1,4 +1,4 @@
-"""Framework integrations use public SDK names and engine capture helpers."""
+"""Framework integrations use public decorator integration names and engine capture helpers."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def _private_core_uses(
 
 
 def test_framework_code_uses_public_sdk_and_engine_capture_contracts() -> None:
-    """A framework package cannot reach SDK internals or engine submodules."""
+    """A framework package cannot reach decorator integration internals or engine submodules."""
     public_names = frozenset(kyvvu.__all__)
     assert _ENGINE_CAPTURE_NAMES <= frozenset(kyvvu_engine.__all__)
     assert _private_core_uses("from kyvvu.exceptions import KyvvuConfigError", public_names)

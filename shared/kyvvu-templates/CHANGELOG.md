@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.0] - Unreleased
+
+- Standardize public terminology on behavior and decorator integration; CLI plugin kinds are `framework` and `harness` (replacing `library` and `host`). This is a clean 2.0 break without aliases.
+
+
 ## [1.3.0] - Unreleased
 
 - **Changed:** format 2 overlays supplied as loaded templates also require an explicit boundary key to match task boundaries. Guarded rules now warn when loaded, naming the rule and required key. Boundary keys must always be declared in `context_keys`.
@@ -22,7 +27,7 @@
 
 ## [1.0.0] - 2026-10-31
 
-- First standalone release of behaviour templates: `BehaviorTemplate`,
+- First standalone release of behavior templates: `BehaviorTemplate`,
   `load_template`, `deep_merge`, `discover_templates` and `TemplateError`,
   moved out of `kyvvu-engine`, which no longer exports them. Requires
   `kyvvu-engine>=1.0.0,<2.0.0`; licensed Apache-2.0.

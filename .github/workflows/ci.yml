@@ -18,6 +18,8 @@ jobs:
         run: python3 scripts/stage-public-tree.py "$RUNNER_TEMP/public-tree"
       - name: Public content
         run: python3 scripts/scan-public-content.py "$RUNNER_TEMP/public-tree"
+      - name: Public integration names
+        run: python3 scripts/check-naming.py
       - name: Gitleaks
         run: docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro" zricethezav/gitleaks:v8.18.4 detect --no-git --source /repo --redact --exit-code 1
       - uses: astral-sh/setup-uv@v10.3.3

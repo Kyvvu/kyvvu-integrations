@@ -73,7 +73,7 @@ def render(results: list[Result], checked: date) -> str:
 
 
 def render_conformance(results: list[Result]) -> str:
-    lines = ["# Host conformance results", "",
+    lines = ["# Framework and harness conformance results", "",
              "Generated from the pinned engine policy cases. Do not edit by hand.", "",
              "Passed prefixes are execution evidence; actions listed as unreachable after block are not.",
              "Not-applicable cases include their reason.", ""]
@@ -98,7 +98,7 @@ def compare(previous: str, results: list[Result]) -> list[tuple[str, str]]:
 
 
 def check_folder(package: Path, kind: str) -> None:
-    expected = {"framework": "frameworks", "agent": "agents"}
+    expected = {"framework": "frameworks", "harness": "harnesses"}
     if kind not in expected or package.parent.name != expected[kind]:
         raise ValueError(f"step 1: {package}: kind {kind!r} belongs in {expected.get(kind, 'a declared kind folder')}/")
 
@@ -116,7 +116,7 @@ def discover(root: Path) -> list[Path]:
         if "integration.yaml" not in files:
             continue
         if len(current.relative_to(root).parts) != 2:
-            raise ValueError(f"step 1: {current}: integration packages belong in frameworks/ or agents/")
+            raise ValueError(f"step 1: {current}: integration packages belong in frameworks/ or harnesses/")
         packages.append(current)
     return sorted(packages)
 

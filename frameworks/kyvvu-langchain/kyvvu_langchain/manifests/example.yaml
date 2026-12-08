@@ -230,7 +230,7 @@ policies:
 
     hit it; production deployments typically tighten per-agent based
 
-    on observed normal behaviour.
+    on observed normal behavior.
 
 
     Applies to: ALL agents.

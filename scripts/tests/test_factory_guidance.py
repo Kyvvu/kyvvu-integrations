@@ -34,7 +34,7 @@ def test_factory_document_paths_exist(document):
     assert not missing, f"{document}: missing repository paths: {missing}"
 
 
-@pytest.mark.parametrize("kind", ["framework", "agent"])
+@pytest.mark.parametrize("kind", ["framework", "harness"])
 def test_copied_skeleton_resolves_editable_templates(tmp_path, kind):
     package = _example_package(tmp_path, kind)
     # Mirror the workspace sibling layout, including the editable template source.

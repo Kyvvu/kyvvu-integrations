@@ -76,7 +76,7 @@ class FrameworkAdapter:
             :attr:`template_name` in :attr:`template_package`, or the file named by
             ``KV_TEMPLATE_LOCATION`` if that is set). ``None`` is refused with
             :class:`~kyvvu.exceptions.KyvvuConfigError`: a callback integration
-            cannot build behaviours without a template. The one template
+            cannot build behaviors without a template. The one template
             governs both this adapter's steps **and** the task boundaries it
             opens. It is validated at construction against
             :attr:`boundary_contexts`.
@@ -336,7 +336,7 @@ class FrameworkAdapter:
 
         The pending Behavior is keyed by *step_run_id* and completed
         later by :meth:`record_step`. Framework-specific property injection
-        is delegated to :meth:`build_properties`; circuit-breaker behaviour
+        is delegated to :meth:`build_properties`; circuit-breaker behavior
         on block is delegated to :meth:`on_block`. This single implementation
         is shared by every adapter — subclasses override only the hooks.
 
@@ -818,7 +818,7 @@ def _resolve_adapter_template(
 
     Raises:
         KyvvuConfigError: If *explicit* is ``None`` (a callback integration
-            cannot build behaviours without a template), or
+            cannot build behaviors without a template), or
             ``KV_TEMPLATE_LOCATION`` points at a missing file.
     """
     if explicit is None:

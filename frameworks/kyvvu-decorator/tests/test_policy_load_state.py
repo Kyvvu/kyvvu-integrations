@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""SDK surface for policy load state and non-enforcement.
+"""decorator integration surface for policy load state and non-enforcement.
 
-An SDK user running ``python agent.py`` has no logging handler configured and
+An decorator integration user running ``python agent.py`` has no logging handler configured and
 would never see a ``logger.warning``. These tests pin the two ways they can
 find out that their agent is enforcing nothing: reading
 :meth:`Kyvvu.policy_status` deliberately, and being told on stderr whether they

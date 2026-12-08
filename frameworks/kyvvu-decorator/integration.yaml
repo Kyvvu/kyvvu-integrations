@@ -3,7 +3,7 @@ kind: framework
 supported_versions:
   python: '>=3.11'
 certified: false
-framework: Python decorators
+framework: Decorator
 recognition:
   dependencies:
   - kyvvu

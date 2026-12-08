@@ -16,9 +16,9 @@ coverage; `events/` holds the test evidence. `skill/` reserves the coding-agent 
 
 
 Enforce policies before your Python agent acts, and record the decisions in its
-audit trail. Kyvvu maps agent events to behaviours, evaluates them against the
+audit trail. Kyvvu maps agent events to behaviors, evaluates them against the
 task's history, and allows, warns, or blocks each step.
-Each behaviour's `kind` identifies its action, such as a model call, resource
+Each behavior's `kind` identifies its action, such as a model call, resource
 access, or decision gate.
 
 ## Quickstart
@@ -68,7 +68,7 @@ its task trace. The [configuration reference](https://docs.kyvvu.com/deployment/
 and [task guide](https://docs.kyvvu.com/concepts/tasks) describe settings,
 explicit task selection, and lifecycle rules. For programmatic recording, see
 [add_step](https://docs.kyvvu.com/reference/add-step); for matching and extending
-events, see [behaviour templates](https://docs.kyvvu.com/concepts/templates).
+events, see [behavior templates](https://docs.kyvvu.com/concepts/templates).
 
 ## Documentation and support
 

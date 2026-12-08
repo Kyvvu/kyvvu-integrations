@@ -12,7 +12,7 @@ def project_name(path: Path) -> str:
 def integration_names(root: Path) -> set[str]:
     return {
         project_name(manifest.parent / "pyproject.toml")
-        for folder in ("frameworks", "agents")
+        for folder in ("frameworks", "harnesses")
         for manifest in (root / folder).glob("*/integration.yaml")
     }
 

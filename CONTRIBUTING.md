@@ -65,12 +65,12 @@ calling tool's `UV` path so nested commands keep using uv 0.12.5.
 ## Integration kinds and status
 
 A framework integration lives in `frameworks/` and imports the engine into the
-application process. An agent integration lives in `agents/`; its stateless hook
+application process. A harness integration lives in `harnesses/`; its stateless hook
 forwards events to a separate `kyvvu-serve` process. Declare exactly one kind in
 `integration.yaml`. CI rejects a package in the other kind's folder.
 
 Copy the [framework skeleton](utilities/skeletons/framework/) or
-[agent skeleton](utilities/skeletons/agent/) and follow the
+[harness skeleton](utilities/skeletons/harness/) and follow the
 [factory guide](utilities/README.md). Keep the generated files, replace tokens,
 and write the README. A skeleton can be contributed before its verification
 path is implemented. Its missing verification steps are listed by CI.
@@ -80,8 +80,8 @@ The [shared suite](utilities/integration-tests/) computes three statuses:
 | Status | Requirements |
 | --- | --- |
 | contributed | Declared kind, correct folder and skeleton layout; normal package checks, dependency boundaries, lock, secret scan and CLA pass. |
-| verified | All common and kind-specific steps pass against the checked engine. For agents, the installed hook command runs as a subprocess against a real sidecar or Guardian, with observed tool effects, combined with the cited host contract that it honours the hook answer. Empty, skipped or missing tests do not count. |
-| certified | Verified, plus `certified: true` approved by a Kyvvu code owner. For agents, a current-commit live run with the real agent must demonstrate enforcement. Kyvvu maintains contact with the maintainers, gives advance engine-change notice and provides the logo and a free platform account. |
+| verified | All common and kind-specific steps pass against the checked engine. For harness integrations, the installed hook command runs as a subprocess against a real sidecar or Guardian, with observed tool effects, combined with the cited upstream contract that it honours the hook answer. Empty, skipped or missing tests do not count. |
+| certified | Verified, plus `certified: true` approved by a Kyvvu code owner. For harness integrations, a current-commit live run with the real agent must demonstrate enforcement. Kyvvu maintains contact with the maintainers, gives advance engine-change notice and provides the logo and a free platform account. |
 
 Never edit statuses by hand. Run:
 
@@ -99,12 +99,12 @@ with `issues: write`; no separate issue token is needed.
 
 Each integration supplies `tests/test_factory_contract.py` for the shared
 capture contract and `tests/verification.yaml` selecting native acceptance tests
-for the remaining steps. Conformance additionally requires a host replay driver
+for the remaining steps. Conformance additionally requires a upstream replay driver
 returning observed engine decisions, execution and exporter evidence for every
 policy case from the pinned engine source. See the suite README for the driver
-contract. An engine-only replay cannot verify an integration. Agent verification
+contract. An engine-only replay cannot verify an integration. Harness verification
 proves the installed hook contract using subprocesses and real transport; it
-does not imply a live agent was exercised. The cited host decision contracts
+does not imply a live agent was exercised. The cited upstream decision contracts
 and precise evidence limits appear in [CONFORMANCE.md](CONFORMANCE.md).
 
 Certification changes require approval of the current PR head by an owner from

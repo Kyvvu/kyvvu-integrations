@@ -11,6 +11,8 @@ version-check:
 	uv run --no-sync python scripts/check-versions.py
 check: sync lock-check version-check
 	uv run --no-sync ruff check .
+	python3 scripts/check-naming.py
+	python3 scripts/scan-public-content.py .
 	python3 scripts/check-packages.py
 	uv sync --all-packages --all-extras --group lint --locked
 	uv run --no-sync pytest scripts/tests/ -q

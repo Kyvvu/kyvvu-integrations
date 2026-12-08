@@ -1,7 +1,7 @@
-"""kyvvu_templates is the public home of the behaviour-template system.
+"""kyvvu_templates is the public home of the behavior-template system.
 
 Its interface is exactly ``kyvvu_templates.__all__``: load a template and match
-an event to behaviour fields, merge overrides onto them, derive an MCP tool's
+an event to behavior fields, merge overrides onto them, derive an MCP tool's
 verb from its name, find the templates
 installed distributions declare, and the error a malformed template raises.
 The kinds, verbs and configuration error it checks against are the engine's.

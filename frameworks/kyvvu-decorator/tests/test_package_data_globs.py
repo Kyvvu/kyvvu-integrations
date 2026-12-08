@@ -166,7 +166,7 @@ def test_integration_examples_are_declared() -> None:
     assert root is not None
     for project, module in (
         ("frameworks/kyvvu-decorator", "kyvvu"),
-        ("agents/kyvvu-claude", "kyvvu_claude"),
-        ("agents/kyvvu-acs", "kyvvu_acs"),
+        ("harnesses/kyvvu-claude", "kyvvu_claude"),
+        ("harnesses/kyvvu-acs", "kyvvu_acs"),
     ):
         assert "manifests/*.yaml" in _declared_globs(root / project / "pyproject.toml")[module]

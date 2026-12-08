@@ -1,6 +1,6 @@
 """Tests for blocked first step audit trail flush.
 
-When task.start is blocked by a policy, the SDK must:
+When task.start is blocked by a policy, the decorator integration must:
 1. Record the blocked task.start behavior
 2. Record a task.error behavior
 3. Flush the batch via runner.end_task()

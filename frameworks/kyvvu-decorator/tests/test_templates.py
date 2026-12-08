@@ -1,10 +1,10 @@
-"""Tests for the kyvvu SDK template system.
+"""Tests for the kyvvu decorator integration template system.
 
 Covers:
 - condition_evaluator: exact match, name_pattern, dot-path
 - helpers: interpolate / interpolate_dict with simple and default expressions
 - BehaviorTemplate.match: first-match-wins, no-match returns None
-- BehaviorTemplate: load (SDK), load_template
+- BehaviorTemplate: load (decorator integration), load_template
 - langchain template: event → behavior mapping
 - decorator template: kind/verb → behavior mapping
 """
@@ -223,7 +223,7 @@ class TestTemplateMatching:
 
 
 # ===========================================================================
-# BehaviorTemplate — load (SDK) / load_template
+# BehaviorTemplate — load (decorator integration) / load_template
 # ===========================================================================
 
 

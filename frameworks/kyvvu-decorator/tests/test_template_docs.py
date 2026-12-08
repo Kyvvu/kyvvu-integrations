@@ -62,7 +62,7 @@ def test_the_fallback_rule_catches_everything_else(tmp_path: Path) -> None:
 _TEMPLATES = sorted(
     [*(_ROOT / "frameworks/kyvvu-decorator/kyvvu/templates").glob("*.template.yaml"),
      *(_ROOT / "frameworks/kyvvu-decorator/docs/templates").glob("*.pattern.yaml"),
-     _ROOT / "agents/kyvvu-claude/kyvvu_claude/templates/claude-code.template.yaml"]
+     _ROOT / "harnesses/kyvvu-claude/kyvvu_claude/templates/claude-code.template.yaml"]
 )
 
 

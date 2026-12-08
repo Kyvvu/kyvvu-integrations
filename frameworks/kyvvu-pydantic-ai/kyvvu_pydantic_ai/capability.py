@@ -10,7 +10,7 @@ from uuid import uuid4
 from kyvvu_templates.limits import require_policy_payload
 
 from kyvvu_engine import (
-    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, agent_decision,
+    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, harness_decision,
 )
 from pydantic_ai import RunContext, ToolDefinition
 from pydantic_ai.capabilities import (
@@ -103,7 +103,7 @@ class KyvvuCapability(AbstractCapability[Any]):
             require_policy_payload(action.input, action.properties)
             self.runner.evaluate(action, EvalContext(agent_id=action.agent_id, task_id=action.task_id))
         except KyvvuBlockedError as error:
-            if can_defer and agent_decision(
+            if can_defer and harness_decision(
                 error.result.action, error.result.policies, can_show_warning=True,
             ) == 'ask':
                 raise ApprovalRequired() from error

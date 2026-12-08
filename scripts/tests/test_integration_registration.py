@@ -7,18 +7,18 @@ import pytest
 from importlib.metadata import distribution
 
 PACKAGES = [
-    ('kyvvu', 'kyvvu', 'try', 'library', 'pip install -U kyvvu', ('kyvvu',)),
-    ('kyvvu-langchain', 'kyvvu_langchain', 'langchain', 'library',
+    ('kyvvu', 'kyvvu', 'try', 'framework', 'pip install -U kyvvu', ('kyvvu',)),
+    ('kyvvu-langchain', 'kyvvu_langchain', 'langchain', 'framework',
      'pip install -U kyvvu-langchain', ('kyvvu_langchain', 'langchain', 'langchain_core')),
-    ('kyvvu-langgraph', 'kyvvu_langgraph', 'langgraph', 'library',
+    ('kyvvu-langgraph', 'kyvvu_langgraph', 'langgraph', 'framework',
      'pip install -U kyvvu-langgraph', ('kyvvu_langgraph', 'langgraph')),
-    ('kyvvu-crewai', 'kyvvu_crewai', 'crewai', 'library',
+    ('kyvvu-crewai', 'kyvvu_crewai', 'crewai', 'framework',
      'pip install -U kyvvu-crewai', ('kyvvu_crewai', 'crewai')),
-    ('kyvvu-pydantic-ai', 'kyvvu_pydantic_ai', 'pydantic-ai', 'library',
+    ('kyvvu-pydantic-ai', 'kyvvu_pydantic_ai', 'pydantic-ai', 'framework',
      'pip install -U kyvvu-pydantic-ai', ('kyvvu_pydantic_ai', 'pydantic_ai')),
-    ('kyvvu-claude', 'kyvvu_claude', 'claude', 'host',
+    ('kyvvu-claude', 'kyvvu_claude', 'claude', 'harness',
      'uv tool upgrade kyvvu-claude', ('kyvvu_claude',)),
-    ('kyvvu-acs', 'kyvvu_acs', 'acs', 'host', 'uv tool upgrade kyvvu-acs', ('kyvvu_acs',)),
+    ('kyvvu-acs', 'kyvvu_acs', 'acs', 'harness', 'uv tool upgrade kyvvu-acs', ('kyvvu_acs',)),
 ]
 
 
@@ -32,7 +32,7 @@ def test_installed_cli_provider_contract(dist, module, entry, kind, command, pre
     hint = provider.install_hint
     assert isinstance(hint, str) and hint.strip() and '\n' not in hint
     assert dist in hint
-    if kind == 'host' or entry == 'try':
+    if kind == 'harness' or entry == 'try':
         import typer
         assert isinstance(provider.app, typer.Typer)
 

@@ -1,4 +1,4 @@
-"""SDK action batches conform to the pinned Agent Action Grammar contract."""
+"""decorator integration action batches conform to the pinned Agent Action Grammar contract."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ class Batch:
 
 @dataclass
 class BatchSink:
-    """Collect the exact payload the SDK would hand to a trace exporter."""
+    """Collect the exact payload the decorator integration would hand to a trace exporter."""
 
     runs_inline: bool = True
     batches: list[Batch] = field(default_factory=list)

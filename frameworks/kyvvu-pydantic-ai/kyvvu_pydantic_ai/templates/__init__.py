@@ -1,4 +1,4 @@
-"""Bundled behaviour template."""
+"""Bundled behavior template."""
 from importlib.resources import files
 
 template = files(__package__) / "pydantic-ai.template.yaml"

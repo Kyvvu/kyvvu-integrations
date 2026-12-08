@@ -1,4 +1,4 @@
-"""The SDK evaluates registration using the platform's accepted agent profile."""
+"""The decorator integration evaluates registration using the platform's accepted agent profile."""
 
 from __future__ import annotations
 

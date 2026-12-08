@@ -89,11 +89,11 @@ body. Approval provenance (`DeferredToolResults` supplied by the caller) is the
 application's responsibility; authenticate the human and bind the answer to
 the intended pending call. For per-call approval, use `step_requires_gate` with
 `target_kinds: [step.exec]`, `gate_kind: human`, and `bind: action`.
-The gate records `properties.approves` equal to the host `tool_call_id`; the
+The gate records `properties.approves` equal to the framework `tool_call_id`; the
 action records it as `properties.call_id`. The engine checks their equality
 under `bind: action`, so parallel calls cannot borrow another call's approval.
 Run/model gates cannot defer and stay blocked. Final dispatch guards authorize
-ordinary hook replacements; hard denials survive host error recovery. Custom
+ordinary hook replacements; hard denials survive framework error recovery. Custom
 toolset/provider implementations and later innermost wrappers remain trusted
 application code. Output functions and validators are not governed tools.
 

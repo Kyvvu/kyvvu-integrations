@@ -1,6 +1,6 @@
 """Tests that no KYVVU_ prefixed env vars remain in the codebase.
 
-The SDK standardises on KV_ prefix. Any KYVVU_ reference is stale.
+The decorator integration standardises on KV_ prefix. Any KYVVU_ reference is stale.
 """
 import pathlib
 

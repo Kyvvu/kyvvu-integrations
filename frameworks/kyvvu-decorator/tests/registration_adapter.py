@@ -1,4 +1,4 @@
-"""Stub the platform answer while exercising the SDK registration adapter."""
+"""Stub the platform answer while exercising the decorator integration registration adapter."""
 
 from __future__ import annotations
 
