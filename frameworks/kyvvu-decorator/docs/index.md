@@ -13,8 +13,6 @@ Decorates Python functions with explicit action annotations. The function body r
 
 `kyvvu` is the decorator integration: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same decorator integration, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
 
-`kyvvu` is the decorator integration: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same decorator integration, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
-
 ## Install
 
 ```bash

@@ -8,14 +8,14 @@ name = "kyvvu"
 dynamic = ["version"]
 description = "Kyvvu decorator integration: instrument an agent and evaluate its actions with the Kyvvu engine"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [
     {name = "Kyvvu B.V.", email = "info@kyvvu.com"},
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "License :: OSI Approved :: Apache Software License",
     "Intended Audience :: Developers",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",

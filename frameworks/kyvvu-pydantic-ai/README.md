@@ -1,7 +1,7 @@
 # kyvvu-pydantic-ai
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **contributed** ([suite results](../../STATUS.md)).
+Status: **contributed** ([suite results](https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`

@@ -117,7 +117,7 @@ def test_installed_breaking_engine_prerelease_downgrades_and_creates_issue(tmp_p
                     '--previous', str(baseline), '--regressions', str(regressions)],
                    env=environment, check=True, capture_output=True, text=True)
     table = (root / 'STATUS-PRERELEASE.md').read_text()
-    assert '| decorator | framework | contributed | 2.1.0rc1 |' in table
+    assert '| Decorator (`decorator`) | framework | contributed | 2.1.0rc1 |' in table
     changes = json.loads(regressions.read_text())
     assert len(changes) == 1 and 'step 4:' in changes[0][1]
     module = load_script()

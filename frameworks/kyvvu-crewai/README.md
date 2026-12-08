@@ -1,7 +1,7 @@
 # kyvvu-crewai
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **verified** ([suite results](../../STATUS.md)).
+Status: **verified** ([suite results](https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`

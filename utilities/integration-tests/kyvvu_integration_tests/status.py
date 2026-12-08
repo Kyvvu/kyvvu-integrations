@@ -26,6 +26,12 @@ class Result:
     steps: dict[int, list[str]]
     conformance: dict[str, str] = field(default_factory=dict)
 
+    display_name: str = ""
+
+    @property
+    def label(self) -> str:
+        return f"{self.display_name} (`{self.name}`)" if self.display_name else self.name
+
     @property
     def required(self) -> tuple[int, ...]:
         return (*range(1, 12 if self.kind == "framework" else 14), 14, 15, 16, 17)
@@ -58,7 +64,8 @@ def render(results: list[Result], checked: date) -> str:
              "| --- | --- | --- | --- | --- | --- |"]
     for result in results:
         failures = "; ".join(result.failures).replace("|", "\\|").replace("\n", " ") or "—"
-        lines.append(f"| {result.name} | {result.kind} | {status(result)} | {result.engine} | {checked} | {failures} |")
+        lines.append(f"| {result.label} | {result.kind} | {status(result)} | "
+                     f"{result.engine} | {checked} | {failures} |")
     lines.extend(["", "Required enforcement evidence (native host tests selected by tests/verification.yaml):", "",
                   "| Integration | A: final arguments (14) | B: bound approval (15) | "
                   "C: block recovery (16) | D: oversized events (17) |",
@@ -66,7 +73,7 @@ def render(results: list[Result], checked: date) -> str:
     for result in results:
         cells = ["passed" if step in result.steps and not result.steps[step] else "missing or failed"
                  for step in (14, 15, 16, 17)]
-        lines.append("| " + " | ".join([result.name, *cells]) + " |")
+        lines.append("| " + " | ".join([result.label, *cells]) + " |")
     for engine in sorted({result.engine for result in results if "(unreleased)" in result.engine}):
         lines.extend(["", f"Checked against engine {engine}."])
     return "\n".join(lines) + "\n"
@@ -79,7 +86,7 @@ def render_conformance(results: list[Result]) -> str:
              "Not-applicable cases include their reason.", ""]
     lines.extend([Path(__file__).with_name("host_contracts.md").read_text().strip(), ""])
     for result in results:
-        lines.extend([f"## {result.name}", "", f"Engine: {result.engine}.", "",
+        lines.extend([f"## {result.label}", "", f"Engine: {result.engine}.", "",
                       "| Case | Result |", "| --- | --- |"])
         for name, outcome in result.conformance.items():
             text = outcome.replace("|", "\\|").replace("\n", " ")
@@ -94,7 +101,7 @@ def compare(previous: str, results: list[Result]) -> list[tuple[str, str]]:
     verified = {fields[1].strip() for line in previous.splitlines()
                 if len(fields := line.split("|")) >= 5 and fields[3].strip() in {"verified", "certified"}}
     return [(result.name, "\n".join(result.failures)) for result in results
-            if result.name in verified and result.failures]
+            if (result.name in verified or result.label in verified) and result.failures]
 
 
 def check_folder(package: Path, kind: str) -> None:
@@ -152,7 +159,8 @@ def evaluate(package: Path, engine: str) -> Result:
                 steps.setdefault(1, []).append("suite could not complete; see pytest output")
         if conformance_report.is_file():
             conformance = json.loads(conformance_report.read_text())
-    return Result(metadata["name"], metadata["kind"], metadata["certified"], engine, steps, conformance)
+    return Result(metadata["name"], metadata["kind"], metadata["certified"], engine, steps, conformance,
+                  display_name=metadata.get(metadata["kind"], metadata["name"]))
 
 
 def update_pages(package: Path, result: Result) -> None:
@@ -163,7 +171,8 @@ def update_pages(package: Path, result: Result) -> None:
         if not page.is_file():
             continue
         content = page.read_text()
-        link = "../../STATUS.md" if relative == "README.md" else "../../../STATUS.md"
+        link = ("https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md"
+                if relative == "README.md" else "../../../STATUS.md")
         replacement = block.replace("../../../STATUS.md", link)
         if start in content and end in content:
             before, _, remaining = content.partition(start)

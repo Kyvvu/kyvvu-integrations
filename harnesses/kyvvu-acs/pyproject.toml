@@ -8,7 +8,8 @@ name = "kyvvu-acs"
 dynamic = ["version"]
 description = "Kyvvu Guardian for the OWASP Agent Control Standard (ACS) — policy enforcement over the ACS JSON-RPC protocol"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [
     {name = "Kyvvu B.V.", email = "info@kyvvu.com"},

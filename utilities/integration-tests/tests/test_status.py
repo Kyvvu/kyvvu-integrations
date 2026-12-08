@@ -259,3 +259,32 @@ def test_oversized_event_evidence_is_required(kind):
     passing = Result('host', kind, False, '2.0.0', {**complete_before_d, 17: []})
     assert status(passing) == 'verified'
     assert 'D: oversized events (17)' in render([passing], date(2026, 12, 2))
+
+
+
+def test_display_names_preserve_slug_regression_tracking():
+    from kyvvu_integration_tests.status import render_conformance
+
+    passing = Result("claude-code", "harness", False, "2.0.0",
+                     {step: [] for step in range(1, 18)}, display_name="Claude Code")
+    previous = render([passing], date(2026, 12, 8))
+    assert "| Claude Code (`claude-code`) | harness | verified |" in previous
+    assert "## Claude Code (`claude-code`)" in render_conformance([passing])
+    failing = Result("claude-code", "harness", False, "2.0.0", {1: []}, display_name="Claude Code")
+    assert compare(previous, [failing])[0][0] == "claude-code"
+    legacy = previous.replace("Claude Code (`claude-code`)", "claude-code")
+    assert compare(legacy, [failing])[0][0] == "claude-code"
+
+
+def test_readme_status_link_works_outside_checkout(tmp_path):
+    from kyvvu_integration_tests.status import update_pages
+
+    package = tmp_path / "frameworks/kyvvu-decorator"
+    (package / "docs").mkdir(parents=True)
+    (package / "README.md").write_text("# Decorator\n")
+    (package / "docs/index.md").write_text("# Decorator\n")
+    result = Result("decorator", "framework", False, "2.0.0", {})
+    update_pages(package, result)
+    expected = "https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md"
+    assert f"[suite results]({expected})" in (package / "README.md").read_text()
+    assert "[suite results](../../../STATUS.md)" in (package / "docs/index.md").read_text()
