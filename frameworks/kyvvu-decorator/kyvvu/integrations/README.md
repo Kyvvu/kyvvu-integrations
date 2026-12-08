@@ -64,18 +64,21 @@ and closes a task. Nested callbacks resolve to the root task via
 
 ## Usage
 
+Run `kyvvu connect` in your project directory, then start Python there after
+it writes `.env`. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from that file; exported environment
+variables override it. Keep the connected agent key, which the API key is
+restricted to.
+
 The adapter takes a constructed `Kyvvu` instance and an optional template
 override:
 
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_langchain import KyvvuLangChainHandler
 
-kv = Kyvvu(
-    api_url="https://platform.kyvvu.com",
-    api_key="KvKey-...",
-    agent_key="math-agent",
-)
+kv = Kyvvu(settings=KyvvuSettings())
 kv.register_agent(name="Math Agent")
 
 handler = KyvvuLangChainHandler(kv)
@@ -96,9 +99,10 @@ The LangChain handler installs with `pip install "kyvvu-langchain"`.
 
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_crewai import KyvvuCrewAIListener
 
-kv = Kyvvu(api_url="...", api_key="KvKey-...", agent_key="research-crew")
+kv = Kyvvu(settings=KyvvuSettings())
 kv.register_agent(name="Research Crew")
 
 listener = KyvvuCrewAIListener(kv)

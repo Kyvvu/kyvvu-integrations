@@ -14,6 +14,35 @@ checkpointer thread identifiers and interrupt recording.
 
 Run `pip install kyvvu-langgraph`.
 
+### With the platform
+
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
+Create and register the client before invoking your compiled graph:
+
+```python
+from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
+
+kv = Kyvvu(settings=KyvvuSettings(), read_only_tools=["read_record"])
+kv.register_agent(
+    name="Support graph",
+    purpose="Read customer records and process authorized record updates",
+    owner_id="ai-governance@example.com",
+    declared_tools=["read_record", "write_record"],
+)
+```
+
+This registration uses the `read_record` and `write_record` tools shown in the
+offline example below. Use your graph's actual tool names in `declared_tools`;
+`read_only_tools` classifies `read_record` as a read.
+Registration assigns no manifest; select the agent's policies in your workspace.
+
 Import the handler from its own package:
 
 <!-- sample: langchain/langgraph -->

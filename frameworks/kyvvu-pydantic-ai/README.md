@@ -32,8 +32,11 @@ uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offlin
 It prints `ALLOWED: safe` and `BLOCKED: forbidden before execution`. The example
 disables trace export with `log_location="none"`; supply a file path to keep a trace.
 Local mode requires no credentials or network. For platform configuration,
-obtain a key using `kyvvu connect`, supply `KV_API_KEY` or `Config(api_key=...)`,
-then explicitly `register(config)` and assign policies on the platform.
+run `kyvvu connect` in the project directory, then start Python there.
+Use `KyvvuSettings()` from `kyvvu_engine` to read the project's `.env`, and pass
+its `api_key`, `api_url` and `agent_key` explicitly to `Config`. See the
+[platform example](docs/index.md#with-the-platform), then call `register(config)`
+and assign policies on the platform.
 Registration assigns no manifest. The engine owns all platform calls and traces.
 
 See [the integration guide](docs/index.md) for coverage, native tool approval,

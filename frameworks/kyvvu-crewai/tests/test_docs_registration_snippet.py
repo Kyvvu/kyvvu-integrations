@@ -113,12 +113,17 @@ def test_the_crewai_snippet_runs_its_tool_under_the_baseline(
     offline_kyvvu: list[_OfflineKyvvu],
     listener_factory: Callable[[Kyvvu], Any],
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The documented registration lets the crew's declared tool run.
 
     ``Search Web`` pins the page's claim that a tool is declared by its
     sanitized name.
     """
+    monkeypatch.setenv("KV_API_KEY", "doc-test-credential")
+    monkeypatch.setenv("KV_API_URL", "https://governance.example.com")
+    monkeypatch.setenv("KV_AGENT_KEY", "connected-researcher")
+    monkeypatch.setenv("KV_ENVIRONMENT", "development")
     searched: list[str] = []
 
     @tool(tool_name)
@@ -165,7 +170,9 @@ def test_the_crewai_snippet_runs_its_tool_under_the_baseline(
     assert result is not None
     violated = {p.name for p in result.policies if p.violated}
     assert violated <= _TOLERATED_REGISTRATION_WARNINGS, violated
-    # Left out, the agent would register as a production agent.
+    assert kv._settings.api_key == "doc-test-credential"
+    assert kv._settings.api_url == "https://governance.example.com"
+    assert kv.sent["agent_key"] == "connected-researcher"
     assert kv.sent["environment"] == "development"
     assert kv.sent["owner_id"]
 

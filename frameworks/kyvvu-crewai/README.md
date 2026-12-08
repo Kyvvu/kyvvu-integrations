@@ -22,11 +22,26 @@ Releases use `CREWAI_VERSION` in the repository's `VERSIONS` file and
 pip install kyvvu-crewai
 ```
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_crewai import KyvvuCrewAIListener
 
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="...", agent_key="crew")
+kv = Kyvvu(settings=KyvvuSettings())
+kv.register_agent(
+    name="Research Crew",
+    purpose="Researches public sources and drafts briefings on AI governance",
+    owner_id="ai-governance@example.com",
+    declared_tools=["search_web"],
+)
+# Declare the actual tool names your crew uses above.
 listener = KyvvuCrewAIListener(kv)
 result = listener.kickoff(crew)
 ```

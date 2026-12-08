@@ -22,11 +22,26 @@ Releases use `LANGCHAIN_VERSION` in the repository's `VERSIONS` file and
 pip install kyvvu-langchain
 ```
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_langchain import KyvvuLangChainHandler
 
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="...", agent_key="bot")
+kv = Kyvvu(settings=KyvvuSettings())
+kv.register_agent(
+    name="Finance Agent",
+    purpose="Stock ticker lookup and portfolio analysis for internal use",
+    owner_id="ai-governance@example.com",
+    declared_tools=["search"],
+)
+# Declare the actual tool names your chain uses above.
 handler = KyvvuLangChainHandler(kv)
 # Pass handler through config={"callbacks": [handler]} when invoking a chain.
 ```

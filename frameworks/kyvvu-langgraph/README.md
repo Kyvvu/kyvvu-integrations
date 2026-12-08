@@ -21,10 +21,28 @@ Govern LangGraph tool and model calls with Kyvvu. The handler extends
 pip install kyvvu-langgraph
 ```
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 ```python
+from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
+
+kv = Kyvvu(settings=KyvvuSettings(), read_only_tools=["read_record"])
+kv.register_agent(
+    name="Support graph",
+    purpose="Read customer records and process authorized record updates",
+    owner_id="ai-governance@example.com",
+    declared_tools=["read_record", "write_record"],
+)
+
 from kyvvu_langgraph import KyvvuLangGraphHandler
 
-# kv is a configured Kyvvu client; app is a compiled LangGraph graph.
+# app is your compiled graph with read_record and write_record tools.
 handler = KyvvuLangGraphHandler(kv)
 # app.invoke(input_data, config={"callbacks": [handler]})
 ```

@@ -70,11 +70,6 @@ def _python_block_after(doc: Path, heading: str, index: int = 0) -> str:
 class _OfflineKyvvu(kyvvu.Kyvvu):
     """``Kyvvu`` as the snippets build it, with the platform replaced."""
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        if kwargs.get("api_url") == "...":
-            kwargs["api_url"] = "https://platform.kyvvu.com"
-        super().__init__(*args, **kwargs)
-
     def _policy_settings(self) -> KyvvuSettings:
         return dataclasses.replace(
             self._settings,
@@ -89,6 +84,10 @@ class _OfflineKyvvu(kyvvu.Kyvvu):
 @pytest.fixture
 def built(monkeypatch: pytest.MonkeyPatch) -> Iterator[List[_OfflineKyvvu]]:
     """Make ``from kyvvu import Kyvvu`` in a snippet build an offline client."""
+    monkeypatch.setenv("KV_API_KEY", "doc-test-credential")
+    monkeypatch.setenv("KV_API_URL", "https://governance.example.com")
+    monkeypatch.setenv("KV_AGENT_KEY", "connected-agent")
+    monkeypatch.setenv("KV_ENVIRONMENT", "development")
     clients: List[_OfflineKyvvu] = []
 
     class Recording(_OfflineKyvvu):
@@ -125,6 +124,10 @@ def _run(source: str, label: str, namespace: Dict[str, Any]) -> None:
 
 
 def _assert_registration_clean(kv: kyvvu.Kyvvu) -> None:
+    assert kv._settings.api_key == "doc-test-credential"
+    assert kv._settings.api_url == "https://governance.example.com"
+    assert kv._settings.agent_key == "connected-agent"
+    assert kv._settings.environment == "development"
     result = kv.registration_result
     assert result is not None
     violated = {p.name for p in result.policies if p.violated}
@@ -278,41 +281,3 @@ def test_the_framework_platform_snippets_name_an_owner(page: str) -> None:
         assert owner.value.strip()
     prose = " ".join((_REPO_ROOT / page).read_text(encoding="utf-8").split())
     assert "Agent must have a designated owner" in prose
-
-
-def _kyvvu_constructions(page: str) -> List[ast.Call]:
-    """Return every ``Kyvvu(...)`` construction in *page*'s python blocks."""
-    text = (_REPO_ROOT / page).read_text(encoding="utf-8")
-    calls: List[ast.Call] = []
-    for match in _FENCE_RE.finditer(text):
-        try:
-            tree = ast.parse(match.group(1))
-        except SyntaxError:
-            continue
-        calls += [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "Kyvvu"
-        ]
-    return calls
-
-
-@pytest.mark.parametrize("page", _FRAMEWORK_PAGES)
-def test_the_framework_platform_snippets_set_an_environment(page: str) -> None:
-    """A platform client on those pages names its environment.
-
-    Left out, the agent registers as ``production`` (``KV_ENVIRONMENT``'s
-    default); the CrewAI page did so while the LangChain one did not.
-    """
-    platform_clients = [
-        call for call in _kyvvu_constructions(page) if _keyword(call, "api_url") is not None
-    ]
-    assert platform_clients, f"{page}: no platform Kyvvu(api_url=...) found"
-    for call in platform_clients:
-        environment = _keyword(call, "environment")
-        assert isinstance(environment, ast.Attribute), (
-            f"{page}: Kyvvu(api_url=...) without environment=Environment.<NAME>"
-        )
-        assert environment.attr == "DEVELOPMENT"

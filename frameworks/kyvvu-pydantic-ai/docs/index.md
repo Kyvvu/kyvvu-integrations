@@ -19,13 +19,36 @@ resuming deferred calls. Close the capability after all its runs finish.
 
 Install `kyvvu-pydantic-ai==0.1.0`. It uses `pydantic-ai-slim`; existing full
 `pydantic-ai` installations share that framework. Local mode needs only a policy
-manifest, with no key. For platform use, obtain a key with `kyvvu connect`, set
-`KV_API_KEY`, and pass `Config` to the capability. `api_url` defaults to
-`https://platform.kyvvu.com`; `agent_key` is stable per home directory and can be
-overridden. `register(config)` explicitly registers through the engine and
+manifest, with no key. For platform use, pass the connected settings explicitly
+to `Config`, as shown below. `register(config)` registers through the engine and
 assigns no manifest; assign policies on the platform separately. No configuration
 files or framework globals are modified. Remove the capability to uninstall it;
 attach it once per agent and reuse it across runs.
+
+### With the platform
+
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
+```python
+from kyvvu_engine import KyvvuSettings
+from kyvvu_pydantic_ai import Config, KyvvuCapability, register
+
+settings = KyvvuSettings()
+assert settings.api_key and settings.agent_key, "Run kyvvu connect first"
+config = Config(
+    api_key=settings.api_key,
+    api_url=settings.api_url,
+    agent_key=settings.agent_key,
+)
+register(config)
+capability = KyvvuCapability(config=config)
+# Attach to the Pydantic AI Agent; close capability after all runs finish.
+```
 
 ## Example
 
