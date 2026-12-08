@@ -19,7 +19,20 @@ Decorates Python functions with explicit action annotations. The function body r
 pip install kyvvu
 ```
 
-Without an API key, Kyvvu runs locally. For platform registration, construct `Kyvvu(api_key=..., framework="decorator")` and call `register_agent(name=...)`. The API key is the only credential. The URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden with `agent_key=`. Registration uses PlatformClient.register_agent with `metadata.integration` and assigns no manifest. Register before executing framework callbacks.
+Without an API key, Kyvvu runs locally. For platform registration, import
+`KyvvuSettings` from `kyvvu_engine`, construct
+`Kyvvu(settings=KyvvuSettings(), framework="decorator")` and call
+`register_agent(name=...)`. Registration uses `PlatformClient.register_agent`
+with `metadata.integration` and assigns no manifest. Register before executing
+framework callbacks.
+
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 
 ## Example
 
@@ -41,8 +54,9 @@ Wrap each function with `@kv.step(kind, verb)`. The decorator handles the evalua
 <!-- sample: decorator/basic -->
 ```python
 from kyvvu import Kyvvu, ActionKind, Verb
+from kyvvu_engine import KyvvuSettings
 
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="KvKey-...", agent_key="my-bot")
+kv = Kyvvu(settings=KyvvuSettings())
 kv.register_agent(
     name="My Bot",
     purpose="Customer support triage and response",
@@ -283,10 +297,11 @@ To use a custom template:
 <!-- sample: decorator/template -->
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_templates import BehaviorTemplate
 
 template = BehaviorTemplate.from_path("my_template.yaml")
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="KvKey-...", agent_key="bot", template=template)
+kv = Kyvvu(settings=KyvvuSettings(), template=template)
 kv.register_agent(
     name="Bot",
     purpose="Customer support triage and response",

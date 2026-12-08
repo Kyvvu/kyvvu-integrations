@@ -25,6 +25,13 @@ pip install "kyvvu-langchain" langchain
 
 ### With the platform
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 The tool below returns a fixed example quote. Replace its body with your
 market-data provider when connecting a real agent.
 
@@ -34,7 +41,8 @@ from langchain.agents import create_agent
 from langchain_core.tools import tool
 
 from kyvvu import Kyvvu, KyvvuBlockedError
-from kyvvu.schemas import Environment, RiskClassification
+from kyvvu.schemas import RiskClassification
+from kyvvu_engine import KyvvuSettings
 from kyvvu_langchain import KyvvuLangChainHandler
 
 @tool
@@ -43,10 +51,7 @@ def search(ticker: str) -> str:
     return f"{ticker}: 42.00 (example quote)"
 
 kv = Kyvvu(
-    api_key="KvKey-...",
-    api_url="https://platform.kyvvu.com",
-    agent_key="finance-agent",
-    environment=Environment.DEVELOPMENT,
+    settings=KyvvuSettings(),
     risk_classification=RiskClassification.LIMITED,
     read_only_tools=["search"],
 )
@@ -75,7 +80,7 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
-The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. Without `environment=` an agent registers as `KV_ENVIRONMENT` says, and as `production` when that is unset; the snippet registers a development agent. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
+The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. The snippet uses the environment written by `kyvvu connect` through `KyvvuSettings()`. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
 
 ### Offline, with no account
 

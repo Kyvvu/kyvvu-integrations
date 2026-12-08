@@ -39,6 +39,13 @@ See the [crewai checkout example](https://github.com/Kyvvu/kyvvu-integrations/bl
 
 ## With the platform
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 Build the crew as usual. This one has one agent with one tool, `search_web`,
 and a real model (CrewAI reads the provider key, for example `OPENAI_API_KEY`,
 from the environment). The search tool returns example content; replace its
@@ -76,15 +83,11 @@ Then register the agent and run the crew through the listener:
 ```python
 from kyvvu import Kyvvu
 from crewai.hooks import HookAborted
-from kyvvu.schemas import Environment
+from kyvvu_engine import KyvvuSettings
 from kyvvu_crewai import KyvvuCrewAIListener
 
 kv = Kyvvu(
-    api_url="https://platform.kyvvu.com",
-    api_key="KvKey-...",
-    agent_key="research-crew",
-    # Left out (and KV_ENVIRONMENT unset), the agent registers as production.
-    environment=Environment.DEVELOPMENT,
+    settings=KyvvuSettings(),
 )
 kv.register_agent(
     name="Research Crew",
@@ -118,10 +121,8 @@ designated owner" (a `medium` warning, risk 0.50, not a block) and the platform
 opens an incident for it, as
 [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings)
 explains. The value is checked whether or not the platform stores it
-(`store_metadata`). Without `environment=` an agent registers as
-`KV_ENVIRONMENT` says, and as `production` when that is unset; the snippet
-registers a development agent, and a production deployment passes
-`Environment.PRODUCTION`.
+(`store_metadata`). The snippet uses the environment written by `kyvvu connect` through
+`KyvvuSettings()`.
 
 ## Offline, with no account
 
