@@ -65,9 +65,9 @@ class IntegrationTests:
     def test_step_1_kind_and_layout(self) -> None:
         metadata = read_yaml(self.package / "integration.yaml")
         assert {"name", "kind", "supported_versions", "certified"} <= metadata.keys() <= {
-            "name", "kind", "supported_versions", "certified", "framework", "agent", "recognition",
+            "name", "kind", "supported_versions", "certified", "framework", "harness", "recognition",
         }
-        assert metadata["kind"] in {"framework", "agent"}
+        assert metadata["kind"] in {"framework", "harness"}
         from kyvvu_integration_tests.status import check_folder
         check_folder(self.package, metadata["kind"])
         assert isinstance(metadata["certified"], bool)
@@ -84,7 +84,7 @@ class IntegrationTests:
         assert list((self.package / "tests").glob("test_*.py"))
         assert list((module / "manifests").glob("*.yaml"))
         template_path(self.package)
-        if metadata["kind"] == "agent":
+        if metadata["kind"] == "harness":
             project = tomllib.loads((self.package / "pyproject.toml").read_text())["project"]
             assert project["name"] in project["scripts"]
             assert (module / "cli.py").is_file()

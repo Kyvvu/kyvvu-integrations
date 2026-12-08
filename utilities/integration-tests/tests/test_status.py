@@ -16,10 +16,10 @@ def test_missing_steps_are_contributed_and_named() -> None:
 
 def test_certification_requires_every_step() -> None:
     complete = {step: [] for step in range(1, 18)}
-    assert status(Result("agent", "agent", True, "2.0.0", complete)) == "certified"
+    assert status(Result("harness", "harness", True, "2.0.0", complete)) == "certified"
     from kyvvu_integration_tests.status import validate_certification
 
-    incomplete = Result("agent", "agent", True, "2.0.0", {1: []})
+    incomplete = Result("harness", "harness", True, "2.0.0", {1: []})
     assert status(incomplete) == "contributed"
     with pytest.raises(ValueError, match="not verified"):
         validate_certification([incomplete])
@@ -242,7 +242,7 @@ def test_a_parametrized_step_passes_only_when_every_variant_passes():
     assert any('required test did not pass' in m for m in failing.steps[6])
 
 
-@pytest.mark.parametrize('kind,old_steps', [('framework', 11), ('agent', 13)])
+@pytest.mark.parametrize('kind,old_steps', [('framework', 11), ('harness', 13)])
 def test_enforcement_guarantees_are_required_for_verification(kind, old_steps):
     previous = {step: [] for step in range(1, old_steps + 1)}
     result = Result('host', kind, False, '2.0.0', previous)
@@ -250,7 +250,7 @@ def test_enforcement_guarantees_are_required_for_verification(kind, old_steps):
     assert status(result) == 'contributed'
 
 
-@pytest.mark.parametrize('kind', ['framework', 'agent'])
+@pytest.mark.parametrize('kind', ['framework', 'harness'])
 def test_oversized_event_evidence_is_required(kind):
     complete_before_d = {step: [] for step in range(1, 17)}
     result = Result('host', kind, False, '2.0.0', complete_before_d)

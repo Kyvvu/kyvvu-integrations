@@ -1,4 +1,4 @@
-"""Every SDK test starts and finishes with a fresh task context."""
+"""Every decorator integration test starts and finishes with a fresh task context."""
 
 import pytest
 

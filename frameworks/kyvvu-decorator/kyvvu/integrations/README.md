@@ -3,7 +3,7 @@
 # Framework integrations
 
 Framework adapters that bind a third-party agent framework's event stream to
-the Kyvvu atomic-behaviour vocabulary, so policies are evaluated in-process
+the Kyvvu atomic-behavior vocabulary, so policies are evaluated in-process
 before each step executes.
 
 - **Functional documentation**: https://docs.kyvvu.com/integrations
@@ -39,7 +39,7 @@ identity acquisition — the caller configures and (optionally) registers the
 
 Each callback method builds a context dict and delegates to the base class,
 which runs it through the framework's behavior template. Events map to the
-v0.05 atomic-behaviour vocabulary:
+v0.05 atomic-behavior vocabulary:
 
 | LangChain callback | Kyvvu kind | Notes |
 |---|---|---|
@@ -115,7 +115,7 @@ KyvvuLangChainHandler(kyvvu, template=kyvvu.default_template)
 | Parameter | Default | Notes |
 |---|---|---|
 | `kyvvu` | required | A configured (and registered) `Kyvvu` instance |
-| `template` | `kyvvu.default_template` | A `BehaviorTemplate` **replaces** the built-in and governs both the steps and the task boundaries the handler opens. The default sentinel resolves to `KV_TEMPLATE_LOCATION` if set, else the built-in for the adapter's `template_name`. `None` is refused with `KyvvuConfigError`: a callback integration cannot build behaviours without a template |
+| `template` | `kyvvu.default_template` | A `BehaviorTemplate` **replaces** the built-in and governs both the steps and the task boundaries the handler opens. The default sentinel resolves to `KV_TEMPLATE_LOCATION` if set, else the built-in for the adapter's `template_name`. `None` is refused with `KyvvuConfigError`: a callback integration cannot build behaviors without a template |
 
 ---
 
@@ -149,7 +149,7 @@ calls log a warning when message policies are loaded. The listener also keeps
 
 ## Custom templates
 
-To change how events map to behaviours (e.g. mark a tool as PII-handling, or
+To change how events map to behaviors (e.g. mark a tool as PII-handling, or
 classify a tool as a destructive DELETE), supply a custom template:
 
 ```python

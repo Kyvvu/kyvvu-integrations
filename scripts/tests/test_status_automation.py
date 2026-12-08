@@ -61,7 +61,7 @@ def test_readme_only_skeletons_remain_contributed_and_list_missing_steps(tmp_pat
     from test_integration_layout import _example_package, check_layout
     from kyvvu_integration_tests.status import evaluate, status
 
-    for kind in ('framework', 'agent'):
+    for kind in ('framework', 'harness'):
         package = _example_package(tmp_path / kind, kind)
         (package / 'README.md').write_text('# Example integration\n')
         check_layout(package)
@@ -197,7 +197,7 @@ def test_proposal_names_only_changed_status_files(tmp_path):
                        check=True, capture_output=True)
 
     for name in ('STATUS.md', 'CONFORMANCE.md', 'frameworks/a/README.md', 'frameworks/a/docs/index.md',
-                 'agents/b/README.md'):
+                 'harnesses/b/README.md'):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text('old\n')
     git('init', '-q')

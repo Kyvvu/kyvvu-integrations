@@ -2,7 +2,7 @@
 name: decorator
 description: "Add Kyvvu to a plain-Python agent with the `@kv.step` decorator, so every decorated action is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a Python agent that has its own tool functions with Kyvvu."
 kind: framework
-framework: Python decorators
+framework: Decorator
 recognition:
   dependencies:
   - kyvvu

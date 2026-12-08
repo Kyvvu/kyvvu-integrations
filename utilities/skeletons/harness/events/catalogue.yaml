@@ -1,0 +1,5 @@
+version: 1
+sources:
+  - url: https://example.com/replace-with-harness-event-documentation
+    version: __version_range__
+events: []  # Fill from the documented harness surface, including unsupported events.

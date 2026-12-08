@@ -10,7 +10,7 @@ import yaml
 from kyvvu_templates import BehaviorTemplate, limits
 
 root = Path(__file__).resolve().parents[1]
-paths = sorted([*root.glob('agents/*/*/templates/*.template.yaml'),
+paths = sorted([*root.glob('harnesses/*/*/templates/*.template.yaml'),
                 *root.glob('frameworks/*/*/templates/*.template.yaml')])
 for path in paths:
     template = BehaviorTemplate.from_path(path)

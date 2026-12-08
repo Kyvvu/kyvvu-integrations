@@ -1,4 +1,4 @@
-"""The SDK uses engine settings to decide whether a registration cache is fresh."""
+"""The decorator integration uses engine settings to decide whether a registration cache is fresh."""
 
 from __future__ import annotations
 

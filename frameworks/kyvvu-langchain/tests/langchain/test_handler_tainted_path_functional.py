@@ -1,7 +1,7 @@
 """Functional tainted-path enforcement through the real engine.
 
 These tests wire a REAL ``KyvvuRunner`` (zero-I/O, policies pre-loaded — no
-network) as the SDK runner and drive the LangChain handler exactly as it runs
+network) as the decorator integration runner and drive the LangChain handler exactly as it runs
 in production. No mock runner: the actual ``PolicyEngine`` evaluates each step
 against the ``tainted_path_block`` policy, and the runner raises
 ``KyvvuBlockedError`` on ``Action.block``, which the handler propagates.

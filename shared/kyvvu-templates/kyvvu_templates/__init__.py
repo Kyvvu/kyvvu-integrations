@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""Behaviour templates — map framework events to Kyvvu atomic behaviors.
+"""Behavior templates — map framework events to Kyvvu atomic behaviors.
 
 Templates are YAML files of first-match-wins rules. Each rule has a ``match``
 block (conditions) and a ``behavior`` block; string values in ``behavior``

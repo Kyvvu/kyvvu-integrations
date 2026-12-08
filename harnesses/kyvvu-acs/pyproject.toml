@@ -1,0 +1,137 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu-acs"
+dynamic = ["version"]
+description = "Kyvvu Guardian for the OWASP Agent Control Standard (ACS) — policy enforcement over the ACS JSON-RPC protocol"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    {name = "Kyvvu B.V.", email = "info@kyvvu.com"},
+]
+dependencies = [
+    # The Kyvvu half (mapping/ + kyvvu_decider.py) evaluates on an in-process
+    # KyvvuRunner and reads the engine's task-boundary members and ChainHead
+    # The 1.0 release is where the rule contract is frozen.
+    "kyvvu-engine>=2.0.0,<3.0.0",
+    # The mapper loads and matches the acs template.
+    "kyvvu-templates>=1.3.0,<2.0.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    # The ACS wire layer validates envelopes against the vendored JSON schemas.
+    "jsonschema>=4.23,<5",
+    # Without it jsonschema skips `format: date-time`, and the wire layer would
+    # accept any string as an envelope timestamp.
+    "rfc3339-validator>=0.1.4",
+    # JCS (RFC 8785) canonicalisation for the signature and chain hashes.
+    "rfc8785",
+    "typer>=0.12",
+    "rich>=13",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+kyvvu-acs = "kyvvu_acs.cli:app"
+kyvvu-acs-hook = "kyvvu_acs.hook_entry:main"
+
+[project.entry-points."kyvvu.cli_plugins"]
+acs = "kyvvu_acs.plugin"
+
+[project.entry-points."kyvvu.templates"]
+acs = "kyvvu_acs:_acs_template"
+
+[project.urls]
+Documentation = "https://docs.kyvvu.com/"
+Changelog = "https://docs.kyvvu.com/reference/changelog"
+Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
+
+[project.optional-dependencies]
+test = ["kyvvu-integration-tests>=0.1,<0.2", "pytest-cov>=4.1", "pytest-asyncio>=0.21"]
+dev = [
+    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
+    "pytest>=7.4.0",
+    "httpx>=0.27",
+    "jsonschema>=4.23,<5",
+    "pyyaml>=6.0",
+    "types-PyYAML>=6.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.16.9",
+    "mypy>=1.0.0",
+    "types-PyYAML>=6.0",
+]
+
+[tool.uv.sources]
+kyvvu-integration-tests = { workspace = true }
+# Development only. The PyPI range in [project.dependencies] above is what
+# ships in the wheel -- uv does not write this table into published metadata.
+kyvvu-templates = { workspace = true }
+
+[tool.uv]
+# The version is read from __version__.py, which uv does not watch by default:
+# without this an editable install keeps its old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "kyvvu_acs/__version__.py" }, { file = "kyvvu_acs/manifests/*.yaml" }]
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_acs.__version__.__version__"}
+
+# The vendored ACS JSON schemas live as a data directory inside the package
+# (``kyvvu_acs/acs/schema_data/``) and ship via package-data. They are read with
+# importlib.resources anchored on the regular ``kyvvu_acs.acs`` package — a
+# top-level data-only directory is a namespace package, and ``files()`` on one
+# raises under Python 3.11 (MultiplexedPath), so the data stays inside a real
+# package.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["kyvvu_acs", "kyvvu_acs.*"]
+exclude = ["tests", "tests.*"]
+
+[tool.setuptools.package-data]
+kyvvu_acs = ["py.typed", "_build_info.json", "manifests/*.yaml", "templates/*.template.yaml", "acs/schema_data/**/*.json"]
+
+[tool.pytest.ini_options]
+# A hanging test fails at 120 s instead of holding the run.
+timeout = 120
+testpaths = ["tests", "examples/claude-code/tests", "examples/acs-conformance/tests"]
+pythonpath = ["."]
+addopts = "-v --strict-markers --tb=short"
+markers = [
+    "covers_policy: name the example-manifest policy a trace test exercises",
+]
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
+# Follow workspace source types; setuptools editable import hooks are opaque to mypy.
+
+[[tool.mypy.overrides]]
+module = "typer.*"
+ignore_missing_imports = true
+
+# jsonschema and referencing ship no type stubs in this environment; the wire
+# layer depends only on their runtime behavior, which the tests exercise.
+[[tool.mypy.overrides]]
+module = ["jsonschema.*", "referencing.*", "rfc8785.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"examples/**/tests/**" = ["S101"]
+# The shim and the schema refresher open their own fixed/validated URLs.
+"examples/claude-code/acs_shim.py" = ["S310"]
+"scripts/update-acs-schemas.py" = ["S310"]
+
+# The engine uses google-re2, which ships no typing marker or stubs.
+[[tool.mypy.overrides]]
+module = "re2"
+ignore_missing_imports = true

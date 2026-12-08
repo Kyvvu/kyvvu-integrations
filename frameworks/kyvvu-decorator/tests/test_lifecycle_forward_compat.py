@@ -1,4 +1,4 @@
-"""SDK lifecycle rules 1.0 fixes before the client-side audit chain.
+"""decorator integration lifecycle rules 1.0 fixes before the client-side audit chain.
 
 - A task_id this client ended is never started again.
 - Open intents are settled as abandoned before the closing boundary, so the

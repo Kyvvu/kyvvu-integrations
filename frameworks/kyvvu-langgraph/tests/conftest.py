@@ -1,4 +1,4 @@
-"""Load the shared AAG checker and isolate SDK task state for handler tests."""
+"""Load the shared AAG checker and isolate decorator integration task state for handler tests."""
 
 from __future__ import annotations
 

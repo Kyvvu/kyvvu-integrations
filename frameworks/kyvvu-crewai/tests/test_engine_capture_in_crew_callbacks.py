@@ -69,6 +69,6 @@ def test_governed_crewai_model_call_preserves_captured_input_after_migration(
         for value in model_inputs
     ), model_inputs
 
-    # The SDK may capture this correctly with its old copy; the migration is
+    # The decorator integration may capture this correctly with its old copy; the migration is
     # complete only when the copy is absent.
     assert not (ROOT / "frameworks/kyvvu-decorator/kyvvu/_capture.py").exists()

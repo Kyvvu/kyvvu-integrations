@@ -1,1 +1,1 @@
-"""TODO: capture every host event unchanged; apply the behaviour template."""
+"""TODO: capture every framework event unchanged; apply the behavior template."""

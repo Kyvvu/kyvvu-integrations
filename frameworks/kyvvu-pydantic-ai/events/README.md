@@ -55,7 +55,7 @@ Captured field meanings:
 - `call` is the dataclass payload, including `tool_name`, original `args` and
   `tool_call_id`. `args` alongside it is the validated argument dictionary
   actually passed to the wrapped toolset after mutation hooks. `tool_def`
-  contains the host's definition and schemas. These are capture data, not classification hints.
+  contains the framework's definition and schemas. These are capture data, not classification hints.
 - A wrapper completion supplies `result` or `error` to the same template event
   with the same action ID. The template owns the resulting output dictionary.
   These enrich a pending action rather than creating independent events.
@@ -71,11 +71,11 @@ Captured field meanings:
 Output functions, provider-native tools, direct calls outside the attached
 agent, custom events and realtime sessions have no governed execution context.
 After/error callbacks are not subscribed separately. Dispatch guards settle
-pending actions; a run-local hard-denial marker prevents host recovery from
+pending actions; a run-local hard-denial marker prevents framework recovery from
 recording task.end or returning success after a Kyvvu block.
 
 Capture fixtures drive a real Agent/FunctionModel with a mocked runner and prove
-mapping only. `test_native.py` and `test_denials.py` use the real engine and host
+mapping only. `test_native.py` and `test_denials.py` use the real engine and framework
 to cover the named local enforcement paths, including hook argument replacement,
 model request mutation (streaming too), two-call approval and recovery. These
 are focused regressions, not evidence for every provider, custom toolset or

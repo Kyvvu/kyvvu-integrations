@@ -1,4 +1,4 @@
-"""The SDK registration adapter uses the engine's disk cache."""
+"""The decorator integration registration adapter uses the engine's disk cache."""
 from __future__ import annotations
 
 import hashlib

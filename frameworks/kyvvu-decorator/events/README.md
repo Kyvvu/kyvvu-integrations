@@ -1,6 +1,6 @@
 # Event evidence
 
-`catalogue.yaml` pins the documented host surface and source versions.
+`catalogue.yaml` pins the documented framework surface and source versions.
 `ignored.yaml` gives the reason each event has no template rule.
 `captured.yaml` contains sanitized deterministic inputs, captured template
 contexts, and reviewed expected output fields. The shared suite replays these

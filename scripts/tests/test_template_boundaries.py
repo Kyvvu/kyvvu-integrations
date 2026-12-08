@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def integration_sources():
-    for folder in ('agents', 'frameworks'):
+    for folder in ('harnesses', 'frameworks'):
         for manifest in (ROOT / folder).glob('*/integration.yaml'):
             package = manifest.parent
             project = tomllib.loads((package / 'pyproject.toml').read_text())
@@ -23,7 +23,7 @@ def integration_sources():
 
 def test_shared_templates_do_not_name_integrations():
     names = set()
-    for folder in ('agents', 'frameworks'):
+    for folder in ('harnesses', 'frameworks'):
         for manifest in (ROOT / folder).glob('*/integration.yaml'):
             metadata = yaml.safe_load(manifest.read_text())
             project = tomllib.loads((manifest.parent / 'pyproject.toml').read_text())
@@ -128,7 +128,7 @@ def test_guard_recognizes_kind_writes_and_allows_inspection():
 def test_shipped_templates_declare_their_context():
     from kyvvu_templates import BehaviorTemplate
 
-    for folder in ('agents', 'frameworks'):
+    for folder in ('harnesses', 'frameworks'):
         for path in (ROOT / folder).glob('*/**/templates/*.template.yaml'):
             data = yaml.safe_load(path.read_text())
             assert data['context_keys'], path
@@ -216,7 +216,7 @@ def test_replacements_keep_only_previously_untemplated_events():
         'claude-code': {'native_gate', 'input_denial'},
         'acs': {'native_gate'},
     }
-    for folder in ('agents', 'frameworks'):
+    for folder in ('harnesses', 'frameworks'):
         for path in (ROOT / folder).glob('*/**/templates/*.template.yaml'):
             base = BehaviorTemplate.from_path(path)
             package = path.parents[2]

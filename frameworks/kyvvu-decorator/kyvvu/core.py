@@ -88,7 +88,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 #: The API URL an unconfigured client uses (``KyvvuSettings``' default).
 _DEFAULT_API_URL = "https://platform.kyvvu.com"
 
-# Every request the engine and this SDK make names the SDK. An
+# Every request the engine and this decorator integration make names the decorator integration. An
 # integration built on it (kyvvu-langchain, kyvvu-crewai) registers itself
 # after this import and so takes the X-Kyvvu-Client name.
 register_client()
@@ -1339,7 +1339,7 @@ class Kyvvu:
 
     def evaluate_step(self, behavior: Behavior, context: EvalContext) -> EvalResult:
         """Keep a hard denial until the task closes, even if its caller catches it."""
-        from kyvvu_engine.agent_decision import agent_decision
+        from kyvvu_engine.harness_decision import harness_decision
 
         from kyvvu_engine import Action, PolicyResult
 
@@ -1368,7 +1368,7 @@ class Kyvvu:
         try:
             return self.runner.evaluate(behavior, context)
         except KyvvuBlockedError as exc:
-            if agent_decision(exc.result.action, exc.result.policies, can_show_warning=True) != "ask":
+            if harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) != "ask":
                 self._hard_blocks.setdefault(behavior.task_id, exc)
             raise
 

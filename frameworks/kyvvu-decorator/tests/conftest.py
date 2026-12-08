@@ -1,7 +1,7 @@
-"""Shared fixtures for Kyvvu SDK tests.
+"""Shared fixtures for Kyvvu decorator integration tests.
 
 This module provides common test fixtures and utilities used across
-all SDK test modules.
+all decorator integration test modules.
 """
 import sys
 from pathlib import Path

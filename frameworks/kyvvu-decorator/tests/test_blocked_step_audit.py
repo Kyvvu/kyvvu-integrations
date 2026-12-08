@@ -2,7 +2,7 @@
 
 The engine records a blocked step itself inside ``runner.evaluate()`` before it
 raises ``KyvvuBlockedError``. These tests use a mock runner, so they check the
-other half: the SDK surfaces never record the blocked step a second time (the
+other half: the decorator integration surfaces never record the blocked step a second time (the
 engine would refuse the duplicate), still raise, and leave the task open:
 - FrameworkAdapter.emit_step() (via LangChain handler)
 - KyvvuLangGraphHandler.emit_step()
@@ -120,7 +120,7 @@ def test_base_emit_step_does_not_record_the_blocked_step() -> None:
     with pytest.raises(KyvvuBlockedError):
         handler.emit_step(context, input_data={"prompt": "test"}, step_run_id="run-1")  # type: ignore[attr-defined]
 
-    # The engine records the blocked step; the SDK must not record it again.
+    # The engine records the blocked step; the decorator integration must not record it again.
     kv.runner.record.assert_not_called()
 
 
@@ -167,7 +167,7 @@ def test_langgraph_emit_step_does_not_record_the_blocked_step() -> None:
     with pytest.raises(KyvvuBlockedError):
         handler.emit_step(context, input_data={"prompt": "test"}, step_run_id="run-lg-1")  # type: ignore[attr-defined]
 
-    # The engine records the blocked step; the SDK must not record it again.
+    # The engine records the blocked step; the decorator integration must not record it again.
     kv.runner.record.assert_not_called()
 
 
@@ -192,7 +192,7 @@ def test_add_step_does_not_record_the_blocked_step() -> None:
             input={"prompt": "test"},
         )
 
-    # The engine records the blocked step; the SDK must not record it again.
+    # The engine records the blocked step; the decorator integration must not record it again.
     recorded_kinds = [c.args[0].kind.value for c in kv.runner.record.call_args_list]  # type: ignore[union-attr]
     assert recorded_kinds == ["task.start"]
 

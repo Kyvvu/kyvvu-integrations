@@ -30,10 +30,10 @@ Integrating a new framework requires two things:
 
 > For a comprehensive guide on template authoring -- match semantics, property extraction, and a full worked example -- see the [Template Authoring Guide](templates/authoring.md).
 
-The template maps framework events to behaviour fields (`kind`, `verb`,
+The template maps framework events to behavior fields (`kind`, `verb`,
 `step_name`, `properties`). Rules are evaluated in order; first match wins. Each
 rule has a `match` block (conditions) and a `behavior` block (the emitted
-behaviour):
+behavior):
 
 ```yaml
 name: my-framework-template
@@ -166,7 +166,7 @@ adapter = MyFrameworkAdapter(kv, template=template)
 
 Subclasses may override the hooks `build_properties(matched, context, step_run_id)`
 (inject framework-specific metadata before policy evaluation) and
-`on_block(task_id, exc)` (circuit-breaker behaviour on block — CrewAI uses
+`on_block(task_id, exc)` (circuit-breaker behavior on block — CrewAI uses
 this because its event bus swallows exceptions).
 
 The adapter exposes `template`, `pending_steps`, `owned_tasks`, and
@@ -254,5 +254,5 @@ adapter = MyFrameworkAdapter(
 ## Next steps
 
 - [Templates](templates.md) — deep-merge semantics and template loading options
-- [Atomic Behaviours](https://docs.kyvvu.com/concepts/behaviours) — the 12 behaviour types to map to
+- [Atomic Behaviors](https://docs.kyvvu.com/concepts/behaviors) — the 12 behavior types to map to
 - [REST API (Non-Python)](https://docs.kyvvu.com/integrations/rest-api) — for non-Python agents, use the HTTP server instead

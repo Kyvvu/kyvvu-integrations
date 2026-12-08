@@ -1,6 +1,6 @@
 """Captured values are coerced to I-JSON; recording never fails the host's call.
 
-The engine's ``Behavior`` refuses non-I-JSON payloads. Values the SDK captures
+The engine's ``Behavior`` refuses non-I-JSON payloads. Values the decorator integration captures
 (decorated arguments and return values, ``add_step`` input/output, framework
 callback payloads) are coerced deterministically instead. Explicit
 ``add_step`` properties/meta stay strict, because policies read them.

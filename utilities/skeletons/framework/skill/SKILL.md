@@ -1,13 +1,13 @@
 ---
 name: __name__
-description: Add Kyvvu policy enforcement to __host__ projects.
+description: Add Kyvvu policy enforcement to __harness__ projects.
 kind: framework
-framework: __host__
+framework: __harness__
 recognition:
-  dependencies: [__host__]
+  dependencies: [__harness__]
 ---
 
-# Add Kyvvu to __host__
+# Add Kyvvu to __harness__
 
 Replace this starter with project recognition, the PyPI release install command,
 the minimal integration change and a runnable local example using the packaged

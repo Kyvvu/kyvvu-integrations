@@ -1,4 +1,4 @@
-# Replace all __tokens__ before installing. Add host and test dependencies.
+# Replace all __tokens__ before installing. Add framework and test dependencies.
 [build-system]
 requires = ["setuptools>=84", "wheel"]
 build-backend = "setuptools.build_meta"

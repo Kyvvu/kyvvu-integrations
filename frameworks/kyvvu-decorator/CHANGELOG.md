@@ -2,6 +2,9 @@
 
 ## [2.0.0] - Unreleased
 
+- Standardize public terminology on behavior and decorator integration; CLI plugin kinds are `framework` and `harness` (replacing `library` and `host`). This is a clean 2.0 break without aliases.
+- Use `kyvvu_engine.harness_decision` instead of `agent_decision`; the public display name is Decorator. The `kyvvu` distribution name and release tags stay unchanged.
+
 - Honor template-declared completion fields after successful decorated calls; failed calls still record their actual failure and gates retain their runtime decision.
 
 - Share the offline steps parser and replay with `kyvvu check`. The `try` demo still succeeds when steps are blocked and now also accepts `--steps -` for stdin.
@@ -18,12 +21,12 @@ breaking changes. The changelog starts from the current beta.
 
 ## [1.1.0] - 2026-11-13
 
-- **Changed:** released with the 1.1.0 release set. `kyvvu.baseline` re-exports the installed `kyvvu-baseline`, whose 1.1.0 manifests include Claude Code Safety 2.0; the client's own behaviour is unchanged.
+- **Changed:** released with the 1.1.0 release set. `kyvvu.baseline` re-exports the installed `kyvvu-baseline`, whose 1.1.0 manifests include Claude Code Safety 2.0; the client's own behavior is unchanged.
 
 ## [1.0.0] - 2026-10-30
 
 - **Changed:** depends on `kyvvu-templates>=1.0.0,<2.0.0`, which now ships
-  the behaviour templates the engine no longer exports.
+  the behavior templates the engine no longer exports.
 
 - **Changed:** the `kyvvu` command now ships in the Apache-2.0 `kyvvu-cli`
   distribution. Install it separately; the client no longer installs a console
@@ -188,7 +191,7 @@ breaking changes. The changelog starts from the current beta.
 - **Breaking:** Exported trace steps carry the per-task ordinal as `seq`
   in place of `step`, and a recorded `Behavior` exposes it as `.seq`.
 
-- **Breaking:** The behaviour field is `kind` and its enum is
+- **Breaking:** The behavior field is `kind` and its enum is
   `ActionKind`; the retired field and enum names are rejected. Policy kind
   parameters are `target_kinds`, `trigger_kinds`, `forbidden_kind`,
   `forbidden_kinds`, `required_kind`, `taint_kind`, and
@@ -357,7 +360,7 @@ integration patterns (decorator, LangChain).
   `error_task()`.
 - `@kv.step` decorator integration via `FrameworkAdapter` base class.
 - `KyvvuLangChainHandler` callback handler (pure adapter pattern).
-- YAML behaviour templates with first-match-wins rule evaluation.
+- YAML behavior templates with first-match-wins rule evaluation.
 - Built-in templates: `decorator.template.yaml`, `langchain.template.yaml`.
 - `BehaviorTemplate.from_builtin()` and `BehaviorTemplate.from_path()`.
 - `KV_TEMPLATE_LOCATION` env var for custom templates.

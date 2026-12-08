@@ -24,7 +24,7 @@ manifest, with no key. For platform use, obtain a key with `kyvvu connect`, set
 `https://platform.kyvvu.com`; `agent_key` is stable per home directory and can be
 overridden. `register(config)` explicitly registers through the engine and
 assigns no manifest; assign policies on the platform separately. No configuration
-files or host globals are modified. Remove the capability to uninstall it;
+files or framework globals are modified. Remove the capability to uninstall it;
 attach it once per agent and reuse it across runs.
 
 ## Example
@@ -134,7 +134,7 @@ Catalogue sources:
 Supported upstream range: `pydantic-ai-slim>=2.77.0,<2.78.0`, tested with 2.77.0.
 Evidence uses version-tagged upstream documentation and the installed package.
 Python 3.11 or later is required; this contribution was exercised with Python
-3.13. Certification remains false; deterministic host runs do not establish
+3.13. Certification remains false; deterministic framework runs do not establish
 hosted-provider or full policy-conformance verification.
 
 ## Known limitations
@@ -218,7 +218,7 @@ params:
   bind: action
 ```
 
-The completed gate records `properties.approves` equal to the host
+The completed gate records `properties.approves` equal to the framework
 `tool_call_id`, while the action records it as `properties.call_id`. The engine
 matches those values under `bind: action`, including interleaved calls.
 A later unapproved call is deferred before its body runs.

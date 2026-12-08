@@ -54,7 +54,7 @@ def test_all_matches_expected_surface():
 
 
 def test_framework_integrations_can_import_adapter_and_template_type_from_kyvvu():
-    """The integration contract is available without importing SDK internals."""
+    """The integration contract is available without importing decorator integration internals."""
     from kyvvu_templates import BehaviorTemplate
 
     from kyvvu import FrameworkAdapter

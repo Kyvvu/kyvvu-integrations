@@ -49,7 +49,7 @@ class _DefaultTemplate:
 #: this integration, or the file named by ``KV_TEMPLATE_LOCATION`` if that is
 #: set". ``template=None`` is a different thing: it means *no template at all*
 #: (accepted by ``Kyvvu`` for the decorator and ``add_step``, refused by the
-#: callback integrations, which cannot build behaviours without one).
+#: callback integrations, which cannot build behaviors without one).
 default_template: _DefaultTemplate = _DefaultTemplate()
 
 

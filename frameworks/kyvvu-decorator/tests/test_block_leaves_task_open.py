@@ -2,7 +2,8 @@
 
 ``@kv.step`` (sync and async) and ``kv.add_step`` raise and leave the task
 open. The engine records the blocked step inside ``evaluate()`` (D1); the mock
-runner here does not, so these tests check that the SDK never records it too. The caller then chooses: ``error_task``,
+runner here does not, so these tests check that the decorator integration never
+records it too. The caller then chooses: ``error_task``,
 ``end_task``, or an approval gate and a retry inside the same task.
 """
 from __future__ import annotations

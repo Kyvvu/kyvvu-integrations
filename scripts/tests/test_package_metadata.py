@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize('package', [
     'frameworks/kyvvu-decorator', 'frameworks/kyvvu-langchain', 'frameworks/kyvvu-langgraph',
-    'frameworks/kyvvu-crewai', 'agents/kyvvu-claude', 'agents/kyvvu-acs',
+    'frameworks/kyvvu-crewai', 'harnesses/kyvvu-claude', 'harnesses/kyvvu-acs',
 ])
 def test_package_license_matches_repository(package):
     project = ROOT / package
