@@ -10,12 +10,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize('package', [
     'frameworks/kyvvu-decorator', 'frameworks/kyvvu-langchain', 'frameworks/kyvvu-langgraph',
-    'frameworks/kyvvu-crewai', 'harnesses/kyvvu-claude', 'harnesses/kyvvu-acs',
+    'frameworks/kyvvu-crewai', 'frameworks/kyvvu-pydantic-ai',
+    'harnesses/kyvvu-claude', 'harnesses/kyvvu-acs',
+    'shared/kyvvu-templates',
 ])
 def test_package_license_matches_repository(package):
     project = ROOT / package
     metadata = tomllib.loads((project / 'pyproject.toml').read_text())['project']
-    license_file = project / metadata['license']['file']
+    assert metadata['license'] == 'Apache-2.0'
+    assert metadata['license-files'] == ['LICENSE']
+    license_file = project / metadata['license-files'][0]
     assert license_file.read_text() == (ROOT / 'LICENSE').read_text()
 
 

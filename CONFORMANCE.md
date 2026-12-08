@@ -254,7 +254,7 @@ Action log and validation evidence are maintained with the task's external run
 artifacts. No engine fixtures, strict checker, A/B/C requirements or expected
 policy verdicts were changed.
 
-## crewai
+## CrewAI (`crewai`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
@@ -313,7 +313,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 | usage_budget/refused-call-does-not-count.yaml | passed; blocked step.model step_model (crewai.hooks.dispatch.HookAborted); unreachable after block: action 3 (step.model action-3); host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed; blocked step.model step_model (crewai.hooks.dispatch.HookAborted); unreachable after block: none; host contract: https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py |
 
-## decorator
+## Decorator (`decorator`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
@@ -372,7 +372,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 | usage_budget/refused-call-does-not-count.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
 
-## langchain
+## LangChain (`langchain`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
@@ -431,7 +431,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 | usage_budget/refused-call-does-not-count.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
 
-## langgraph
+## LangGraph (`langgraph`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
@@ -490,7 +490,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 | usage_budget/refused-call-does-not-count.yaml | passed |
 | working_hours_only/scenario-06-recorded-hours.yaml | passed |
 
-## pydantic-ai
+## Pydantic AI (`pydantic-ai`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
@@ -498,7 +498,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 | --- | --- |
 | — | No conformance evidence produced. |
 
-## acs
+## OWASP Agent Control Standard (`acs`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
@@ -557,7 +557,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 | usage_budget/refused-call-does-not-count.yaml | not applicable: ACS has no pre-inference model hook. |
 | working_hours_only/scenario-06-recorded-hours.yaml | not applicable: ACS has no pre-inference model hook. |
 
-## claude-code
+## Claude Code (`claude-code`)
 
 Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 

@@ -3,7 +3,7 @@
 # Kyvvu decorator integration
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **verified** ([suite results](../../STATUS.md)).
+Status: **verified** ([suite results](https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
@@ -61,6 +61,9 @@ warnings and blocks. To expose the engine over HTTP, use `kyvvu-serve` from
 | LangChain | `kyvvu-langchain`, `kyvvu_langchain` | [LangChain](https://docs.kyvvu.com/integrations/langchain) |
 | LangGraph | `kyvvu-langgraph`, `kyvvu_langgraph` | [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) |
 | CrewAI | `kyvvu-crewai`, `kyvvu_crewai` | [CrewAI](https://docs.kyvvu.com/integrations/crewai) |
+| Pydantic AI | `kyvvu-pydantic-ai`, `kyvvu_pydantic_ai` | [Pydantic AI](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-pydantic-ai/README.md) |
+| Claude Code | `kyvvu-claude`, `kyvvu_claude` | [Claude Code](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude/README.md) |
+| OWASP Agent Control Standard | `kyvvu-acs`, `kyvvu_acs` | [ACS](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-acs/README.md) |
 | Other languages | `kyvvu-serve`, HTTP | [REST integration](https://docs.kyvvu.com/integrations/rest-api) |
 
 Use `agent_version=` and `framework=` on `Kyvvu(...)` to identify the `Kyvvu` client in

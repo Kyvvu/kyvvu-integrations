@@ -192,6 +192,33 @@ Upstream accounts and hosted models are not required. The offline example check 
 clears credentials. Harness examples replay the real hook protocol locally; they
 cannot prove the behavior of a hosted agent or an ACS client that ignores deny.
 
+### Callables supplied by the package
+
+Set `package = Path(__file__).resolve().parents[1]` on the `IntegrationTests`
+subclass and bind these callables with `staticmethod`:
+
+- `replay(case, template_path) -> list[Behavior]`: drive the real callback or hook
+  with `case["input"]`, load the supplied template path through the integration,
+  and return the actions it produced. The suite observes template calls and
+  replaces the template to check that capture uses it. Do not return fixture
+  expectations directly. See `kyvvu_integration_tests.reference` and the existing
+  packages' `tests/test_factory_contract.py` for drivers.
+- `config(**kwargs)`: construct the integration's configuration without network
+  access, forwarding overrides such as `api_key` and `agent_key`. Repeated calls
+  must derive the same default agent key; no key means local mode.
+- `register(config)`: invoke the integration's real registration path with that
+  configuration. The suite intercepts `PlatformClient.register_agent` to check
+  `metadata.integration` and that no manifest is assigned.
+
+For harness offline tests, install `kyvvu-engine[serve]` and use
+`KyvvuRunner.create_app(token=..., policy_file=..., api_key="", api_url="",
+log_location="none")` to build the real HTTP app with a local manifest. The
+underlying factory is `kyvvu_engine.serve.app.create_app`; the shared runner is
+available at `app.state.kyvvu_runner`. Use a test client or local socket, sending
+`Authorization: Bearer <token>` on every request. Explicit empty credentials
+avoid environment fallback. Stop the runner after the test. Construct this app
+in the test/server process; hooks still only forward events to the server.
+
 The suite reports layout (step 1), capture accounting (step 2), rule fixtures,
 shared template loading/application and mapper purity (step 3), an allowed and a
 blocked-before-body offline example (step 6), the six docs sections and four

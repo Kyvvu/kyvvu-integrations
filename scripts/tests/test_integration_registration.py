@@ -7,7 +7,7 @@ import pytest
 from importlib.metadata import distribution
 
 PACKAGES = [
-    ('kyvvu', 'kyvvu', 'try', 'framework', 'pip install -U kyvvu', ('kyvvu',)),
+    ('kyvvu', 'kyvvu', 'decorator', 'framework', 'pip install -U kyvvu', ('kyvvu',)),
     ('kyvvu-langchain', 'kyvvu_langchain', 'langchain', 'framework',
      'pip install -U kyvvu-langchain', ('kyvvu_langchain', 'langchain', 'langchain_core')),
     ('kyvvu-langgraph', 'kyvvu_langgraph', 'langgraph', 'framework',
@@ -32,7 +32,7 @@ def test_installed_cli_provider_contract(dist, module, entry, kind, command, pre
     hint = provider.install_hint
     assert isinstance(hint, str) and hint.strip() and '\n' not in hint
     assert dist in hint
-    if kind == 'harness' or entry == 'try':
+    if kind == 'harness' or entry == 'decorator':
         import typer
         assert isinstance(provider.app, typer.Typer)
 
