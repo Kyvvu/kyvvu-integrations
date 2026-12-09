@@ -48,7 +48,8 @@ dependencies = [
     # discovery left the engine for this package.
     "kyvvu-templates>=1.3.0,<2.0.0",
     "pyyaml>=6.0",
-    "typer>=0.15",
+    # Click 8.2 support keeps CLI diagnostics separate from JSON stdout.
+    "typer>=0.16.0",
     "rich>=13",
 ]
 

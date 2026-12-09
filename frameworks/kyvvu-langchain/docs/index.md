@@ -793,7 +793,7 @@ Catalogue sources:
 
 ## Version support
 
-- langchain-core: `>=0.1.0`.
+- langchain-core: `>=1.2.5`.
 
 These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
 
