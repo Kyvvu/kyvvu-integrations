@@ -63,7 +63,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: '0.12.5'
       - name: Verify record, clean-room install, promote exact bytes and verify index

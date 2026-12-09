@@ -17,7 +17,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: '0.12.5'
       - name: Build once for this tag
@@ -41,7 +41,7 @@ jobs:
         with:
           name: distribution
           path: dist
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: '0.12.5'
       - name: Publish to TestPyPI
