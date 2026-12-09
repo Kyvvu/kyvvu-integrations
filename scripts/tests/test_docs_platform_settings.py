@@ -12,6 +12,26 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _configuration_statements(nodes: list[ast.stmt]) -> list[ast.stmt]:
+    """Keep setup branches and constructors, without executing registration."""
+    statements: list[ast.stmt] = []
+    for node in nodes:
+        if isinstance(node, ast.If):
+            statements.append(ast.If(
+                test=node.test,
+                body=_configuration_statements(node.body) or [ast.Pass()],
+                orelse=_configuration_statements(node.orelse),
+            ))
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module in {"dataclasses", "kyvvu", "kyvvu.schemas", "kyvvu_engine", "kyvvu_pydantic_ai"}
+        ) or (isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id in {"settings", "kv", "config"} for target in node.targets
+        )):
+            statements.append(node)
+    return statements
+
+
 @pytest.mark.parametrize("framework", ["langchain", "langgraph", "crewai", "decorator", "pydantic-ai"])
 @pytest.mark.parametrize("override", [False, True])
 def test_platform_constructor_reads_project_settings(tmp_path: Path, framework: str, override: bool) -> None:
@@ -20,13 +40,7 @@ def test_platform_constructor_reads_project_settings(tmp_path: Path, framework: 
     block = next(block for block in blocks if "settings=KyvvuSettings()" in block or "settings = KyvvuSettings()" in block)
     # Execute the published imports and constructor, before registration or a
     # model call could contact a service. Other statements set up the framework.
-    statements = [
-        node for node in ast.parse(block).body
-        if (isinstance(node, ast.ImportFrom) and node.module in {"kyvvu", "kyvvu.schemas", "kyvvu_engine", "kyvvu_pydantic_ai"})
-        or (isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id in {"settings", "kv", "config"} for target in node.targets
-        ))
-    ]
+    statements = _configuration_statements(ast.parse(block).body)
     source = ast.unparse(ast.Module(body=statements, type_ignores=[]))
     expression = "config" if framework == "pydantic-ai" else "kv._settings"
     source += f"\nresolved = {expression}\n"

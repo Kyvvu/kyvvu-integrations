@@ -51,17 +51,32 @@ The example loads a manifest shipped inside the integration package. It runs off
 
 Wrap each function with `@kv.step(kind, verb)`. The decorator handles the evaluate-execute-record cycle automatically.
 
+This setup runs offline without `KV_API_KEY`, using the packaged example manifest.
+After `kyvvu connect` writes `.env`, the same code registers with the platform.
+The `llm` and `db` objects below stand for your model and database clients.
+
 <!-- sample: decorator/basic -->
 ```python
+from dataclasses import replace
+
 from kyvvu import Kyvvu, ActionKind, Verb
 from kyvvu_engine import KyvvuSettings
 
-kv = Kyvvu(settings=KyvvuSettings())
-kv.register_agent(
-    name="My Bot",
-    purpose="Customer support triage and response",
-    declared_tools=["read_ticket"],
-)
+settings = KyvvuSettings()
+if settings.api_key:
+    # Connected: register using the agent key from .env.
+    kv = Kyvvu(settings=settings)
+    kv.register_agent(
+        name="My Bot",
+        purpose="Customer support triage and response",
+        declared_tools=["read_ticket"],
+    )
+else:
+    # Offline: supply a local identity and declare tools without registration.
+    kv = Kyvvu(
+        agent_id="my-bot",
+        settings=replace(settings, declared_tools=["read_ticket"]),
+    )
 
 @kv.step(ActionKind.step_model)
 def chat(prompt: str) -> str:
@@ -73,7 +88,7 @@ def read_ticket(ticket_id: str) -> dict:
 ```
 <!-- /sample -->
 
-Registration assigns no manifest. Select the agent's policies in your workspace before relying on platform enforcement.
+Connected registration assigns no manifest. Select the agent's policies in your workspace before relying on platform enforcement.
 
 `declared_tools` matters. In local mode the decorator loads its [example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy blocks any `step.resource`, `step.exec` or `step.credential` whose step name is not on that list, and blocks all of them when the list is empty. A decorated step's name is the function's name, so `read_ticket` is declared above; `chat` is a `step.model` and needs no entry. Without the declaration, the first `read_ticket(...)` raises `KyvvuBlockedError: ... Tool calls must be in the declared allowlist`. The example manifest also wants a `purpose` of at least 30 characters, and warns at registration when it is shorter.
 
