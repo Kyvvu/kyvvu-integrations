@@ -25,13 +25,15 @@ def load(name):
     ('refs/heads/main', 'vadim', '', False, 'enabled'),
     ('refs/heads/main', 'writer', '', True, 'approver'),
     ('refs/heads/other', 'vadim', '', True, 'main'),
+    ('refs/heads/main', 'vadim', '', True, 'enabled'),
+    ('refs/heads/main', 'vadim', 'false', True, 'enabled'),
 ])
 def test_promotion_gate_refuses(ref, actor, enabled, rehearsal, error):
     with pytest.raises(ValueError, match=error):
         load('promote-release').authorize(ref, actor, 'vadim MKaptein', enabled, rehearsal)
 
 
-@pytest.mark.parametrize('rehearsal,enabled', [(False, 'true'), (True, '')])
+@pytest.mark.parametrize('rehearsal,enabled', [(False, 'true'), (True, 'true')])
 def test_promotion_gate_accepts_exact_approver(rehearsal, enabled):
     load('promote-release').authorize('refs/heads/main', 'vadim', 'vadim MKaptein', enabled, rehearsal)
 
@@ -207,6 +209,9 @@ def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch
     calls = []
     monkeypatch.setenv('PIP_EXTRA_INDEX_URL', 'https://untrusted.invalid/simple')
     monkeypatch.setenv('PYTHONPATH', '/untrusted')
+    for secret in ('GH_TOKEN', 'GITHUB_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'ACTIONS_RUNTIME_TOKEN',
+                   'UV_PUBLISH_TOKEN', 'AWS_SECRET_ACCESS_KEY'):
+        monkeypatch.setenv(secret, 'secret-value')
     monkeypatch.setattr(promote.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
     wheel = tmp_path / 'local.whl'
     promote.clean_room(wheel, 'kyvvu', 'testpypi' if rehearsal else 'pypi')
@@ -215,6 +220,11 @@ def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch
     assert install[0][-3:] == [str(wheel), '--index-url', url]
     assert '--isolated' in install[0] and '--no-cache-dir' in install[0]
     assert 'PIP_EXTRA_INDEX_URL' not in install[1]['env'] and 'PYTHONPATH' not in install[1]['env']
+    for step in (install, smoke):
+        # Package build hooks and import-time code must not see any credential.
+        assert 'secret-value' not in step[1]['env'].values()
+        assert set(step[1]['env']) <= {'PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'PIP_CONFIG_FILE',
+                                       'PIP_NO_INPUT', 'PIP_DISABLE_PIP_VERSION_CHECK'}
     assert smoke[0][-3:] == ['-I', '-c', 'import kyvvu']
 
 
@@ -292,6 +302,9 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
     command = actions[2][1]
     assert '--check-url' in command and '--skip-existing' not in command
     assert ('--publish-url' in command) == rehearsal
+    # PyPI uses Trusted Publishing (OIDC, no stored token); the TestPyPI rehearsal keeps its token.
+    mode = command[command.index('--trusted-publishing') + 1]
+    assert mode == ('never' if rehearsal else 'always')
     assert set(command[-2:]) == {str(tmp_path / filename) for filename in data['files']}
 
 

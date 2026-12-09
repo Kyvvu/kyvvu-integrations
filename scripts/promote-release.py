@@ -17,7 +17,8 @@ def authorize(ref: str, actor: str, approvers: str, enabled: str, rehearsal: boo
         raise ValueError('Promotion requires main')
     if actor not in approvers.split():
         raise ValueError('Triggering actor is not a release approver')
-    if not rehearsal and enabled != 'true':
+    # The rehearsal exercises the same switch (design v5 I3): no exception for it.
+    if enabled != 'true':
         raise ValueError('PyPI publication is not enabled')
 
 
@@ -72,10 +73,11 @@ def clean_room(wheel: Path, module: str, index: str) -> None:
         subprocess.run(['python3', '-m', 'venv', str(environment)], check=True)
         python = str(environment / 'bin/python')
         url = 'https://test.pypi.org/simple' if index == 'testpypi' else 'https://pypi.org/simple'
-        # Ignore pip config and environment extras; never resolve from a second index.
-        environment_vars = {key: value for key, value in os.environ.items()
-                            if not key.startswith(('PIP_', 'PYTHON', 'UV_'))}
-        environment_vars['PIP_CONFIG_FILE'] = os.devnull
+        # A minimal, credential-free environment: package build hooks and import-time code see no
+        # token (GH_TOKEN, ACTIONS_*, UV_*, cloud keys), no pip config and no second index.
+        environment_vars = {key: os.environ[key] for key in ('PATH', 'LANG', 'LC_ALL') if key in os.environ}
+        environment_vars.update({'HOME': scratch, 'TMPDIR': scratch, 'PIP_CONFIG_FILE': os.devnull,
+                                 'PIP_NO_INPUT': '1', 'PIP_DISABLE_PIP_VERSION_CHECK': '1'})
         subprocess.run([python, '-I', '-m', 'pip', '--isolated', 'install', '--no-cache-dir',
                         str(wheel.resolve()), '--index-url', url], cwd=scratch, env=environment_vars, check=True)
         subprocess.run([python, '-I', '-c', f'import {module}'], cwd=scratch, env=environment_vars, check=True)
@@ -113,7 +115,10 @@ def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
     host = 'test.pypi.org' if rehearsal else 'pypi.org'
     publish = ['uv', 'publish', '--check-url', f'https://{host}/simple/']
     if rehearsal:
-        publish += ['--publish-url', 'https://test.pypi.org/legacy/']
+        publish += ['--publish-url', 'https://test.pypi.org/legacy/', '--trusted-publishing', 'never']
+    else:
+        # PyPI Trusted Publishing: OIDC from this workflow and environment, no stored token.
+        publish += ['--trusted-publishing', 'always']
     run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True)
     with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
         inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)

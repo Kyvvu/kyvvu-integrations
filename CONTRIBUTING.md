@@ -119,8 +119,11 @@ creates an immutable release record; a separate approved promotion uploads the
 same bytes to PyPI. The platform never dispatches our publishing workflow.
 
 Before enabling promotion, an administrator configures the `pypi` environment
-with a deployment branch policy allowing `main` only. Put `PYPI_TOKEN` only in
-that environment and delete the repository-level secret. Set the environment
+with a deployment branch policy allowing `main` only. PyPI uploads use Trusted
+Publishing: each PyPI project lists the publisher `Kyvvu/kyvvu-integrations`,
+workflow `promote.yml`, environment `pypi`, so no PyPI token is stored anywhere.
+A new package needs a PyPI owner to add a pending publisher with the same
+fields before its first promotion. Set the environment
 variables `RELEASE_APPROVERS` to `vadim-kyvvu MKaptein` (space-separated GitHub
 logins) and `PYPI_PUBLISH_ENABLED` to `false` until the release window. Remove
 both control names from organization and repository variables: promotion refuses

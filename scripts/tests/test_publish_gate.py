@@ -35,7 +35,7 @@ def test_promotion_uses_main_and_environment_without_repository_variable_fallbac
     jobs = workflow('promote')['jobs']
     promote = jobs['promote']
     assert promote['environment'] == 'pypi'
-    assert promote['permissions'] == {'contents': 'read', 'actions': 'read'}
+    assert promote['permissions'] == {'contents': 'read', 'actions': 'read', 'id-token': 'write'}
     assert promote['needs'] == 'scope'
     assert 'environment' not in jobs['scope']
     assert 'vars.RELEASE_APPROVERS' in str(jobs['scope']['outputs'])
@@ -47,8 +47,10 @@ def test_promotion_uses_main_and_environment_without_repository_variable_fallbac
     checkout = next(s for s in promote['steps'] if 'actions/checkout@' in s.get('uses', ''))
     assert checkout['with']['ref'] == '${{ github.sha }}'
     script = next(s for s in promote['steps'] if 'scripts/promote-release.py' in s.get('run', ''))
-    assert script['env']['UV_PUBLISH_TOKEN'] == (
-        "${{ secrets[inputs.rehearsal && 'TEST_PYPI_TOKEN' || 'PYPI_TOKEN'] }}")
+    # No PyPI token anywhere: only the rehearsal's TestPyPI token, and OIDC for PyPI.
+    assert script['env']['UV_PUBLISH_TOKEN'] == "${{ inputs.rehearsal && secrets.TEST_PYPI_TOKEN || '' }}"
+    assert 'PYPI_TOKEN' not in (ROOT / '.github/workflows/promote.yml').read_text().replace('TEST_PYPI_TOKEN', '')
+    assert promote['permissions'] == {'contents': 'read', 'actions': 'read', 'id-token': 'write'}
 
 
 @pytest.mark.parametrize('ref,actor,enabled,rehearsal,scope,success', [
@@ -56,7 +58,8 @@ def test_promotion_uses_main_and_environment_without_repository_variable_fallbac
     ('refs/tags/sdk-v2.0.0', 'vadim', 'true', 'false', 'true', False),
     ('refs/heads/main', 'writer', 'true', 'false', 'true', False),
     ('refs/heads/main', 'vadim', '', 'false', 'true', False),
-    ('refs/heads/main', 'vadim', '', 'true', 'true', True),
+    ('refs/heads/main', 'vadim', '', 'true', 'true', False),
+    ('refs/heads/main', 'vadim', 'true', 'true', 'true', True),
     ('refs/heads/main', 'writer', '', 'true', 'true', False),
     ('refs/heads/main', 'vadim', 'true', 'false', 'false', False),
 ])

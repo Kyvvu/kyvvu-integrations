@@ -33,6 +33,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # PyPI Trusted Publishing (Kyvvu/kyvvu-integrations, promote.yml, environment pypi).
+      id-token: write
     steps:
       - name: Require main and environment-scoped operational approval
         env:
@@ -50,7 +52,7 @@ jobs:
               raise SystemExit('Promotion requires main')
           if os.environ['TRIGGERING_ACTOR'] not in os.environ['RELEASE_APPROVERS'].split():
               raise SystemExit('Triggering actor is not a release approver')
-          if os.environ['REHEARSAL'] != 'true' and os.environ['PYPI_PUBLISH_ENABLED'] != 'true':
+          if os.environ['PYPI_PUBLISH_ENABLED'] != 'true':
               raise SystemExit('PyPI publication is not enabled')
           PYTHON
       - uses: actions/checkout@v7
@@ -70,7 +72,7 @@ jobs:
           PYPI_PUBLISH_ENABLED: ${{ vars.PYPI_PUBLISH_ENABLED }}
           TAG: ${{ inputs.tag }}
           REHEARSAL: ${{ inputs.rehearsal }}
-          UV_PUBLISH_TOKEN: ${{ secrets[inputs.rehearsal && 'TEST_PYPI_TOKEN' || 'PYPI_TOKEN'] }}
+          UV_PUBLISH_TOKEN: ${{ inputs.rehearsal && secrets.TEST_PYPI_TOKEN || '' }}
         run: |
           args=(--tag "$TAG")
           if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
