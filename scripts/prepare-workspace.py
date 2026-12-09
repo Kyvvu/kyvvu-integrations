@@ -11,7 +11,7 @@ commit = result.stdout.strip() if result.returncode == 0 else (root / 'engine-so
 versions = dict(line.partition('#')[0].strip().split('=', 1)
                 for line in (root / 'VERSIONS').read_text().splitlines()
                 if line.partition('#')[0].strip())
-for project in root.glob('*/*/pyproject.toml'):
+for project in [*root.glob('*/*/pyproject.toml'), root / 'rehearsal/pyproject.toml']:
     config = tomllib.loads(project.read_text())
     dynamic = config.get('tool', {}).get('setuptools', {}).get('dynamic', {}).get('version', {})
     if 'attr' not in dynamic:

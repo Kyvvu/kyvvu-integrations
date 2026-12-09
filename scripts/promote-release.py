@@ -1,0 +1,135 @@
+"""Promote an immutable release's exact TestPyPI bytes from trusted main code."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from release_support import GitHub, REPOSITORY, ROOT, git, parse_tag, project_identity, validate_files
+
+
+def authorize(ref: str, actor: str, approvers: str, enabled: str, rehearsal: bool) -> None:
+    if ref != 'refs/heads/main':
+        raise ValueError('Promotion requires main')
+    if actor not in approvers.split():
+        raise ValueError('Triggering actor is not a release approver')
+    if not rehearsal and enabled != 'true':
+        raise ValueError('PyPI publication is not enabled')
+
+
+def target_index(prefix: str, rehearsal: bool) -> str:
+    if (prefix == 'rehearsal') != rehearsal:
+        raise ValueError('Rehearsal mode requires only the rehearsal distribution; production excludes it')
+    return 'testpypi' if rehearsal else 'pypi'
+
+
+def validate_run(run: dict[str, Any], workflow: str, commit: str) -> None:
+    if (run.get('repository', {}).get('full_name') != REPOSITORY
+            or run.get('path') != f'.github/workflows/{workflow}.yml'
+            or run.get('event') != 'push' or run.get('head_sha') != commit
+            or run.get('status') != 'completed' or run.get('conclusion') != 'success'
+            or (workflow == 'ci' and run.get('head_branch') != 'main')):
+        raise ValueError('Workflow run does not bind successful push, repository, workflow and commit')
+
+
+def validate_record(record: dict[str, Any], release: dict[str, Any], run: dict[str, Any],
+                    distribution: str, version: str, tag: str, commit: str) -> None:
+    if release.get('immutable') is not True or release.get('draft') is not False or release.get('tag_name') != tag:
+        raise ValueError('Release must be immutable, published and bound to tag')
+    expected = dict(schema=1, distribution=distribution, version=version, tag=tag, commit=commit,
+                    workflow='.github/workflows/publish.yml')
+    if any(record.get(key) != value for key, value in expected.items()):
+        raise ValueError('Release record identity differs from tag/project')
+    if type(record.get('run_id')) is not int or record['run_id'] <= 0 or record['run_id'] != run.get('id'):
+        raise ValueError('Release record run_id differs from build run')
+    validate_run(run, 'publish', commit)
+    validate_files(record.get('files'))
+
+
+def require_ci(github: GitHub, commit: str) -> None:
+    page = 1
+    while True:
+        runs = github.request(f'actions/workflows/ci.yml/runs?event=push&branch=main&head_sha={commit}'
+                              f'&per_page=100&page={page}')['workflow_runs']
+        for run in runs:
+            try:
+                validate_run(run, 'ci', commit)
+                return
+            except ValueError:
+                continue
+        if len(runs) < 100:
+            raise ValueError('No successful ci.yml push on main at tag commit')
+        page += 1
+
+
+def clean_room(wheel: Path, module: str, index: str) -> None:
+    with tempfile.TemporaryDirectory(prefix='release-install-') as scratch:
+        environment = Path(scratch) / 'venv'
+        subprocess.run(['python3', '-m', 'venv', str(environment)], check=True)
+        python = str(environment / 'bin/python')
+        url = 'https://test.pypi.org/simple' if index == 'testpypi' else 'https://pypi.org/simple'
+        # Ignore pip config and environment extras; never resolve from a second index.
+        environment_vars = {key: value for key, value in os.environ.items()
+                            if not key.startswith(('PIP_', 'PYTHON', 'UV_'))}
+        environment_vars['PIP_CONFIG_FILE'] = os.devnull
+        subprocess.run([python, '-I', '-m', 'pip', '--isolated', 'install', '--no-cache-dir',
+                        str(wheel.resolve()), '--index-url', url], cwd=scratch, env=environment_vars, check=True)
+        subprocess.run([python, '-I', '-c', f'import {module}'], cwd=scratch, env=environment_vars, check=True)
+
+
+def download_inventory(*args: Any, **kwargs: Any) -> None:
+    spec = importlib.util.spec_from_file_location('reuse_publication', ROOT / 'scripts/reuse-publication.py')
+    assert spec and spec.loader
+    reuse = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reuse)
+    reuse.download_inventory(*args, **kwargs)
+
+
+def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
+            inventory: Any = download_inventory, install: Any = clean_room,
+            run_command: Any = subprocess.run, destination: Path = Path('dist')) -> None:
+    prefix, version = parse_tag(tag, json.loads((ROOT / 'package-publishers.json').read_text()))
+    index = target_index(prefix, rehearsal)
+    commit = read_git('rev-parse', f'refs/tags/{tag}^{{commit}}')
+    read_git('merge-base', '--is-ancestor', commit, 'origin/main')
+    identity = project_identity(tag, commit, read_git=read_git)
+    require_ci(github, commit)
+    release = github.release(tag)
+    if release is None:
+        raise ValueError('Tag has no release')
+    record = json.loads(github.record(release))
+    run_id = record.get('run_id')
+    if type(run_id) is not int or run_id <= 0:
+        raise ValueError('Invalid release record run_id')
+    run = github.request(f'actions/runs/{run_id}')
+    validate_record(record, release, run, identity['distribution'], version, tag, commit)
+    inventory(identity['distribution'], version, commit, record['files'], destination, index='testpypi')
+    wheel = next(destination.glob('*.whl'))
+    install(wheel, identity['module'], index)
+    host = 'test.pypi.org' if rehearsal else 'pypi.org'
+    publish = ['uv', 'publish', '--check-url', f'https://{host}/simple/']
+    if rehearsal:
+        publish += ['--publish-url', 'https://test.pypi.org/legacy/']
+    run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True)
+    with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
+        inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--tag', required=True)
+    parser.add_argument('--rehearsal', action='store_true')
+    args = parser.parse_args()
+    authorize(os.environ['GITHUB_REF'], os.environ['TRIGGERING_ACTOR'], os.environ['RELEASE_APPROVERS'],
+              os.environ.get('PYPI_PUBLISH_ENABLED', ''), args.rehearsal)
+    execute(args.tag, args.rehearsal, GitHub())
+
+
+if __name__ == '__main__':
+    main()

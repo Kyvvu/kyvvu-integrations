@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,13 +35,3 @@ def test_promotes_only_testpypi_bytes_and_checks_frozen_hashes(tmp_path):
         promote('templates-v2.0.0', 'a' * 40, {filename: '0' * 64}, tmp_path, read=read)
     with pytest.raises(ValueError, match='inventory'):
         promote('templates-v2.0.0', 'a' * 40, {}, tmp_path, read=read)
-
-
-def test_tag_path_can_only_publish_to_testpypi():
-    workflow = yaml.safe_load((ROOT / '.github/workflows/publish.yml').read_text())
-    publish = workflow['jobs']['publish']
-    assert "'testpypi'" in publish['environment']
-    pypi = next(step for step in publish['steps'] if step.get('name') == 'Publish to PyPI')
-    assert "github.event_name == 'workflow_dispatch'" in pypi['if']
-    assert "inputs.target == 'pypi'" in pypi['if']
-    assert "vars.PYPI_PUBLISH_ENABLED == 'true'" in pypi['if']

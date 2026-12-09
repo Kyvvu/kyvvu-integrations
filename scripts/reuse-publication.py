@@ -15,7 +15,8 @@ from pathlib import Path
 
 def read_url(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=60) as response:
-        return response.read()
+        content: bytes = response.read()
+        return content
 
 
 def promote(tag: str, commit: str, expected: dict[str, str], destination: Path, *,
@@ -23,9 +24,16 @@ def promote(tag: str, commit: str, expected: dict[str, str], destination: Path, 
     if not re.fullmatch('[0-9a-f]{40}', commit):
         raise ValueError('Invalid candidate commit')
     package, version = tag.split('-v', 1)
-    if not re.fullmatch('[a-z]+', package) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9.+_-]*', version):
+    if not re.fullmatch('[a-z][a-z0-9-]*', package) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9.+_-]*', version):
         raise ValueError('Invalid package identity')
     name = 'kyvvu' if package == 'sdk' else 'kyvvu-' + package
+    download_inventory(name, version, commit, expected, destination, index=index, read=read)
+
+
+def download_inventory(name: str, version: str, commit: str, expected: dict[str, str], destination: Path, *,
+                       index: str = 'testpypi', read: Callable[[str], bytes] = read_url) -> None:
+    if index not in {'testpypi', 'pypi'}:
+        raise ValueError('Unknown index')
     host = 'test.pypi.org' if index == 'testpypi' else 'pypi.org'
     release = json.loads(read(f'https://{host}/pypi/{name}/{version}/json'))
     files = release.get('urls', [])

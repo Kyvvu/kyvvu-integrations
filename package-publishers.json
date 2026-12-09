@@ -40,5 +40,11 @@
     "destination_repo": "Kyvvu/kyvvu-integrations",
     "workflow": "publish.yml",
     "tag_pattern": "crewai-v{version}"
+  },
+  "rehearsal": {
+    "repo": "Kyvvu/kyvvu-integrations",
+    "destination_repo": "Kyvvu/kyvvu-integrations",
+    "workflow": "publish.yml",
+    "tag_pattern": "rehearsal-v{version}"
   }
 }

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu-release-rehearsal"
+dynamic = ["version"]
+description = "Stdlib-only TestPyPI rehearsal of the Kyvvu release pipeline"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+# Intentionally outside the normal integration workspace and package checks.
+managed = false
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_release_rehearsal.__version__.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["kyvvu_release_rehearsal"]
+
+[tool.setuptools.package-data]
+kyvvu_release_rehearsal = ["_build_info.json"]

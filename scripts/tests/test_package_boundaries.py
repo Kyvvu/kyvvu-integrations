@@ -82,6 +82,7 @@ def test_package_boundaries() -> None:
     assert not integrations & {"kyvvu-cli", "kyvvu-engine"}, RULE
     allowed = {
         "kyvvu-integration-tests": {"kyvvu-engine"} | integrations,
+        "kyvvu-release-rehearsal": set(),
         **{name: {"kyvvu-engine", "kyvvu-integration-tests"} | integrations - {name} for name in integrations},
     }
     errors = []

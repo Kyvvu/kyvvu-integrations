@@ -1,0 +1,77 @@
+name: Promote integration
+run-name: "Promote ${{ inputs.tag }} (rehearsal=${{ inputs.rehearsal }})"
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Immutable recorded package tag
+        required: true
+        type: string
+      rehearsal:
+        description: Only kyvvu-release-rehearsal, only TestPyPI
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: promote-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  # Without an environment, vars contains only organization/repository values.
+  # Refuse name collisions so a missing environment control cannot fall back to
+  # a writer-controlled repository variable. These values never authorize a run.
+  scope:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      scoped_only: ${{ vars.RELEASE_APPROVERS == '' && vars.PYPI_PUBLISH_ENABLED == '' }}
+    steps:
+      - run: 'true'
+  promote:
+    needs: scope
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require main and environment-scoped operational approval
+        env:
+          SCOPED_ONLY: ${{ needs.scope.outputs.scoped_only }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RELEASE_APPROVERS: ${{ vars.RELEASE_APPROVERS }}
+          PYPI_PUBLISH_ENABLED: ${{ vars.PYPI_PUBLISH_ENABLED }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          if os.environ['SCOPED_ONLY'] != 'true':
+              raise SystemExit('Remove organization/repository release control variables; use environment pypi only')
+          if os.environ['GITHUB_REF'] != 'refs/heads/main':
+              raise SystemExit('Promotion requires main')
+          if os.environ['TRIGGERING_ACTOR'] not in os.environ['RELEASE_APPROVERS'].split():
+              raise SystemExit('Triggering actor is not a release approver')
+          if os.environ['REHEARSAL'] != 'true' and os.environ['PYPI_PUBLISH_ENABLED'] != 'true':
+              raise SystemExit('PyPI publication is not enabled')
+          PYTHON
+      - uses: actions/checkout@v7
+        with:
+          # Keep code at the dispatched main revision; never checkout inputs.tag.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - name: Verify record, clean-room install, promote exact bytes and verify index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RELEASE_APPROVERS: ${{ vars.RELEASE_APPROVERS }}
+          PYPI_PUBLISH_ENABLED: ${{ vars.PYPI_PUBLISH_ENABLED }}
+          TAG: ${{ inputs.tag }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+          UV_PUBLISH_TOKEN: ${{ secrets[inputs.rehearsal && 'TEST_PYPI_TOKEN' || 'PYPI_TOKEN'] }}
+        run: |
+          args=(--tag "$TAG")
+          if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
+          python3 scripts/promote-release.py "${args[@]}"
