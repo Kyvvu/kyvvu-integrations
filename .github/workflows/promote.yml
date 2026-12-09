@@ -26,16 +26,18 @@ jobs:
       scoped_only: ${{ vars.RELEASE_APPROVERS == '' && vars.PYPI_PUBLISH_ENABLED == '' }}
     steps:
       - run: 'true'
+  # Production: the only job allowed to mint the OIDC token PyPI's trusted
+  # publisher (Kyvvu/kyvvu-integrations, promote.yml, environment pypi) accepts.
   promote:
+    if: ${{ !inputs.rehearsal }}
     needs: scope
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
       contents: read
       actions: read
-      # PyPI Trusted Publishing (Kyvvu/kyvvu-integrations, promote.yml, environment pypi).
       id-token: write
-    steps:
+    steps: &promotion-steps
       - name: Require main and environment-scoped operational approval
         env:
           SCOPED_ONLY: ${{ needs.scope.outputs.scoped_only }}
@@ -77,3 +79,14 @@ jobs:
           args=(--tag "$TAG")
           if [ "$REHEARSAL" = true ]; then args+=(--rehearsal); fi
           python3 scripts/promote-release.py "${args[@]}"
+  # Rehearsal: identical gate and steps, TestPyPI only, and no id-token permission,
+  # so it can never obtain a token PyPI would accept.
+  rehearse:
+    if: ${{ inputs.rehearsal }}
+    needs: scope
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      actions: read
+    steps: *promotion-steps

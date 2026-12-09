@@ -78,3 +78,14 @@ def test_lowest_direct_checks_resolved_environment_without_resync():
     assert 'uv sync --all-packages --all-extras --group lint --resolution lowest-direct' in steps
     assert 'scripts/check-packages.py --no-sync' in steps
     assert 'third-party floors only' in (ROOT / '.github/workflows/ci.yml').read_text()
+
+
+def test_only_the_production_job_can_mint_a_pypi_identity_token():
+    jobs = workflow('promote')['jobs']
+    production, rehearsal = jobs['promote'], jobs['rehearse']
+    assert production['if'] == '${{ !inputs.rehearsal }}' and rehearsal['if'] == '${{ inputs.rehearsal }}'
+    assert production['permissions'] == {'contents': 'read', 'actions': 'read', 'id-token': 'write'}
+    assert rehearsal['permissions'] == {'contents': 'read', 'actions': 'read'}
+    # Same environment and the very same gate and steps: the rehearsal exercises the production path.
+    assert production['environment'] == rehearsal['environment'] == 'pypi'
+    assert production['steps'] == rehearsal['steps']

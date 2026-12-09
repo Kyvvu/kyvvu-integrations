@@ -196,9 +196,11 @@ normal workspace, integration catalogue and docs. Merge each version bump and
 wait for CI, push its tag, then dispatch `promote.yml` at main with
 `rehearsal=true`. Only this distribution is accepted in rehearsal, and it can
 never be promoted to PyPI. The same ref, approver, CI, record, immutability and
-inventory checks run; the enable flag is not required. The clean-room index
-and upload target are TestPyPI, using `TEST_PYPI_TOKEN`. This exercises upload
-idempotence but **does not exercise the PyPI token itself**.
+inventory checks run, and the environment's `PYPI_PUBLISH_ENABLED` must be
+`true` as for a real promotion. The clean-room index and upload target are
+TestPyPI, using `TEST_PYPI_TOKEN`, in a separate `rehearse` job that has no
+`id-token` permission. This exercises upload idempotence but **does not exercise
+production Trusted Publishing** (the OIDC exchange with PyPI).
 
 Rehearse refusal from a non-main ref and by a non-approver; verify a production
 promotion refuses a closed enable flag. Exercise failed-job recovery with a draft
