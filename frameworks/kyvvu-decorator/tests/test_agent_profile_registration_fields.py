@@ -48,9 +48,13 @@ def test_profile_fields_match_the_existing_registration_payload(
     )
 
     profile_fields = profile.model_dump()
+    # Engine 2.0.1 added risk_classification to the profile. The decorator does
+    # not set it there: it passes its own classification to register_agent,
+    # so the profile's stays None and every other field keeps its wire value.
     assert set(profile_fields) == {
         "name", "purpose", "owner_id", "maintainer_id", "description",
-        "declared_tools", "metadata", "store_metadata",
+        "risk_classification", "declared_tools", "metadata", "store_metadata",
     }
+    assert profile_fields.pop("risk_classification") is None
     legacy_body = existing.to_dict()
     assert profile_fields == {key: legacy_body.get(key) for key in profile_fields}

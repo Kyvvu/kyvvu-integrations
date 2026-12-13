@@ -256,7 +256,7 @@ policy verdicts were changed.
 
 ## CrewAI (`crewai`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -315,7 +315,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
 ## Decorator (`decorator`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -374,7 +374,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
 ## LangChain (`langchain`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -433,7 +433,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
 ## LangGraph (`langgraph`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -492,7 +492,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
 ## Pydantic AI (`pydantic-ai`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -500,7 +500,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
 ## OWASP Agent Control Standard (`acs`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
@@ -559,7 +559,7 @@ Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
 
 ## Claude Code (`claude-code`)
 
-Engine: bcf1e13a46c434b7e38bf0df6baa9441ff02e21b (unreleased).
+Engine: 08ed5541bdc034a82b3ccaf2be96b71e3235a936 (unreleased).
 
 | Case | Result |
 | --- | --- |
