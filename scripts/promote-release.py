@@ -1,12 +1,14 @@
 """Promote an immutable release's exact TestPyPI bytes from trusted main code."""
 from __future__ import annotations
 
+import email.parser
 import importlib.util
 import json
 import os
 import subprocess
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from collections.abc import Callable
 from typing import Any
@@ -69,10 +71,24 @@ def require_ci(github: GitHub, commit: str) -> None:
         page += 1
 
 
+def requires_python(wheel: Path) -> list[str]:
+    """uv's interpreter request for the wheel's own Requires-Python, if it has one.
+
+    The runner's python3 is whatever its image ships (3.14 on 2026-12-14), which a
+    package may exclude, as kyvvu-crewai 2.0.1 does.
+    """
+    with zipfile.ZipFile(wheel) as archive:
+        name = next(item for item in archive.namelist() if item.endswith('.dist-info/METADATA'))
+        metadata = email.parser.Parser().parsestr(archive.read(name).decode())
+    return ['--python', metadata['Requires-Python']] if metadata['Requires-Python'] else []
+
+
 def clean_room(wheel: Path, module: str, index: str) -> None:
     with tempfile.TemporaryDirectory(prefix='release-install-') as scratch:
         environment = Path(scratch) / 'venv'
-        subprocess.run(['python3', '-m', 'venv', str(environment)], check=True)
+        # No project or user uv configuration: the clean room depends only on the wheel.
+        subprocess.run(['uv', 'venv', '--seed', '--no-config', *requires_python(wheel), str(environment)],
+                       cwd=scratch, check=True)
         python = str(environment / 'bin/python')
         url = 'https://test.pypi.org/simple' if index == 'testpypi' else 'https://pypi.org/simple'
         # A minimal, credential-free environment: package build hooks and import-time code see no
