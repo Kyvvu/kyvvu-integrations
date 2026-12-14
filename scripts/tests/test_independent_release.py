@@ -204,6 +204,30 @@ def test_tag_project_version_and_ancestry_are_checked(tmp_path):
                      ('merge-base', '--is-ancestor', 'a' * 40, 'origin/main')]
 
 
+def _wheel(tmp_path, metadata):
+    import zipfile
+    wheel = tmp_path / 'kyvvu_x-2.0.1-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as archive:
+        archive.writestr('kyvvu_x-2.0.1.dist-info/METADATA', 'Metadata-Version: 2.4\nName: kyvvu-x\n' + metadata)
+    return wheel
+
+
+@pytest.mark.parametrize('metadata,python', [
+    # crewai-v2.0.1, 2026-12-14: the runner's python3 became 3.14, which kyvvu-crewai excludes.
+    ('Requires-Python: <3.14,>=3.11\n', '<3.14,>=3.11'),
+    ('Requires-Python: >=3.11\n', '>=3.11'),
+    ('', None),
+])
+def test_clean_room_interpreter_satisfies_the_wheels_requires_python(tmp_path, monkeypatch, metadata, python):
+    promote = load('promote-release')
+    calls = []
+    monkeypatch.setattr(promote.subprocess, 'run', lambda command, **kw: calls.append(command))
+    promote.clean_room(_wheel(tmp_path, metadata), 'kyvvu_x', 'pypi')
+    create = calls[0]
+    assert create[:4] == ['uv', 'venv', '--seed', '--no-config'] and create[-1].endswith('/venv')
+    assert (create[create.index('--python') + 1] if '--python' in create else None) == python
+
+
 @pytest.mark.parametrize('rehearsal', [False, True])
 def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch, rehearsal):
     promote = load('promote-release')
@@ -214,7 +238,7 @@ def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch
                    'UV_PUBLISH_TOKEN', 'AWS_SECRET_ACCESS_KEY'):
         monkeypatch.setenv(secret, 'secret-value')
     monkeypatch.setattr(promote.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
-    wheel = tmp_path / 'local.whl'
+    wheel = _wheel(tmp_path, 'Requires-Python: >=3.11\n')
     promote.clean_room(wheel, 'kyvvu', 'testpypi' if rehearsal else 'pypi')
     install, smoke = calls[1:]
     url = 'https://test.pypi.org/simple' if rehearsal else 'https://pypi.org/simple'
