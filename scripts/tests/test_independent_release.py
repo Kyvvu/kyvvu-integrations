@@ -3,6 +3,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -266,8 +267,11 @@ def test_record_recovery_performs_only_allowed_transitions(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize('rehearsal', [False, True])
-def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal):
+def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal, monkeypatch):
     promote = load('promote-release')
+    # promote.yml sets UV_PUBLISH_TOKEN to '' outside a rehearsal; uv reads that as credentials,
+    # which Trusted Publishing refuses (templates-v1.3.1, 2026-12-14).
+    monkeypatch.setenv('UV_PUBLISH_TOKEN', 'rehearsal-token' if rehearsal else '')
     prefix, name, module = ('rehearsal', 'kyvvu-release-rehearsal', 'kyvvu_release_rehearsal') if rehearsal else (
         'sdk', 'kyvvu', 'kyvvu')
     tag = prefix + '-v2.0.0'
@@ -293,7 +297,8 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
             (destination / filename).touch()
     promote.execute(tag, rehearsal, GitHub(), read_git=git, inventory=inventory,
                     install=lambda wheel, module, index: calls.append(('install', index)),
-                    run_command=lambda command, **kw: calls.append(('publish', command)), destination=tmp_path)
+                    run_command=lambda command, **kw: calls.append(('publish', command, kw.get('env'))),
+                    destination=tmp_path)
     actions = [item for item in calls if item[0] != 'api']
     target = 'testpypi' if rehearsal else 'pypi'
     assert [a[0] for a in actions] == ['inventory', 'install', 'publish', 'inventory']
@@ -305,6 +310,12 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
     # PyPI uses Trusted Publishing (OIDC, no stored token); the TestPyPI rehearsal keeps its token.
     mode = command[command.index('--trusted-publishing') + 1]
     assert mode == ('never' if rehearsal else 'always')
+    environment = actions[2][2]
+    assert environment is not None and environment['PATH'] == os.environ['PATH']
+    if rehearsal:
+        assert environment['UV_PUBLISH_TOKEN'] == 'rehearsal-token'
+    else:
+        assert not {'UV_PUBLISH_TOKEN', 'UV_PUBLISH_USERNAME', 'UV_PUBLISH_PASSWORD'} & set(environment)
     assert set(command[-2:]) == {str(tmp_path / filename) for filename in data['files']}
 
 
