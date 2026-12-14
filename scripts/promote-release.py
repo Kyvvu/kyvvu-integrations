@@ -6,7 +6,9 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from release_support import GitHub, REPOSITORY, ROOT, git, parse_tag, project_identity, validate_files
@@ -91,9 +93,26 @@ def download_inventory(*args: Any, **kwargs: Any) -> None:
     reuse.download_inventory(*args, **kwargs)
 
 
+def await_inventory(check: Callable[[], None], *, attempts: int = 20,
+                    pause: Callable[[float], None] = time.sleep) -> None:
+    """Run the post-upload inventory check until the index shows the upload.
+
+    The index's JSON API shows a successful upload only seconds later; on
+    2026-12-14 sdk-v2.0.1 reached PyPI intact while the check right after it
+    failed. Retries for about five minutes, then refuses with the last answer.
+    """
+    for _ in range(attempts - 1):
+        try:
+            return check()
+        except ValueError:
+            pause(15)
+    check()
+
+
 def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
             inventory: Any = download_inventory, install: Any = clean_room,
-            run_command: Any = subprocess.run, destination: Path = Path('dist')) -> None:
+            run_command: Any = subprocess.run, destination: Path = Path('dist'),
+            pause: Callable[[float], None] = time.sleep) -> None:
     prefix, version = parse_tag(tag, json.loads((ROOT / 'package-publishers.json').read_text()))
     index = target_index(prefix, rehearsal)
     commit = read_git('rev-parse', f'refs/tags/{tag}^{{commit}}')
@@ -125,8 +144,10 @@ def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
             environment.pop(key, None)
     run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True,
                 env=environment)
-    with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
-        inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)
+    def check() -> None:
+        with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
+            inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)
+    await_inventory(check, pause=pause)
 
 
 def main() -> None:

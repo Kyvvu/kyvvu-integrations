@@ -266,8 +266,9 @@ def test_record_recovery_performs_only_allowed_transitions(tmp_path, monkeypatch
     assert calls[2] == ('releases/43', 'PATCH', {'draft': False})
 
 
+@pytest.mark.parametrize('lag', [0, 2])
 @pytest.mark.parametrize('rehearsal', [False, True])
-def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal, monkeypatch):
+def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal, monkeypatch, lag):
     promote = load('promote-release')
     # promote.yml sets UV_PUBLISH_TOKEN to '' outside a rehearsal; uv reads that as credentials,
     # which Trusted Publishing refuses (templates-v1.3.1, 2026-12-14).
@@ -290,12 +291,18 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
             return ('[project]\nname="' + name + '"\nversion="2.0.0"\n'
                     '[tool.setuptools.packages.find]\ninclude=["' + module + '"]\n')
         return fake_git(*args)
+    misses = [lag]
     def inventory(distribution, version, commit, files, destination, *, index):
         assert distribution == name and files == data['files'] and commit == 'a' * 40
+        if any(call[0] == 'publish' for call in calls) and misses[0]:
+            # The index's JSON API shows an upload seconds after it succeeded (sdk-v2.0.1, 2026-12-14).
+            misses[0] -= 1
+            raise ValueError('Index inventory differs from frozen candidate')
         calls.append(('inventory', index))
         for filename in files:
             (destination / filename).touch()
-    promote.execute(tag, rehearsal, GitHub(), read_git=git, inventory=inventory,
+    pauses = []
+    promote.execute(tag, rehearsal, GitHub(), read_git=git, inventory=inventory, pause=pauses.append,
                     install=lambda wheel, module, index: calls.append(('install', index)),
                     run_command=lambda command, **kw: calls.append(('publish', command, kw.get('env'))),
                     destination=tmp_path)
@@ -317,6 +324,18 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
     else:
         assert not {'UV_PUBLISH_TOKEN', 'UV_PUBLISH_USERNAME', 'UV_PUBLISH_PASSWORD'} & set(environment)
     assert set(command[-2:]) == {str(tmp_path / filename) for filename in data['files']}
+    assert len(pauses) == lag
+
+
+def test_promotion_still_refuses_an_inventory_the_index_never_shows(tmp_path):
+    promote = load('promote-release')
+    calls = []
+    def check():
+        calls.append(1)
+        raise ValueError('Index inventory differs from frozen candidate')
+    with pytest.raises(ValueError, match='Index inventory differs'):
+        promote.await_inventory(check, attempts=4, pause=lambda seconds: None)
+    assert len(calls) == 4
 
 
 def test_ci_failure_stops_before_reading_record_or_touching_index(tmp_path):
