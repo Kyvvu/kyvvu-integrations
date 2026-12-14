@@ -1,0 +1,10 @@
+name: kyvvu
+version: "0.1.0"
+description: Checks every tool call against Kyvvu policies before it runs.
+author: Kyvvu B.V.
+provides_hooks:
+  - pre_tool_call
+  - post_tool_call
+  - post_api_request
+  - on_session_start
+  - on_session_finalize

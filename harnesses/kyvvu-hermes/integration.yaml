@@ -1,0 +1,14 @@
+name: hermes
+kind: harness
+supported_versions:
+  hermes-agent: ">=0.18.2,<0.20"
+certified: false
+harness: Hermes Agent
+recognition:
+  files:
+  - .hermes/config.yaml
+  commands:
+  - hermes
+  patterns:
+  - pre_tool_call
+  - hermes_agent.plugins
