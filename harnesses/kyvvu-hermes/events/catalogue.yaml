@@ -1,0 +1,262 @@
+version: 1
+sources:
+- url: https://pypi.org/project/hermes-agent/0.19.0/
+  version: 'hermes-agent 0.19.0: VALID_HOOKS in hermes_cli/plugins.py and VALID_MIDDLEWARE in hermes_cli/middleware.py'
+- url: https://hermesagent.com/docs/user-guide/features/hooks
+  version: Hermes hooks documentation snapshot 2026-12-14
+- url: https://hermesagent.com/docs/developer-guide/middleware
+  version: Hermes middleware documentation snapshot 2026-12-14
+events:
+- name: pre_tool_call
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires once before each tool runs, after tool_request middleware changed the arguments. May return a block or an approve
+    directive.
+  payload_fields:
+  - tool_name
+  - args
+  - task_id
+  - session_id
+  - tool_call_id
+  - turn_id
+  - api_request_id
+  - middleware_trace
+  rules:
+  - terminal_write_secret
+  - terminal_write
+  - terminal_secret
+  - terminal
+  - execute_code
+  - process
+  - browser_console
+  - browser_cdp
+  - read_file_secret
+  - read_file
+  - search_files_secret
+  - search_files
+  - write_file_secret
+  - write_file
+  - patch_secret
+  - patch
+  - web_search
+  - web_extract
+  - browser_navigate
+  - browser_read
+  - browser_write
+  - media_read
+  - media_generate
+  - send_message
+  - clarify
+  - delegate_task
+  - cronjob
+  - memory
+  - skill_manage
+  - todo
+  - self_read
+  - mcp_dynamic
+  - unknown
+- name: tool_execution
+  source: https://hermesagent.com/docs/developer-guide/middleware
+  description: Middleware. Wraps the tool's execution after pre_tool_call and Hermes' approval prompt; receives the arguments the tool will run
+    with and may return a result without running it.
+  payload_fields:
+  - tool_name
+  - args
+  - original_args
+  - next_call
+  - task_id
+  - session_id
+  - tool_call_id
+  - turn_id
+  - api_request_id
+  not_capturable: Second check of a call already evaluated at pre_tool_call. It settles a pending approval and confirms the final arguments; changed
+    arguments are evaluated again as a pre_tool_call context.
+  rules: []
+- name: post_tool_call
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires after a tool returned, failed or was blocked. Return value ignored.
+  payload_fields:
+  - tool_name
+  - args
+  - task_id
+  - session_id
+  - tool_call_id
+  - turn_id
+  - api_request_id
+  - middleware_trace
+  - result
+  - status
+  - error_type
+  - error_message
+  - duration_ms
+  not_capturable: Completion of an evaluated call. Its result is added to that action; it creates no separate template context.
+  rules: []
+- name: on_session_start
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires once when a new session runs its first turn; not on a resumed session.
+  payload_fields:
+  - session_id
+  - model
+  - platform
+  rules:
+  - session_start
+- name: on_session_finalize
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: 'Plugin hook. Fires at session teardown: shutdown, /new, /reset or gateway session expiry.'
+  payload_fields:
+  - session_id
+  - platform
+  - reason
+  - old_session_id
+  - new_session_id
+  rules:
+  - session_finalize
+- name: post_api_request
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires after each successful provider request, when the model call has already happened.
+  payload_fields:
+  - task_id
+  - turn_id
+  - api_request_id
+  - session_id
+  - platform
+  - model
+  - provider
+  - base_url
+  - api_mode
+  - api_call_count
+  - api_duration
+  - started_at
+  - ended_at
+  - finish_reason
+  - message_count
+  - response_model
+  - response
+  - usage
+  - assistant_message
+  - assistant_content_chars
+  - assistant_tool_call_count
+  rules:
+  - model_call
+- name: native_gate
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: 'Synthetic context made by the sidecar, not a Hermes hook. Records the outcome of Hermes'' approval prompt for a call Kyvvu returned
+    an approve directive for: pass when Hermes goes on to execute the call, deny when it does not.'
+  payload_fields:
+  - approves
+  - decision
+  rules:
+  - native_gate
+- name: input_denial
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Synthetic context made by the sidecar, not a Hermes hook. Records a call refused before evaluation because its arguments exceed
+    the template or policy payload budget.
+  payload_fields:
+  - tool_name
+  - call_id
+  rules:
+  - input_denial
+- name: transform_terminal_output
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. May replace captured terminal output.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: transform_tool_result
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. May replace a tool result before it is added to the conversation.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: transform_llm_output
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. May replace the final response text.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: pre_llm_call
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires once per user turn before the tool loop; may add context to the user message.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: post_llm_call
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires after a turn that produced a final response.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: pre_verify
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires when the agent edited code and is about to finish; may keep the turn going.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: pre_api_request
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires before each provider request. Return value ignored.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: api_request_error
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires on each failed provider request.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: on_session_end
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires at the end of every turn (run_conversation), not at the end of the session.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: on_session_reset
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires with the new session after /new or /reset.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: subagent_start
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires when delegate_task is about to run a child agent.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: subagent_stop
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires when a child agent exits.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: pre_gateway_dispatch
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires for each incoming gateway message; may skip or rewrite it.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: pre_approval_request
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires before a dangerous-command approval prompt on the gateway and combined command guard paths. Return value ignored.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: post_approval_response
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Fires after such an approval was answered. Return value ignored.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: kanban_task_claimed
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Kanban task claimed by the dispatcher.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: kanban_task_completed
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Kanban task completed by a worker.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: kanban_task_blocked
+  source: https://hermesagent.com/docs/user-guide/features/hooks
+  description: Plugin hook. Kanban task blocked.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: tool_request
+  source: https://hermesagent.com/docs/developer-guide/middleware
+  description: Middleware. May replace tool arguments before hooks, approval and execution see them.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: llm_request
+  source: https://hermesagent.com/docs/developer-guide/middleware
+  description: Middleware. May replace the provider request.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []
+- name: llm_execution
+  source: https://hermesagent.com/docs/developer-guide/middleware
+  description: Middleware. Wraps the provider call.
+  not_capturable: The plugin does not subscribe to this hook.
+  rules: []

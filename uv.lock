@@ -13,6 +13,7 @@ members = [
     "kyvvu-acs",
     "kyvvu-claude",
     "kyvvu-crewai",
+    "kyvvu-hermes",
     "kyvvu-integration-tests",
     "kyvvu-langchain",
     "kyvvu-langgraph",
@@ -1494,6 +1495,42 @@ serve = [
     { name = "typer" },
     { name = "uvicorn" },
 ]
+
+[[package]]
+name = "kyvvu-hermes"
+version = "0.1.0"
+source = { editable = "harnesses/kyvvu-hermes" }
+dependencies = [
+    { name = "kyvvu-engine", extra = ["serve"] },
+    { name = "kyvvu-templates" },
+    { name = "pyyaml" },
+    { name = "typer" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "types-pyyaml" },
+]
+test = [
+    { name = "kyvvu-integration-tests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "kyvvu-engine", extras = ["serve"], git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
+    { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16" },
+    { name = "typer", specifier = ">=0.15.4" },
+    { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6" },
+]
+provides-extras = ["dev", "test"]
 
 [[package]]
 name = "kyvvu-integration-tests"

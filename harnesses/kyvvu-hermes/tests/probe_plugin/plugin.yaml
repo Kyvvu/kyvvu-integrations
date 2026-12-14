@@ -1,0 +1,4 @@
+name: aprobe
+version: "1.0"
+description: Local test tools and argument-changing middleware for the kyvvu-hermes tests.
+provides_tools: [probe_exec, probe_read, probe_send]
