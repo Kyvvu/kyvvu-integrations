@@ -114,12 +114,17 @@ def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
     install(wheel, identity['module'], index)
     host = 'test.pypi.org' if rehearsal else 'pypi.org'
     publish = ['uv', 'publish', '--check-url', f'https://{host}/simple/']
+    environment = dict(os.environ)
     if rehearsal:
         publish += ['--publish-url', 'https://test.pypi.org/legacy/', '--trusted-publishing', 'never']
     else:
         # PyPI Trusted Publishing: OIDC from this workflow and environment, no stored token.
+        # uv refuses any credential alongside it, and reads promote.yml's empty token as one.
         publish += ['--trusted-publishing', 'always']
-    run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True)
+        for key in ('UV_PUBLISH_TOKEN', 'UV_PUBLISH_USERNAME', 'UV_PUBLISH_PASSWORD'):
+            environment.pop(key, None)
+    run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True,
+                env=environment)
     with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
         inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)
 
