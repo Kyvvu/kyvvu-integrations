@@ -105,13 +105,12 @@ def test_deny_decision(tmp_path: Path) -> None:
     assert result["policy_references"][0]["policy_id"] == "p1"
 
 
-def test_invalid_envelope_is_deny_not_error(client: TestClient) -> None:
-    """An invalid steps/* envelope answers deny with envelope_invalid, not an error."""
+def test_invalid_envelope_is_refused_not_decided(client: TestClient) -> None:
+    """An invalid steps/* envelope is refused with INVALID_REQUEST and gets no decision."""
     env = make_request("steps/toolCallRequest", {"arguments": {}})  # missing tool
     body = _post(client, env)
-    assert "error" not in body
-    assert body["result"]["decision"] == "deny"
-    assert body["result"]["reason_codes"] == ["envelope_invalid"]
+    assert "result" not in body
+    assert body["error"]["code"] == -32600
 
 
 def test_agbom_not_negotiated(client: TestClient) -> None:
@@ -191,7 +190,7 @@ def test_chain_hash_sequence_matches_independent_walk(client: TestClient) -> Non
         params = env["params"]
         req_hash = hashlib.sha256(canonicalize(params)).hexdigest()
         content = {
-            "entry_id": f"{session}:{index}",
+            "entry_id": params["request_id"],
             "step_id": params["request_id"],
             "step_type": "steps/userMessage",
             "request_hash": req_hash,

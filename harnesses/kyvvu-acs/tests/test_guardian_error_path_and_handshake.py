@@ -19,9 +19,12 @@ The contracts:
 - A hook that may never deny (``turnEnd`` and the other not-decision-eligible
   or audit-only hooks) answers ``allow`` with ``kyvvu_block_not_applicable``
   when it errors, never ``deny``.
-- A schema-invalid ``steps/*`` envelope answers ``deny``/``envelope_invalid``
-  and is never signed with a ``key_id`` the Guardian did not verify.
-- A malformed ClientHello is an invalid envelope, not an internal error.
+- A schema-invalid ``steps/*`` envelope is refused with ``INVALID_REQUEST``,
+  whether or not the hook may deny. The signature is checked before the
+  shape, so an unverified one is ``SIGNATURE_INVALID``: unsigned for a
+  ``key_id`` the Guardian does not hold, signed with the Guardian's own
+  secret for one it does.
+- A malformed ClientHello is an invalid request, not an internal error.
 """
 
 from __future__ import annotations
@@ -114,11 +117,11 @@ def test_client_hello_listing_mcp_tool_call_gets_it_back_as_evaluated(tmp_path: 
 
 
 def test_client_hello_with_a_non_string_method_is_an_invalid_envelope(tmp_path: Path) -> None:
-    """methods_implemented [{}] is INVALID_PARAMS (envelope_invalid), not an internal error."""
+    """methods_implemented [{}] is INVALID_REQUEST, not an internal error."""
     client = guardian_on_manifest(tmp_path)
     body = _post(client, _client_hello([{}]))
     assert "error" in body, body
-    assert body["error"]["code"] == int(AcsErrorCode.INVALID_PARAMS)
+    assert body["error"]["code"] == int(AcsErrorCode.INVALID_REQUEST)
 
 
 # ── An erroring hook under the default fail-closed posture ───────────────────
@@ -136,14 +139,12 @@ def test_erroring_mcp_tool_call_is_denied_not_a_protocol_error(tmp_path: Path) -
 
 
 @pytest.mark.usefixtures("failing_decider")
-def test_erroring_turn_end_is_allowed_as_not_applicable(tmp_path: Path) -> None:
-    """turnEnd may never deny, so a failed decision on it answers allow."""
+def test_schema_invalid_turn_end_is_refused_before_the_decider(tmp_path: Path) -> None:
+    """A turnEnd without its required fields is INVALID_REQUEST; it never reaches the decider."""
     client = guardian_on_manifest(tmp_path)
     body = _post(client, make_request("steps/turnEnd", {}, session_id=str(uuid.uuid4())))
-    assert "error" not in body, body
-    result = body["result"]
-    assert result["decision"] == "allow"
-    assert "kyvvu_block_not_applicable" in result.get("reason_codes", [])
+    assert "result" not in body, body
+    assert body["error"]["code"] == int(AcsErrorCode.INVALID_REQUEST)
 
 
 @pytest.mark.usefixtures("failing_decider")
@@ -178,24 +179,38 @@ def test_erroring_hook_from_a_verified_request_gets_a_signed_deny(
     assert result["signature"]["value"] == signature.compute_mac(body, _SECRET, session_id)
 
 
-# ── A schema-invalid envelope is never signed with an unverified key ─────────
+# ── An unverified signature is refused before the shape is read ─────────────
 
 
-@pytest.mark.parametrize(("key_id", "secret"), [
-    pytest.param("unknown-key", _SECRET, id="unknown-key-id"),
-    pytest.param(_KEY_ID, b"not-the-guardians-secret", id="forged-mac-on-known-key-id"),
-])
-def test_schema_invalid_step_with_unverified_signature_is_an_unsigned_envelope_invalid_deny(
-    tmp_path: Path, key_id: str, secret: bytes,
-) -> None:
-    """An invalid steps/* envelope is denied envelope_invalid, and the deny carries no signature."""
+def _invalid_tool_call(session_id: str) -> dict[str, Any]:
+    return make_request("steps/toolCallRequest", {"arguments": {}}, session_id=session_id)  # no ``tool``
+
+
+def test_schema_invalid_step_under_an_unknown_key_id_is_an_unsigned_signature_error(tmp_path: Path) -> None:
+    """The Guardian holds no secret for the key_id, so the refusal carries no signature."""
     client = guardian_on_manifest(tmp_path, allow_unsigned=False, hmac_secrets={_KEY_ID: _SECRET})
-    invalid = make_request(
-        "steps/toolCallRequest", {"arguments": {}}, session_id=str(uuid.uuid4()),
-    )  # no ``tool``: schema-invalid
-    body = _post(client, _sign(invalid, key_id=key_id, secret=secret))
-    assert "error" not in body, body
-    result = body["result"]
-    assert result["decision"] == "deny"
-    assert result["reason_codes"] == ["envelope_invalid"]
-    assert "signature" not in result
+    body = _post(client, _sign(_invalid_tool_call(str(uuid.uuid4())), key_id="unknown-key", secret=_SECRET))
+    assert "result" not in body, body
+    assert body["error"]["code"] == int(AcsErrorCode.SIGNATURE_INVALID)
+    assert "signature" not in body["error"]
+
+
+def test_schema_invalid_step_with_a_forged_mac_is_a_signed_signature_error(tmp_path: Path) -> None:
+    """A forged MAC on a key_id the Guardian holds is refused, and the refusal is signed with the Guardian's secret."""
+    client = guardian_on_manifest(tmp_path, allow_unsigned=False, hmac_secrets={_KEY_ID: _SECRET})
+    session_id = str(uuid.uuid4())
+    body = _post(client, _sign(_invalid_tool_call(session_id), key_id=_KEY_ID, secret=b"not-the-guardians-secret"))
+    assert "result" not in body, body
+    assert body["error"]["code"] == int(AcsErrorCode.SIGNATURE_INVALID)
+    assert body["error"]["signature"]["key_id"] == _KEY_ID
+    assert body["error"]["signature"]["value"] == signature.compute_mac(body, _SECRET, session_id)
+
+
+def test_schema_invalid_step_with_a_verified_signature_is_a_signed_invalid_request(tmp_path: Path) -> None:
+    """A correctly signed but schema-invalid step is INVALID_REQUEST, signed like any response."""
+    client = guardian_on_manifest(tmp_path, allow_unsigned=False, hmac_secrets={_KEY_ID: _SECRET})
+    session_id = str(uuid.uuid4())
+    body = _post(client, _sign(_invalid_tool_call(session_id), key_id=_KEY_ID, secret=_SECRET))
+    assert "result" not in body, body
+    assert body["error"]["code"] == int(AcsErrorCode.INVALID_REQUEST)
+    assert body["error"]["signature"]["value"] == signature.compute_mac(body, _SECRET, session_id)
