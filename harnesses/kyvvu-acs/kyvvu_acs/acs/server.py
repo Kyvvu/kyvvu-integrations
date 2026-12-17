@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, Request as StarletteRequest
@@ -120,9 +121,11 @@ def create_app(
                 envelope_log=envelope_log,
             )
         except AcsError as err:
-            response = error_response(ident, err)
+            response = _signed_error(error_response(ident, err), request, config)
         except Exception:  # noqa: BLE001 — the final backstop: never leak non-JSON.
-            response = error_response(ident, AcsError(AcsErrorCode.INTERNAL_ERROR, "internal error"))
+            response = _signed_error(
+                error_response(ident, AcsError(AcsErrorCode.INTERNAL_ERROR, "internal error")), request, config,
+            )
 
         try:
             envelope_log.record_envelope(request.raw if request is not None else {}, response)
@@ -132,6 +135,25 @@ def create_app(
         return JSONResponse(response)
 
     return app
+
+
+def _signed_error(response: dict[str, Any], request: Request | None, config: WireConfig) -> dict[str, Any]:
+    """Sign an error response when the request names a key this Guardian holds (§10).
+
+    Baseline integrity covers errors: only ``system/ping`` is exempt. The error
+    is signed with the Guardian's own secret for the ``key_id`` the request
+    names, whether or not the request's signature verified, so a client that
+    holds the same secret can tell a Guardian's refusal from a forged one. It
+    stays unsigned when the request could not be parsed, carries no signature,
+    names a ``key_id`` this Guardian does not hold, or is a ping.
+    """
+    if request is None or request.method == "system/ping":
+        return response
+    claimed = request.params.get("signature")
+    key_id = claimed.get("key_id") if isinstance(claimed, dict) else None
+    if not isinstance(key_id, str) or key_id not in config.hmac_secrets:
+        return response
+    return signature.sign(response, key_id, config.hmac_secrets, request.session_id)
 
 
 async def _read_json(http_request: StarletteRequest) -> Any:
@@ -156,15 +178,16 @@ def _dispatch(
     """Route one parsed request to its handler by method."""
     method = request.method
 
-    if method in ("system/ping", "handshake/hello"):
+    if method == "system/ping":
         schema_error = schemas.validate(method, request.raw)
         if schema_error is not None:
             raise AcsError(AcsErrorCode.INVALID_PARAMS, schema_error.message)
-
-    if method == "system/ping":
         return success_response(request.id, _ping_result(request))
 
     if method == "handshake/hello":
+        # Only system/ping is exempt from signing (§13): the ClientHello goes
+        # through the same three checks as a hook.
+        _verify_and_validate(request, config)
         return _handle_handshake(request, config=config, evaluated=evaluated)
 
     if method.startswith(_NOT_NEGOTIATED_PREFIXES):
@@ -189,6 +212,36 @@ def _dispatch(
     raise AcsError(AcsErrorCode.METHOD_NOT_FOUND, f"unknown method {method!r}")
 
 
+def _verify_and_validate(request: Request, config: WireConfig) -> str | None:
+    """Check a request in the order ACS-Core expects and return the verified ``key_id``.
+
+    1. The envelope's own shape (ids, timestamp, metadata). A malformed one is
+       ``INVALID_REQUEST``.
+    2. The signature, unless the Guardian accepts unsigned. A request changed
+       after signing is ``SIGNATURE_INVALID`` whatever the change did to its
+       payload.
+    3. The payload for the method. An invalid one is ``INVALID_REQUEST`` and is
+       never decided.
+
+    Returns:
+        The ``key_id`` the request verified under, or ``None`` for an accepted
+        unsigned request.
+
+    Raises:
+        AcsError: ``INVALID_REQUEST`` or ``SIGNATURE_INVALID``.
+    """
+    shape_error = schemas.validate_envelope(request.raw)
+    if shape_error is not None:
+        raise AcsError(AcsErrorCode.INVALID_REQUEST, shape_error.message)
+    verified_key_id = signature.verify(
+        request.raw, config.hmac_secrets, allow_unsigned=config.allow_unsigned,
+    )
+    payload_error = schemas.validate_payload(request.method, request.raw)
+    if payload_error is not None:
+        raise AcsError(AcsErrorCode.INVALID_REQUEST, payload_error.message)
+    return verified_key_id
+
+
 def _ping_result(request: Request) -> dict[str, Any]:
     """Build the ``system/ping`` result (always an allow)."""
     echo = request.payload.get("echo", "")
@@ -197,8 +250,13 @@ def _ping_result(request: Request) -> dict[str, Any]:
         "acs_version": _ACS_VERSION,
         "request_id": request.request_id,
         "decision": "allow",
-        "payload": {"status": "ok", "echo": echo},
+        "payload": {"status": "ok", "echo": echo, "server_timestamp": _now_iso()},
     }
+
+
+def _now_iso() -> str:
+    """The current UTC time as an RFC 3339 timestamp with millisecond precision."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _handle_handshake(request: Request, *, config: WireConfig, evaluated: set[str]) -> dict[str, Any]:
@@ -236,28 +294,13 @@ def _handle_hook(
     replay: ReplayGuard,
     envelope_log: EnvelopeLog,
 ) -> dict[str, Any]:
-    """The hook pipeline: validate, verify, replay, decide, render, sign, chain."""
+    """The hook pipeline: validate and verify, replay, decide, render, sign, chain."""
     method = request.method
 
-    # 1. Validate the envelope (and a known step's payload). An invalid hook
-    #    envelope is answered deny with reason_codes:["envelope_invalid"] (an
-    #    allow on a hook that may not deny), and unsigned: its signature was
-    #    never verified, so no key may sign back.
-    schema_error = schemas.validate(method, request.raw)
-    if schema_error is not None:
-        decision = _within_eligibility(method, AcsDecision(
-            decision="deny",
-            reasoning=schema_error.message,
-            reason_codes=["envelope_invalid"],
-        ))
-        return _render(request, decision, chain=chain, write_chain=False,
-                       envelope_log=envelope_log, signer=None, secrets=config.hmac_secrets)
-
-    # 2. Verify the signature (unless the Guardian accepts unsigned). The key it
-    #    verified under is the only one the response is signed with.
-    verified_key_id = signature.verify(
-        request.raw, config.hmac_secrets, allow_unsigned=config.allow_unsigned,
-    )
+    # 1-2. Check the envelope's shape, verify the signature, then check the
+    #      payload. The key the request verified under is the only one a
+    #      decision is signed with.
+    verified_key_id = _verify_and_validate(request, config)
 
     # 3. Replay + freshness.
     nonce = request.params.get("nonce")

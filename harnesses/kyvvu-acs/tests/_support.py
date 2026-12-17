@@ -267,8 +267,6 @@ def assert_valid_response(body: dict[str, Any]) -> None:
 
 def recompute_chain_head(
     *,
-    session_id: str,
-    index: int,
     request_params: dict[str, Any],
     method: str,
     previous_head: str | None,
@@ -276,7 +274,7 @@ def recompute_chain_head(
     """Recompute a ContextEntry ``entry_hash`` independently of the Guardian (spec 8.2)."""
     request_hash = hashlib.sha256(canonicalize(request_params)).hexdigest()
     content: dict[str, Any] = {
-        "entry_id": f"{session_id}:{index}",
+        "entry_id": request_params["request_id"],
         "step_id": request_params["request_id"],
         "step_type": method,
     }

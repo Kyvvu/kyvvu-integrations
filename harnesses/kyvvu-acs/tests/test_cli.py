@@ -126,7 +126,7 @@ def test_build_guardian_policy_file_denies_rm_rf_root(tmp_path: Path) -> None:
 
 def test_on_decision_failure_defaults_to_deny(tmp_path: Path) -> None:
     """The default posture is fail-closed (deny)."""
-    client = TestClient(build_guardian(Settings(log_root=tmp_path)))
+    client = TestClient(build_guardian(Settings(allow_unsigned=True, log_root=tmp_path)))
     hello = _post(client, _handshake(["steps/toolCallRequest"]))
     assert hello["result"]["on_decision_failure"] == "deny"
 
@@ -134,7 +134,7 @@ def test_on_decision_failure_defaults_to_deny(tmp_path: Path) -> None:
 def test_on_decision_failure_proceed_reaches_the_app(tmp_path: Path) -> None:
     """Passing proceed flips the posture the handshake advertises."""
     client = TestClient(build_guardian(
-        Settings(on_decision_failure="proceed", log_root=tmp_path)
+        Settings(on_decision_failure="proceed", allow_unsigned=True, log_root=tmp_path)
     ))
     hello = _post(client, _handshake(["steps/toolCallRequest"]))
     assert hello["result"]["on_decision_failure"] == "proceed"
@@ -143,7 +143,7 @@ def test_on_decision_failure_proceed_reaches_the_app(tmp_path: Path) -> None:
 def test_ask_advertises_human_approver(tmp_path: Path) -> None:
     """With --ask (approver_capable) the handshake advertises a human approver."""
     client = TestClient(build_guardian(
-        Settings(approver_capable=True, log_root=tmp_path)
+        Settings(approver_capable=True, allow_unsigned=True, log_root=tmp_path)
     ))
     hello = _post(client, _handshake(["steps/toolCallRequest"]))
     assert hello["result"]["approver_types_supported"] == ["human"]
