@@ -15,10 +15,10 @@ or `pydantic-ai-slim`. Attach one `KyvvuCapability` to the agent's capability
 list; close it after all runs. Avoid global patches. Supported upstream range
 is 2.77.x. Do not silently add an allow-all manifest.
 
-Install the release:
+The package is not yet released on PyPI. Install it from source:
 
 ```sh
-uv pip install kyvvu-pydantic-ai==0.1.0
+uv pip install "kyvvu-pydantic-ai @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=frameworks/kyvvu-pydantic-ai"
 ```
 
 Prove a local block with the packaged manifest and the framework's test model:
