@@ -382,7 +382,9 @@ Public instructions contain no secrets. The site sanitizes contributed content
 and adds its own source notice; contribution instructions do not override the
 consuming agent's policies.
 
-Skills explain the smallest integration change, install the PyPI release version,
+Skills explain the smallest integration change, install the PyPI release version
+recorded in `VERSIONS` (or, for a package with no release there, the source tree:
+`uv pip install "<name> @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=<path>"`),
 prove a first local block with the packaged manifest, and name `kyvvu connect`
 for the platform. Framework
 Python fences are complete offline probes. Harness skills use their actual setup

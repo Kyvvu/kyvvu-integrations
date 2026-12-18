@@ -8,19 +8,10 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from kyvvu_integration_tests.release import released_version
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSIONS = dict(line.split('=', 1) for line in (ROOT / 'VERSIONS').read_text().splitlines()
-                if line and not line.startswith('#'))
-
-
-def roster_key(distribution: str) -> str:
-    if distribution == 'kyvvu':
-        return 'SDK_VERSION'
-    return distribution.removeprefix('kyvvu-').upper().replace('-', '_') + '_VERSION'
-
-
-PACKAGES = {name: VERSIONS.get(roster_key(name))
+PACKAGES = {name: released_version(ROOT, name)
             for path in ROOT.glob('*/*/pyproject.toml')
             if (name := tomllib.loads(path.read_text())['project']['name']).startswith('kyvvu')}
 UNRELEASED = sorted(name for name, version in PACKAGES.items() if version is None)
@@ -41,7 +32,7 @@ def problems(text: str) -> list[str]:
 
 
 def test_roster_covers_released_packages():
-    assert PACKAGES['kyvvu'] == VERSIONS['SDK_VERSION'] and len(PACKAGES) > 5
+    assert PACKAGES['kyvvu'] and None in PACKAGES.values() and len(PACKAGES) > 5
 
 
 @pytest.mark.parametrize('page', PAGES, ids=lambda p: str(p.relative_to(ROOT)))
