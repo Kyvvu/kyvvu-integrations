@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Kyvvu B.V.
 
-"""SDK trace batches expose assigned ordinals as seq."""
+"""decorator integration trace batches expose assigned ordinals as seq."""
 
 from __future__ import annotations
 

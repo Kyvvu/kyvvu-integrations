@@ -1,4 +1,4 @@
-"""Library metadata for the optional host CLI catalogue."""
+"""Framework integration metadata for the optional CLI catalogue."""
 
-kind = 'library'
+kind = 'framework'
 install_hint = 'pip install kyvvu-langgraph'

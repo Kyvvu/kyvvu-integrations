@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import os
 import re
 from importlib.resources import files
 from pathlib import Path
@@ -70,11 +71,6 @@ def _python_block_after(doc: Path, heading: str, index: int = 0) -> str:
 class _OfflineKyvvu(kyvvu.Kyvvu):
     """``Kyvvu`` as the snippets build it, with the platform replaced."""
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        if kwargs.get("api_url") == "...":
-            kwargs["api_url"] = "https://platform.kyvvu.com"
-        super().__init__(*args, **kwargs)
-
     def _policy_settings(self) -> KyvvuSettings:
         return dataclasses.replace(
             self._settings,
@@ -89,6 +85,10 @@ class _OfflineKyvvu(kyvvu.Kyvvu):
 @pytest.fixture
 def built(monkeypatch: pytest.MonkeyPatch) -> Iterator[List[_OfflineKyvvu]]:
     """Make ``from kyvvu import Kyvvu`` in a snippet build an offline client."""
+    monkeypatch.setenv("KV_API_KEY", "doc-test-credential")
+    monkeypatch.setenv("KV_API_URL", "https://governance.example.com")
+    monkeypatch.setenv("KV_AGENT_KEY", "connected-agent")
+    monkeypatch.setenv("KV_ENVIRONMENT", "development")
     clients: List[_OfflineKyvvu] = []
 
     class Recording(_OfflineKyvvu):
@@ -125,6 +125,10 @@ def _run(source: str, label: str, namespace: Dict[str, Any]) -> None:
 
 
 def _assert_registration_clean(kv: kyvvu.Kyvvu) -> None:
+    assert kv._settings.api_key == "doc-test-credential"
+    assert kv._settings.api_url == "https://governance.example.com"
+    assert kv._settings.agent_key == "connected-agent"
+    assert kv._settings.environment == "development"
     result = kv.registration_result
     assert result is not None
     violated = {p.name for p in result.policies if p.violated}
@@ -149,6 +153,50 @@ def test_decorator_basic_usage_runs_its_tool_step(built: List[_OfflineKyvvu]) ->
         assert namespace["chat"]("Hello") == "Hi there"
     finally:
         kv.end_task(task_id)
+
+
+def test_decorator_basic_usage_offline_enforces_declared_tools(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The marked sample needs no key and enforces the real example manifest."""
+    for name in os.environ:
+        if name.startswith("KV_"):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)  # No project .env can supply a credential.
+    monkeypatch.setenv("KV_LOG_LOCATION", "none")
+    monkeypatch.setenv("KV_INCIDENT_LOCATION", "none")
+
+    def no_network(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the offline documentation sample reached the network")
+
+    monkeypatch.setattr("socket.socket.connect", no_network)
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    db = mock.Mock(get_ticket=lambda ticket_id: {"id": ticket_id})
+    namespace: Dict[str, Any] = {
+        "__name__": "__doc_snippet__",
+        "llm": mock.Mock(complete=lambda prompt: "Hi there"),
+        "db": db,
+    }
+    doc = _REPO_ROOT / "frameworks/kyvvu-decorator/docs/index.md"
+    _run(_python_block_after(doc, "<!-- sample: decorator/basic -->"), "decorator/basic", namespace)
+    kv = namespace["kv"]
+    try:
+        assert kv.registration_result is None
+        assert kv.declared_tools == ["read_ticket"]
+        _run(_python_block_after(doc, "<!-- sample: decorator/task -->"), "decorator/task", namespace)
+
+        @kv.step(kyvvu.ActionKind.step_resource, kyvvu.Verb.GET)
+        def read_payroll() -> None:
+            db.get_payroll()
+
+        kv.start_task()
+        assert namespace["read_ticket"]("T-1") == {"id": "T-1"}
+        with pytest.raises(kyvvu.KyvvuBlockedError, match="Tool calls must be in the declared allowlist") as blocked:
+            read_payroll()
+        db.get_payroll.assert_not_called()
+        kv.error_task(error=blocked.value)
+    finally:
+        kv.runner.stop()
 
 
 def test_decorator_custom_template_snippet_can_start_a_task(
@@ -184,7 +232,7 @@ def test_decorator_custom_template_snippet_can_start_a_task(
 
 def _published_pages() -> List[Path]:
     pages = sorted(_REPO_ROOT.glob("frameworks/*/docs/*.md"))
-    pages += sorted(_REPO_ROOT.glob("agents/*/docs/*.md"))
+    pages += sorted(_REPO_ROOT.glob("harnesses/*/docs/*.md"))
     pages += sorted(_REPO_ROOT.glob("*/*/README.md"))
     return pages
 
@@ -265,7 +313,7 @@ def test_the_framework_platform_snippets_name_an_owner(page: str) -> None:
 
     Without it every first run warned "Agent must have a designated owner" and
     opened an incident, which those pages never mentioned. Neither snippet
-    can run in the SDK's environment (they need LangChain or CrewAI), so the
+    can run in the decorator integration's environment (they need LangChain or CrewAI), so the
     call is read; ``kyvvu-crewai/tests`` also runs the CrewAI one.
     """
     calls = [call for where, call in _register_calls() if where.startswith(page + ":")]
@@ -278,41 +326,3 @@ def test_the_framework_platform_snippets_name_an_owner(page: str) -> None:
         assert owner.value.strip()
     prose = " ".join((_REPO_ROOT / page).read_text(encoding="utf-8").split())
     assert "Agent must have a designated owner" in prose
-
-
-def _kyvvu_constructions(page: str) -> List[ast.Call]:
-    """Return every ``Kyvvu(...)`` construction in *page*'s python blocks."""
-    text = (_REPO_ROOT / page).read_text(encoding="utf-8")
-    calls: List[ast.Call] = []
-    for match in _FENCE_RE.finditer(text):
-        try:
-            tree = ast.parse(match.group(1))
-        except SyntaxError:
-            continue
-        calls += [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "Kyvvu"
-        ]
-    return calls
-
-
-@pytest.mark.parametrize("page", _FRAMEWORK_PAGES)
-def test_the_framework_platform_snippets_set_an_environment(page: str) -> None:
-    """A platform client on those pages names its environment.
-
-    Left out, the agent registers as ``production`` (``KV_ENVIRONMENT``'s
-    default); the CrewAI page did so while the LangChain one did not.
-    """
-    platform_clients = [
-        call for call in _kyvvu_constructions(page) if _keyword(call, "api_url") is not None
-    ]
-    assert platform_clients, f"{page}: no platform Kyvvu(api_url=...) found"
-    for call in platform_clients:
-        environment = _keyword(call, "environment")
-        assert isinstance(environment, ast.Attribute), (
-            f"{page}: Kyvvu(api_url=...) without environment=Environment.<NAME>"
-        )
-        assert environment.attr == "DEVELOPMENT"

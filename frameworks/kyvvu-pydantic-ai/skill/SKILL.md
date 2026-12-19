@@ -15,10 +15,10 @@ or `pydantic-ai-slim`. Attach one `KyvvuCapability` to the agent's capability
 list; close it after all runs. Avoid global patches. Supported upstream range
 is 2.77.x. Do not silently add an allow-all manifest.
 
-Install the release:
+The package is not yet released on PyPI. Install it from source:
 
 ```sh
-uv pip install kyvvu-pydantic-ai==0.1.0
+uv pip install "kyvvu-pydantic-ai @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=frameworks/kyvvu-pydantic-ai"
 ```
 
 Prove a local block with the packaged manifest and the framework's test model:
@@ -89,11 +89,11 @@ body. Approval provenance (`DeferredToolResults` supplied by the caller) is the
 application's responsibility; authenticate the human and bind the answer to
 the intended pending call. For per-call approval, use `step_requires_gate` with
 `target_kinds: [step.exec]`, `gate_kind: human`, and `bind: action`.
-The gate records `properties.approves` equal to the host `tool_call_id`; the
+The gate records `properties.approves` equal to the framework `tool_call_id`; the
 action records it as `properties.call_id`. The engine checks their equality
 under `bind: action`, so parallel calls cannot borrow another call's approval.
 Run/model gates cannot defer and stay blocked. Final dispatch guards authorize
-ordinary hook replacements; hard denials survive host error recovery. Custom
+ordinary hook replacements; hard denials survive framework error recovery. Custom
 toolset/provider implementations and later innermost wrappers remain trusted
 application code. Output functions and validators are not governed tools.
 

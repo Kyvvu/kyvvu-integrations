@@ -13,15 +13,26 @@ Decorates Python functions with explicit action annotations. The function body r
 
 `kyvvu` is the decorator integration: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same decorator integration, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
 
-`kyvvu` is the decorator integration: it registers the agent, runs its tasks, and evaluates each step with the [engine](https://docs.kyvvu.com/engine) in your process. The decorator on this page is its most direct use. The [LangChain](https://docs.kyvvu.com/integrations/langchain/), [LangGraph](https://docs.kyvvu.com/integrations/langgraph/) and [CrewAI](https://docs.kyvvu.com/integrations/crewai/) framework integrations build on the same decorator integration, so the tasks, options and verdicts described here apply to them too. The [Pydantic AI](https://docs.kyvvu.com/integrations/pydantic-ai/) framework integration uses native toolsets, deferred tool approvals and model wrappers.
-
 ## Install
 
 ```bash
 pip install kyvvu
 ```
 
-Without an API key, Kyvvu runs locally. For platform registration, construct `Kyvvu(api_key=..., framework="decorator")` and call `register_agent(name=...)`. The API key is the only credential. The URL defaults to `https://platform.kyvvu.com`; a stable machine/user agent key is derived and can be overridden with `agent_key=`. Registration uses PlatformClient.register_agent with `metadata.integration` and assigns no manifest. Register before executing framework callbacks.
+Without an API key, Kyvvu runs locally. For platform registration, import
+`KyvvuSettings` from `kyvvu_engine`, construct
+`Kyvvu(settings=KyvvuSettings(), framework="decorator")` and call
+`register_agent(name=...)`. Registration uses `PlatformClient.register_agent`
+with `metadata.integration` and assigns no manifest. Register before executing
+framework callbacks.
+
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 
 ## Example
 
@@ -40,16 +51,32 @@ The example loads a manifest shipped inside the integration package. It runs off
 
 Wrap each function with `@kv.step(kind, verb)`. The decorator handles the evaluate-execute-record cycle automatically.
 
+This setup runs offline without `KV_API_KEY`, using the packaged example manifest.
+After `kyvvu connect` writes `.env`, the same code registers with the platform.
+The `llm` and `db` objects below stand for your model and database clients.
+
 <!-- sample: decorator/basic -->
 ```python
-from kyvvu import Kyvvu, ActionKind, Verb
+from dataclasses import replace
 
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="KvKey-...", agent_key="my-bot")
-kv.register_agent(
-    name="My Bot",
-    purpose="Customer support triage and response",
-    declared_tools=["read_ticket"],
-)
+from kyvvu import Kyvvu, ActionKind, Verb
+from kyvvu_engine import KyvvuSettings
+
+settings = KyvvuSettings()
+if settings.api_key:
+    # Connected: register using the agent key from .env.
+    kv = Kyvvu(settings=settings)
+    kv.register_agent(
+        name="My Bot",
+        purpose="Customer support triage and response",
+        declared_tools=["read_ticket"],
+    )
+else:
+    # Offline: supply a local identity and declare tools without registration.
+    kv = Kyvvu(
+        agent_id="my-bot",
+        settings=replace(settings, declared_tools=["read_ticket"]),
+    )
 
 @kv.step(ActionKind.step_model)
 def chat(prompt: str) -> str:
@@ -61,7 +88,7 @@ def read_ticket(ticket_id: str) -> dict:
 ```
 <!-- /sample -->
 
-Registration assigns no manifest. Select the agent's policies in your workspace before relying on platform enforcement.
+Connected registration assigns no manifest. Select the agent's policies in your workspace before relying on platform enforcement.
 
 `declared_tools` matters. In local mode the decorator loads its [example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy blocks any `step.resource`, `step.exec` or `step.credential` whose step name is not on that list, and blocks all of them when the list is empty. A decorated step's name is the function's name, so `read_ticket` is declared above; `chat` is a `step.model` and needs no entry. Without the declaration, the first `read_ticket(...)` raises `KyvvuBlockedError: ... Tool calls must be in the declared allowlist`. The example manifest also wants a `purpose` of at least 30 characters, and warns at registration when it is shorter.
 
@@ -234,7 +261,7 @@ The caller decides what comes next:
 - **Do nothing**: a task nobody closes is evicted by the stale-task sweeper after `KV_TASK_MAX_AGE_SECONDS`.
 
 The decorator retains a hard policy denial even if application code or a
-host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+framework fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
 `kv.end_task()` instead records `task.error` and raises the retained denial.
 A gate-only refusal may still be resolved by approval and a retry.
 
@@ -285,10 +312,11 @@ To use a custom template:
 <!-- sample: decorator/template -->
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_templates import BehaviorTemplate
 
 template = BehaviorTemplate.from_path("my_template.yaml")
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="KvKey-...", agent_key="bot", template=template)
+kv = Kyvvu(settings=KyvvuSettings(), template=template)
 kv.register_agent(
     name="Bot",
     purpose="Customer support triage and response",
@@ -350,7 +378,7 @@ Input above the engine's payload limit is denied before the action runs.
 A block raises KyvvuBlockedError before the body runs. Warnings are logged and execution continues. A gate is an explicitly decorated function; it is not an automatic approval prompt.
 
 The decorator retains a hard policy denial even if application code or a
-host fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
+framework fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;
 `kv.end_task()` instead records `task.error` and raises the retained denial.
 A gate-only refusal may still be resolved by approval and a retry.
 

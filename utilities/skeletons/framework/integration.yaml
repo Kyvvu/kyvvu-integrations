@@ -1,5 +1,5 @@
 name: __name__
 kind: framework
 supported_versions:
-  __host__: "__version_range__"
+  __harness__: "__version_range__"
 certified: false

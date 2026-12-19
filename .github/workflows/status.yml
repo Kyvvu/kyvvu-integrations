@@ -104,7 +104,7 @@ jobs:
             git ls-files --modified --others --exclude-standard -- \
               STATUS.md STATUS-PRERELEASE.md CONFORMANCE.md CONFORMANCE-PRERELEASE.md \
               'frameworks/*/README.md' 'frameworks/*/docs/index.md' \
-              'agents/*/README.md' 'agents/*/docs/index.md' | sort -u
+              'harnesses/*/README.md' 'harnesses/*/docs/index.md' | sort -u
             echo KYVVU_PATHS
           } >> "$GITHUB_OUTPUT"
       - name: Propose generated status update

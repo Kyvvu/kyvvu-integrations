@@ -1,6 +1,12 @@
 # Changelog
 
+## [2.0.1] - Unreleased
+
+- Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.
+
 ## [2.0.0] - Unreleased
+
+- Standardize public terminology on behavior and decorator integration; CLI plugin kinds are `framework` and `harness` (replacing `library` and `host`). This is a clean 2.0 break without aliases.
 
 - **Pre-release breaking change:** resume approval with `approval_answer(interrupt_value, approved)`
   exported by both packages; bare booleans are refused. Request tokens bind name,
@@ -29,7 +35,7 @@ on the [stability page](https://docs.kyvvu.com/reference/stability).
 
 
 - **Changed:** depends on `kyvvu-templates>=1.0.0,<2.0.0`, which now ships
-  the behaviour templates the engine no longer exports.
+  the behavior templates the engine no longer exports.
 
 - **Changed:** requires `kyvvu>=1.0.0,<2.0.0`; 0.1.0's `kyvvu<0.24.0` could not install beside kyvvu 1.0.
 - **Breaking:** requires Python 3.11 or newer (`requires-python = ">=3.11"`), with `kyvvu-engine` 1.0.

@@ -15,7 +15,7 @@ def test_no_compatible_release_uses_the_pin():
 def test_baseline_installs_release_and_labels_unreleased_pin(tmp_path, monkeypatch):
     from kyvvu_integration_tests import engine_baseline as baseline
 
-    package = tmp_path / 'agents/example'
+    package = tmp_path / 'harnesses/example'
     package.mkdir(parents=True)
     (package / 'pyproject.toml').write_text(
         '[project]\nname = "example"\ndependencies = ["kyvvu-engine[serve]>=2,<3"]\n')

@@ -5,7 +5,7 @@
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `KV_REGISTRATION_TTL` | unset (infinite) | Reuse cached registration until explicitly expired. |
-| `KV_TEMPLATE_LOCATION` | unset | Use the bundled decorator behaviour template. |
+| `KV_TEMPLATE_LOCATION` | unset | Use the bundled decorator behavior template. |
 
 Under the default aggregator, only critical blocks; low, medium and high severity warn.
 A custom aggregator may apply a different severity effect.

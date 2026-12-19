@@ -250,7 +250,7 @@ def test_template_declares_its_own_boundary_key():
     assert stated.match({**_HOOK, "lifecycle": "open"})["kind"] == "task.error"
 
 
-def test_template_without_boundary_key_keeps_format_two_overlay_behaviour():
+def test_template_without_boundary_key_keeps_format_two_overlay_behavior():
     """Without a declaration nothing is guarded, even if a context key is called is_boundary."""
     base = _hook_boundary_base(declare=False)
     overlaid = base.overlay({**_CONSUME, "format_version": 2}, extend=True)

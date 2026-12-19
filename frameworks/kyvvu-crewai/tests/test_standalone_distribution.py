@@ -70,7 +70,7 @@ def test_crewai_distribution_declares_the_tested_framework_and_sdk_ranges() -> N
             (ROOT / "VERSIONS").read_text(encoding="utf-8"),
         ).group(1)
     )
-    # From 1.0 the adapter follows the SDK major, not one 0.x minor.
+    # From 1.0 the adapter follows the decorator integration major, not one 0.x minor.
     next_sdk_major = Version(f"{sdk_version.major + 1}.0.0")
 
     assert Version("3.10") not in python

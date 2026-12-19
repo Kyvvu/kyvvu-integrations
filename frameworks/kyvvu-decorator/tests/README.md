@@ -6,7 +6,7 @@ All test should run using:
 
 ```bash
 
-cd sdk/
+cd frameworks/kyvvu-decorator/
    pip install -e .
    pip install pytest pytest-cov
    pytest --cov=kyvvu

@@ -1,6 +1,6 @@
 # OpenAI Agents SDK Agent
 
-Agent using OpenAI's official Agents SDK with `@function_tool` decorator for tool calling.
+Agent using the OpenAI Agents SDK with `@function_tool` decorator for tool calling.
 
 ## Source
 

@@ -61,7 +61,7 @@ def test_readme_only_skeletons_remain_contributed_and_list_missing_steps(tmp_pat
     from test_integration_layout import _example_package, check_layout
     from kyvvu_integration_tests.status import evaluate, status
 
-    for kind in ('framework', 'agent'):
+    for kind in ('framework', 'harness'):
         package = _example_package(tmp_path / kind, kind)
         (package / 'README.md').write_text('# Example integration\n')
         check_layout(package)
@@ -117,7 +117,7 @@ def test_installed_breaking_engine_prerelease_downgrades_and_creates_issue(tmp_p
                     '--previous', str(baseline), '--regressions', str(regressions)],
                    env=environment, check=True, capture_output=True, text=True)
     table = (root / 'STATUS-PRERELEASE.md').read_text()
-    assert '| decorator | framework | contributed | 2.1.0rc1 |' in table
+    assert '| Decorator (`decorator`) | framework | contributed | 2.1.0rc1 |' in table
     changes = json.loads(regressions.read_text())
     assert len(changes) == 1 and 'step 4:' in changes[0][1]
     module = load_script()
@@ -197,7 +197,7 @@ def test_proposal_names_only_changed_status_files(tmp_path):
                        check=True, capture_output=True)
 
     for name in ('STATUS.md', 'CONFORMANCE.md', 'frameworks/a/README.md', 'frameworks/a/docs/index.md',
-                 'agents/b/README.md'):
+                 'harnesses/b/README.md'):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text('old\n')
     git('init', '-q')

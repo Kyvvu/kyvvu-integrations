@@ -1,4 +1,4 @@
-"""SDK steps return the evaluation's action ID with their outcome."""
+"""decorator integration steps return the evaluation's action ID with their outcome."""
 
 from __future__ import annotations
 

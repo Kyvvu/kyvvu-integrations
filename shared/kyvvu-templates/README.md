@@ -1,6 +1,6 @@
 # kyvvu-templates
 
-Kyvvu behaviour templates, Apache-2.0. A template is a YAML file of
+Kyvvu behavior templates, Apache-2.0. A template is a YAML file of
 first-match-wins rules that turns a framework event into the fields of a
 governed agent step: its kind, verb, step name and properties.
 
@@ -27,7 +27,7 @@ The public interface is exactly `kyvvu_templates.__all__`: `BehaviorTemplate`,
 `kyvvu-engine`, which this package depends on. Each Kyvvu integration ships its
 own template and declares it in the `kyvvu.templates` entry-point group.
 `derive_mcp_verb` remains available for existing consumers. Integrations declare
-their MCP classification in their own behaviour templates.
+their MCP classification in their own behavior templates.
 
 ## Format 2: complete event mapping
 

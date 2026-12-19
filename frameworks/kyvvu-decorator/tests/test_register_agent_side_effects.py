@@ -1,4 +1,4 @@
-"""The SDK retains registration state and translates platform errors."""
+"""The decorator integration retains registration state and translates platform errors."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

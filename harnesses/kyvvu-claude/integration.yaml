@@ -1,0 +1,15 @@
+name: claude-code
+kind: harness
+supported_versions:
+  claude-code: '>=2.0'
+certified: false
+harness: Claude Code
+recognition:
+  files:
+  - CLAUDE.md
+  - .claude/settings.json
+  commands:
+  - claude
+  patterns:
+  - PreToolUse
+  - PostToolUse

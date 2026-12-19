@@ -1,4 +1,4 @@
-"""SDK callers use the renamed action vocabulary from either public import path."""
+"""decorator integration callers use the renamed action vocabulary from either public import path."""
 
 from __future__ import annotations
 

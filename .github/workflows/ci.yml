@@ -18,6 +18,8 @@ jobs:
         run: python3 scripts/stage-public-tree.py "$RUNNER_TEMP/public-tree"
       - name: Public content
         run: python3 scripts/scan-public-content.py "$RUNNER_TEMP/public-tree"
+      - name: Public integration names
+        run: python3 scripts/check-naming.py
       - name: Gitleaks
         run: docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro" zricethezav/gitleaks:v8.18.4 detect --no-git --source /repo --redact --exit-code 1
       - uses: astral-sh/setup-uv@v10.3.3
@@ -78,3 +80,23 @@ jobs:
               args.extend(['--package', name])
           subprocess.run(['python3', 'scripts/check-packages.py', *args], check=True)
           PYTHON
+
+  # Interim: third-party floors only. Workspace siblings and the pinned engine
+  # override published floors until the engine source moves to PyPI (2.1).
+  lowest-direct:
+    runs-on: ubuntu-latest
+    env:
+      # CrewAI's floor emits first-run trace banners unless test mode is enabled.
+      # Use its test mode so offline output assertions remain deterministic.
+      CREWAI_TESTING: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.12.5'
+      - run: python3 scripts/prepare-workspace.py
+      - run: uv sync --all-packages --all-extras --group lint --resolution lowest-direct
+      - run: python3 scripts/check-packages.py --no-sync
+      - run: uv run --no-sync pytest scripts/tests/ -q

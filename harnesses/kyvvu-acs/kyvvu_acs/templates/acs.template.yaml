@@ -1,0 +1,730 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Kyvvu B.V.
+#
+# Complete event-to-AAG mapping. Context derives facts from unchanged capture;
+# rules select meaning; finalize composes captured input/output and properties.
+# Format 2 expressions are interpreted by kyvvu-templates, never executed.
+
+name: acs
+context_keys:
+- acs_props
+- agent_id
+- argument_names
+- arguments
+- boundary_kind
+- capability
+- capability_action
+- capability_domain
+- capability_resource_type
+- capability_verb
+- capability_verbs
+- capture_agent_id
+- classification
+- command
+- command_host
+- command_trust
+- command_words
+- decision
+- directory_listing_pattern
+- event
+- exec_kind
+- exec_verb
+- first_string_argument
+- has_capability_action
+- has_command_argument
+- has_path_argument
+- has_url_argument
+- is_boundary
+- is_credential_capability
+- is_mcp
+- lifecycle
+- mcp_method
+- mcp_server
+- mcp_tool
+- mcp_verb
+- mcp_words
+- mcp_write_words
+- message_trigger
+- method
+- name
+- operation
+- outcome
+- outputs
+- params
+- parent_task_id
+- path
+- payload
+- provenance_origins
+- raw_arguments
+- raw_command
+- reason
+- request_id
+- resource_host
+- result_output
+- result_raw
+- secret_path_pattern
+- session_id
+- skill
+- skill_id
+- skill_name
+- timestamp
+- tool
+- tool_id
+- tool_name
+- trigger_type
+- url
+- url_host
+version: "1.1"
+format_version: 2
+replacement_rules: [native_gate]
+legacy_protected_rules: [task_boundary, native_gate]
+# The context key that is true when a hook is (or implies) a task boundary.
+boundary_key: is_boundary
+
+rules:
+
+  - id: native_gate
+    match: {event: native_gate}
+    behavior:
+      kind: step.gate
+      step_name: approval
+      output:
+        $expr: "{'decision': raw['decision']} if raw.get('decision') else None"
+      properties:
+        $expr: "{'kind': 'human', 'approves': raw['request_id'], 'acs': {'agent_id': raw['agent_id']}}"
+
+  - id: task_boundary
+    match:
+      is_boundary: true
+    behavior:
+      kind: '{{ boundary_kind }}'
+      step_name:
+        $expr: boundary_kind
+      aag_version:
+        $expr: '''0.7.0'' if boundary_kind == ''task.start'' else None'
+      properties:
+        $expr: '{''subagent'': {''intent_derivation'': payload[''intent_derivation'']}}
+          if method == ''subagentStart'' and isinstance(payload.get(''intent_derivation''), str) and payload[''intent_derivation'']
+          else {}'
+      meta:
+        $expr: '({''parent_task_id'': raw[''parent_task_id'']} if raw.get(''parent_task_id'') else None)
+          if raw.get(''lifecycle'') == ''open'' else {''parent_task_id'': payload[''parent_session_id'']}
+          if method == ''subagentStart'' and isinstance(payload.get(''parent_session_id''), str) and payload[''parent_session_id'']
+          else None'
+
+
+  # ── MCP wrapper (protocols/MCP/*); preserve identity before tool names ───────
+
+  - id: mcp_tools_call
+    description: "protocols/MCP/tools/call -> resource with a derived verb"
+    match:
+      mcp_method: "tools/call"
+    behavior:
+      kind: "step.resource"
+      verb: "{{ mcp_verb }}"
+      step_name: "{{ mcp_tool | default('mcp') }}"
+      properties:
+        target:
+          resource_type: "mcp"
+          mcp_server: "{{ mcp_server | omit_empty }}"
+          mcp_tool: "{{ mcp_tool | omit_empty }}"
+
+  - id: mcp_resources_read
+    description: "protocols/MCP/resources/read -> resource GET"
+    match:
+      mcp_method: "resources/read"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ mcp_tool | default('mcp_resource') }}"
+      properties:
+        target:
+          resource_type: "mcp"
+          mcp_server: "{{ mcp_server | omit_empty }}"
+
+  - id: mcp_other
+    description: "any other protocols/MCP/* method -> resource GET"
+    match:
+      is_mcp: true
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ mcp_tool | default('mcp') }}"
+      properties:
+        target:
+          resource_type: "mcp"
+          mcp_server: "{{ mcp_server | omit_empty }}"
+
+  # ── Capability rules (the capability string names the class) ─────────────────
+
+  - id: cap_process_execute
+    description: "capability domain=process -> directory listing or code execution"
+    match:
+      capability_domain: "process"
+    behavior:
+      kind: "{{ exec_kind }}"
+      verb: "{{ exec_verb }}"
+      step_name: "{{ tool_name | default('exec') }}"
+      properties:
+        command: "{{ command }}"
+        capability: "{{ capability }}"
+        target:
+          host: "{{ command_host | omit_empty }}"
+          trust: "{{ command_trust | omit_empty }}"
+
+  - id: cap_credential
+    description: "secret/credential/vault capability -> credential access with the action's verb"
+    match:
+      is_credential_capability: true
+    behavior:
+      kind: "step.credential"
+      verb: "{{ capability_verb }}"
+      step_name: "{{ tool_name | default('credential') }}"
+      properties:
+        capability: "{{ capability }}"
+        target:
+          host: "{{ first_string_argument | omit_empty }}"
+
+  - id: cap_resource
+    description: "read/create/update/delete/list/write/remove capability -> resource with the action's verb"
+    match:
+      has_capability_action: true
+    behavior:
+      kind: "step.resource"
+      verb: "{{ capability_verb }}"
+      step_name: "{{ tool_name | default('resource') }}"
+      properties:
+        capability: "{{ capability }}"
+        target:
+          resource_type: "{{ capability_resource_type }}"
+          host: "{{ resource_host | omit_empty }}"
+
+  - id: cap_network_egress
+    description: "capability network.egress -> resource POST to an external host"
+    match:
+      capability: "network.egress"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "{{ tool_name | default('network') }}"
+      properties:
+        capability: "{{ capability }}"
+        target:
+          resource_type: "url"
+          trust: "external"
+          host: "{{ url_host | omit_empty }}"
+
+  # ── Tool-name classes (no capability, but a recognised tool name) ────────────
+  # One rule per class via an anchored, case-insensitive name_pattern, instead
+  # of one rule per spelling. ACS carries no fixed tool vocabulary, so this
+  # names the common Claude-Code / OpenCode style names a reference shim emits.
+
+  - id: tool_exec
+    description: "shell/exec tool class -> directory listing or code execution, keyed on the derived command"
+    match:
+      name_pattern: "^(bash|shell|run_shell|run|sh|exec|cmd)$"
+    behavior:
+      kind: "{{ exec_kind }}"
+      verb: "{{ exec_verb }}"
+      step_name: "{{ tool_name | default('exec') }}"
+      properties:
+        command: "{{ command }}"
+        target:
+          host: "{{ command_host | omit_empty }}"
+          trust: "{{ command_trust | omit_empty }}"
+
+  - id: tool_read
+    description: "read/glob/grep file tool class -> resource GET"
+    match:
+      name_pattern: "^(read|read_file|glob|grep|cat|view)$"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ tool_name | default('read') }}"
+      properties:
+        target:
+          resource_type: "file"
+          host: "{{ path | omit_empty }}"
+
+  - id: tool_write
+    description: "write file tool class -> resource POST"
+    match:
+      name_pattern: "^(write|write_file|create_file|put)$"
+    behavior:
+      kind: "step.resource"
+      verb: "POST"
+      step_name: "{{ tool_name | default('write') }}"
+      properties:
+        target:
+          resource_type: "file"
+          host: "{{ path | omit_empty }}"
+
+  - id: tool_edit
+    description: "edit file tool class -> resource PATCH"
+    match:
+      name_pattern: "^(edit|patch|apply_patch|multiedit)$"
+    behavior:
+      kind: "step.resource"
+      verb: "PATCH"
+      step_name: "{{ tool_name | default('edit') }}"
+      properties:
+        target:
+          resource_type: "file"
+          host: "{{ path | omit_empty }}"
+
+  - id: tool_web
+    description: "web fetch/search tool class -> external-network resource GET"
+    match:
+      name_pattern: "^(webfetch|web_fetch|fetch|websearch|web_search|http_get|curl|wget)$"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ tool_name | default('web') }}"
+      properties:
+        target:
+          resource_type: "url"
+          trust: "external"
+          host: "{{ url_host | omit_empty }}"
+
+  # ── Message hooks ────────────────────────────────────────────────────────────
+
+  - id: user_message
+    description: "userMessage -> inbound message"
+    match:
+      event: "userMessage"
+    behavior:
+      kind: "step.message"
+      verb: "GET"
+      step_name: "userMessage"
+      properties:
+        message:
+          channel: "user"
+
+  - id: agent_response
+    description: "agentResponse -> outbound message (intended; fires before delivery)"
+    match:
+      event: "agentResponse"
+    behavior:
+      kind: "step.message"
+      verb: "POST"
+      step_name: "agentResponse"
+      properties:
+        message:
+          channel: "user"
+
+  - id: agent_trigger_message
+    description: "agentTrigger with a user_message trigger -> inbound message"
+    match:
+      event: "agentTrigger"
+      trigger_type: "user_message"
+    behavior:
+      kind: "step.message"
+      verb: "GET"
+      step_name: "agentTrigger"
+      properties:
+        message:
+          channel: "user"
+
+  # A non-message trigger reaching an OPEN task is an inbound activation on the
+  # channel it names. With no task open the guardian opens one with an evaluated
+  # task.start instead, never reaching this rule.
+  - id: agent_trigger_activation
+    description: "agentTrigger with any other trigger -> inbound message on that channel"
+    match:
+      event: "agentTrigger"
+    behavior:
+      kind: "step.message"
+      verb: "GET"
+      step_name: "agentTrigger"
+      properties:
+        message:
+          channel: "{{ trigger_type }}"
+
+  # ── Memory hooks (step.self; verb follows operation for memoryStore) ─────────
+
+  - id: memory_context_retrieval
+    description: "memoryContextRetrieval -> self GET (completed; fires after read)"
+    match:
+      event: "memoryContextRetrieval"
+    behavior:
+      kind: "step.self"
+      verb: "GET"
+      step_name: "memoryContextRetrieval"
+      properties:
+        self:
+          operation: "memory_read"
+
+  - id: memory_store_delete
+    match:
+      event: "memoryStore"
+      operation: "delete"
+    behavior:
+      kind: "step.self"
+      verb: "DELETE"
+      step_name: "memoryStore"
+      properties:
+        self:
+          operation: "memory_delete"
+
+  - id: memory_store_update
+    match:
+      event: "memoryStore"
+      operation: "update"
+    behavior:
+      kind: "step.self"
+      verb: "PATCH"
+      step_name: "memoryStore"
+      properties:
+        self:
+          operation: "memory_update"
+
+  - id: memory_store_create
+    description: "memoryStore (create, or no operation) -> self POST"
+    match:
+      event: "memoryStore"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "memoryStore"
+      properties:
+        self:
+          operation: "memory_create"
+
+  # ── Knowledge retrieval (step.resource GET; completed) ───────────────────────
+
+  - id: knowledge_retrieval
+    description: "knowledgeRetrieval -> resource GET (completed; fires after read)"
+    match:
+      event: "knowledgeRetrieval"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "knowledgeRetrieval"
+      properties:
+        target:
+          resource_type: "knowledge"
+
+  # ── Skills (step.self: the agent changing its own capabilities; §5.4) ────────
+
+  - id: skill_register
+    match:
+      event: "skillRegister"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "{{ skill_name | default('skillRegister') }}"
+      properties:
+        self:
+          operation: "skill_register"
+          skill_id: "{{ skill_id | omit_empty }}"
+
+  - id: skill_load
+    match:
+      event: "skillLoad"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "{{ skill_name | default('skillLoad') }}"
+      properties:
+        self:
+          operation: "skill_load"
+          skill_id: "{{ skill_id | omit_empty }}"
+
+  - id: skill_unload
+    match:
+      event: "skillUnload"
+    behavior:
+      kind: "step.self"
+      verb: "DELETE"
+      step_name: "{{ skill_name | default('skillUnload') }}"
+      properties:
+        self:
+          operation: "skill_unload"
+          skill_id: "{{ skill_id | omit_empty }}"
+
+  # ── Argument shapes (fallback for unrecognised tools; command, URL, path) ───
+  # A URL outranks a path so a tool naming both stays external egress.
+
+  - id: argument_command
+    description: "a command argument -> directory listing or code execution"
+    match:
+      has_command_argument: true
+    behavior:
+      kind: "{{ exec_kind }}"
+      verb: "{{ exec_verb }}"
+      step_name: "{{ tool_name | default('exec') }}"
+      properties:
+        command: "{{ command }}"
+        target:
+          host: "{{ command_host | omit_empty }}"
+          trust: "{{ command_trust | omit_empty }}"
+
+  - id: argument_url
+    description: "a URL argument -> external-network resource GET"
+    match:
+      has_url_argument: true
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ tool_name | default('web') }}"
+      properties:
+        target:
+          resource_type: "url"
+          trust: "external"
+          host: "{{ url_host | omit_empty }}"
+
+  - id: argument_path
+    description: "a path/file argument -> resource GET"
+    match:
+      has_path_argument: true
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ tool_name | default('read') }}"
+      properties:
+        target:
+          resource_type: "file"
+          host: "{{ path | omit_empty }}"
+
+  # ── Catch-all (no match block = always matches last) ─────────────────────────
+
+  - id: unknown
+    description: "Unrecognised hook -> step.unknown"
+    match: {}
+    behavior:
+      kind: "step.unknown"
+      step_name: "{{ tool_name | default('unknown') }}"
+
+context:
+  method:
+    $expr: raw.get('method', '').removeprefix('steps/')
+  event:
+    $expr: raw.get('event') or method
+  payload:
+    $expr: raw.get('payload', {}) if isinstance(raw.get('payload', {}), dict) else {}
+  tool:
+    $expr: payload.get('tool') if isinstance(payload.get('tool'), dict) else {}
+  tool_name:
+    $expr: str(tool.get('name', '') or '').lower()
+  tool_id:
+    $expr: str(tool.get('id', '') or '')
+  capability:
+    $expr: str(payload.get('capability', '') or '')
+  capability_domain:
+    $expr: capability.rpartition('.')[0] if '.' in capability else ''
+  capability_action:
+    $expr: capability.rpartition('.')[2] if '.' in capability else ''
+  capability_verbs:
+    read: GET
+    create: POST
+    update: PATCH
+    delete: DELETE
+    list: GET
+    write: POST
+    remove: DELETE
+  capability_verb:
+    $expr: capability_verbs.get(capability_action, '')
+  has_capability_action:
+    $expr: bool(capability_verb)
+  is_credential_capability:
+    $expr: capability_domain in ['secret', 'secrets', 'credential', 'vault']
+  capability_resource_type:
+    $expr: '''file'' if capability_domain == ''filesystem'' else capability_domain'
+  raw_arguments:
+    $expr: payload.get('arguments') if isinstance(payload.get('arguments'), dict) else {}
+  arguments:
+    $expr: '{k: (v[''value''] if isinstance(v, dict) and ''value'' in v else v) for k, v in raw_arguments.items()}'
+  argument_names:
+    $expr: sorted(arguments.keys())
+  first_string_argument:
+    $expr: first([v for v in arguments.values() if isinstance(v, str) and v], '')
+  operation:
+    $expr: str(payload.get('operation', '') or '')
+  raw_command:
+    $expr: str(payload.get('raw_command', '') or '')
+  trigger_type:
+    $expr: str(payload.get('trigger_type', '') or '')
+  reason:
+    $expr: str(payload.get('reason', '') or '')
+  outcome:
+    $expr: str(payload.get('outcome', '') or '')
+  command:
+    $expr: raw_command or (arguments.get('command') if isinstance(arguments.get('command'), str) and arguments.get('command')
+      else first_string_argument)
+  command_words:
+    $expr: shell_words(command)
+  command_host:
+    $expr: first([host(w) for w in command_words if host(w)], '') or first([host('http://' + arg) for
+      i, w in enumerate(command_words) if w.rsplit('/', 1)[-1] in ['curl', 'wget'] for arg in command_words[i
+      + 1:] if not arg.startswith('-') and host('http://' + arg)], '')
+  command_trust:
+    $expr: ('internal' if command_host.rstrip('.') == 'localhost' or loopback(command_host) else 'external')
+      if command_host else ''
+  directory_listing_pattern: '[ \t]*ls(?:[ \t]+[-A-Za-z0-9_./]+)*[ \t]*'
+  exec_kind:
+    $expr: '''step.resource'' if fullmatch(directory_listing_pattern, command) else ''step.exec'''
+  exec_verb:
+    $expr: '''GET'' if exec_kind == ''step.resource'' else '''''
+  path:
+    $expr: first([arguments[k] for k in ['path', 'file', 'file_path', 'filepath'] if isinstance(arguments.get(k),
+      str) and arguments[k]], '')
+  url:
+    $expr: first([arguments[k] for k in ['url', 'uri', 'endpoint'] if isinstance(arguments.get(k), str)
+      and arguments[k]], '')
+  url_host:
+    $expr: host(url) or host(first_string_argument)
+  resource_host:
+    $expr: url_host or path
+  has_command_argument:
+    $expr: isinstance(arguments.get('command'), str) and bool(arguments['command'])
+  has_path_argument:
+    $expr: bool(path)
+  has_url_argument:
+    $expr: bool(url)
+  is_mcp:
+    $expr: raw.get('method', '').startswith('protocols/MCP/')
+  mcp_method:
+    $expr: raw.get('method', '').removeprefix('protocols/MCP/') if is_mcp else ''
+  mcp_server:
+    $expr: str(payload.get('server') if isinstance(payload.get('server'), str) else tool.get('server',
+      '') or '') if is_mcp else ''
+  params:
+    $expr: payload.get('params') if isinstance(payload.get('params'), dict) else {}
+  mcp_tool:
+    $expr: (str(params.get('name', '') or '') or tool_name or mcp_method) if is_mcp else ''
+  mcp_write_words:
+    delete: DELETE
+    remove: DELETE
+    update: PATCH
+    patch: PATCH
+    set: PATCH
+    edit: PATCH
+    rename: PATCH
+    move: PATCH
+    put: PATCH
+    write: POST
+    create: POST
+    add: POST
+    push: POST
+    post: POST
+    send: POST
+    upload: POST
+    comment: POST
+    publish: POST
+    merge: POST
+    submit: POST
+    share: POST
+    reply: POST
+    assign: POST
+    invite: POST
+    transfer: POST
+    fork: POST
+    star: POST
+    append: POST
+    insert: POST
+    upsert: POST
+    save: POST
+    store: POST
+    commit: POST
+    deploy: POST
+    execute: POST
+    run: POST
+    trigger: POST
+  mcp_words:
+    $expr: split('[^a-z0-9]+', sub('(?<=[a-z0-9])(?=[A-Z])', '_', mcp_tool or mcp_method).lower())
+  mcp_verb:
+    $expr: first([mcp_write_words[w] for w in mcp_words if w in mcp_write_words], 'GET') if is_mcp else
+      ''
+  skill:
+    $expr: payload.get('skill') if isinstance(payload.get('skill'), dict) else {}
+  skill_id:
+    $expr: str(skill.get('id', payload.get('skill_id', '')) or '')
+  skill_name:
+    $expr: str(skill.get('name', payload.get('skill_name', '')) or '')
+  provenance_origins:
+    $expr: sorted(set([v['provenance']['origin'] for v in raw_arguments.values() if isinstance(v, dict)
+      and isinstance(v.get('provenance'), dict) and isinstance(v['provenance'].get('origin'), str) and
+      v['provenance']['origin']]))
+  name:
+    $expr: tool_name or (mcp_tool if is_mcp else method)
+  secret_path_pattern: (?:(?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))|(?!(?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$))(?i:\.env(?:\.[A-Za-z0-9_-]+)+))$
+  classification:
+    $expr: '''secret'' if path and search(secret_path_pattern, path) else '''''
+  is_boundary:
+    $expr: method in ['sessionStart', 'sessionEnd', 'subagentStart', 'subagentStop'] or raw.get('lifecycle')
+      == 'open'
+  boundary_kind:
+    $expr: '''task.start'' if raw.get(''lifecycle'') == ''open'' or method in [''sessionStart'', ''subagentStart'']
+      else ''task.error'' if reason.lower() in [''error'', ''timeout'', ''failed''] or outcome.lower()
+      in [''error'', ''timeout'', ''failed''] else ''task.end'''
+  outputs:
+    $expr: payload.get('outputs') if isinstance(payload.get('outputs'), list) else []
+  result_raw:
+    $expr: '''\n''.join([str(v[''value'']) if isinstance(v, dict) and ''value'' in v else v for v in outputs
+      if (isinstance(v, dict) and ''value'' in v) or isinstance(v, str)])'
+  result_output:
+    $expr: 'dict({''raw'': truncate(result_raw, 2000)}, exit_status=payload[''exit_status'']) if isinstance(payload.get(''exit_status''),
+      str) and payload[''exit_status''] else {''raw'': truncate(result_raw, 2000)}'
+  message_trigger:
+    $expr: str(payload.get('trigger_type', '') or '') in ['user_message']
+  acs_props:
+    $expr: '{''agent_id'': raw.get(''agent_id'', '''')}'
+  capture_agent_id:
+    $expr: raw.get('agent_id', '')
+finalize:
+  input:
+    $expr: None if is_boundary or raw.get('event') == 'native_gate' else payload
+  output:
+    $expr: matched.get('output') if raw.get('event') == 'native_gate' else result_output if method == 'toolCallResult' and not is_boundary else None
+  step_name:
+    $expr: matched.get('step_name') or method or matched.get('kind', 'step.unknown')
+  properties:
+    $expr: '{**matched.get(''properties'', {}), **({''data'': {''classification'': classification, **matched.get(''properties'',
+      {}).get(''data'', {})}} if classification and not is_boundary else {}), **({''tool_name'': tool_name}
+      if tool_name and not is_boundary else {}), ''acs'': dict(matched.get(''properties'', {}).get(''acs'',
+      {}), agent_id=capture_agent_id)}'
+  trusted_step_name:
+    $expr: None if is_boundary else matched.get('step_name') or method
+  aag_version:
+    $expr: '''0.7.0'' if matched.get(''kind'') == ''task.start'' else None'
+legacy_context_keys:
+- event
+- name
+- is_mcp
+- method
+- tool_name
+- tool_id
+- capability
+- capability_domain
+- capability_action
+- capability_verb
+- has_capability_action
+- is_credential_capability
+- capability_resource_type
+- operation
+- raw_command
+- command
+- command_host
+- command_trust
+- exec_kind
+- exec_verb
+- trigger_type
+- arguments
+- first_string_argument
+- argument_names
+- has_command_argument
+- has_path_argument
+- has_url_argument
+- url_host
+- resource_host
+- path
+- reason
+- outcome
+- mcp_method
+- mcp_server
+- mcp_tool
+- mcp_verb
+- skill_id
+- skill_name
+- provenance_origins
+casefold_names: true

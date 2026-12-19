@@ -82,6 +82,7 @@ def test_package_boundaries() -> None:
     assert not integrations & {"kyvvu-cli", "kyvvu-engine"}, RULE
     allowed = {
         "kyvvu-integration-tests": {"kyvvu-engine"} | integrations,
+        "kyvvu-release-rehearsal": set(),
         **{name: {"kyvvu-engine", "kyvvu-integration-tests"} | integrations - {name} for name in integrations},
     }
     errors = []
@@ -158,9 +159,9 @@ def test_package_boundaries() -> None:
     ],
 )
 def test_guard_rejects_forbidden_dependency_and_test_import(tmp_path, monkeypatch, settings) -> None:
-    package = tmp_path / "agents" / "kyvvu-claude"
+    package = tmp_path / "harnesses" / "kyvvu-claude"
     package.mkdir(parents=True)
-    (package / "integration.yaml").write_text("kind: agent\n")
+    (package / "integration.yaml").write_text("kind: harness\n")
     (package / "pyproject.toml").write_text('[project]\nname = "kyvvu-claude"\n' + settings)
     (package / "test_example.py").write_text("from kyvvu_cli.doctor import Check\n")
     monkeypatch.setitem(test_package_boundaries.__globals__, "ROOT", tmp_path)
@@ -226,7 +227,7 @@ def test_root_project_and_plugin_discovery(tmp_path, monkeypatch):
         test_package_boundaries()
 
 
-@pytest.mark.parametrize("folder", ["frameworks", "agents"])
+@pytest.mark.parametrize("folder", ["frameworks", "harnesses"])
 def test_new_integration_is_discovered_and_checked(tmp_path, monkeypatch, folder):
     package = tmp_path / folder / "kyvvu-new-host"
     package.mkdir(parents=True)

@@ -25,6 +25,13 @@ pip install "kyvvu-langchain" langchain
 
 ### With the platform
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 The tool below returns a fixed example quote. Replace its body with your
 market-data provider when connecting a real agent.
 
@@ -34,7 +41,8 @@ from langchain.agents import create_agent
 from langchain_core.tools import tool
 
 from kyvvu import Kyvvu, KyvvuBlockedError
-from kyvvu.schemas import Environment, RiskClassification
+from kyvvu.schemas import RiskClassification
+from kyvvu_engine import KyvvuSettings
 from kyvvu_langchain import KyvvuLangChainHandler
 
 @tool
@@ -43,10 +51,7 @@ def search(ticker: str) -> str:
     return f"{ticker}: 42.00 (example quote)"
 
 kv = Kyvvu(
-    api_key="KvKey-...",
-    api_url="https://platform.kyvvu.com",
-    agent_key="finance-agent",
-    environment=Environment.DEVELOPMENT,
+    settings=KyvvuSettings(),
     risk_classification=RiskClassification.LIMITED,
     read_only_tools=["search"],
 )
@@ -75,7 +80,7 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
-The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. Without `environment=` an agent registers as `KV_ENVIRONMENT` says, and as `production` when that is unset; the snippet registers a development agent. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
+The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. The snippet uses the environment written by `kyvvu connect` through `KyvvuSettings()`. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
 
 ### Offline, with no account
 
@@ -508,7 +513,7 @@ When a policy blocks a step during a LangChain callback:
 
 3. The integration filters LangChain's duplicate callback warning for `KyvvuBlockedError`. Unexpected callback exceptions still log normally; policy evidence remains in the engine trace.
 
-4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If host code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
+4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If framework code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
 
 5. The agent code can catch `KyvvuBlockedError` at the top level.
 
@@ -527,7 +532,7 @@ except KyvvuBlockedError as exc:
 ### Human approval
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The host interrupts first.
+inside an agent node before its protected operation. The framework interrupts first.
 Import `approval_answer` from `kyvvu_langchain` (also exported by
 `kyvvu_langgraph`), then resume with
 `Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
@@ -587,7 +592,7 @@ checkpointed node or LangGraph task to avoid replaying that pair.
 
 ### Recovery after a hard block
 
-If a host recovery path such as `with_fallbacks` catches a hard block, the
+If a framework recovery path such as `with_fallbacks` catches a hard block, the
 handler retains it. When the root run completes, the handler records `task.error`
 and raises the original `KyvvuBlockedError` from the root completion callback,
 so a normal `invoke()` raises even if an inner fallback produced a result.
@@ -788,7 +793,7 @@ Catalogue sources:
 
 ## Version support
 
-- langchain-core: `>=0.1.0`.
+- langchain-core: `>=1.2.5`.
 
 These are the declared supported ranges. The event catalogue pins the reference version and documentation snapshot used for its evidence; it does not certify every version in the range.
 

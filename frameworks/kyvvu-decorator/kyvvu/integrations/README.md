@@ -3,7 +3,7 @@
 # Framework integrations
 
 Framework adapters that bind a third-party agent framework's event stream to
-the Kyvvu atomic-behaviour vocabulary, so policies are evaluated in-process
+the Kyvvu atomic-behavior vocabulary, so policies are evaluated in-process
 before each step executes.
 
 - **Functional documentation**: https://docs.kyvvu.com/integrations
@@ -39,7 +39,7 @@ identity acquisition — the caller configures and (optionally) registers the
 
 Each callback method builds a context dict and delegates to the base class,
 which runs it through the framework's behavior template. Events map to the
-v0.05 atomic-behaviour vocabulary:
+v0.05 atomic-behavior vocabulary:
 
 | LangChain callback | Kyvvu kind | Notes |
 |---|---|---|
@@ -64,18 +64,21 @@ and closes a task. Nested callbacks resolve to the root task via
 
 ## Usage
 
+Run `kyvvu connect` in your project directory, then start Python there after
+it writes `.env`. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from that file; exported environment
+variables override it. Keep the connected agent key, which the API key is
+restricted to.
+
 The adapter takes a constructed `Kyvvu` instance and an optional template
 override:
 
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_langchain import KyvvuLangChainHandler
 
-kv = Kyvvu(
-    api_url="https://platform.kyvvu.com",
-    api_key="KvKey-...",
-    agent_key="math-agent",
-)
+kv = Kyvvu(settings=KyvvuSettings())
 kv.register_agent(name="Math Agent")
 
 handler = KyvvuLangChainHandler(kv)
@@ -96,9 +99,10 @@ The LangChain handler installs with `pip install "kyvvu-langchain"`.
 
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_crewai import KyvvuCrewAIListener
 
-kv = Kyvvu(api_url="...", api_key="KvKey-...", agent_key="research-crew")
+kv = Kyvvu(settings=KyvvuSettings())
 kv.register_agent(name="Research Crew")
 
 listener = KyvvuCrewAIListener(kv)
@@ -115,7 +119,7 @@ KyvvuLangChainHandler(kyvvu, template=kyvvu.default_template)
 | Parameter | Default | Notes |
 |---|---|---|
 | `kyvvu` | required | A configured (and registered) `Kyvvu` instance |
-| `template` | `kyvvu.default_template` | A `BehaviorTemplate` **replaces** the built-in and governs both the steps and the task boundaries the handler opens. The default sentinel resolves to `KV_TEMPLATE_LOCATION` if set, else the built-in for the adapter's `template_name`. `None` is refused with `KyvvuConfigError`: a callback integration cannot build behaviours without a template |
+| `template` | `kyvvu.default_template` | A `BehaviorTemplate` **replaces** the built-in and governs both the steps and the task boundaries the handler opens. The default sentinel resolves to `KV_TEMPLATE_LOCATION` if set, else the built-in for the adapter's `template_name`. `None` is refused with `KyvvuConfigError`: a callback integration cannot build behaviors without a template |
 
 ---
 
@@ -149,7 +153,7 @@ calls log a warning when message policies are loaded. The listener also keeps
 
 ## Custom templates
 
-To change how events map to behaviours (e.g. mark a tool as PII-handling, or
+To change how events map to behaviors (e.g. mark a tool as PII-handling, or
 classify a tool as a destructive DELETE), supply a custom template:
 
 ```python

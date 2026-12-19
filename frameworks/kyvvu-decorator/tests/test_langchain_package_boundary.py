@@ -63,8 +63,8 @@ def test_langchain_package_is_a_workspace_member_with_a_matching_sdk_major() -> 
         for line in versions.splitlines()
         if line.startswith("SDK_VERSION=")
     ))
-    # From 1.0 the adapter follows the SDK's major version: a floor no higher
-    # than the SDK being released, within its major,
+    # From 1.0 the adapter follows the decorator integration's major version: a floor no higher
+    # than the decorator integration being released, within its major,
     # and a ceiling at the next major. Under 0.x it was pinned to one minor.
     assert sdk_version.major >= 1
     assert sdk.marker is None
@@ -153,7 +153,7 @@ def test_core_sdk_source_has_no_langchain_or_langgraph_implementation() -> None:
             "name: langchain", "name: langgraph",
         )):
             offenders.append(f"{path.relative_to(ROOT)}: framework template")
-    assert not offenders, f"framework implementation remains in the core SDK: {offenders}"
+    assert not offenders, f"framework implementation remains in the core decorator integration: {offenders}"
 
 
 def test_both_locks_resolve_the_langchain_integration_package() -> None:

@@ -27,6 +27,7 @@ from kyvvu_templates import BehaviorTemplate
 
 from kyvvu_integration_tests.catalogue import load_catalogue, module_path, read_yaml, template_path
 from kyvvu_integration_tests.coverage import render_coverage
+from kyvvu_integration_tests.release import install_requirement
 
 SECTIONS = ["What it is", "Install", "Example", "What Kyvvu sees", "Version support", "Known limitations"]
 LIMITATIONS = [
@@ -65,9 +66,9 @@ class IntegrationTests:
     def test_step_1_kind_and_layout(self) -> None:
         metadata = read_yaml(self.package / "integration.yaml")
         assert {"name", "kind", "supported_versions", "certified"} <= metadata.keys() <= {
-            "name", "kind", "supported_versions", "certified", "framework", "agent", "recognition",
+            "name", "kind", "supported_versions", "certified", "framework", "harness", "recognition",
         }
-        assert metadata["kind"] in {"framework", "agent"}
+        assert metadata["kind"] in {"framework", "harness"}
         from kyvvu_integration_tests.status import check_folder
         check_folder(self.package, metadata["kind"])
         assert isinstance(metadata["certified"], bool)
@@ -84,7 +85,7 @@ class IntegrationTests:
         assert list((self.package / "tests").glob("test_*.py"))
         assert list((module / "manifests").glob("*.yaml"))
         template_path(self.package)
-        if metadata["kind"] == "agent":
+        if metadata["kind"] == "harness":
             project = tomllib.loads((self.package / "pyproject.toml").read_text())["project"]
             assert project["name"] in project["scripts"]
             assert (module / "cli.py").is_file()
@@ -104,10 +105,11 @@ class IntegrationTests:
         commands = re.findall(r"^```sh\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
         assert commands, "skill must document executable commands"
         lines = [shlex.split(line) for block in commands for line in block.splitlines() if line.strip()]
-        assert ["uv", "pip", "install", f"{project['name']}=={installed.version}"] in lines
+        install = ["uv", "pip", "install", install_requirement(self.package, project["name"])]
+        assert install in lines
         for command in lines:
             if command[:3] == ["uv", "pip", "install"]:
-                assert command == ["uv", "pip", "install", f"{project['name']}=={installed.version}"]
+                assert command == install
             elif command[0] == "uv":
                 assert command[:5] == ["uv", "run", "--no-sync", "--directory", relative]
                 assert command[5:] in (["python", "examples/offline.py"], ["pytest", "tests/", "-q"])

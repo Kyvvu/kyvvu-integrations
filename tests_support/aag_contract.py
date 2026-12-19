@@ -15,7 +15,7 @@ import yaml
 PACKAGE_DIRS = {
     "kyvvu-acs", "kyvvu-api", "kyvvu-claude", "kyvvu-crewai", "kyvvu-demos",
     "kyvvu-engine", "kyvvu-manifests-public", "kyvvu-sdk", "kyvvu-web",
-    "frameworks", "agents", "shared", "utilities",
+    "frameworks", "harnesses", "shared", "utilities",
 }
 FIXTURE_NAMES = (
     "action.schema.json", "vocabulary.yaml", "otlp-mapping.md",

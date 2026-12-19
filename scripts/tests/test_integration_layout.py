@@ -18,16 +18,16 @@ def check_layout(package: Path) -> None:
     assert metadata_path.is_file(), f"{package.name}: missing integration.yaml"
     metadata = yaml.safe_load(metadata_path.read_text())
     assert {"name", "kind", "supported_versions", "certified"} <= metadata.keys() <= {
-        "name", "kind", "supported_versions", "certified", "framework", "agent", "recognition",
+        "name", "kind", "supported_versions", "certified", "framework", "harness", "recognition",
     }
-    assert metadata["kind"] in {"framework", "agent"}
+    assert metadata["kind"] in {"framework", "harness"}
     assert isinstance(metadata["name"], str) and metadata["name"]
     assert isinstance(metadata["supported_versions"], dict) and metadata["supported_versions"]
     assert all(isinstance(value, str) and value for value in metadata["supported_versions"].values())
     assert isinstance(metadata["certified"], bool)
     assert (package / "pyproject.toml").is_file(), "missing pyproject.toml"
     project = tomllib.loads((package / "pyproject.toml").read_text())
-    expected_folder = "frameworks" if metadata["kind"] == "framework" else "agents"
+    expected_folder = "frameworks" if metadata["kind"] == "framework" else "harnesses"
     assert package.parent.name == expected_folder, f"step 1: {package} belongs in {expected_folder}/"
     module = project["tool"]["setuptools"]["packages"]["find"]["include"][0]
     skeleton = SKELETONS / metadata["kind"]
@@ -41,8 +41,8 @@ def check_layout(package: Path) -> None:
             f"{package.name}: missing {relative} (from {metadata['kind']} skeleton)"
         )
     templates = list((package / module / "templates").glob("*.template.yaml"))
-    assert len(templates) == 1, f"{package.name}: expected one behaviour template"
-    if metadata["kind"] == "agent":
+    assert len(templates) == 1, f"{package.name}: expected one behavior template"
+    if metadata["kind"] == "harness":
         command = project["project"]["name"]
         assert command in project["project"]["scripts"], f"missing console script {command}"
 
@@ -53,11 +53,11 @@ def test_integration_layout(name: str) -> None:
 
 
 def _example_package(directory: Path, kind: str) -> Path:
-    if directory.parent.name not in {"frameworks", "agents"}:
-        directory = directory / ("frameworks" if kind == "framework" else "agents") / "example"
+    if directory.parent.name not in {"frameworks", "harnesses"}:
+        directory = directory / ("frameworks" if kind == "framework" else "harnesses") / "example"
     replacements = {
         "__module__": "kyvvu_example", "__name__": "example",
-        "__distribution__": "kyvvu-example", "__host__": "host",
+        "__distribution__": "kyvvu-example", "__harness__": "host",
         "__version_range__": ">=1", "__manifest__": "example", "__test__": "example",
     }
     for source in (SKELETONS / kind).rglob("*"):
@@ -72,7 +72,7 @@ def _example_package(directory: Path, kind: str) -> Path:
     return directory
 
 
-@pytest.mark.parametrize("kind", ["framework", "agent"])
+@pytest.mark.parametrize("kind", ["framework", "harness"])
 @pytest.mark.parametrize("missing", [
     "integration.yaml", "pyproject.toml", "README.md", "CHANGELOG.md", "LICENSE",
     "kyvvu_example/mapper.py", "kyvvu_example/templates/example.template.yaml",
@@ -86,7 +86,7 @@ def test_guard_rejects_missing_standard_files(tmp_path: Path, kind: str, missing
         check_layout(package)
 
 
-@pytest.mark.parametrize("kind", ["framework", "agent"])
+@pytest.mark.parametrize("kind", ["framework", "harness"])
 def test_skeleton_allows_package_specific_additions(tmp_path: Path, kind: str) -> None:
     package = _example_package(tmp_path, kind)
     (package / "extra.py").write_text('"""A host-specific implementation."""\n')
@@ -96,8 +96,8 @@ def test_skeleton_allows_package_specific_additions(tmp_path: Path, kind: str) -
 def test_metadata_selects_the_kind(tmp_path: Path) -> None:
     package = _example_package(tmp_path, "framework")
     metadata = package / "integration.yaml"
-    metadata.write_text(metadata.read_text().replace("kind: framework", "kind: agent"))
-    with pytest.raises(AssertionError, match="step 1.*agents"):
+    metadata.write_text(metadata.read_text().replace("kind: framework", "kind: harness"))
+    with pytest.raises(AssertionError, match="step 1.*harnesses"):
         check_layout(package)
 
 
@@ -122,14 +122,14 @@ def test_wheels_contain_standard_resources(name: str, tmp_path: Path) -> None:
         assert manifest.relative_to(package).as_posix() in entries
 
 
-def test_guard_rejects_a_second_behaviour_template(tmp_path: Path) -> None:
+def test_guard_rejects_a_second_behavior_template(tmp_path: Path) -> None:
     package = _example_package(tmp_path, "framework")
     (package / "kyvvu_example/templates/other.template.yaml").write_text("rules: []\n")
-    with pytest.raises(AssertionError, match="expected one behaviour template"):
+    with pytest.raises(AssertionError, match="expected one behavior template"):
         check_layout(package)
 
 
-@pytest.mark.parametrize("kind", ["unknown", "", None])
+@pytest.mark.parametrize("kind", ["unknown", "agent", "", None])
 def test_guard_rejects_an_undeclared_kind(tmp_path: Path, kind: str | None) -> None:
     package = _example_package(tmp_path, "framework")
     path = package / "integration.yaml"
@@ -141,6 +141,16 @@ def test_guard_rejects_an_undeclared_kind(tmp_path: Path, kind: str | None) -> N
 
 
 def test_guard_rejects_kind_in_wrong_repository_folder(tmp_path: Path) -> None:
-    package = _example_package(tmp_path / "agents" / "example", "framework")
+    package = _example_package(tmp_path / "harnesses" / "example", "framework")
     with pytest.raises(AssertionError, match="step 1.*frameworks"):
+        check_layout(package)
+
+
+def test_guard_rejects_retired_display_key(tmp_path: Path) -> None:
+    package = _example_package(tmp_path, "harness")
+    path = package / "integration.yaml"
+    metadata = yaml.safe_load(path.read_text())
+    metadata["agent"] = "Legacy display name"
+    path.write_text(yaml.safe_dump(metadata))
+    with pytest.raises(AssertionError):
         check_layout(package)

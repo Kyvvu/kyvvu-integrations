@@ -1,0 +1,15 @@
+name: acs
+kind: harness
+supported_versions:
+  acs: 0.1.0
+certified: false
+harness: OWASP Agent Control Standard
+recognition:
+  dependencies:
+  - kyvvu-acs
+  files:
+  - .acs
+  patterns:
+  - acs_version
+  - handshake/hello
+  - steps/toolCallRequest

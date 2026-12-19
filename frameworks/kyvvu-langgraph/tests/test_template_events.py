@@ -1,7 +1,7 @@
 """Every built-in template rule names an event its handler actually emits.
 
 A rule for an event the handler never puts in a template context is dead: it
-reads as behaviour the integration has and never fires. The LangGraph template
+reads as behavior the integration has and never fires. The LangGraph template
 once mapped ``on_agent_finish`` to ``task.end`` while
 ``KyvvuLangChainHandler.on_agent_finish`` is deliberately a no-op.
 

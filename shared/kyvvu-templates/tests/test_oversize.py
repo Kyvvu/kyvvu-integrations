@@ -7,7 +7,7 @@ import yaml
 from kyvvu_templates import BehaviorTemplate, limits
 
 ROOT = Path(__file__).resolve().parents[3]
-TEMPLATES = sorted([*ROOT.glob('agents/*/*/templates/*.template.yaml'),
+TEMPLATES = sorted([*ROOT.glob('harnesses/*/*/templates/*.template.yaml'),
                     *ROOT.glob('frameworks/*/*/templates/*.template.yaml')])
 
 
@@ -109,7 +109,7 @@ def test_copied_payload_limits_preserve_identity_and_existing_metadata():
 
 def test_full_command_cannot_look_like_a_complete_directory_listing():
     template = BehaviorTemplate.from_path(
-        ROOT / 'agents/kyvvu-acs/kyvvu_acs/templates/acs.template.yaml',
+        ROOT / 'harnesses/kyvvu-acs/kyvvu_acs/templates/acs.template.yaml',
     )
     result = template.match({'method': 'steps/toolCallRequest', 'payload': {
         'tool': {'name': 'Bash'}, 'raw_command': 'ls' + 'a' * 70000 + '; echo unsafe',

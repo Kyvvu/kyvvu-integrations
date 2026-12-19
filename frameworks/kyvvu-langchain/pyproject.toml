@@ -8,13 +8,15 @@ name = "kyvvu-langchain"
 dynamic = ["version"]
 description = "Kyvvu callback handlers for LangChain"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Kyvvu B.V.", email = "info@kyvvu.com" }]
 dependencies = [
     "kyvvu>=2.0.0,<3.0.0",
     "kyvvu-templates>=1.0.0,<2.0.0",
-    "langchain-core>=0.1.0",
+    # LangGraph checkpoint deserialization uses Reviver(allowed_objects="core").
+    "langchain-core>=1.2.5",
 ]
 
 [project.urls]
@@ -26,7 +28,7 @@ Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
 langchain = "kyvvu_langchain.templates:_langchain_template"
 
 [project.optional-dependencies]
-approval = ["langgraph>=1.0,<2"]
+approval = ["langgraph>=1.1.5,<2"]
 test = ["kyvvu-integration-tests>=0.1,<0.2", "pytest-cov>=4.1", "pytest-asyncio>=0.21"]
 dev = [
     # Strict mypy follows the engine's serve types in this package's environment.

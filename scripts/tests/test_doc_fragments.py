@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = sorted(
     path
-    for pattern in ('frameworks/*/docs/*.md', 'agents/*/docs/*.md', 'frameworks/*/skill/**/*.md', 'agents/*/skill/**/*.md')
+    for pattern in ('frameworks/*/docs/*.md', 'harnesses/*/docs/*.md', 'frameworks/*/skill/**/*.md', 'harnesses/*/skill/**/*.md')
     for path in ROOT.glob(pattern)
 )
 FENCE = re.compile(r'^(```|~~~).*?^\1', re.M | re.S)
@@ -41,4 +41,4 @@ def test_in_page_fragments_exist(page):
 
 
 def test_a_renamed_heading_is_caught():
-    assert 'decisions-and-fallback-behaviour' not in anchors('### Decisions and fallback behavior\n')
+    assert 'decisions-and-fallback-behavior' not in anchors('### Decision handling\n')

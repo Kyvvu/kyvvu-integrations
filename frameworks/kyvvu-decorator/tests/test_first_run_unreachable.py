@@ -1,6 +1,6 @@
 """What a first run does when the platform cannot be reached.
 
-``docs/getting-started/first-agent.md`` documents this behaviour, and these
+``docs/getting-started/first-agent.md`` documents this behavior, and these
 tests pin it:
 
 - A first run (no cached registration) against an unreachable platform fails
@@ -116,7 +116,7 @@ def test_later_run_with_cached_registration_survives_outage(
     with patch.object(PlatformClient, "_post_once", return_value={
         "agent_id": "agent_cached", "agent_key": "my-agent", "risk_classification": "minimal",
     }):
-        # The registration the SDK sends: Kyvvu() classifies minimal by default.
+        # The registration the decorator integration sends: Kyvvu() classifies minimal by default.
         PlatformClient(settings).register_agent(profile, risk_classification="minimal")
     assert (isolated_home / ".kyvvu" / "registrations" / "my-agent.json").exists()
     # An expired entry triggers a fresh attempt; the same profile remains a

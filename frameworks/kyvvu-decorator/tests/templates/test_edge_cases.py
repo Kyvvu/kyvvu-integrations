@@ -50,7 +50,7 @@ class TestLangChainEdgeCases:
         """on_llm_new_token has no rule in the langchain template.
 
         Streaming tokens are not mapped to a separate behavior -- they return
-        None (no match). The SDK aggregates tokens internally and only emits
+        None (no match). The decorator integration aggregates tokens internally and only emits
         a single step.model behavior for the full LLM call.
         """
         result = template.match({"event": "on_llm_new_token", "token": "Hello"})

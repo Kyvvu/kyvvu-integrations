@@ -562,7 +562,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         try:
             mapped = self.template.match({"event": "native_gate", "name": name})
             if mapped is None:
-                raise KyvvuConfigError("The behaviour template must map native_gate")
+                raise KyvvuConfigError("The behavior template must map native_gate")
             self.kv.add_step(
                 mapped["kind"], mapped.get("step_name", name),
                 properties={**mapped.get("properties", {}), **gate_properties},

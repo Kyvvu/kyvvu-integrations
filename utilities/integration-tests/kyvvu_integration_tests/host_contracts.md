@@ -1,7 +1,7 @@
-## Host contracts and evidence limits
+## Framework and harness contracts and evidence limits
 
 Capability references were checked on 2026-12-01. Exclusions describe the
-host's event surface, never the integration's current capture output. A
+upstream's event surface, never the integration's current capture output. A
 capture change, missing gate or failed replay is a required failure.
 
 - Python calls can have zero arguments, long strings and collections. These
@@ -13,18 +13,18 @@ capture change, missing gate or failed replay is a required failure.
   Only a token-echo approval answer with an explicit boolean decision supplies
   a pass or deny; use `approval_answer(interrupt_value, approved)`. A callback root may
   finish its suspended invocation; its resumed invocation then owns a new task.
-- LangChain callback arguments have host-defined envelopes (`prompts`, tool
+- LangChain callback arguments have upstream-defined envelopes (`prompts`, tool
   `input_str`/`inputs`, chain `inputs`/`outputs`), and root chains emit their
   inbound and outbound messages. Cases requiring a different callback envelope,
-  or another framework's identity, cannot be replayed as that host's callbacks
+  or another framework's identity, cannot be replayed as that upstream's callbacks
   ([callback API](https://reference.langchain.com/python/langchain_core/callbacks/)).
 - CrewAI conformance uses a real Crew, Agent and Task, a local BaseLLM and real
   tools. The public governed kickoff must raise CrewAI's `HookAborted`, with
-  the engine policy error as its cause; unrelated host errors fail the case.
+  the engine policy error as its cause; unrelated upstream errors fail the case.
   Tool and provider bodies mark execution; inbound callback completion and
-  the governed call's return establish message receipt and delivery. Extra host model
+  the governed call's return establish message receipt and delivery. Extra upstream model
   and lifecycle events still reach the engine and may change sequence policies.
-  A terminal aborted kickoff cannot continue actions in that same task. Host
+  A terminal aborted kickoff cannot continue actions in that same task. Upstream
   callbacks carry tool arguments and model messages, rather than arbitrary AAG
   input keys ([execution hooks](https://docs.crewai.com/en/learn/execution-hooks),
   [event listeners](https://docs.crewai.com/en/concepts/event-listener)).
@@ -33,21 +33,21 @@ capture change, missing gate or failed replay is a required failure.
   A pending prompt never records a pass. Warnings remain visible Python
   warnings and allow execution ([tool approval hooks](https://docs.crewai.com/en/learn/tool-hooks)).
 - Claude Code's `PreToolUse` answer controls the tool: `deny` stops it, `ask`
-  requests permission, and `allow` permits it subject to host permissions.
+  requests permission, and `allow` permits it subject to upstream permissions.
   The hook catalogue has no synchronous pre-inference model event or platform
   registration event. A tool completion alone does not attest a human gate answer
   ([hook catalogue and decision contract](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)).
-- ACS's documented tool request decision is enforced by its host shim. The
+- ACS's documented tool request decision is enforced by its upstream shim. The
   protocol has no pre-inference model hook; an independent AAG gate without its
   preceding request/answer cannot be supplied by a tool hook. Registration is
   outside its hook protocol
-  ([ACS specification and reference hosts](https://github.com/GenAI-Security-Project/agent-control-standard)).
+  ([ACS specification and reference harnesses](https://github.com/GenAI-Security-Project/agent-control-standard)).
 
-For agent integrations, **verified** means the installed hook contract is exercised,
-combined with the cited host contract that the hook answer is honoured.
-Agent verification runs the installed hook command as a subprocess against a
+For harness integrations, **verified** means the installed hook contract is exercised,
+combined with the cited upstream contract that the hook answer is honoured.
+Harness verification runs the installed hook command as a subprocess against a
 separate resident sidecar or Guardian, crossing its real socket and wire parser.
-A local executor follows the documented host contract and runs a tool subprocess
+A local executor follows the documented upstream contract and runs a tool subprocess
 only after allow; file side effects establish whether its body ran. Clocks and
 generated identities are fixed for the case. Policy evaluation, recording,
 exports, hook transport and decisions are real. This verifies the integration's
@@ -55,7 +55,7 @@ hook contract; those replays alone do not claim that a real agent executable was
 exercised. Claude's required A/B/C tests separately invoke its real native
 executable with a local provider, as described below.
 
-For agent integrations, **certified** additionally requires a live run with the real
+For harness integrations, **certified** additionally requires a live run with the real
 agent demonstrating enforcement. Certification of Claude Code or ACS requires a successful manual
 `certification-live.yml` run at the current commit, with the live enforcement
 step actually executed, plus current-head owner approval. That workflow uses
@@ -70,19 +70,19 @@ write `STATUS-PRERELEASE.md` and `CONFORMANCE-PRERELEASE.md` separately and open
 regression issues. They never overwrite the authoritative badges.
 
 
-### Hosts that stop on block
+### Upstreams that stop on block
 
 A driver can declare `stops_on_block: true` in its `ConformanceEvidence`, with
-`block_reference` citing the framework's documented or observed abort behaviour.
-For such a host, the suite checks execution up to and including the first
+`block_reference` citing the framework's documented or observed abort behavior.
+For such a upstream, the suite checks execution up to and including the first
 expected engine block. Every matched prefix decision must equal the fixture
 expectation, including allow and warn. An unexpected block fails. The blocked
 action's body must not run, its engine export must
-exist, and the host must raise its native exception. A missing block, swallowed
+exist, and the upstream must raise its native exception. A missing block, swallowed
 exception, missing export or omitted reachable fixture action still fails.
 
-The host's extra lifecycle, message and model actions remain governed and
-checked. An extra host action that blocks fails the case; it cannot grant a
+The upstream's extra lifecycle, message and model actions remain governed and
+checked. An extra upstream action that blocks fails the case; it cannot grant a
 passing unreachable suffix. Only a block expected by the fixture determines the
 end of the reachable prefix. Each later fixture action is
 listed as **unreachable after block**, including actions in later tasks of the
@@ -129,7 +129,7 @@ still executes every excluded fixture through `run_native`. It checks the exact
 native prefix, decisions, body execution, `HookAborted` and exporter records,
 and proves the unchanged strict checker rejects that sequence against the
 original fixture. Thus a capture/enforcement regression cannot gain verification
-by invoking an exclusion. This evidence verifies the host's earlier veto; it
+by invoking an exclusion. This evidence verifies the upstream's earlier veto; it
 does not claim execution of the fixture's unreachable intended operations.
 
 | Original failing case | Cause and category | Resolution |
@@ -208,7 +208,7 @@ identify observations in this exact binary, not a supported public API.
 | --- | --- |
 | Ordering | Matching settings hooks run concurrently, not in configuration order ([configuration](https://code.claude.com/docs/en/hooks#configuration)). Bundled `x_i` constructs one original `tool_input` for settings dispatch (`Lje` at byte 354044519). An array position is not a last-hook privilege. |
 | Conflicting updates | `updatedInput` replaces the whole object ([PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)). Bundled `Jce` at byte 349793404 combines results with later defined fields overwriting earlier ones; the dispatch consumer at byte 354240111 validates and yields successive input replacements. Conflicts do not automatically deny. Which result is consumed last is not a documented stable registration-order guarantee. |
-| Decisions | `deny` dominates other permission decisions ([decision precedence](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)); it does not reserve the arguments for one hook. Real-host A originally allowed SAFE and executed a foreign FORBIDDEN replacement. |
+| Decisions | `deny` dominates other permission decisions ([decision precedence](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)); it does not reserve the arguments for one hook. Real-upstream A originally allowed SAFE and executed a foreign FORBIDDEN replacement. |
 | Final input visibility or locking | Ordinary command hooks receive the original settings-dispatch input; there is no documented final merged-input command event, last-handler guarantee, or output field that locks input. Bundled dispatch consumes replacements after settings-hook invocation. Returning our evaluated input cannot safely select it as the winner. |
 | Other events | [PermissionRequest](https://code.claude.com/docs/en/hooks#permissionrequest) can see a permission request before execution, but is conditional, can auto-allow and can replace input. [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) includes input after success, too late to prevent execution. PostToolUseFailure is also after the attempt. Neither is a final pre-execution checkpoint. |
 

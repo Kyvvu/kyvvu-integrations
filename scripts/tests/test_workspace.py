@@ -43,20 +43,20 @@ def test_workspace_discovers_new_packages_and_rejects_missing_or_external_ones(t
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
-    for relative, name in [("frameworks/new", "kyvvu-new"), ("agents/new", "kyvvu-new-agent"),
+    for relative, name in [("frameworks/new", "kyvvu-new"), ("harnesses/new", "kyvvu-new-agent"),
                            ("shared/kyvvu-templates", "kyvvu-templates"),
                            ("utilities/integration-tests", "kyvvu-integration-tests")]:
         package = tmp_path / relative
         package.mkdir(parents=True)
         (package / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n')
-        if relative.startswith(("frameworks/", "agents/")):
+        if relative.startswith(("frameworks/", "harnesses/")):
             (package / "integration.yaml").write_text("name: new\n")
     project = tmp_path / "pyproject.toml"
     original = (ROOT / "pyproject.toml").read_text()
     project.write_text(original)
     monkeypatch.setitem(test_workspace_contains_every_package_and_only_the_external_engine.__globals__, "ROOT", tmp_path)
     test_workspace_contains_every_package_and_only_the_external_engine()
-    project.write_text(original.replace('"agents/*", ', ''))
+    project.write_text(original.replace('"harnesses/*", ', ''))
     with pytest.raises(AssertionError):
         test_workspace_contains_every_package_and_only_the_external_engine()
     project.write_text(original + '\n[tool.uv.sources.kyvvu-cli]\ngit = "https://example.com/cli"\n')

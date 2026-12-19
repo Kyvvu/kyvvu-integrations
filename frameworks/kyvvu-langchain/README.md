@@ -1,7 +1,7 @@
 # kyvvu-langchain
 
 <!-- BEGIN GENERATED STATUS -->
-Status: **verified** ([suite results](../../STATUS.md)).
+Status: **verified** ([suite results](https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md)).
 <!-- END GENERATED STATUS -->
 
 Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
@@ -22,11 +22,26 @@ Releases use `LANGCHAIN_VERSION` in the repository's `VERSIONS` file and
 pip install kyvvu-langchain
 ```
 
+Install the CLI separately with `pip install kyvvu-cli`, then run
+`kyvvu connect` in your project directory. After it writes `.env`, start Python
+from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
+`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
+environment variables override the file. Keep the connected agent key: the API
+key is restricted to that agent.
+
 ```python
 from kyvvu import Kyvvu
+from kyvvu_engine import KyvvuSettings
 from kyvvu_langchain import KyvvuLangChainHandler
 
-kv = Kyvvu(api_url="https://platform.kyvvu.com", api_key="...", agent_key="bot")
+kv = Kyvvu(settings=KyvvuSettings())
+kv.register_agent(
+    name="Finance Agent",
+    purpose="Stock ticker lookup and portfolio analysis for internal use",
+    owner_id="ai-governance@example.com",
+    declared_tools=["search"],
+)
+# Declare the actual tool names your chain uses above.
 handler = KyvvuLangChainHandler(kv)
 # Pass handler through config={"callbacks": [handler]} when invoking a chain.
 ```
@@ -36,7 +51,7 @@ and use `from kyvvu_langgraph import KyvvuLangGraphHandler`.
 
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The host interrupts first.
+inside an agent node before its protected operation. The framework interrupts first.
 Import `approval_answer` from `kyvvu_langchain` (also exported by
 `kyvvu_langgraph`), then resume with
 `Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
@@ -83,7 +98,7 @@ stable during resumption because LangGraph matches answers by interrupt order.
 Put each approval and its protected operation together in a separate
 checkpointed node or LangGraph task to avoid replaying that pair.
 
-If a host recovery path such as `with_fallbacks` catches a hard block, the
+If a framework recovery path such as `with_fallbacks` catches a hard block, the
 handler retains it. When the root run completes, the handler records `task.error`
 and raises the original `KyvvuBlockedError` from the root completion callback,
 so a normal `invoke()` raises even if an inner fallback produced a result.

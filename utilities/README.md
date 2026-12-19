@@ -5,28 +5,28 @@ paths within an integration describe the package being authored. Markdown links
 are relative to this document. Coding agents should follow
 [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) from documentation research through
 the verified package. Copy `utilities/skeletons/framework/` or
-`utilities/skeletons/agent/`, replace the `__tokens__`, and implement the placeholders.
+`utilities/skeletons/harness/`, replace the `__tokens__`, and implement the placeholders.
 The skeleton is a required minimum: packages may add files. `__module__` is the
 Python import package, `__name__` the integration identity, `__distribution__`
-the installed distribution and console command, `__host__` the upstream product,
+the installed distribution and console command, `__harness__` the upstream product,
 and `__version_range__` its supported versions. `__title__` is the docs page title. Rename `__manifest__` and
 `__test__` to descriptive names. These two filenames accept any YAML manifest
 and any `test_*.py`, respectively, in the layout check.
 
 ## What an integration is
 
-The engine receives AAG actions. An integration captures the host's events,
-uses a behaviour template to give them meaning, submits the actions, and
+The engine receives AAG actions. An integration captures the upstream's events,
+uses a behavior template to give them meaning, submits the actions, and
 returns the decision so a block stops the action before it runs:
 
-Host events → mapper (unchanged events) → behaviour template → AAG actions →
-engine. The decision returns to the host for enforcement.
+Upstream events → mapper (unchanged events) → behavior template → AAG actions →
+engine. The decision returns to the upstream for enforcement.
 
-The behaviour template is the one place an event gets its meaning. A user
+The behavior template is the one place an event gets its meaning. A user
 can extend or replace it without changing Python. Every event must be mapped
 or explicitly ignored with a reason. Returning the decision is part of the
 integration: stop blocked actions before execution, present warnings through
-the host, and obtain gate answers through the host's approval mechanism.
+the upstream, and obtain gate answers through the upstream's approval mechanism.
 
 ## The standard form
 
@@ -40,11 +40,11 @@ One package holds one integration:
 - Runnable example: `examples/offline.py`; package tests: `tests/test_*.py`.
 - Documentation and coding-agent skill: `docs/index.md`, `skill/SKILL.md`.
 
-`integration.yaml` declares `name`, `kind` (`framework` or `agent`),
+`integration.yaml` declares `name`, `kind` (`framework` or `harness`),
 `supported_versions` (upstream product to version range), and `certified`
 (a boolean, initially `false`). **Nothing else independently declares the kind; skill front matter repeats it for downloads.** A
-framework integration imports the engine into the host process. An agent
-integration calls a separate `kyvvu-serve` process alongside the host.
+framework integration imports the engine into the upstream process. A harness
+integration calls a separate `kyvvu-serve` process alongside the upstream.
 
 The import package is taken from setuptools package discovery, rather than
 inferred from the integration identity. The decorator is distributed as
@@ -54,19 +54,19 @@ identity `claude-code`. Preserve these existing public names.
 
 | Part | Contract |
 | --- | --- |
-| `mapper.py` | Capture every host event unchanged. Mapping belongs in the template. |
-| `templates/<name>.template.yaml` | One behaviour template, loaded and applied with `kyvvu-templates`. Publish a `kyvvu.templates` entry point. User templates extend or replace it through the same template functions. |
+| `mapper.py` | Capture every upstream event unchanged. Mapping belongs in the template. |
+| `templates/<name>.template.yaml` | One behavior template, loaded and applied with `kyvvu-templates`. Publish a `kyvvu.templates` entry point. User templates extend or replace it through the same template functions. |
 | `manifests/` | At least one example manifest that blocks a step in the runnable example. Keep it inside the import package. Both manifests and templates must ship in the wheel. |
 | `events/` | Event catalogue, captured fixtures, and ignored events with a reason per event. The YAML evidence format is defined below. |
 | `examples/offline.py` | Offline, no account, packaged manifest; an allowed step and a blocked step whose body never runs. |
 | `docs/index.md` | The six sections below; coverage is generated. Coverage markers are checked by the shared suite. |
 | `skill/SKILL.md` | Coding-agent instructions: recognition, release install, local block and the platform command. |
-| `tests/` | Package behaviour tests and, the shared suite from test extras. |
+| `tests/` | Package behavior tests and, the shared suite from test extras. |
 
-Agent integrations also provide:
+Harness integrations also provide:
 
 - A console script `kyvvu-<name>` with `setup` and `uninstall`. A second setup
-  changes nothing; uninstall restores the host's previous settings. The
+  changes nothing; uninstall restores the upstream's previous settings. The
   existing Claude Code command is `kyvvu-claude`.
 - Their own configuration under `~/.kyvvu/integrations/<name>/` (Claude Code:
   `~/.kyvvu/integrations/claude-code/`). Never read the CLI's
@@ -83,21 +83,21 @@ importing the CLI. An optional `status()` returns a string; an optional
 `fail`), `detail`, and optional `remedy`. Never import the CLI's diagnostic types.
 `scripts/tests/test_package_boundaries.py` enforces the dependency rule.
 
-## Decisions of an agent integration
+## Decisions of a harness integration
 
-The shared rule belongs to `kyvvu_engine.agent_decision`; use that module
+The shared rule belongs to `kyvvu_engine.harness_decision`; use that module
 rather than implementing another decision rule in an integration.
 
-| Engine decision | Host answer |
+| Engine decision | Upstream answer |
 | --- | --- |
 | allow | allow |
-| warn | allow and show the warning through the host; ask if the host cannot show it without stopping |
+| warn | allow and show the warning through the upstream; ask if the upstream cannot show it without stopping |
 | block where every violated policy only requires a gate | ask; record the human's pass or deny as the gate, and execute only after pass |
 | any other block | deny |
 
 State how warnings appear under Known limitations. Claude Code cannot show a
 warning without stopping, so it asks. If severity controls when a warn asks,
-use one shared setting name and default across agent integrations. An arbitrary
+use one shared setting name and default across harness integrations. An arbitrary
 answered question is not a passed policy gate.
 
 ## Credentials and registration
@@ -112,8 +112,8 @@ answered question is not a passed policy gate.
    When hosted by the CLI, setup may call the optional
    `ctx.meta["kyvvu.connect"](api_url=...)` provider to obtain a key before
    configuring the integration. Local setup skips this provider. The provider
-   belongs to the host; integrations never import the CLI. The optional
-   `ctx.meta["kyvvu.api_url"]()` getter supplies the host's selected platform
+   belongs to the upstream; integrations never import the CLI. The optional
+   `ctx.meta["kyvvu.api_url"]()` getter supplies the upstream's selected platform
    when setup has no explicit URL or saved key.
 6. Hand every step to the engine. Only the engine writes or sends the trace;
    the engine-trace work implements this across integrations.
@@ -146,7 +146,7 @@ All files use safe YAML and UTF-8. `events/catalogue.yaml` declares `version: 1`
 `sources` (each with an HTTPS `url` and a pinned `version` or dated documentation
 snapshot), and an ordered `events` list. Each event has a unique `name` and a
 `rules` list naming the template rule IDs which map it. An optional `description`
-explains the host surface. Include the documented host surface, including events
+explains the upstream surface. Include the documented upstream surface, including events
 the integration does not subscribe to; do not infer the catalogue from the template.
 Synthetic contexts (such as user messages extracted at chain start) are named as
 such alongside the upstream callbacks. Claude tool names are payload variants of
@@ -169,7 +169,7 @@ these events are captured by virtue of their presence in upstream documentation.
 - `event`: a catalogue event name; `rule`: the expected first matching rule ID.
 - `input`: sanitized deterministic inputs for the integration's replay driver.
 - `context`: the stable fields actually captured at BehaviorTemplate.match or capture;
-  omit host-generated task identifiers rather than freezing random IDs.
+  omit upstream-generated task identifiers rather than freezing random IDs.
 - `expected`: the complete template result, including properties. Review this
   as the expected AAG meaning; never regenerate expectations during a test.
 
@@ -189,8 +189,35 @@ factory and registration callable. It imports no CLI. The reference replay drive
 exercise decorator calls, real callback handlers, CrewAI listeners and synchronous
 hooks, Claude's tool, lifecycle and transcript mappers and ACS's parsed hooks.
 Upstream accounts and hosted models are not required. The offline example check denies IP connections and
-clears credentials. Agent examples replay the real hook protocol locally; they
-cannot prove the behaviour of a hosted agent or an ACS client that ignores deny.
+clears credentials. Harness examples replay the real hook protocol locally; they
+cannot prove the behavior of a hosted agent or an ACS client that ignores deny.
+
+### Callables supplied by the package
+
+Set `package = Path(__file__).resolve().parents[1]` on the `IntegrationTests`
+subclass and bind these callables with `staticmethod`:
+
+- `replay(case, template_path) -> list[Behavior]`: drive the real callback or hook
+  with `case["input"]`, load the supplied template path through the integration,
+  and return the actions it produced. The suite observes template calls and
+  replaces the template to check that capture uses it. Do not return fixture
+  expectations directly. See `kyvvu_integration_tests.reference` and the existing
+  packages' `tests/test_factory_contract.py` for drivers.
+- `config(**kwargs)`: construct the integration's configuration without network
+  access, forwarding overrides such as `api_key` and `agent_key`. Repeated calls
+  must derive the same default agent key; no key means local mode.
+- `register(config)`: invoke the integration's real registration path with that
+  configuration. The suite intercepts `PlatformClient.register_agent` to check
+  `metadata.integration` and that no manifest is assigned.
+
+For harness offline tests, install `kyvvu-engine[serve]` and use
+`KyvvuRunner.create_app(token=..., policy_file=..., api_key="", api_url="",
+log_location="none")` to build the real HTTP app with a local manifest. The
+underlying factory is `kyvvu_engine.serve.app.create_app`; the shared runner is
+available at `app.state.kyvvu_runner`. Use a test client or local socket, sending
+`Authorization: Bearer <token>` on every request. Explicit empty credentials
+avoid environment fallback. Stop the runner after the test. Construct this app
+in the test/server process; hooks still only forward events to the server.
 
 The suite reports layout (step 1), capture accounting (step 2), rule fixtures,
 shared template loading/application and mapper purity (step 3), an allowed and a
@@ -211,10 +238,10 @@ template and ignore list. The site imports this package page directly.
 `utilities/coverage-generator/README.md` documents the entry point; no second generator
 implementation exists. The status runner adds the verification path below; capture evidence alone does not grant verified.
 
-## Complete behaviour templates
+## Complete behavior templates
 
-Capture passes host fields unchanged to `BehaviorTemplate.from_path()` and
-`match()`. Agent integrations can call `capture()`, which applies the same
+Capture passes upstream fields unchanged to `BehaviorTemplate.from_path()` and
+`match()`. Harness integrations can call `capture()`, which applies the same
 matching and finalization and constructs the engine action with transport
 identity, time and sequence supplied separately. No shell, capability, secret-path or event-to-kind
 decision belongs in capture code.
@@ -240,7 +267,7 @@ The limits are defined by `kyvvu-templates` and exercised by its mapping-limit t
 
 Framework integrations live in `frameworks/`; the decorator's folder is
 `frameworks/kyvvu-decorator`, while its distribution and import remain `kyvvu`.
-Agent integrations live in `agents/`, templates in `shared/kyvvu-templates`,
+Harness integrations live in `harnesses/`, templates in `shared/kyvvu-templates`,
 and this factory's shared test package in `utilities/integration-tests`.
 Test agents live in `utilities/zoo`. Run coverage commands with the package path
 from the repository root. New packages join the matching workspace folder and
@@ -311,7 +338,7 @@ The draft's `review` list retains the catalogue entry, case IDs, inference reaso
 warnings and up to three closest existing rules. Similarity uses event/rule name
 tokens and captured field paths with deterministic ordering; scores are Jaccard
 overlap, not confidence. Neighbour rules are references, never copied mapping or
-trust decisions. Captured payload values are not copied into proposed behaviours.
+trust decisions. Captured payload values are not copied into proposed behaviors.
 The draft loads with `BehaviorTemplate.from_path()` for experiments, but it does
 not inherit the existing template's context/finalization and may need adaptation.
 
@@ -332,7 +359,7 @@ with incomplete verification remain contributed. Package quality checks remain
 mandatory and run separately from the optional verification path.
 
 The [suite README](integration-tests/README.md) defines native acceptance-test
-selection and conformance replay evidence. Frameworks take steps 1–11; agents
+selection and conformance replay evidence. Framework integrations take steps 1–11; harness integrations
 also take steps 12–13. Both kinds additionally require steps 14–17 (final
 arguments, action-bound approval, hard-block recovery and oversized events). A skip never grants verification. Only verified
 integrations can set `certified: true`, with current-head Kyvvu owner approval.
@@ -344,22 +371,24 @@ that exact commit when the uv Git cache is elsewhere.
 
 The site importer consumes `integration.yaml`, `docs/index.md` and `skill/SKILL.md`
 from a pinned integration release. In addition to the factory fields, metadata
-supplies a `framework` or `agent` display name (matching `kind`) and a
+supplies a `framework` or `harness` display name (matching `kind`) and a
 `recognition` mapping describing dependencies, imports, files or code patterns.
 The site uses that mapping in its machine-readable skill index.
 
 Each skill starts with YAML front matter containing `name`, `description`,
-`kind`, the matching `framework` or `agent`, and the same `recognition` mapping.
+`kind`, the matching `framework` or `harness`, and the same `recognition` mapping.
 Use Markdown only: no raw HTML, fence attributes, private links or issue numbers.
 Public instructions contain no secrets. The site sanitizes contributed content
 and adds its own source notice; contribution instructions do not override the
 consuming agent's policies.
 
-Skills explain the smallest integration change, install the PyPI release version,
-prove a first local block with the packaged manifest, and name `kyvvu connect`
+Skills explain the smallest integration change, install the PyPI release version
+recorded in `VERSIONS` (or, for a package with no release there, a git direct
+reference to its subdirectory of this repository, as `install_requirement()` in
+`kyvvu_integration_tests.release` returns), prove a first local block with the packaged manifest, and name `kyvvu connect`
 for the platform. Framework
-Python fences are complete offline probes. Agent skills use their actual setup
-or serve commands and the offline hook replay. Never import the host CLI to test
+Python fences are complete offline probes. Harness skills use their actual setup
+or serve commands and the offline hook replay. Never import the upstream CLI to test
 these instructions. The shared `IntegrationTests` suite checks every integration's
 skill metadata, release install, checkout commands, console entry points and
 flags; it executes framework Python fences with network access denied and runs
@@ -387,7 +416,7 @@ meaning respectively.
 Declare their test targets in `tests/verification.yaml`; missing, skipped or
 failed evidence cannot grant verified status.
 
-Integrations retain hard blocks through host recovery and close the task with
+Integrations retain hard blocks through upstream recovery and close the task with
 `task.error`. The decorator refuses successful closure after a caught hard block.
 CrewAI's completion event bus cannot withhold a direct kickoff result;
 use `listener.kickoff()` to raise a final-response block to the caller.

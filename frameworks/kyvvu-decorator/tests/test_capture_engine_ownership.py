@@ -105,6 +105,6 @@ def test_client_and_framework_callbacks_preserve_captured_values_after_migration
     ]
     assert any(message.input == {"inputs": {"when": "2026-01-02"}} for message in messages)
 
-    # A matching copy in the SDK could produce these outputs too. The package
+    # A matching copy in the decorator integration could produce these outputs too. The package
     # boundary is part of the guarantee, alongside the import check above.
     assert not (SDK_PACKAGE / "_capture.py").exists()

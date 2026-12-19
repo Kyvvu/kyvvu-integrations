@@ -1,0 +1,5 @@
+name: __name__
+kind: harness
+supported_versions:
+  __harness__: "__version_range__"
+certified: false

@@ -10,12 +10,12 @@ being authored. Markdown links are relative to this document. The result is a
 package in the standard form, with reviewed event evidence and passing tests;
 passing tests alone does not certify it.
 
-## Start with the documented host surface
+## Start with the documented upstream surface
 
-1. Decide the kind: `framework` imports the engine into the host process;
-   `agent` forwards hooks to a separate `kyvvu-serve` process. Copy
+1. Decide the kind: `framework` imports the engine into the upstream process;
+   `harness` forwards hooks to a separate `kyvvu-serve` process. Copy
    `utilities/skeletons/<kind>/` into `frameworks/kyvvu-<name>/` or
-   `agents/kyvvu-<name>/`. Replace every token in filenames and contents,
+   `harnesses/kyvvu-<name>/`. Replace every token in filenames and contents,
    including `__manifest__` and `__test__`. Set the kind only in
    `integration.yaml`, record supported upstream versions, and leave
    `certified: false`. Retain all required skeleton paths.
@@ -47,11 +47,11 @@ passing tests alone does not certify it.
    `capture()`. Save each original replay `input`, stable captured `context`,
    unique case `id` and catalogue `event` in `events/captured.yaml`. Pending
    cases may have `rule: null` until reviewed. Sanitize secrets and account data;
-   omit random host task identifiers. Capture variants and failure paths, not
+   omit random upstream task identifiers. Capture variants and failure paths, not
    just the happy path. Mark completion events that only enrich a pending
    action as not independently capturable, with the reason.
 6. Load the template through `BehaviorTemplate.from_path()` and apply `match()`
-   or `capture()`. Pass host data unchanged. The mapper must contain no
+   or `capture()`. Pass upstream data unchanged. The mapper must contain no
    event-to-kind/verb, shell, capability, secret-path or trust classification.
    Template format 2 owns context derivations, typed expressions and finalization.
    Supply transport identity/time/sequence separately to `capture()`.
@@ -60,9 +60,9 @@ passing tests alone does not certify it.
    names and payload shape, and ranks nearby rules using names and captured
    field overlap. Read its evidence and warnings. Similarity is a hint, not
    proof; no captured values or neighbouring trust properties are copied into
-   the proposed behaviour. Unrecognised events get `step.unknown`.
+   the proposed behavior. Unrecognised events get `step.unknown`.
 8. Review each proposed selector against the real context, and kind/verb against
-   the engine's AAG vocabulary and host timing. Use nearby rules as examples,
+   the engine's AAG vocabulary and upstream timing. Use nearby rules as examples,
    not inherited authority. One event may need several conditional rules. Add
    properties, derivations and finalization in the template as required. Check
    typed results with `BehaviorTemplate.match()`; do not evaluate captured
@@ -78,9 +78,9 @@ passing tests alone does not certify it.
 
 ## Finish the runnable package
 
-10. Return engine decisions to the host before execution: blocked bodies never
-    run, warnings reach the host, and gates use its approval mechanism. Agent
-    integrations use `kyvvu_engine.agent_decision`, forward hooks to
+10. Return engine decisions to the upstream before execution: blocked bodies never
+    run, warnings reach the upstream, and gates use its approval mechanism. Harness
+    integrations use `kyvvu_engine.harness_decision`, forward hooks to
     `kyvvu-serve`, and keep task state and engine construction out of hooks.
     Implement idempotent setup and an uninstall that restores previous settings.
     Follow the factory README's credential and registration contract; local
@@ -90,7 +90,7 @@ passing tests alone does not certify it.
     `examples/offline.py` that loads that packaged manifest, runs an allowed
     step, and blocks another before its body runs. Expose `run()` returning
     the executed bodies, print `ALLOWED:` and `BLOCKED:`, and require no account,
-    credentials, model download or IP connection. Agent examples replay the
+    credentials, model download or IP connection. Harness examples replay the
     real hook protocol locally. Test warning, gate and denial paths separately.
 12. Publish a `kyvvu.templates` entry point and include templates and manifests
     in the wheel. Author `README.md`, `CHANGELOG.md` and `skill/SKILL.md` with
@@ -113,13 +113,13 @@ engine. Integrations may depend on the engine and other integrations, including
 Optional CLI plugins expose a Typer app and plain diagnostic data, never CLI
 classes. Keep sibling requirements within their declared major compatibility
 range and use workspace sources; the repository root owns the engine pin.
-Format 2 requires `kyvvu-templates>=1.3,<2`. Declare host dependencies and type
+Format 2 requires `kyvvu-templates>=1.3,<2`. Declare upstream dependencies and type
 stubs in the package that uses them, including its own dev extra.
 
 Publish only public upstream URLs, synthetic local examples and sanitized
 captures. Do not include customer names, account data, credentials, internal
 hostnames, private repository links or issue/PR references in public text.
-Avoid the term SDK in public pages. Check licences before copying upstream
+Use decorator integration in public pages. Check licences before copying upstream
 content. Do not read secrets or make external account calls to build fixtures.
 
 ## Verify until finished
@@ -127,12 +127,12 @@ content. Do not read secrets or make external account calls to build fixtures.
 14. Subclass `IntegrationTests` in `tests/test_factory_contract.py`, supplying
     the package directory, replay callable, configuration factory and
     registration callable. Replay must drive the real capture entry point,
-    not call the template directly. Add package tests for enforcement and host
+    not call the template directly. Add package tests for enforcement and upstream
     edge cases. Verify template replacement changes the mapper's returned
-    action, including properties. Follow TDD for behaviour changes.
+    action, including properties. Follow TDD for behavior changes.
 
     Required verification steps, declared in `tests/verification.yaml`, run with
-    real host objects for every framework and agent integration:
+    real upstream objects for every framework and harness integration:
 
     - Step 14 (A): the arguments passed to the governed callable equal those
       evaluated, or the call is blocked. For the decorator this is the callable
@@ -142,13 +142,13 @@ content. Do not read secrets or make external account calls to build fixtures.
     - Step 15 (B): under `step_requires_gate` with `bind: action` and
       `gate_kind: human`, approval satisfies only the call named by
       `properties.approves`, matching its non-empty `properties.call_id`.
-      Exercise parallel interleaving wherever the host supports parallelism.
+      Exercise parallel interleaving wherever the upstream supports parallelism.
     - Step 16 (C): recovery of a hard block cannot produce a successful
       `task.end`. Assert both the executed bodies and terminal trace; the
-      guarded host entry point must withhold a blocked action's result. Missing
+      guarded upstream entry point must withhold a blocked action's result. Missing
       native evidence leaves the integration contributed.
     - Step 17 (D): compare small and oversized events (for example 1 MiB model
-      input/history or tool arguments) through real host objects. The large
+      input/history or tool arguments) through real upstream objects. The large
       event keeps the small event's kind, verb and classification, with copied
       payload truncation marked in `properties.template_truncation`, or is
       denied before its body runs. Check recorded payloads and executed bodies;
@@ -165,7 +165,7 @@ content. Do not read secrets or make external account calls to build fixtures.
 16. Inspect the built wheel to confirm packaged templates/manifests, install it
     in a fresh environment as a customer would, and run the offline example.
     Keep large build/test environments in the repository's designated temporary
-    directory and remove them when finished. Do not claim real-host verification
+    directory and remove them when finished. Do not claim real-upstream verification
     from offline replay; report any separate live verification explicitly.
 
 A live acceptance run against a previously unsupported framework is separate

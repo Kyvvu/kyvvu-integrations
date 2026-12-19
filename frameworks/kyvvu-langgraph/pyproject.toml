@@ -8,7 +8,8 @@ name = "kyvvu-langgraph"
 dynamic = ["version"]
 description = "Kyvvu callback handlers for LangGraph"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Kyvvu B.V.", email = "info@kyvvu.com" }]
 dependencies = [
@@ -16,7 +17,8 @@ dependencies = [
     "kyvvu-templates>=1.0.0,<2.0.0",
     "kyvvu-langchain>=2.0.0,<3.0.0",
     "kyvvu-engine>=2.0.0,<3.0.0",
-    "langgraph>=1.0,<2",
+    # Approval identity needs ExecutionInfo.task_id and checkpoint_ns.
+    "langgraph>=1.1.5,<2",
 ]
 
 [project.urls]

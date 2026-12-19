@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["frameworks/*", "agents/*", "shared/*", "utilities/integration-tests"]
+members = ["frameworks/*", "harnesses/*", "shared/*", "utilities/integration-tests"]
 
 [dependency-groups]
 # Match the test/type-check toolchain locked by the pinned source checkout.
@@ -12,8 +12,8 @@ constraint-dependencies = ["filelock>=4.2.1"]
 default-groups = ["test"]
 
 [tool.uv.sources]
-# Switch to Kyvvu/kyvvu-engine at the release candidate, then PyPI at release.
-kyvvu-engine = { git = "https://github.com/Kyvvu/platform", subdirectory = "kyvvu-engine", rev = "7ac80f392cd8f928cb4c11219c7f6a2585962496" }
+# The public engine repo, at the export of the reviewed engine commit. PyPI from engine 2.1.
+kyvvu-engine = { git = "https://github.com/Kyvvu/kyvvu-engine", subdirectory = "kyvvu-engine", rev = "75b75e73c82801c27e23f72188b56d1adfc259a3" }
 
 [tool.ruff]
 target-version = "py311"

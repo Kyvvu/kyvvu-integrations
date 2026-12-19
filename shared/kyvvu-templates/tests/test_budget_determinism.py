@@ -13,7 +13,7 @@ from kyvvu_templates import BehaviorTemplate, limits
     ('acs', 'kyvvu_acs', 'acs'), ('claude', 'kyvvu_claude', 'claude-code'),
 ])
 def test_captured_template_suite_with_slow_clock(monkeypatch, integration, module, template_name):
-    root = Path(__file__).resolve().parents[3] / 'agents' / f'kyvvu-{integration}'
+    root = Path(__file__).resolve().parents[3] / 'harnesses' / f'kyvvu-{integration}'
     template = BehaviorTemplate.from_path(root / module / 'templates' / f'{template_name}.template.yaml')
     cases = yaml.safe_load((root / 'events/captured.yaml').read_text())['cases']
     expected = [case['expected'] for case in cases]

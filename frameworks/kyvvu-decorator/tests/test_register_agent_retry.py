@@ -1,4 +1,4 @@
-"""The SDK uses PlatformClient caching, retries, and stale registration answers."""
+"""The decorator integration uses PlatformClient caching, retries, and stale registration answers."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,7 @@ def _make_kv(*, ttl: float | None = None, api_key: str = _TEST_API_KEY) -> Kyvvu
 def _seed_cache(name: str = "Bot", *, api_key: str = _TEST_API_KEY) -> None:
     settings = KyvvuSettings(api_url="http://test", api_key=api_key, agent_key="my-bot")
     with patch.object(PlatformClient, "_post_once", return_value=_RESPONSE):
-        # The registration the SDK sends: Kyvvu() classifies minimal by default.
+        # The registration the decorator integration sends: Kyvvu() classifies minimal by default.
         PlatformClient(settings).register_agent(
             AgentProfile(name=name, metadata={"integration": "decorator"}), risk_classification="minimal",
         )

@@ -1,4 +1,4 @@
-"""Zoo model steps use the verb-free model action accepted by the SDK."""
+"""Zoo model steps use the verb-free model action accepted by the decorator integration."""
 
 import ast
 from pathlib import Path

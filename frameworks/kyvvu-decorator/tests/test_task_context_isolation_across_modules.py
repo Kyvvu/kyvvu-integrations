@@ -1,4 +1,4 @@
-"""Task context isolation applies to every SDK test module."""
+"""Task context isolation applies to every decorator integration test module."""
 
 import pytest
 

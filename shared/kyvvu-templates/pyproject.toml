@@ -6,9 +6,10 @@ backend-path = ["."]
 [project]
 name = "kyvvu-templates"
 dynamic = ["version"]
-description = "Kyvvu behaviour templates: map framework events to governed agent steps"
+description = "Kyvvu behavior templates: map framework events to governed agent steps"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 classifiers = [
     "Programming Language :: Python :: 3",

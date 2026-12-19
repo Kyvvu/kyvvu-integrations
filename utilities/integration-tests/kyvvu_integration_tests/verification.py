@@ -124,15 +124,15 @@ class VerificationTests:
     def test_step_10_native_decisions_or_hooks(self) -> None:
         native_tests(self.package, 10)
 
-    def test_step_11_tasks_or_agent_decisions(self) -> None:
+    def test_step_11_tasks_or_harness_decisions(self) -> None:
         native_tests(self.package, 11)
 
     def test_step_12_sidecar_failure(self) -> None:
-        if read_yaml(self.package / "integration.yaml")["kind"] == "agent":
+        if read_yaml(self.package / "integration.yaml")["kind"] == "harness":
             native_tests(self.package, 12)
 
     def test_step_13_own_command_and_config(self) -> None:
-        if read_yaml(self.package / "integration.yaml")["kind"] == "agent":
+        if read_yaml(self.package / "integration.yaml")["kind"] == "harness":
             native_tests(self.package, 13)
 
     def test_step_14_final_arguments(self) -> None:
