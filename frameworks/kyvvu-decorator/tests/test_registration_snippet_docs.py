@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import os
 import re
 from importlib.resources import files
 from pathlib import Path
@@ -152,6 +153,50 @@ def test_decorator_basic_usage_runs_its_tool_step(built: List[_OfflineKyvvu]) ->
         assert namespace["chat"]("Hello") == "Hi there"
     finally:
         kv.end_task(task_id)
+
+
+def test_decorator_basic_usage_offline_enforces_declared_tools(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The marked sample needs no key and enforces the real example manifest."""
+    for name in os.environ:
+        if name.startswith("KV_"):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)  # No project .env can supply a credential.
+    monkeypatch.setenv("KV_LOG_LOCATION", "none")
+    monkeypatch.setenv("KV_INCIDENT_LOCATION", "none")
+
+    def no_network(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the offline documentation sample reached the network")
+
+    monkeypatch.setattr("socket.socket.connect", no_network)
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    db = mock.Mock(get_ticket=lambda ticket_id: {"id": ticket_id})
+    namespace: Dict[str, Any] = {
+        "__name__": "__doc_snippet__",
+        "llm": mock.Mock(complete=lambda prompt: "Hi there"),
+        "db": db,
+    }
+    doc = _REPO_ROOT / "frameworks/kyvvu-decorator/docs/index.md"
+    _run(_python_block_after(doc, "<!-- sample: decorator/basic -->"), "decorator/basic", namespace)
+    kv = namespace["kv"]
+    try:
+        assert kv.registration_result is None
+        assert kv.declared_tools == ["read_ticket"]
+        _run(_python_block_after(doc, "<!-- sample: decorator/task -->"), "decorator/task", namespace)
+
+        @kv.step(kyvvu.ActionKind.step_resource, kyvvu.Verb.GET)
+        def read_payroll() -> None:
+            db.get_payroll()
+
+        kv.start_task()
+        assert namespace["read_ticket"]("T-1") == {"id": "T-1"}
+        with pytest.raises(kyvvu.KyvvuBlockedError, match="Tool calls must be in the declared allowlist") as blocked:
+            read_payroll()
+        db.get_payroll.assert_not_called()
+        kv.error_task(error=blocked.value)
+    finally:
+        kv.runner.stop()
 
 
 def test_decorator_custom_template_snippet_can_start_a_task(

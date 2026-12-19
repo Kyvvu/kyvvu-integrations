@@ -14,7 +14,7 @@ capture agent events and enforce the engine's allow, warn, or block decisions.
 | LangChain | Framework | `kyvvu-langchain` | [README](frameworks/kyvvu-langchain/README.md) |
 | LangGraph | Framework | `kyvvu-langgraph` | [README](frameworks/kyvvu-langgraph/README.md) |
 | CrewAI | Framework | `kyvvu-crewai` | [README](frameworks/kyvvu-crewai/README.md) |
-| Pydantic AI | Framework | `kyvvu-pydantic-ai` | [README](frameworks/kyvvu-pydantic-ai/README.md) |
+| Pydantic AI | Framework | `kyvvu-pydantic-ai` (not yet released; install from source) | [README](frameworks/kyvvu-pydantic-ai/README.md) |
 | Claude Code | Harness | `kyvvu-claude` | [README](harnesses/kyvvu-claude/README.md) |
 | OWASP Agent Control Standard | Harness | `kyvvu-acs` | [README](harnesses/kyvvu-acs/README.md) |
 

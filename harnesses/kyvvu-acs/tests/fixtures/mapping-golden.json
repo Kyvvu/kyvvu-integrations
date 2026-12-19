@@ -139,6 +139,9 @@
       "input": null,
       "output": null,
       "properties": {
+        "subagent": {
+          "intent_derivation": "inherit_full"
+        },
         "acs": {
           "agent_id": "a"
         }

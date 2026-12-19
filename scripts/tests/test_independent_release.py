@@ -3,6 +3,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -203,6 +204,30 @@ def test_tag_project_version_and_ancestry_are_checked(tmp_path):
                      ('merge-base', '--is-ancestor', 'a' * 40, 'origin/main')]
 
 
+def _wheel(tmp_path, metadata):
+    import zipfile
+    wheel = tmp_path / 'kyvvu_x-2.0.1-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as archive:
+        archive.writestr('kyvvu_x-2.0.1.dist-info/METADATA', 'Metadata-Version: 2.4\nName: kyvvu-x\n' + metadata)
+    return wheel
+
+
+@pytest.mark.parametrize('metadata,python', [
+    # crewai-v2.0.1, 2026-12-14: the runner's python3 became 3.14, which kyvvu-crewai excludes.
+    ('Requires-Python: <3.14,>=3.11\n', '<3.14,>=3.11'),
+    ('Requires-Python: >=3.11\n', '>=3.11'),
+    ('', None),
+])
+def test_clean_room_interpreter_satisfies_the_wheels_requires_python(tmp_path, monkeypatch, metadata, python):
+    promote = load('promote-release')
+    calls = []
+    monkeypatch.setattr(promote.subprocess, 'run', lambda command, **kw: calls.append(command))
+    promote.clean_room(_wheel(tmp_path, metadata), 'kyvvu_x', 'pypi')
+    create = calls[0]
+    assert create[:4] == ['uv', 'venv', '--seed', '--no-config'] and create[-1].endswith('/venv')
+    assert (create[create.index('--python') + 1] if '--python' in create else None) == python
+
+
 @pytest.mark.parametrize('rehearsal', [False, True])
 def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch, rehearsal):
     promote = load('promote-release')
@@ -213,7 +238,7 @@ def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch
                    'UV_PUBLISH_TOKEN', 'AWS_SECRET_ACCESS_KEY'):
         monkeypatch.setenv(secret, 'secret-value')
     monkeypatch.setattr(promote.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
-    wheel = tmp_path / 'local.whl'
+    wheel = _wheel(tmp_path, 'Requires-Python: >=3.11\n')
     promote.clean_room(wheel, 'kyvvu', 'testpypi' if rehearsal else 'pypi')
     install, smoke = calls[1:]
     url = 'https://test.pypi.org/simple' if rehearsal else 'https://pypi.org/simple'
@@ -265,9 +290,13 @@ def test_record_recovery_performs_only_allowed_transitions(tmp_path, monkeypatch
     assert calls[2] == ('releases/43', 'PATCH', {'draft': False})
 
 
+@pytest.mark.parametrize('lag', [0, 2])
 @pytest.mark.parametrize('rehearsal', [False, True])
-def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal):
+def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal, monkeypatch, lag):
     promote = load('promote-release')
+    # promote.yml sets UV_PUBLISH_TOKEN to '' outside a rehearsal; uv reads that as credentials,
+    # which Trusted Publishing refuses (templates-v1.3.1, 2026-12-14).
+    monkeypatch.setenv('UV_PUBLISH_TOKEN', 'rehearsal-token' if rehearsal else '')
     prefix, name, module = ('rehearsal', 'kyvvu-release-rehearsal', 'kyvvu_release_rehearsal') if rehearsal else (
         'sdk', 'kyvvu', 'kyvvu')
     tag = prefix + '-v2.0.0'
@@ -286,14 +315,21 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
             return ('[project]\nname="' + name + '"\nversion="2.0.0"\n'
                     '[tool.setuptools.packages.find]\ninclude=["' + module + '"]\n')
         return fake_git(*args)
+    misses = [lag]
     def inventory(distribution, version, commit, files, destination, *, index):
         assert distribution == name and files == data['files'] and commit == 'a' * 40
+        if any(call[0] == 'publish' for call in calls) and misses[0]:
+            # The index's JSON API shows an upload seconds after it succeeded (sdk-v2.0.1, 2026-12-14).
+            misses[0] -= 1
+            raise ValueError('Index inventory differs from frozen candidate')
         calls.append(('inventory', index))
         for filename in files:
             (destination / filename).touch()
-    promote.execute(tag, rehearsal, GitHub(), read_git=git, inventory=inventory,
+    pauses = []
+    promote.execute(tag, rehearsal, GitHub(), read_git=git, inventory=inventory, pause=pauses.append,
                     install=lambda wheel, module, index: calls.append(('install', index)),
-                    run_command=lambda command, **kw: calls.append(('publish', command)), destination=tmp_path)
+                    run_command=lambda command, **kw: calls.append(('publish', command, kw.get('env'))),
+                    destination=tmp_path)
     actions = [item for item in calls if item[0] != 'api']
     target = 'testpypi' if rehearsal else 'pypi'
     assert [a[0] for a in actions] == ['inventory', 'install', 'publish', 'inventory']
@@ -305,7 +341,25 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
     # PyPI uses Trusted Publishing (OIDC, no stored token); the TestPyPI rehearsal keeps its token.
     mode = command[command.index('--trusted-publishing') + 1]
     assert mode == ('never' if rehearsal else 'always')
+    environment = actions[2][2]
+    assert environment is not None and environment['PATH'] == os.environ['PATH']
+    if rehearsal:
+        assert environment['UV_PUBLISH_TOKEN'] == 'rehearsal-token'
+    else:
+        assert not {'UV_PUBLISH_TOKEN', 'UV_PUBLISH_USERNAME', 'UV_PUBLISH_PASSWORD'} & set(environment)
     assert set(command[-2:]) == {str(tmp_path / filename) for filename in data['files']}
+    assert len(pauses) == lag
+
+
+def test_promotion_still_refuses_an_inventory_the_index_never_shows(tmp_path):
+    promote = load('promote-release')
+    calls = []
+    def check():
+        calls.append(1)
+        raise ValueError('Index inventory differs from frozen candidate')
+    with pytest.raises(ValueError, match='Index inventory differs'):
+        promote.await_inventory(check, attempts=4, pause=lambda seconds: None)
+    assert len(calls) == 4
 
 
 def test_ci_failure_stops_before_reading_record_or_touching_index(tmp_path):

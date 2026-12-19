@@ -55,9 +55,9 @@ def derive_session_key(secret: bytes, session_id: str) -> bytes:
 def _signing_input(envelope: dict[str, Any]) -> bytes:
     """Return the JCS canonical bytes of *envelope* with ``signature`` removed.
 
-    The signature lives at ``params.signature`` in a request and at
-    ``result.signature`` in a response. Both are stripped from a copy so the
-    original is untouched.
+    The signature lives at ``params.signature`` in a request, at
+    ``result.signature`` in a response and at ``error.signature`` in an error
+    response. Each is stripped from a copy so the original is untouched.
     """
     stripped = _without_signature(envelope)
     return canonicalize(stripped)
@@ -66,12 +66,13 @@ def _signing_input(envelope: dict[str, Any]) -> bytes:
 def _without_signature(envelope: dict[str, Any]) -> dict[str, Any]:
     """Copy *envelope* with only its own ``signature`` removed.
 
-    That is ``params.signature`` on a request and ``result.signature`` on a
-    response. A ``signature`` key anywhere else (a tool argument, say) is
-    payload, so it stays in the signed input.
+    That is ``params.signature`` on a request, ``result.signature`` on a
+    response and ``error.signature`` on an error response. A ``signature`` key
+    anywhere else (a tool argument, say) is payload, so it stays in the signed
+    input.
     """
     out = dict(envelope)
-    for section in ("params", "result"):
+    for section in ("params", "result", "error"):
         value = out.get(section)
         if isinstance(value, dict):
             out[section] = {k: v for k, v in value.items() if k != "signature"}
@@ -95,19 +96,20 @@ def compute_mac(envelope: dict[str, Any], secret: bytes, session_id: str) -> str
 
 
 def sign(envelope: dict[str, Any], key_id: str, secrets: dict[str, bytes], session_id: str) -> dict[str, Any]:
-    """Attach a ``signature`` block to *envelope*'s ``result``.
+    """Attach a ``signature`` block to *envelope*'s ``result`` or ``error``.
 
-    Mutates nothing: returns a copy of the ``result`` with ``signature`` set.
-    The caller places it back under ``result`` (the server does).
+    Sets ``signature`` on the response's own container, in place, and returns
+    the envelope.
 
     Args:
-        envelope: The response envelope (``{"result": {...}}`` shape).
+        envelope: The response envelope (``{"result": {...}}`` or
+            ``{"error": {...}}`` shape).
         key_id: The secret identifier to sign with.
         secrets: The ``key_id -> bytes`` secret map.
         session_id: The session id for key derivation.
 
     Returns:
-        The response envelope with ``result.signature`` filled.
+        The response envelope with its ``signature`` filled.
 
     Raises:
         AcsError: ``SIGNATURE_INVALID`` if *key_id* is unknown.
@@ -115,11 +117,11 @@ def sign(envelope: dict[str, Any], key_id: str, secrets: dict[str, bytes], sessi
     secret = secrets.get(key_id)
     if secret is None:
         raise AcsError(AcsErrorCode.SIGNATURE_INVALID, f"unknown key_id {key_id!r}")
-    result = envelope.get("result")
-    if not isinstance(result, dict):
+    container = envelope.get("error" if "error" in envelope else "result")
+    if not isinstance(container, dict):
         return envelope
     value = compute_mac(envelope, secret, session_id)
-    result["signature"] = {"algorithm": _ALGORITHM, "value": value, "key_id": key_id}
+    container["signature"] = {"algorithm": _ALGORITHM, "value": value, "key_id": key_id}
     return envelope
 
 

@@ -167,7 +167,9 @@ See the [acs checkout example](https://github.com/Kyvvu/kyvvu-integrations/blob/
   rotate: add the new key, roll the harness, drop the old). The signing
   procedure — JCS of the envelope without `signature`, HKDF-SHA256 per session,
   HMAC-SHA256, replay rules, response signing and `chain_hash` — is in
-  `kyvvu_acs/acs/README.md` (in the repository).
+  `kyvvu_acs/acs/README.md` (in the repository). Only `system/ping` is exempt:
+  the `handshake/hello` is signed like any other request, and an error is
+  signed when the request names a `key_id` the Guardian holds.
 
 - `--allow-unsigned`. The reference shims emit no signature, so they need
   this; under it the Guardian signs nothing back. Without a secret and without
@@ -427,7 +429,19 @@ budgets (`usage_budget`, `execution_max_steps`). Regex over an opaque command
 string cannot catch quoting, env indirection or semantic equivalents; pair it
 with OS-level controls.
 
-The bundled behavior template is `kyvvu_acs/templates/acs.template.yaml`.
+`kyvvu_acs/manifests/acs-example-guardian.yaml` also ships in the package and is never
+loaded by default. It holds the four refusals of ACS's own example Guardian that the ACS-Core
+conformance suite checks: a recursive delete of an absolute path, the Task tool, a write to a
+protected system path, and a subagent that claims a fresh intent. Load it next to the bundled
+manifest to run that suite:
+
+```bash
+kyvvu-acs serve --policy-file acs-guardian.yaml,acs-example-guardian.yaml
+```
+
+The bundled behavior template is `kyvvu_acs/templates/acs.template.yaml`. On the `task.start`
+of a subagent it records the `intent_derivation` of the `subagentStart` as
+`properties.subagent.intent_derivation`.
 
 ## What Kyvvu sees
 

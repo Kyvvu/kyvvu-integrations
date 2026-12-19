@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+Changes that make kyvvu-acs pass the ACS-Core conformance suite in the ACS repository (`adapters/tests/conformance/`).
+
+- A request is checked in the order envelope shape, signature, payload. An invalid envelope or payload is refused with `INVALID_REQUEST` (-32600) and is no longer answered with a `deny`. A request changed after signing is `SIGNATURE_INVALID` whatever the change did to its payload.
+- `handshake/hello` is signed like any other request; only `system/ping` is exempt. A ClientHello with a required field missing is `INVALID_REQUEST`.
+- An error response is signed when the request names a `key_id` this Guardian holds.
+- `system/ping` answers with `server_timestamp` next to `status` and `echo`.
+- The `entry_id` of a chain entry is the request id, so an observer can recompute the chain from the requests alone.
+- New stand-alone manifest `acs-example-guardian.yaml` with the four refusals of ACS's example Guardian that the suite checks. It is not loaded by default.
+- The behavior template records a subagent's `intent_derivation` on its `task.start`.
+
+## [1.0.2] - Unreleased
+
+- Release 2.0, rebuilt with the engine 2.0.2 release. 1.0.1 was a release candidate and was never published.
+
 ## [2.0.0] - Unreleased
 
 - Standardize public terminology on behavior and decorator integration; CLI plugin kinds are `framework` and `harness` (replacing `library` and `host`). This is a clean 2.0 break without aliases.
