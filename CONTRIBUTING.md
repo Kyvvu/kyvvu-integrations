@@ -111,12 +111,31 @@ proves the installed hook contract using subprocesses and real transport; it
 does not imply a live agent was exercised. The cited upstream decision contracts
 and precise evidence limits appear in [CONFORMANCE.md](CONFORMANCE.md).
 
-Certification changes require approval of the current PR head by an owner from
-`.github/kyvvu-owners.yaml` on the trusted base branch. Protect that file and
-`integration.yaml` through `.github/CODEOWNERS`; configure branch protection to
-require code-owner review and the Certification approval check. Certification
-is refused whenever verification fails. Changing the flag does not replace
-Kyvvu's maintainer relationship and benefits agreement.
+### Requesting certification
+
+A different owner listed in `.github/kyvvu-owners.yaml` on the base commit
+must approve a certification change. This includes removing a certification
+or changing the name, kind or path of a certified integration. The owner's
+most recent decisive review must approve the current head. GitHub may update
+a review’s `commit_id` during branch synchronization, so the review must also
+identify the commits the owner reviewed.
+
+Put the following line first in the approval, replacing each placeholder
+with the corresponding full lowercase commit SHA. Review again when either
+commit changes.
+
+```text
+Reviewed head <head-sha> against base <base-sha>.
+```
+
+A harness also needs a successful live probe at that exact head. The probe
+currently exercises Claude Code and ACS. A skipped step supplies no evidence.
+Land changes to the probe before asking it to certify a harness.
+
+Protect the owners list and integration manifests with `.github/CODEOWNERS`.
+Require the Certification approval check and code-owner review in branch
+protection. Verification must pass independently. Kyvvu's maintainer
+relationship and benefits agreement remain separate requirements.
 
 ## Releasing
 
