@@ -62,7 +62,7 @@ def record():
 def run(workflow='publish', event='push'):
     return {'id': 123, 'repository': {'full_name': 'Kyvvu/kyvvu-integrations'},
             'path': f'.github/workflows/{workflow}.yml', 'event': event, 'head_sha': 'a' * 40,
-            'head_branch': 'main', 'status': 'completed', 'conclusion': 'success'}
+            'head_branch': 'main' if workflow == 'ci' else 'sdk-v2.0.0', 'status': 'completed', 'conclusion': 'success'}
 
 
 def test_valid_record_and_run():
@@ -195,12 +195,15 @@ def test_tag_project_version_and_ancestry_are_checked(tmp_path):
     calls = []
     def git(*args):
         calls.append(args)
+        if args[0] == 'rev-parse' and args[1] == 'HEAD':
+            return 'f' * 40
         if args[0] == 'merge-base':
             raise ValueError('not ancestor')
         return fake_git(*args)
     with pytest.raises(ValueError, match='ancestor'):
-        promote.execute('sdk-v2.0.0', False, None, read_git=git, destination=tmp_path)
-    assert calls == [('rev-parse', 'refs/tags/sdk-v2.0.0^{commit}'),
+        promote.gather_promotion('sdk-v2.0.0', False, None, read_git=git, execution_main_sha='f' * 40)
+    assert calls == [('rev-parse', 'HEAD'),
+                     ('rev-parse', 'refs/tags/sdk-v2.0.0^{commit}'),
                      ('merge-base', '--is-ancestor', 'a' * 40, 'origin/main')]
 
 
@@ -240,6 +243,7 @@ def test_clean_room_uses_local_wheel_and_only_target_index(tmp_path, monkeypatch
     monkeypatch.setattr(promote.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
     wheel = _wheel(tmp_path, 'Requires-Python: >=3.11\n')
     promote.clean_room(wheel, 'kyvvu', 'testpypi' if rehearsal else 'pypi')
+    assert all(options['check'] is True for _, options in calls)
     install, smoke = calls[1:]
     url = 'https://test.pypi.org/simple' if rehearsal else 'https://pypi.org/simple'
     assert install[0][-3:] == [str(wheel), '--index-url', url]
@@ -290,10 +294,84 @@ def test_record_recovery_performs_only_allowed_transitions(tmp_path, monkeypatch
     assert calls[2] == ('releases/43', 'PATCH', {'draft': False})
 
 
+def _promotion_github(data, name):
+    class GitHub:
+        def request(self, path):
+            return {'workflow_runs': [run('ci')]} if path.startswith('actions/workflows') else {**run(), 'head_branch': data['tag']}
+        def release(self, tag):
+            return {'immutable': True, 'draft': False, 'tag_name': tag}
+        def record(self, release):
+            return json.dumps(data).encode()
+    return GitHub()
+
+
+def _promotion_git(name, module):
+    def git(*args):
+        if args[0] == 'show':
+            return ('[project]\nname="' + name + '"\nversion="2.0.0"\n'
+                    '[tool.setuptools.packages.find]\ninclude=["' + module + '"]\n')
+        if args[0] == 'rev-parse' and args[1] == 'HEAD':
+            return 'f' * 40
+        return fake_git(*args)
+    return git
+
+
+def test_approval_digest_binds_exact_record_and_main_sha():
+    promote = load('promote-release')
+    packet = {
+        'schema': 1, 'execution_main_sha': 'f' * 40, 'tag': 'sdk-v2.0.0', 'commit': 'a' * 40,
+        'distribution': 'kyvvu', 'version': '2.0.0', 'files': record()['files'], 'build_run_id': 123, 'record_sha256': 'd' * 64,
+        'target': 'pypi', 'rehearsal': False}
+    digest = promote.approval_digest(packet)
+    bad_files = dict(packet['files'])
+    bad_files[next(iter(bad_files))] = '0' * 64
+    assert promote.approval_digest({**packet, 'files': bad_files}) != digest
+    assert promote.approval_digest({**packet, 'execution_main_sha': 'b' * 40}) != digest
+
+
+@pytest.mark.parametrize('rehearsal', [False, True])
+def test_preflight_emits_digest_matching_promotion_context(rehearsal, tmp_path, monkeypatch):
+    promote = load('promote-release')
+    prefix, name = ('rehearsal', 'kyvvu-release-rehearsal') if rehearsal else ('sdk', 'kyvvu')
+    module = 'kyvvu_release_rehearsal' if rehearsal else 'kyvvu'
+    tag = prefix + '-v2.0.0'
+    data = {**record(), 'distribution': name, 'tag': tag}
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(tmp_path / 'summary.md'))
+    monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'output.txt'))
+    digest = promote.preflight(tag, rehearsal, _promotion_github(data, name), read_git=_promotion_git(name, module),
+                               execution_main_sha='f' * 40)
+    assert digest in (tmp_path / 'summary.md').read_text()
+    output = (tmp_path / 'output.txt').read_text()
+    assert f'digest={digest}' in output
+    assert 'matrix=' in output
+    with pytest.raises(ValueError, match='Approval digest mismatch'):
+        promote.verify_approval_digest(digest + '0', tag, rehearsal, _promotion_github(data, name),
+                                       read_git=_promotion_git(name, module), execution_main_sha='f' * 40)
+
+
+def test_smoke_prepare_downloads_testpypi_inventory_without_promote_privilege(tmp_path):
+    promote = load('promote-release')
+    data = record()
+    git_fn = _promotion_git('kyvvu', 'kyvvu')
+    digest = promote.preflight('sdk-v2.0.0', False, _promotion_github(data, 'kyvvu'), read_git=git_fn,
+                                execution_main_sha='f' * 40)
+    calls = []
+    def inventory(distribution, version, commit, files, destination, *, index):
+        calls.append(index)
+        for filename in files:
+            (destination / filename).write_bytes(filename.encode())
+    promote.smoke_prepare(digest, 'sdk-v2.0.0', False, _promotion_github(data, 'kyvvu'), read_git=git_fn,
+                          execution_main_sha='f' * 40, inventory=inventory, destination=tmp_path)
+    assert calls == ['testpypi']
+    assert list(tmp_path.iterdir())
+
+
 @pytest.mark.parametrize('lag', [0, 2])
 @pytest.mark.parametrize('rehearsal', [False, True])
 def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp_path, rehearsal, monkeypatch, lag):
     promote = load('promote-release')
+    monkeypatch.setenv('GH_TOKEN', 'read-only')
+    monkeypatch.setenv('GITHUB_TOKEN', 'read-only')
     # promote.yml sets UV_PUBLISH_TOKEN to '' outside a rehearsal; uv reads that as credentials,
     # which Trusted Publishing refuses (templates-v1.3.1, 2026-12-14).
     monkeypatch.setenv('UV_PUBLISH_TOKEN', 'rehearsal-token' if rehearsal else '')
@@ -302,19 +380,16 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
     tag = prefix + '-v2.0.0'
     data = {**record(), 'distribution': name, 'tag': tag}
     calls = []
-    class GitHub:
-        def request(self, path):
-            calls.append(('api', path))
-            return {'workflow_runs': [run('ci')]} if path.startswith('actions/workflows') else run()
-        def release(self, tag):
-            return {'immutable': True, 'draft': False, 'tag_name': tag}
-        def record(self, release):
-            return json.dumps(data).encode()
+    github = _promotion_github(data, name)
+    base_request = github.request
+    def github_request(path):
+        calls.append(('api', path))
+        return base_request(path)
+    github.request = github_request
     def git(*args):
-        if args[0] == 'show':
-            return ('[project]\nname="' + name + '"\nversion="2.0.0"\n'
-                    '[tool.setuptools.packages.find]\ninclude=["' + module + '"]\n')
-        return fake_git(*args)
+        calls.append(('git', args))
+        return _promotion_git(name, module)(*args)
+    digest = promote.preflight(tag, rehearsal, github, read_git=git, execution_main_sha='f' * 40)
     misses = [lag]
     def inventory(distribution, version, commit, files, destination, *, index):
         assert distribution == name and files == data['files'] and commit == 'a' * 40
@@ -326,23 +401,24 @@ def test_promotion_consumes_record_without_rebuild_and_verifies_after_upload(tmp
         for filename in files:
             (destination / filename).touch()
     pauses = []
-    promote.execute(tag, rehearsal, GitHub(), read_git=git, inventory=inventory, pause=pauses.append,
-                    install=lambda wheel, module, index: calls.append(('install', index)),
-                    run_command=lambda command, **kw: calls.append(('publish', command, kw.get('env'))),
-                    destination=tmp_path)
-    actions = [item for item in calls if item[0] != 'api']
+    promote.execute(tag, rehearsal, github, digest=digest, read_git=git, inventory=inventory, pause=pauses.append,
+                    run_command=lambda command, **kw: calls.append(('publish', command, kw.get('env'), kw['check'])),
+                    destination=tmp_path, execution_main_sha='f' * 40)
+    actions = [item for item in calls if item[0] not in {'api', 'git'}]
     target = 'testpypi' if rehearsal else 'pypi'
-    assert [a[0] for a in actions] == ['inventory', 'install', 'publish', 'inventory']
-    assert actions[0] == ('inventory', 'testpypi') and actions[1] == ('install', target)
+    assert [a[0] for a in actions] == ['inventory', 'publish', 'inventory']
+    assert actions[0] == ('inventory', 'testpypi')
     assert actions[-1] == ('inventory', target)
-    command = actions[2][1]
-    assert '--check-url' in command and '--skip-existing' not in command
+    command = actions[1][1]
+    assert actions[1][3] is True
+    assert '--no-config' in command and '--check-url' in command and '--skip-existing' not in command
     assert ('--publish-url' in command) == rehearsal
     # PyPI uses Trusted Publishing (OIDC, no stored token); the TestPyPI rehearsal keeps its token.
     mode = command[command.index('--trusted-publishing') + 1]
     assert mode == ('never' if rehearsal else 'always')
-    environment = actions[2][2]
+    environment = actions[1][2]
     assert environment is not None and environment['PATH'] == os.environ['PATH']
+    assert 'GH_TOKEN' not in environment and 'GITHUB_TOKEN' not in environment
     if rehearsal:
         assert environment['UV_PUBLISH_TOKEN'] == 'rehearsal-token'
     else:
@@ -367,8 +443,12 @@ def test_ci_failure_stops_before_reading_record_or_touching_index(tmp_path):
     class GitHub:
         def request(self, path):
             return {'workflow_runs': [{**run('ci'), 'conclusion': 'failure'}]}
+    def git(*args):
+        if args[0] == 'rev-parse' and args[1] == 'HEAD':
+            return 'f' * 40
+        return fake_git(*args)
     with pytest.raises(ValueError, match='No successful ci'):
-        promote.execute('sdk-v2.0.0', False, GitHub(), read_git=fake_git, destination=tmp_path)
+        promote.preflight('sdk-v2.0.0', False, GitHub(), read_git=git, execution_main_sha='f' * 40)
     assert not list(tmp_path.iterdir())
 
 
@@ -472,3 +552,388 @@ def test_build_selects_standalone_rehearsal_instead_of_workspace_package(monkeyp
     assert calls[0] == ['python3', 'scripts/prepare-workspace.py']
     assert calls[1][-4:] == ['build', 'rehearsal', '-o', 'dist']
     assert '--package' not in calls[1]
+
+
+@pytest.mark.parametrize('bad', ['tag', 'schema', 'duplicate', 'head', 'commit', 'source', 'extra', 'build-type'])
+def test_release_packet_rejects_an_ambiguous_source(bad):
+    promote = load('promote-release')
+    data = record()
+    github = _promotion_github(data, 'kyvvu')
+    original_git = _promotion_git('kyvvu', 'kyvvu')
+
+    def read_git(*args):
+        if bad == 'source' and args == ('merge-base', '--is-ancestor', 'a' * 40, 'f' * 40):
+            raise ValueError('Package is newer than the approved main commit')
+        if bad == 'commit' and args[0] == 'rev-parse' and args[1] != 'HEAD':
+            return 'non-sha'
+        return original_git(*args)
+
+    if bad == 'schema':
+        data['schema'] = True
+    if bad == 'extra':
+        data['unexpected'] = True
+    if bad == 'build-type':
+        github.request = lambda path: ({'workflow_runs': [run('ci')]} if path.startswith('actions/workflows')
+                                       else {**run(), 'id': 123.0})
+    if bad == 'tag':
+        github.request = lambda path: ({'workflow_runs': [run('ci')]} if path.startswith('actions/workflows')
+                                       else {**run(), 'head_branch': 'other-v2.0.0'})
+    if bad == 'duplicate':
+        github.record = lambda _: b'{"version":"9.9.9",' + json.dumps(data).encode()[1:]
+    with pytest.raises(ValueError):
+        promote.preflight('sdk-v2.0.0', False, github, read_git=read_git,
+                          execution_main_sha=('0' if bad == 'head' else 'f') * 40)
+
+
+def test_different_record_bytes_or_missing_digest_stop_before_download_and_upload(tmp_path):
+    promote = load('promote-release')
+    data = record()
+    github = _promotion_github(data, 'kyvvu')
+    options = dict(read_git=_promotion_git('kyvvu', 'kyvvu'), execution_main_sha='f' * 40)
+    digest = promote.preflight('sdk-v2.0.0', False, github, **options)
+    github.record = lambda _: json.dumps(data, indent=2).encode()
+    for expected in [digest, '']:
+        with pytest.raises(ValueError, match='digest'):
+            promote.execute('sdk-v2.0.0', False, github, **options, digest=expected, destination=tmp_path,
+                            inventory=lambda *a, **k: pytest.fail('downloaded before validating digest'),
+                            run_command=lambda *a, **k: pytest.fail('published'))
+    assert not list(tmp_path.iterdir())
+
+
+def test_preflight_command_requires_visible_packet(monkeypatch, tmp_path):
+    promote = load('promote-release')
+    monkeypatch.setenv('GITHUB_SHA', 'f' * 40)
+    monkeypatch.setenv('GITHUB_REF', 'refs/heads/main')
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'output'))
+    monkeypatch.setattr('sys.argv', ['promote-release.py', '--tag', 'sdk-v2.0.0', '--phase', 'preflight'])
+    monkeypatch.setattr(promote, 'preflight', lambda *a, **k: pytest.fail('missing approval packet'))
+    with pytest.raises(SystemExit, match='summary'):
+        promote.main()
+
+
+def test_isolated_installation_uses_exactly_one_wheel_and_never_authenticates(tmp_path):
+    promote = load('promote-release')
+    wheel = tmp_path / 'kyvvu-2.0.0-py3-none-any.whl'
+    wheel.touch()
+    calls = []
+
+    def install(*args):
+        calls.append(args)
+
+    promote.smoke_install('sdk-v2.0.0', False, destination=tmp_path, read_git=fake_git, install=install)
+    assert calls == [(wheel, 'kyvvu', 'pypi')]
+    (tmp_path / 'another.whl').touch()
+    with pytest.raises(ValueError):
+        promote.smoke_install('sdk-v2.0.0', False, destination=tmp_path, read_git=fake_git, install=install)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('tag_spec,error', [
+    ('sdk-v2.0.0,templates-v2.0.0', 'order'),
+    ('sdk-v2.0.0,sdk-v2.1.0', 'Duplicate'),
+    ('sdk-v2.0.0, unknown-v2.0.0', 'Invalid tag'),
+    ('sdk-v2.0.0,rehearsal-v0.0.1', 'rehearsal'),
+    ('templates-v2.0.0,', 'Invalid tag'),
+])
+def test_batch_tag_input_refusals(tag_spec, error):
+    publishers = json.loads((ROOT / 'package-publishers.json').read_text())
+    with pytest.raises(ValueError, match=error):
+        load('promote-release').parse_tags(tag_spec, publishers, rehearsal=False)
+
+
+def test_batch_tag_input_accepts_documented_order():
+    promote = load('promote-release')
+    publishers = json.loads((ROOT / 'package-publishers.json').read_text())
+    tags = promote.parse_tags('templates-v2.0.0,sdk-v2.0.0,crewai-v2.0.0', publishers, rehearsal=False)
+    assert tags == ['templates-v2.0.0', 'sdk-v2.0.0', 'crewai-v2.0.0']
+    assert promote.parse_tags('sdk-v2.0.0', publishers, rehearsal=False) == ['sdk-v2.0.0']
+
+
+def test_rehearsal_batch_is_single_tag_only():
+    publishers = json.loads((ROOT / 'package-publishers.json').read_text())
+    promote = load('promote-release')
+    assert promote.parse_tags('rehearsal-v0.0.1', publishers, rehearsal=True) == ['rehearsal-v0.0.1']
+    with pytest.raises(ValueError, match='single'):
+        promote.parse_tags('rehearsal-v0.0.1,rehearsal-v0.0.2', publishers, rehearsal=True)
+
+
+def _promotion_context(tag, distribution, execution_main_sha='f' * 40, rehearsal=False):
+    return {
+        'schema': 1,
+        'execution_main_sha': execution_main_sha,
+        'tag': tag,
+        'commit': 'a' * 40,
+        'distribution': distribution,
+        'version': '2.0.0',
+        'files': record()['files'],
+        'record_sha256': hashlib.sha256(json.dumps(record()).encode()).hexdigest(),
+        'build_run_id': 123,
+        'target': 'testpypi' if rehearsal else 'pypi',
+        'rehearsal': rehearsal,
+    }
+
+
+def _gather_batch(entries, execution_main_sha='f' * 40, rehearsal=False):
+    def gather(tag, _rehearsal, _github, **kw):
+        item = next(entry for entry in entries if entry['tag'] == tag)
+        return _promotion_context(tag, item['distribution'], execution_main_sha=execution_main_sha, rehearsal=_rehearsal)
+    return gather
+
+
+def test_packet_digest_matches_single_item_approval_digest():
+    promote = load('promote-release')
+    packet = {
+        'schema': 1, 'execution_main_sha': 'f' * 40, 'tag': 'sdk-v2.0.0', 'commit': 'a' * 40,
+        'distribution': 'kyvvu', 'version': '2.0.0', 'files': record()['files'], 'build_run_id': 123,
+        'record_sha256': 'd' * 64, 'target': 'pypi', 'rehearsal': False}
+    assert promote.packet_digest('f' * 40, False, [packet]) == promote.approval_digest(packet)
+
+
+def test_packet_digest_binds_every_item_in_order():
+    promote = load('promote-release')
+    base = record()
+    entries = [
+        {**base, 'tag': 'templates-v2.0.0', 'distribution': 'kyvvu-templates', 'record_sha256': '1' * 64},
+        {**base, 'tag': 'sdk-v2.0.0', 'distribution': 'kyvvu', 'record_sha256': '2' * 64},
+    ]
+    digest = promote.packet_digest('f' * 40, False, entries)
+    reordered = [dict(reversed(item.items())) for item in entries]
+    assert promote.packet_digest('f' * 40, False, reordered) == digest
+    assert digest != promote.approval_digest(entries[0])
+    shuffled = [entries[1], entries[0]]
+    assert promote.packet_digest('f' * 40, False, shuffled) != digest
+
+
+def test_preflight_emits_matrix_and_packet_digest(tmp_path, monkeypatch):
+    promote = load('promote-release')
+    items = [
+        {'tag': 'templates-v2.0.0', 'distribution': 'kyvvu-templates'},
+        {'tag': 'sdk-v2.0.0', 'distribution': 'kyvvu'},
+    ]
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(tmp_path / 'summary.md'))
+    monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'output.txt'))
+    monkeypatch.setattr(promote, 'gather_promotion', _gather_batch(items))
+    contexts = [_promotion_context(item['tag'], item['distribution']) for item in items]
+    digest = promote.preflight('templates-v2.0.0,sdk-v2.0.0', False, None, execution_main_sha='f' * 40)
+    output = (tmp_path / 'output.txt').read_text()
+    assert f'digest={digest}\n' in output
+    matrix = json.loads(next(line.split('=', 1)[1] for line in output.splitlines() if line.startswith('matrix=')))
+    assert matrix == [{'tag': 'templates-v2.0.0', 'digest': promote.approval_digest(contexts[0])},
+                      {'tag': 'sdk-v2.0.0', 'digest': promote.approval_digest(contexts[1])}]
+    summary = (tmp_path / 'summary.md').read_text()
+    assert digest in summary
+    for item in contexts:
+        for field in ('tag', 'execution_main_sha', 'commit', 'record_sha256', 'build_run_id', 'distribution'):
+            assert str(item[field]) in summary
+        for name, value in item['files'].items():
+            assert name in summary and value in summary
+
+
+def test_batch_execute_publishes_in_order_without_cross_upload(tmp_path, monkeypatch):
+    promote = load('promote-release')
+    monkeypatch.setenv('GH_TOKEN', 'read-only')
+    items = [
+        {'tag': 'templates-v2.0.0', 'distribution': 'kyvvu-templates'},
+        {'tag': 'sdk-v2.0.0', 'distribution': 'kyvvu'},
+    ]
+    monkeypatch.setattr(promote, 'gather_promotion', _gather_batch(items))
+    contexts = [_promotion_context(item['tag'], item['distribution']) for item in items]
+    digest = promote.packet_digest('f' * 40, False, contexts)
+    calls = []
+    def inventory(distribution, version, commit, files, destination, *, index):
+        calls.append(('inventory', distribution, index))
+        for filename in files:
+            (destination / filename).write_bytes(filename.encode())
+    promote.execute('templates-v2.0.0,sdk-v2.0.0', False, None, digest=digest,
+                    inventory=inventory, pause=lambda s: None,
+                    run_command=lambda command, **kw: calls.append(('publish', command[command.index('--check-url') + 1])),
+                    destination=tmp_path / 'nested' / 'dist', execution_main_sha='f' * 40)
+    inventories = [call for call in calls if call[0] == 'inventory']
+    publishes = [call for call in calls if call[0] == 'publish']
+    assert [item[1] for item in inventories[:2]] == ['kyvvu-templates', 'kyvvu']
+    assert inventories[0][2] == inventories[1][2] == 'testpypi'
+    assert len(publishes) == 2
+    assert [item[1] for item in inventories[2:]] == ['kyvvu-templates', 'kyvvu']
+
+
+def test_changed_batch_after_staging_prevents_every_publish(tmp_path, monkeypatch):
+    promote = load('promote-release')
+    items = [
+        {'tag': 'templates-v2.0.0', 'distribution': 'kyvvu-templates'},
+        {'tag': 'sdk-v2.0.0', 'distribution': 'kyvvu'},
+    ]
+    contexts = [_promotion_context(item['tag'], item['distribution']) for item in items]
+    digest = promote.packet_digest('f' * 40, False, contexts)
+    passes = {'sdk': 0}
+    def gather(tag, rehearsal, github, **kw):
+        passes['sdk'] += tag == 'sdk-v2.0.0'
+        context = _promotion_context(tag, next(i['distribution'] for i in items if i['tag'] == tag),
+                                     execution_main_sha=kw['execution_main_sha'], rehearsal=rehearsal)
+        if passes['sdk'] > 1 and tag == 'sdk-v2.0.0':
+            return {**context, 'version': '9.9.9'}
+        return context
+    monkeypatch.setattr(promote, 'gather_promotion', gather)
+    downloads = []
+    def inventory(distribution, version, commit, files, destination, *, index):
+        downloads.append(distribution)
+        for filename in files:
+            (destination / filename).write_bytes(filename.encode())
+    with pytest.raises(ValueError, match='digest'):
+        promote.execute('templates-v2.0.0,sdk-v2.0.0', False, None, digest=digest,
+                        inventory=inventory,
+                        run_command=lambda *a, **k: pytest.fail('publish'),
+                        destination=tmp_path, execution_main_sha='f' * 40)
+    assert downloads == ['kyvvu-templates', 'kyvvu']
+
+
+@pytest.mark.parametrize('phase,digest', [
+    ('preflight', '3' * 64), ('preflight', 'x'), ('promote', ''), ('promote', '3' * 64),
+    ('promote', 'A' * 64), ('promote', '1' * 63),
+])
+def test_invalid_selector_never_emits_matrix_or_reaches_publisher(tmp_path, monkeypatch, phase, digest):
+    promote = load('promote-release')
+    monkeypatch.setattr(sys, 'argv', ['promote', '--phase', phase, '--tag', 'sdk-v2.0.0'])
+    monkeypatch.setattr(promote, 'gather_promotion', _gather_batch([{'tag': 'sdk-v2.0.0', 'distribution': 'kyvvu'}]))
+    monkeypatch.setattr(promote, 'execute', lambda *a, **k: pytest.fail('must not publish'))
+    for key, value in dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='f' * 40, APPROVED_DIGEST=digest,
+                           PREFLIGHT_DIGEST='1' * 64, GITHUB_OUTPUT=str(tmp_path / 'output'),
+                           GITHUB_STEP_SUMMARY=str(tmp_path / 'summary'), TRIGGERING_ACTOR='alice',
+                           RELEASE_APPROVERS='alice', PYPI_PUBLISH_ENABLED='true').items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(ValueError, match='digest'):
+        promote.main()
+    assert not (tmp_path / 'output').exists()
+
+
+def test_last_inventory_failure_prevents_even_the_first_publisher(tmp_path, monkeypatch):
+    promote = load('promote-release')
+    items = [{'tag': 'templates-v2.0.0', 'distribution': 'kyvvu-templates'},
+             {'tag': 'sdk-v2.0.0', 'distribution': 'kyvvu'}]
+    monkeypatch.setattr(promote, 'gather_promotion', _gather_batch(items))
+    digest = promote.preflight('templates-v2.0.0,sdk-v2.0.0', False, None, execution_main_sha='f' * 40)
+    seen = []
+
+    def inventory(distribution, version, commit, files, destination, *, index):
+        seen.append((distribution, index))
+        if distribution == 'kyvvu':
+            raise ValueError('bad inventory')
+
+    with pytest.raises(ValueError, match='bad inventory'):
+        promote.execute('templates-v2.0.0,sdk-v2.0.0', False, None, digest=digest,
+                        inventory=inventory, run_command=lambda *a, **k: pytest.fail('must not publish'),
+                        destination=tmp_path, execution_main_sha='f' * 40)
+    assert seen == [('kyvvu-templates', 'testpypi'), ('kyvvu', 'testpypi')]
+
+@pytest.mark.parametrize('bad', ['none', 'array', 'wrong_id', 'zero_id'])
+def test_release_record_refuses_ambiguous_shape_before_looking_up_build(bad):
+    promote = load('promote-release')
+    data = record()
+    fake = _promotion_github(data, 'kyvvu')
+    if bad == 'none':
+        fake.release = lambda _: None
+    if bad == 'array':
+        fake.record = lambda _: b'[]'
+    if bad in {'wrong_id', 'zero_id'}:
+        data['run_id'] = True if bad == 'wrong_id' else 0
+    fake.request = lambda _: pytest.fail('must not fetch a run without a valid id')
+    with pytest.raises(ValueError):
+        promote.load_record(fake, 'sdk-v2.0.0', 'kyvvu', '2.0.0', 'a' * 40)
+
+
+def test_matching_push_on_second_page_of_ci_history():
+    promote = load('promote-release')
+    pages = []
+    def request(path):
+        pages.append(path)
+        if path.endswith('page=1'):
+            return {'workflow_runs': [dict(run('ci'), head_branch='other')] * 100}
+        assert path.endswith('page=2')
+        return {'workflow_runs': [run('ci')]}
+    github = _promotion_github(record(), 'kyvvu')
+    github.request = request
+    promote.require_ci(github, 'a' * 40)
+    assert len(pages) == 2
+
+
+def test_cli_preview_smoke_and_approval_share_one_immutable_selector(tmp_path, monkeypatch):
+    promote = load('promote-release')
+    tag = 'sdk-v2.0.0'
+    head = 'f' * 40
+    calls = []
+    monkeypatch.setattr(promote, 'gather_promotion', _gather_batch([{'tag': tag, 'distribution': 'kyvvu'}]))
+    monkeypatch.setattr(promote, 'smoke_prepare', lambda digest, name, *a, **k: calls.append((name, digest)))
+    monkeypatch.setattr(promote, 'smoke_install', lambda name, *a: calls.append((name, 'install')))
+    monkeypatch.setattr(promote, 'execute', lambda name, *a, **k: calls.append((name, k['digest'], k['destination'])))
+    for key, value in dict(GITHUB_REF='refs/heads/main', GITHUB_SHA=head, APPROVED_DIGEST='',
+                           GITHUB_OUTPUT=str(tmp_path / 'output'), GITHUB_STEP_SUMMARY=str(tmp_path / 'summary'),
+                           TRIGGERING_ACTOR='alice', RELEASE_APPROVERS='alice', PYPI_PUBLISH_ENABLED='true').items():
+        monkeypatch.setenv(key, value)
+
+    def cli(phase, *args):
+        monkeypatch.setattr(sys, 'argv', ['promote', '--phase', phase, '--tag', tag, *args])
+        promote.main()
+
+    cli('preflight')
+    outputs = dict(line.split('=', 1) for line in (tmp_path / 'output').read_text().splitlines())
+    digest = outputs['digest']
+    assert json.loads(outputs['matrix']) == [{'tag': tag, 'digest': digest}]
+    with pytest.raises(SystemExit, match='digest'):
+        cli('smoke')
+    cli('smoke', '--digest', digest)
+    cli('smoke-install')
+    monkeypatch.setenv('PREFLIGHT_DIGEST', digest)
+    with pytest.raises(ValueError, match='digest'):
+        cli('promote')
+    assert calls == [(tag, digest), (tag, 'install')]
+    monkeypatch.setenv('APPROVED_DIGEST', digest)
+    cli('preflight')
+    cli('promote')
+    assert len(calls) == 3 and calls[-1][:2] == (tag, digest)
+    assert not calls[-1][2].exists()
+
+
+def test_frozen_inventory_adapter_checks_the_requested_index(tmp_path):
+    seen = []
+
+    def empty(url):
+        seen.append(url)
+        return b'{"urls":[]}'
+
+    with pytest.raises(ValueError, match='inventory'):
+        load('promote-release').download_inventory('kyvvu', '2.0.0', 'a' * 40, record()['files'],
+                                                   tmp_path, index='testpypi', read=empty)
+    assert seen == ['https://test.pypi.org/pypi/kyvvu/2.0.0/json']
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('args', [[], ['--tag', 'sdk-v2.0.0'], ['--phase', 'promote']])
+def test_missing_cli_selectors_are_usage_errors(monkeypatch, args):
+    promote = load('promote-release')
+    monkeypatch.setattr(sys, 'argv', ['promote', *args])
+    with pytest.raises(SystemExit) as error:
+        promote.main()
+    assert error.value.code == 2
+
+
+@pytest.mark.parametrize('ident', [True, 1.0, -1, 0, 1])
+def test_build_and_record_identifiers_must_be_positive_integers(ident):
+    promote = load('promote-release')
+    tag = 'sdk-v2.0.0'
+    data = dict(record(), run_id=ident)
+    github = _promotion_github(data, 'kyvvu')
+    github.request = lambda _: dict(run(), id=ident)
+    if type(ident) is int and ident == 1:
+        assert promote.load_record(github, tag, 'kyvvu', '2.0.0', 'a' * 40)[0] == data
+        return
+    with pytest.raises(ValueError):
+        promote.validate_build(ident, dict(run(), id=ident), tag, 'a' * 40)
+
+
+def test_missing_inventory_reader_refuses_publication(monkeypatch):
+    promote = load('promote-release')
+    from types import SimpleNamespace
+    for spec in (None, SimpleNamespace(loader=None)):
+        monkeypatch.setattr(promote.importlib.util, 'spec_from_file_location', lambda *_: spec)
+        with pytest.raises(RuntimeError, match='reader'):
+            promote.download_inventory()
