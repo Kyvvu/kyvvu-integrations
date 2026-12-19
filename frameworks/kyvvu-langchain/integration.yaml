@@ -1,7 +1,7 @@
 name: langchain
 kind: framework
 supported_versions:
-  langchain-core: '>=0.1.0'
+  langchain-core: '>=1.2.5'
 certified: false
 framework: LangChain
 recognition:

@@ -102,6 +102,10 @@ rules:
         $expr: boundary_kind
       aag_version:
         $expr: '''0.7.0'' if boundary_kind == ''task.start'' else None'
+      properties:
+        $expr: '{''subagent'': {''intent_derivation'': payload[''intent_derivation'']}}
+          if method == ''subagentStart'' and isinstance(payload.get(''intent_derivation''), str) and payload[''intent_derivation'']
+          else {}'
       meta:
         $expr: '({''parent_task_id'': raw[''parent_task_id'']} if raw.get(''parent_task_id'') else None)
           if raw.get(''lifecycle'') == ''open'' else {''parent_task_id'': payload[''parent_session_id'']}

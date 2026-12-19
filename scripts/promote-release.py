@@ -1,12 +1,16 @@
 """Promote an immutable release's exact TestPyPI bytes from trusted main code."""
 from __future__ import annotations
 
+import email.parser
 import importlib.util
 import json
 import os
 import subprocess
 import tempfile
+import time
+import zipfile
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from release_support import GitHub, REPOSITORY, ROOT, git, parse_tag, project_identity, validate_files
@@ -67,10 +71,24 @@ def require_ci(github: GitHub, commit: str) -> None:
         page += 1
 
 
+def requires_python(wheel: Path) -> list[str]:
+    """uv's interpreter request for the wheel's own Requires-Python, if it has one.
+
+    The runner's python3 is whatever its image ships (3.14 on 2026-12-14), which a
+    package may exclude, as kyvvu-crewai 2.0.1 does.
+    """
+    with zipfile.ZipFile(wheel) as archive:
+        name = next(item for item in archive.namelist() if item.endswith('.dist-info/METADATA'))
+        metadata = email.parser.Parser().parsestr(archive.read(name).decode())
+    return ['--python', metadata['Requires-Python']] if metadata['Requires-Python'] else []
+
+
 def clean_room(wheel: Path, module: str, index: str) -> None:
     with tempfile.TemporaryDirectory(prefix='release-install-') as scratch:
         environment = Path(scratch) / 'venv'
-        subprocess.run(['python3', '-m', 'venv', str(environment)], check=True)
+        # No project or user uv configuration: the clean room depends only on the wheel.
+        subprocess.run(['uv', 'venv', '--seed', '--no-config', *requires_python(wheel), str(environment)],
+                       cwd=scratch, check=True)
         python = str(environment / 'bin/python')
         url = 'https://test.pypi.org/simple' if index == 'testpypi' else 'https://pypi.org/simple'
         # A minimal, credential-free environment: package build hooks and import-time code see no
@@ -91,9 +109,26 @@ def download_inventory(*args: Any, **kwargs: Any) -> None:
     reuse.download_inventory(*args, **kwargs)
 
 
+def await_inventory(check: Callable[[], None], *, attempts: int = 20,
+                    pause: Callable[[float], None] = time.sleep) -> None:
+    """Run the post-upload inventory check until the index shows the upload.
+
+    The index's JSON API shows a successful upload only seconds later; on
+    2026-12-14 sdk-v2.0.1 reached PyPI intact while the check right after it
+    failed. Retries for about five minutes, then refuses with the last answer.
+    """
+    for _ in range(attempts - 1):
+        try:
+            return check()
+        except ValueError:
+            pause(15)
+    check()
+
+
 def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
             inventory: Any = download_inventory, install: Any = clean_room,
-            run_command: Any = subprocess.run, destination: Path = Path('dist')) -> None:
+            run_command: Any = subprocess.run, destination: Path = Path('dist'),
+            pause: Callable[[float], None] = time.sleep) -> None:
     prefix, version = parse_tag(tag, json.loads((ROOT / 'package-publishers.json').read_text()))
     index = target_index(prefix, rehearsal)
     commit = read_git('rev-parse', f'refs/tags/{tag}^{{commit}}')
@@ -114,14 +149,21 @@ def execute(tag: str, rehearsal: bool, github: GitHub, *, read_git: Any = git,
     install(wheel, identity['module'], index)
     host = 'test.pypi.org' if rehearsal else 'pypi.org'
     publish = ['uv', 'publish', '--check-url', f'https://{host}/simple/']
+    environment = dict(os.environ)
     if rehearsal:
         publish += ['--publish-url', 'https://test.pypi.org/legacy/', '--trusted-publishing', 'never']
     else:
         # PyPI Trusted Publishing: OIDC from this workflow and environment, no stored token.
+        # uv refuses any credential alongside it, and reads promote.yml's empty token as one.
         publish += ['--trusted-publishing', 'always']
-    run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True)
-    with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
-        inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)
+        for key in ('UV_PUBLISH_TOKEN', 'UV_PUBLISH_USERNAME', 'UV_PUBLISH_PASSWORD'):
+            environment.pop(key, None)
+    run_command([*publish, *(str(destination / name) for name in sorted(record['files']))], check=True,
+                env=environment)
+    def check() -> None:
+        with tempfile.TemporaryDirectory(prefix='release-inventory-') as scratch:
+            inventory(identity['distribution'], version, commit, record['files'], Path(scratch), index=index)
+    await_inventory(check, pause=pause)
 
 
 def main() -> None:

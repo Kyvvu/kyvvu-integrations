@@ -1,7 +1,7 @@
 name: langgraph
 kind: framework
 supported_versions:
-  langgraph: '>=1.1.3,<2'
+  langgraph: '>=1.1.5,<2'
 certified: false
 framework: LangGraph
 recognition:

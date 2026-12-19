@@ -1,2 +1,3 @@
 include _build_backend.py
 include kyvvu_acs/manifests/acs-guardian.yaml
+include kyvvu_acs/manifests/acs-example-guardian.yaml
