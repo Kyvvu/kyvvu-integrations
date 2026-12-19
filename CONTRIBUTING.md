@@ -21,23 +21,20 @@ syncs its declared extras before ruff, strict mypy and pytest. `make test` runs
 all package suites plus the repository layout and dependency boundary checks.
 The shared contract suite is included in each integration's tests.
 
-Before the engine's public export, contributors need read access to the pinned
-source repository in the root uv source table. No engine source is copied here.
-At the release candidate the source switches to the public engine repository;
-at release it switches to PyPI. Package checks use the pinned engine. Published
-status, on pull requests and scheduled runs, uses the newest stable PyPI engine
-satisfying each integration's engine requirement. Before a compatible release
-exists, it uses the pin and labels the result "checked against engine <sha>
-(unreleased)". An index or installation failure fails the status run. Scheduled
-pre-release results remain separate and do not update published badges.
+The workspace pins the public engine source repository in the root uv source
+table. No engine source is copied here. At engine release the pin may switch to
+PyPI. Package checks use the pinned engine. Published status, on pull requests
+and scheduled runs, uses the newest stable PyPI engine satisfying each
+integration's engine requirement. Before a compatible release exists, it uses
+the pin and labels the result "checked against engine <sha> (unreleased)". An
+index or installation failure fails the status run. Scheduled pre-release
+results remain separate and do not update published badges.
 
-An operator must create the Actions secret `PLATFORM_READ_KEY`: a read-only
-fine-grained token with Contents read permission on the pinned source repository.
-CI supplies it through `scripts/git-askpass.sh` only when Git requests credentials.
-Do not put credentials in the source URL or lockfile. Fork pull requests cannot
-read this secret; a maintainer must run their checks in a trusted branch after
-review. The publishing workflow builds packages without resolving the private
-runtime dependency. See Releasing below for independent promotion and approval.
+CI checkouts use `persist-credentials: false` and do not require repository
+tokens for the public engine source. Do not put credentials in the source URL or
+lockfile. The publishing workflow builds package distributions without
+installing runtime dependencies. See Releasing below for independent promotion
+and approval.
 
 `python3 scripts/test-integrations-release.py CHECKOUT ENGINE_WHEEL` checks every
 integration against a release engine wheel and restores the source manifest and
@@ -89,11 +86,20 @@ uv run --no-sync python -m kyvvu_integration_tests.status
 
 This writes root `STATUS.md` and the generated status blocks in package READMEs
 and documentation pages. Include these generated changes with your contribution.
-The workflow uploads the computed table as an artifact on each pull request and
-every six hours. Both scheduled engine runs retain their own table. When an
-integration loses verified relative to the previously published release baseline, the scheduled job
-opens one issue naming its failing steps and code owners. It uses `GITHUB_TOKEN`
-with `issues: write`; no separate issue token is needed.
+On each pull request and every six hours a read-only job saves the tables,
+package pages, regression lists and test results in one artifact. Scheduled
+runs also test the candidate engine when one is available.
+
+On scheduled and manual runs from `main`, two separate jobs use the renderer
+and certification flags from that exact revision. They reconstruct the reports
+from the saved results. Every report, badge and regression list must match.
+The release is compared with the published baseline and the candidate with
+that run’s release. Only the release updates package badges.
+
+One job requests an App token only if validated pages changed, then opens a
+pull request. The other uses `issues: write` to report a loss of verification
+once per integration. It names the failing steps, owners and tested engine,
+including the source revision when the engine is unreleased.
 
 Each integration supplies `tests/test_factory_contract.py` for the shared
 capture contract and `tests/verification.yaml` selecting native acceptance tests
