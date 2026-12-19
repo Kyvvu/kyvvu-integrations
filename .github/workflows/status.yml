@@ -117,7 +117,7 @@ jobs:
           title: Refresh generated integration status
           body: Current-release results govern STATUS.md and package badges (the source pin when no compatible PyPI release exists). Candidate results appear separately in STATUS-PRERELEASE.md.
           add-paths: ${{ steps.paths.outputs.list }}
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: integration-status
