@@ -12,30 +12,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Execute the base branch's checker, never untrusted PR code with a token.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Find changed integration metadata
-        id: metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          changed_paths=$(gh api "repos/$REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | select(.filename | endswith("/integration.yaml")) | .filename')
-          if test -n "$changed_paths"
-          then
-            printf 'changed=true\n' >> "$GITHUB_OUTPUT"
-          fi
-      - uses: astral-sh/setup-uv@v10.3.3
-        if: steps.metadata.outputs.changed == 'true'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
-      - if: steps.metadata.outputs.changed == 'true'
-        run: uv run --no-project --with pyyaml python scripts/check-certification.py --repo "$REPOSITORY" --pr "$PR"
+          enable-cache: false
+      - name: Prepare PyYAML runtime
+        run: |
+          # Install PyYAML before exposing GH_TOKEN to the checker step.
+          uv run --no-project --no-config --with pyyaml==6.0.4 python -I -c 'import yaml'
+      - name: Check certification approval
+        run: uv run --offline --no-project --no-config --with pyyaml==6.0.4 python -I scripts/check-certification.py --repo "$REPOSITORY" --pr "$PR"
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          CERTIFICATION_HEAD: ${{ github.event.pull_request.head.sha }}
+          CERTIFICATION_BASE: ${{ github.event.pull_request.base.sha }}

@@ -45,12 +45,16 @@ def test_certification_requires_latest_owner_approval_of_current_head():
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    review = {'id': 1, 'user': {'login': 'owner'}, 'state': 'APPROVED', 'commit_id': 'current'}
-    assert module.approved([review], {'owner'}, 'current')
-    assert module.approved([review, {**review, 'id': 2, 'state': 'COMMENTED'}], {'owner'}, 'current')
-    assert not module.approved([review], {'owner'}, 'new-head')
-    assert not module.approved([review], {'stranger'}, 'current')
-    assert not module.approved([review, {**review, 'id': 2, 'state': 'CHANGES_REQUESTED'}], {'owner'}, 'current')
+    head, base = 'a' * 40, 'b' * 40
+    body = f'Reviewed head {head} against base {base}.'
+    review = {'submitted_at': '2026-03-19T13:00:00Z', 'id': 1, 'user': {'login': 'owner'}, 'state': 'APPROVED', 'body': body, 'commit_id': head}
+    assert module.approved([review], {'owner'}, head, base, 'contributor')
+    assert module.approved([review, {**review, 'id': 2, 'state': 'COMMENTED'}], {'owner'}, head, base, 'contributor')
+    assert not module.approved([{**review, 'commit_id': 'c' * 40}], {'owner'}, head, base, 'contributor')
+    assert not module.approved([review], {'owner'}, head, base, 'OWNER')
+    assert not module.approved([review], {'owner'}, 'c' * 40, base, 'contributor')
+    assert not module.approved([review], {'stranger'}, head, base, 'contributor')
+    assert not module.approved([review, {**review, 'id': 2, 'state': 'CHANGES_REQUESTED'}], {'owner'}, head, base, 'contributor')
     assert module.changed({'certified': False}, {'certified': True})
     assert module.changed({'certified': True}, {'certified': False})
     assert module.changed(None, {'certified': True})
@@ -140,15 +144,18 @@ def test_claude_certification_needs_live_host_evidence_for_current_head(monkeypa
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
+    head = 'd' * 40
+    attempt = {'status': 'completed', 'run_attempt': 2, 'head_sha': head, 'conclusion': 'success'}
+    result = {'name': 'Observe real host enforcement', 'status': 'completed', 'conclusion': 'skipped'}
     def api(path):
         if 'jobs' in path:
-            return {'jobs': [{'steps': [{'name': 'Observe real host enforcement', 'conclusion': 'skipped'}]}]}
-        return {'workflow_runs': [{'id': 42, 'head_sha': 'current', 'conclusion': 'success'}]}
-
+            assert path == 'repos/example/integrations/actions/runs/42/attempts/2/jobs'
+            return {'jobs': [dict(attempt, name='live-host', run_id=42, steps=[result])]}
+        return {'workflow_runs': [dict(attempt, id=42, event='workflow_dispatch',
+                                       repository={'full_name': 'example/integrations'},
+                                       path='.github/workflows/certification-live.yml')]}
     monkeypatch.setattr(module, 'api', api)
-    assert not module.live_host_verified('example/integrations', 'current')
-    monkeypatch.setattr(module, 'api', lambda path: {'jobs': [{'steps': [
-        {'name': 'Observe real host enforcement', 'conclusion': 'success'}]}]} if 'jobs' in path else
-        {'workflow_runs': [{'id': 42, 'head_sha': 'current', 'conclusion': 'success'}]})
-    assert module.live_host_verified('example/integrations', 'current')
-    assert not module.live_host_verified('example/integrations', 'new-head')
+    assert not module.live_host_verified('example/integrations', head)
+    result['conclusion'] = 'success'
+    assert module.live_host_verified('example/integrations', head)
+    assert not module.live_host_verified('example/integrations', 'e' * 40)
