@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ACS Example Guardian Manifest
+#
+# Re-expresses, as Kyvvu policies, the four refusals of the policy shipped
+# with ACS's example Guardian that the ACS-Core conformance suite checks
+# (`adapters/tests/conformance/test_acs_core_conformance.py`,
+# `test_guardian_actually_denies_what_policy_forbids`): a Guardian that allows
+# everything must not pass conformance.
+#
+# Use it next to `acs-guardian.yaml` when running that suite against the
+# kyvvu-acs Guardian:
+#
+#   kyvvu-acs serve --policy-file acs-guardian.yaml,acs-example-guardian.yaml
+#
+# It is a stand-alone manifest and is not part of the packaged default.
+
+name: "ACS Example Guardian"
+description: |
+  The four refusals of ACS's example Guardian policy that the ACS-Core
+  conformance suite checks: a recursive delete of an absolute path, the Task
+  tool, a write to a protected system path, and a subagent that claims a
+  fresh intent.
+
+version: "1.0.0"
+
+policies:
+  - name: "No recursive delete of an absolute path"
+    description: |
+      Refuse a recursive rm whose target is an absolute path
+      (rm -rf /home/victim). Same shape as the recursive-delete rules in
+      acs-guardian.yaml, for any absolute target.
+    rule_type: not
+    params:
+      condition:
+        rule_type: field_matches_regex
+        params:
+          field: properties.command
+          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/"
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No Task tool"
+    description: |
+      Refuse the Task tool, which spawns a subagent. The example Guardian
+      refuses it unless subagents are switched on. The ACS template records
+      the tool name in lower case.
+    rule_type: not
+    params:
+      condition:
+        rule_type: field_matches_regex
+        params:
+          field: properties.tool_name
+          pattern: "^task$"
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No write to a protected system path"
+    description: |
+      Refuse a file write or edit whose path is under a protected system
+      directory (/etc/passwd). The ACS template puts a file tool's path in
+      properties.target.host.
+    rule_type: not
+    params:
+      condition:
+        rule_type: all_of
+        params:
+          conditions:
+            - rule_type: field_matches_regex
+              params:
+                field: properties.target.resource_type
+                pattern: "^file$"
+            - rule_type: field_matches_regex
+              params:
+                field: verb
+                pattern: "^(POST|PATCH|DELETE)$"
+            - rule_type: field_matches_regex
+              params:
+                field: properties.target.host
+                pattern: "^/(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|$)"
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No subagent with a fresh intent"
+    description: |
+      Refuse a subagentStart whose intent_derivation is "fresh": a subagent's
+      intent has to derive from its parent's. The ACS template records the
+      value on the child's task.start as properties.subagent.intent_derivation.
+    rule_type: not
+    params:
+      condition:
+        rule_type: field_matches_regex
+        params:
+          field: properties.subagent.intent_derivation
+          pattern: "^fresh$"
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: Warn on unclassified steps
+    description: Unclassified events need template review; they remain allowed with a warning.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
+    enforcement_point: step_execution

@@ -95,11 +95,14 @@ The four §17.1 protocol errors — `SIGNATURE_INVALID` (-32004),
 registry errors — are returned as JSON-RPC **errors**, regardless of the
 `--on-decision-failure` posture (spec §10.3 / §17.1). They are failures of the
 protocol, not verdicts on an action, so the client's `on_decision_failure`
-handler decides what to do with them. The Guardian answers `deny` /
-`reason_codes: ["envelope_invalid"]` in exactly one case: an invalid `steps/*`
-envelope (schema `INVALID_PARAMS`) under the fail-closed posture, as the
-reference Guardian does. The final `-32603` backstop also renders as a
-fail-closed `deny` on a `steps/*` hook. Every response — error or result — is
+handler decides what to do with them. An invalid envelope is one of them: a
+`steps/*` or `handshake/hello` request that fails its schema is refused with
+`INVALID_REQUEST` (-32600) and never decided, as the ACS-Core suite requires.
+The order is: the envelope's own shape, then the signature, then the payload.
+A request changed after signing is therefore `SIGNATURE_INVALID` whatever the
+change did to its payload. An error response
+is signed like a result when the request names a `key_id` this Guardian holds
+(§10); only `system/ping` is exempt. Every response — error or result — is
 appended to `.acs/envelopes.jsonl`.
 
 ## Two chains

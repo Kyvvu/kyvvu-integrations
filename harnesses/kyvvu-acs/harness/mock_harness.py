@@ -215,7 +215,6 @@ def run(
     validator = _response_validator()
     results: list[dict[str, Any]] = []
     prev_head: str | None = None
-    index = 0
 
     if poster is None:
         client = httpx.Client(timeout=10.0)
@@ -260,9 +259,7 @@ def run(
         results.append(result)
 
         decision = result.get("decision")
-        prev_head = _check_chain(result, env, event.method, index, prev_head)
-        if "chain_hash" in result:
-            index += 1
+        prev_head = _check_chain(result, env, event.method, prev_head)
         if secret is not None and key_id is not None:
             _check_signature(body, secret, session_id)
         mismatch = event.expect is not None and decision != event.expect
@@ -287,16 +284,15 @@ def _require(validator: Draft202012Validator, body: dict[str, Any], method: str)
 
 
 def _check_chain(
-    result: dict[str, Any], envelope: dict[str, Any], method: str, index: int, prev_head: str | None,
+    result: dict[str, Any], envelope: dict[str, Any], method: str, prev_head: str | None,
 ) -> str | None:
     """Recompute this step's chain head and check it against the Guardian's."""
     if "chain_hash" not in result:
         return prev_head
     import hashlib
 
-    session_id = envelope["params"]["metadata"]["session_id"]
     content: dict[str, Any] = {
-        "entry_id": f"{session_id}:{index}",
+        "entry_id": envelope["params"]["request_id"],
         "step_id": envelope["params"]["request_id"],
         "step_type": method,
         "request_hash": request_hash(envelope["params"]),

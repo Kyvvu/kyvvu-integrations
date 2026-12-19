@@ -13,8 +13,8 @@ Every test drives real ACS JSON-RPC hooks through a real Guardian
 - **Identifiers and timestamps are held to their schema formats.** A
   ``request_id`` that is not a UUID (including the empty string), a
   ``session_id`` that is empty, and a ``timestamp`` that is not RFC 3339 are an
-  invalid envelope, which a ``steps/*`` hook answers ``deny`` with
-  ``reason_codes: ["envelope_invalid"]``.
+  invalid envelope, which is refused with ``INVALID_REQUEST`` (-32600) and
+  never decided.
 - **A closed session leaves nothing behind.** The replay guard and the
   ContextEntry chain keep per-session state; once the Guardian closes a session
   (``steps/sessionEnd``, or the parent's ``steps/subagentStop``) that state is
@@ -55,6 +55,7 @@ from tests._support import (
 _SECRET = bytes(range(0x20))
 _KEY_ID = "k1"
 _SIGNATURE_INVALID = -32004
+_INVALID_REQUEST = -32600
 
 
 # ── An independent client-side signer (spec §10) ─────────────────────────────
@@ -151,12 +152,10 @@ def _tool_call(session_id: str, **overrides: Any) -> dict[str, Any]:
     return envelope
 
 
-def _assert_envelope_invalid_deny(body: dict[str, Any]) -> None:
-    """A ``steps/*`` hook with an invalid envelope is a schema-valid deny naming it."""
-    assert_valid_response(body)
-    assert "result" in body, body
-    assert body["result"]["decision"] == "deny", body
-    assert body["result"]["reason_codes"] == ["envelope_invalid"], body
+def _assert_invalid_request(body: dict[str, Any]) -> None:
+    """A ``steps/*`` hook with an invalid envelope is refused with INVALID_REQUEST, not decided."""
+    assert "result" not in body, body
+    assert body["error"]["code"] == _INVALID_REQUEST, body
 
 
 class TestEnvelopeFormatsAreEnforced:
@@ -172,7 +171,7 @@ class TestEnvelopeFormatsAreEnforced:
         assert body["result"]["decision"] == "allow", body
 
     @pytest.mark.parametrize("request_id", ["not-a-uuid", ""], ids=["not-a-uuid", "empty"])
-    def test_request_id_that_is_not_a_uuid_is_denied_as_envelope_invalid(
+    def test_request_id_that_is_not_a_uuid_is_an_invalid_request(
         self, tmp_path: Path, request_id: str,
     ) -> None:
         """A ``request_id`` that is not a UUID is an invalid envelope."""
@@ -180,7 +179,7 @@ class TestEnvelopeFormatsAreEnforced:
 
         body = post(client, _tool_call(str(uuid.uuid4()), request_id=request_id))
 
-        _assert_envelope_invalid_deny(body)
+        _assert_invalid_request(body)
 
     def test_empty_request_id_is_never_accepted_twice(self, tmp_path: Path) -> None:
         """An empty ``request_id`` does not slip past replay dedup by being falsy."""
@@ -201,7 +200,7 @@ class TestEnvelopeFormatsAreEnforced:
 
         body = post(client, envelope)
 
-        _assert_envelope_invalid_deny(body)
+        _assert_invalid_request(body)
 
     def test_session_start_with_empty_session_id_is_refused(self, tmp_path: Path) -> None:
         """Opening a session with an empty ``session_id`` is refused too."""
@@ -210,16 +209,16 @@ class TestEnvelopeFormatsAreEnforced:
 
         body = post(client, envelope)
 
-        _assert_envelope_invalid_deny(body)
+        _assert_invalid_request(body)
 
-    def test_timestamp_that_is_not_rfc3339_is_denied_as_envelope_invalid(self, tmp_path: Path) -> None:
+    def test_timestamp_that_is_not_rfc3339_is_an_invalid_request(self, tmp_path: Path) -> None:
         """A fresh timestamp without the RFC 3339 ``T`` separator is an invalid envelope."""
         client = guardian_on_manifest(tmp_path)
         fresh = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S+00:00")
 
         body = post(client, _tool_call(str(uuid.uuid4()), timestamp=fresh))
 
-        _assert_envelope_invalid_deny(body)
+        _assert_invalid_request(body)
 
 
 # ── Per-session state is evicted when the session closes ─────────────────────

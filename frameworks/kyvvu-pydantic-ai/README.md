@@ -9,7 +9,9 @@ and use the cloned workspace for the example commands below.
 
 Policy enforcement for Pydantic AI runs, model requests and function tools.
 
-Install `kyvvu-pydantic-ai==0.1.0`, then add `KyvvuCapability(policy_file="manifest.yaml")`
+`kyvvu-pydantic-ai` is not yet released on PyPI. Install it from source with
+`pip install "kyvvu-pydantic-ai @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=frameworks/kyvvu-pydantic-ai"`,
+then add `KyvvuCapability(policy_file="manifest.yaml")`
 to `Agent(capabilities=[capability])`. Call `capability.close()` after its runs.
 A supplied `runner=` remains owned by the application.
 
@@ -19,7 +21,7 @@ pip, clone the repository and run the offline example (no uv or test extras need
 ```sh
 git clone https://github.com/Kyvvu/kyvvu-integrations.git
 cd kyvvu-integrations
-python -m pip install kyvvu-pydantic-ai
+python -m pip install ./frameworks/kyvvu-pydantic-ai
 python frameworks/kyvvu-pydantic-ai/examples/offline.py
 ```
 

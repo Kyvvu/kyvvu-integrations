@@ -17,7 +17,13 @@ resuming deferred calls. Close the capability after all its runs finish.
 
 ## Install
 
-Install `kyvvu-pydantic-ai==0.1.0`. It uses `pydantic-ai-slim`; existing full
+`kyvvu-pydantic-ai` is not yet released on PyPI. Install it from source:
+
+```sh
+pip install "kyvvu-pydantic-ai @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=frameworks/kyvvu-pydantic-ai"
+```
+
+It uses `pydantic-ai-slim`; existing full
 `pydantic-ai` installations share that framework. Local mode needs only a policy
 manifest, with no key. For platform use, pass the connected settings explicitly
 to `Config`, as shown below. `register(config)` registers through the engine and
@@ -57,7 +63,7 @@ Examples are source files and are not included in wheels. With Python and pip:
 ```sh
 git clone https://github.com/Kyvvu/kyvvu-integrations.git
 cd kyvvu-integrations
-python -m pip install kyvvu-pydantic-ai
+python -m pip install ./frameworks/kyvvu-pydantic-ai
 python frameworks/kyvvu-pydantic-ai/examples/offline.py
 ```
 
