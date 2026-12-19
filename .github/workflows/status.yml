@@ -143,6 +143,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      pull-request-number: ${{ steps.proposal.outputs.pull-request-number }}
+      pull-request-head-sha: ${{ steps.proposal.outputs.pull-request-head-sha }}
+      expected-tree: ${{ steps.expected-tree.outputs.tree }}
     steps:
       - *checkout
       - *revision
@@ -155,6 +159,26 @@ jobs:
         run: |
           "$RUNNER_TEMP/reader/bin/python" -I scripts/stage-status-proposal.py \
             --artifact-dir "$RUNNER_TEMP/integration-status" >> "$GITHUB_OUTPUT"
+      - name: Compute expected proposal tree
+        id: expected-tree
+        if: steps.paths.outputs.list != ''
+        env:
+          PROPOSAL_PATHS: ${{ steps.paths.outputs.list }}
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]]
+          # Build the expected tree without including any unrelated edits in the checkout or index.
+          index_dir=$(mktemp -d "$RUNNER_TEMP/proposal.XXXXXXXX")
+          export GIT_INDEX_FILE="$index_dir/index"
+          git read-tree "$GITHUB_SHA"
+          mapfile -t pages <<< "$PROPOSAL_PATHS"
+          for page in "${pages[@]}"; do
+            [[ -f $page && ! -L $page ]]
+          done
+          git --literal-pathspecs add -- "${pages[@]}"
+          tree=$(git write-tree)
+          [[ $tree =~ ^[0-9a-f]{40}$ ]]
+          printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
       # Only the App may open a PR. Mint its token after the complete input has passed validation.
       - name: Mint App token for the status proposal
         id: app
@@ -168,6 +192,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Propose generated status update
+        id: proposal
         if: steps.paths.outputs.list != ''
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
@@ -178,3 +203,25 @@ jobs:
           title: Refresh generated integration status
           body: Current-release results govern STATUS.md and package badges (the source pin when no compatible PyPI release exists). Candidate results appear separately in STATUS-PRERELEASE.md.
           add-paths: ${{ steps.paths.outputs.list }}
+  # A reader can compare the PR head's actual tree with the one staged from this scheduled run.
+  status-proposal:
+    name: status-proposal ${{ needs.propose.outputs.pull-request-number }} ${{ needs.propose.outputs.pull-request-head-sha }} ${{ needs.propose.outputs.expected-tree }}
+    needs: propose
+    if: >-
+      needs.propose.result == 'success' &&
+      github.event_name == 'schedule' &&
+      github.ref == 'refs/heads/main' &&
+      needs.propose.outputs.pull-request-number != ''
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Record expected proposal tree
+        env:
+          PR_NUMBER: ${{ needs.propose.outputs.pull-request-number }}
+          PR_HEAD: ${{ needs.propose.outputs.pull-request-head-sha }}
+          EXPECTED_TREE: ${{ needs.propose.outputs.expected-tree }}
+        run: |
+          set -euo pipefail
+          [[ $PR_NUMBER =~ ^[1-9][0-9]*$ ]]
+          [[ $PR_HEAD =~ ^[0-9a-f]{40}$ ]]
+          [[ $EXPECTED_TREE =~ ^[0-9a-f]{40}$ ]]
