@@ -2,16 +2,13 @@ name: Integrations
 on: [push, pull_request]
 permissions:
   contents: read
-# PLATFORM_READ_KEY is a read-only token scoped to the pinned source repository.
 env:
-  GIT_ASKPASS: ${{ github.workspace }}/scripts/git-askpass.sh
   GIT_TERMINAL_PROMPT: '0'
-  PLATFORM_READ_KEY: ${{ secrets.PLATFORM_READ_KEY }}
 jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Stage publication files
@@ -22,7 +19,7 @@ jobs:
         run: python3 scripts/check-naming.py
       - name: Gitleaks
         run: docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro" zricethezav/gitleaks:v8.18.4 detect --no-git --source /repo --redact --exit-code 1
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
       - run: python3 scripts/prepare-workspace.py
@@ -43,10 +40,10 @@ jobs:
     env:
       UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
       - run: python3 scripts/prepare-workspace.py
@@ -90,10 +87,10 @@ jobs:
       # Use its test mode so offline output assertions remain deterministic.
       CREWAI_TESTING: 'true'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
       - run: python3 scripts/prepare-workspace.py

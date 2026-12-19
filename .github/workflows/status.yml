@@ -6,22 +6,20 @@ on:
     - cron: '17 */6 * * *'
 permissions:
   contents: read
+env:
+  GIT_TERMINAL_PROMPT: '0'
 jobs:
   status:
     runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.status-artifact.outputs.artifact-id }}
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-    env:
-      GIT_ASKPASS: ${{ github.workspace }}/scripts/git-askpass.sh
-      GIT_TERMINAL_PROMPT: '0'
-      PLATFORM_READ_KEY: ${{ secrets.PLATFORM_READ_KEY }}
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
       - run: |
@@ -39,30 +37,37 @@ jobs:
           else
             touch "$RUNNER_TEMP/previous-status.md"
           fi
+          rm -f STATUS-PRERELEASE.md CONFORMANCE-PRERELEASE.md status-regressions.json prerelease-regressions.json status-metadata.json
       - name: Compute statuses
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           args=()
-          if test "$EVENT_NAME" != pull_request
+          if test "$EVENT_NAME" = schedule || test "$EVENT_NAME" = workflow_dispatch
           then
             args+=(--allow-certification-loss)
           fi
           uv run --no-sync python -m kyvvu_integration_tests.status "${args[@]}" --previous "$RUNNER_TEMP/previous-status.md" --regressions status-regressions.json
-      - name: Report lost verification
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
+      - name: Record release status metadata
         run: |
-          ENGINE_VERSION=$(uv run --no-sync python -c 'from importlib.metadata import version; print(version("kyvvu-engine"))')
-          uv run --no-sync python scripts/status-issues.py status-regressions.json --engine "$ENGINE_VERSION" --repo "$REPOSITORY"
+          uv run --no-sync python - <<'PYTHON'
+          import json
+          from importlib.metadata import version
+          from pathlib import Path
+
+          Path('status-metadata.json').write_text(json.dumps({
+              'schema': 1,
+              'release_engine': version('kyvvu-engine'),
+              'prerelease_available': False,
+              'prerelease_engine': None,
+          }, indent=2) + '\n')
+          PYTHON
       - name: Current release baseline for prerelease
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: cp STATUS.md "$RUNNER_TEMP/current-status.md"
       - name: Install newest engine including pre-releases
         id: engine_candidate
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           available=$(uv run --no-sync python -c 'from kyvvu_integration_tests.engine_baseline import pypi_releases; print(str(any(not file.get("yanked", False) for files in pypi_releases().values() for file in files)).lower())')
           if test "$available" = true
@@ -71,60 +76,130 @@ jobs:
           fi
           echo "available=$available" >> "$GITHUB_OUTPUT"
       - name: Compute prerelease status
-        if: github.event_name != 'pull_request' && steps.engine_candidate.outputs.available == 'true'
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.engine_candidate.outputs.available == 'true'
         run: |
           uv run --no-sync python -m kyvvu_integration_tests.status --candidate --allow-certification-loss --no-update-pages --output STATUS-PRERELEASE.md --conformance-output CONFORMANCE-PRERELEASE.md --previous "$RUNNER_TEMP/current-status.md" --regressions prerelease-regressions.json
-      - name: Report prerelease regressions
-        if: github.event_name != 'pull_request' && steps.engine_candidate.outputs.available == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
+      - name: Record prerelease status metadata
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.engine_candidate.outputs.available == 'true'
         run: |
-          ENGINE_VERSION=$(uv run --no-sync python -c 'from importlib.metadata import version; print(version("kyvvu-engine"))')
-          uv run --no-sync python scripts/status-issues.py prerelease-regressions.json --engine "$ENGINE_VERSION" --repo "$REPOSITORY"
-      # Actions may not open pull requests in this organisation, so the
-      # proposal is opened as the kyvvu-automerge App.
-      - name: Mint App token for the status proposal
-        id: app
-        if: github.event_name != 'pull_request'
-        uses: actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf # v2.2.1
-        with:
-          app-id: ${{ secrets.AUTOMATION_APP_ID }}
-          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      # git add refuses a pathspec that matches nothing (the prerelease pages
-      # exist only when PyPI has an engine), so name exactly what changed.
-      - name: Paths to propose
-        id: paths
-        if: github.event_name != 'pull_request'
-        run: |
-          {
-            echo 'list<<KYVVU_PATHS'
-            git ls-files --modified --others --exclude-standard -- \
-              STATUS.md STATUS-PRERELEASE.md CONFORMANCE.md CONFORMANCE-PRERELEASE.md \
-              'frameworks/*/README.md' 'frameworks/*/docs/index.md' \
-              'harnesses/*/README.md' 'harnesses/*/docs/index.md' | sort -u
-            echo KYVVU_PATHS
-          } >> "$GITHUB_OUTPUT"
-      - name: Propose generated status update
-        if: github.event_name != 'pull_request' && steps.paths.outputs.list != ''
-        uses: peter-evans/create-pull-request@v8
-        with:
-          token: ${{ steps.app.outputs.token }}
-          branch: automation/integration-status
-          commit-message: Refresh generated integration status
-          title: Refresh generated integration status
-          body: Current-release results govern STATUS.md and package badges (the source pin when no compatible PyPI release exists). Candidate results appear separately in STATUS-PRERELEASE.md.
-          add-paths: ${{ steps.paths.outputs.list }}
-      - uses: actions/upload-artifact@v7
+          uv run --no-sync python - <<'PYTHON'
+          import json
+          from importlib.metadata import version
+          from pathlib import Path
+
+          path = Path('status-metadata.json')
+          metadata = json.loads(path.read_text())
+          metadata['prerelease_available'] = True
+          metadata['prerelease_engine'] = version('kyvvu-engine')
+          path.write_text(json.dumps(metadata, indent=2) + '\n')
+          PYTHON
+      - id: status-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: integration-status
+          name: integration-status-${{ github.run_attempt }}
+          archive: true
+          if-no-files-found: error
           path: |
             STATUS.md
             STATUS-PRERELEASE.md
             CONFORMANCE-PRERELEASE.md
             CONFORMANCE.md
+            status-metadata.json
             status-regressions.json
             prerelease-regressions.json
+            frameworks/*/README.md
+            frameworks/*/docs/index.md
+            harnesses/*/README.md
+            harnesses/*/docs/index.md
+  report-regressions:
+    needs: status
+    if: &trusted (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - &revision
+        name: Require this run's main revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - &verify
+        name: Require one artifact ID
+        env:
+          STATUS_ARTIFACT_ID: ${{ needs.status.outputs.artifact-id }}
+        run: |
+          case "$STATUS_ARTIFACT_ID" in
+            ''|*[!0-9]*|0*) echo 'Missing or invalid status artifact id' >&2; exit 1 ;;
+          esac
+      - &download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.status.outputs.artifact-id }}
+          path: ${{ runner.temp }}/integration-status
+          merge-multiple: true
+          digest-mismatch: error
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.5'
+          enable-cache: false
+      - &reader
+        name: Prepare isolated YAML reader using the Linux wheel from uv.lock
+        run: |
+          uv venv --no-config --python 3.12 "$RUNNER_TEMP/reader"
+          uv pip install --no-config --python "$RUNNER_TEMP/reader/bin/python" --only-binary=:all: --require-hashes -r - <<'REQUIREMENTS'
+          pyyaml==6.0.4 --hash=sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0
+          REQUIREMENTS
+      - name: Report status regressions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          "$RUNNER_TEMP/reader/bin/python" -I scripts/status-issues.py \
+            --artifact-dir "$RUNNER_TEMP/integration-status" --repo "$REPOSITORY"
+  propose:
+    needs: status
+    if: *trusted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *revision
+      - *verify
+      - *download
+      - *uv
+      - *reader
+      - name: Validate and stage generated pages
+        id: paths
+        run: |
+          "$RUNNER_TEMP/reader/bin/python" -I scripts/stage-status-proposal.py \
+            --artifact-dir "$RUNNER_TEMP/integration-status" >> "$GITHUB_OUTPUT"
+      # Only the App may open a PR. Mint its token after the complete input has passed validation.
+      - name: Mint App token for the status proposal
+        id: app
+        if: steps.paths.outputs.list != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Propose generated status update
+        if: steps.paths.outputs.list != ''
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          base: main
+          branch: automation/integration-status
+          commit-message: Refresh generated integration status
+          title: Refresh generated integration status
+          body: Current-release results govern STATUS.md and package badges (the source pin when no compatible PyPI release exists). Candidate results appear separately in STATUS-PRERELEASE.md.
+          add-paths: ${{ steps.paths.outputs.list }}
