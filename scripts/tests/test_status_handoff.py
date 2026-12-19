@@ -291,7 +291,7 @@ def test_privileged_steps_consume_the_generation_jobs_exact_artifact(tmp_path):
                 if 'uses' in step:
                     assert re.fullmatch(r'[\w./-]+@[0-9a-f]{40}', step['uses'])
     jobs = yaml.safe_load((workflows / 'status.yml').read_text())['jobs']
-    assert set(jobs) == {'status', 'report-regressions', 'propose'}
+    assert set(jobs) == {'status', 'report-regressions', 'propose', 'status-proposal'}
     generate = jobs['status']
     assert generate['permissions'] == {'contents': 'read'}
     assert 'secrets.' not in str(generate)
@@ -346,10 +346,30 @@ def test_privileged_steps_consume_the_generation_jobs_exact_artifact(tmp_path):
     assert 'secrets.' not in str(issues)
     assert 'GH_TOKEN' not in str(issues[:-1])
     assert 'status-issues.py' in issues[-1]['run'] and 'uv run' not in issues[-1]['run']
-    paths, app, proposal = jobs['propose']['steps'][-3:]
+    paths, tree, app, proposal = jobs['propose']['steps'][-4:]
+    assert [step['id'] for step in (paths, tree, app, proposal)] == ['paths', 'expected-tree', 'app', 'proposal']
     assert 'stage-status-proposal.py' in paths['run'] and 'GITHUB_OUTPUT' in paths['run']
+    nonempty = "steps.paths.outputs.list != ''"
+    assert tree['if'] == app['if'] == proposal['if'] == nonempty
+    assert tree['env']['PROPOSAL_PATHS'] == '${{ steps.paths.outputs.list }}'
+    assert '${{' not in tree['run']
+    assert jobs['propose']['outputs'] == {
+        'pull-request-number': '${{ steps.proposal.outputs.pull-request-number }}',
+        'pull-request-head-sha': '${{ steps.proposal.outputs.pull-request-head-sha }}',
+        'expected-tree': '${{ steps.expected-tree.outputs.tree }}',
+    }
+    record = jobs['status-proposal']
+    assert record['needs'] == 'propose' and record['permissions'] == {}
+    assert record['if'] == ("needs.propose.result == 'success' && github.event_name == 'schedule' && "
+                            "github.ref == 'refs/heads/main' && needs.propose.outputs.pull-request-number != ''")
+    assert record['name'] == ('status-proposal ${{ needs.propose.outputs.pull-request-number }} '
+                              '${{ needs.propose.outputs.pull-request-head-sha }} ${{ needs.propose.outputs.expected-tree }}')
+    guard, = record['steps']
+    assert guard['env'] == {'PR_NUMBER': '${{ needs.propose.outputs.pull-request-number }}',
+                            'PR_HEAD': '${{ needs.propose.outputs.pull-request-head-sha }}',
+                            'EXPECTED_TREE': '${{ needs.propose.outputs.expected-tree }}'}
+    assert '${{' not in guard['run'] and 'secrets.' not in str(record)
     assert app['uses'].startswith('actions/create-github-app-token@')
-    assert app['if'] == proposal['if'] == "steps.paths.outputs.list != ''"
     assert app['with']['repositories'] == '${{ github.event.repository.name }}'
     assert {key: value for key, value in app['with'].items() if key.startswith('permission-')} == {
         'permission-contents': 'write', 'permission-pull-requests': 'write'}
