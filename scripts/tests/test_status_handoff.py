@@ -1,6 +1,7 @@
 """An integration run may propose generated pages, never executable inputs."""
 import json
 import os
+from datetime import date
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,9 +13,41 @@ import yaml
 from test_status_automation import ROOT, load_script
 
 PAGE = 'frameworks/kyvvu-decorator/README.md'
-META = 'status-metadata.json'
+EVIDENCE = 'status-evidence.json'
+CANDIDATE_EVIDENCE = 'status-prerelease-evidence.json'
 REGRESSIONS = 'status-regressions.json'
 REPORTS = ('STATUS.md', 'CONFORMANCE.md')
+
+
+def _import_status():
+    sys.path.insert(0, str(ROOT / 'utilities/integration-tests'))
+    from kyvvu_integration_tests.status import Result, render, render_conformance, write_evidence
+    return Result, render, render_conformance, write_evidence
+
+
+def decorator_result(engine='2.0.2', *, certified=False, steps=None, conformance=None):
+    Result, *_ = _import_status()
+    complete = {step: [] for step in (*range(1, 12), 14, 15, 16, 17)}
+    if steps:
+        complete.update(steps)
+    return Result('decorator', 'framework', certified, engine, complete, conformance or {}, display_name='Decorator')
+
+
+def write_valid_artifact(saved, *, checked=None, result=None, candidate=False, candidate_result=None):
+    Result, render, render_conformance, write_evidence = _import_status()
+    result = result or decorator_result()
+    checked = checked or date(2026, 12, 16)
+    (saved / 'STATUS.md').write_text(render([result], checked))
+    (saved / 'CONFORMANCE.md').write_text(render_conformance([result]))
+    write_evidence(saved / EVIDENCE, [result], checked)
+    (saved / REGRESSIONS).write_text('[]\n')
+    if candidate:
+        candidate_result = candidate_result or decorator_result('3.0.0rc1', steps={4: ['blocked']})
+        (saved / 'STATUS-PRERELEASE.md').write_text(render([candidate_result], checked))
+        (saved / 'CONFORMANCE-PRERELEASE.md').write_text(render_conformance([candidate_result]))
+        write_evidence(saved / CANDIDATE_EVIDENCE, [candidate_result], checked)
+        (saved / 'prerelease-regressions.json').write_text(
+            json.dumps([['decorator', 'step 4: blocked']]) + '\n')
 
 
 @pytest.fixture
@@ -22,15 +55,14 @@ def pair(tmp_path):
     repo, saved = tmp_path / 'repo', tmp_path / 'saved'
     saved.mkdir()
     package = Path(PAGE).parent
-    for name in (*REPORTS, PAGE, package / 'integration.yaml', '.github/CODEOWNERS'):
+    for name in (PAGE, package / 'integration.yaml', '.github/CODEOWNERS'):
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, repo / name)
-        if name in (*REPORTS, PAGE):
-            (saved / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, saved / name)
-    (saved / META).write_text(json.dumps(dict(schema=1, release_engine='2.0.2',
-                                            prerelease_available=False, prerelease_engine=None)))
-    (saved / REGRESSIONS).write_text('[]')
+    (saved / PAGE).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / PAGE, saved / PAGE)
+    write_valid_artifact(saved)
+    for name in (*REPORTS, PAGE):
+        shutil.copyfile(saved / name, repo / name)
     return repo, saved
 
 
@@ -40,16 +72,80 @@ def stage(repo, saved):
                           capture_output=True, text=True, timeout=4)
 
 
+def fail_step(saved, step, message, engine='2.0.2'):
+    result = decorator_result(engine, steps={step: [message]})
+    write_valid_artifact(saved, result=result)
+    page = saved / PAGE
+    page.write_text(page.read_text().replace('Status: **verified**', 'Status: **contributed**'))
+    (saved / REGRESSIONS).write_text(json.dumps([['decorator', f'step {step}: {message}']]))
+
+
+@pytest.mark.parametrize('bad', [
+    'invented', 'suppressed', 'old-badge', 'case-injection', 'image', 'step-alias', 'compact-date',
+    'untrusted-link', 'case-control', 'check-claim', 'step-control', 'entity', 'traversal',
+])
+def test_consistent_looking_but_fabricated_evidence_stops_both_consumers(pair, monkeypatch, bad):
+    repo, saved = pair
+    if bad == 'invented':
+        (saved / REGRESSIONS).write_text('[["decorator", "step 5: fabricated"]]')
+    elif bad in {'old-badge', 'suppressed'}:
+        fail_step(saved, 4, 'blocked')
+        if bad == 'old-badge':
+            shutil.copyfile(repo / PAGE, saved / PAGE)
+        else:
+            (saved / REGRESSIONS).write_text('[]')
+    elif bad in {'step-alias', 'compact-date'}:
+        text = (saved / EVIDENCE).read_text()
+        (saved / EVIDENCE).write_text(text.replace('"1":', '"01":') if bad == 'step-alias'
+                                      else text.replace('2026-12-16', '20261216'))
+    elif bad == 'step-control':
+        fail_step(saved, 4, 'blocked\r## status')
+    else:
+        key, value = {
+            'case-injection': ('suite/file.yaml\n## certified', 'passed'),
+            'traversal': ('../file.yaml', 'passed'),
+            'image': ('suite/file.yaml', 'not applicable: ![alt](url)'),
+            'untrusted-link': ('suite/file.yaml', 'not applicable: [see test](//example.org)'),
+            'case-control': ('suite/file.yaml', 'failed\r## more'),
+            'check-claim': ('suite/file.yaml', 'not applicable: **certified**'),
+            'entity': ('suite/file.yaml', 'not applicable: &#64;user'),
+        }[bad]
+        write_valid_artifact(saved, result=decorator_result(conformance={key: value}))
+    reporter = load_script()
+    monkeypatch.setattr(reporter, 'gh', lambda *_: pytest.fail('unexpected GitHub call'))
+    with pytest.raises(ValueError):
+        reporter.publish_from_artifact(repo, saved, 'example/project')
+    assert stage(repo, saved).returncode
+
+
+def test_trusted_checkout_order_matches_the_status_generator(pair):
+    repo, saved = pair
+    acs = repo / 'harnesses/kyvvu-acs'
+    acs.mkdir(parents=True)
+    shutil.copyfile(ROOT / 'harnesses/kyvvu-acs/integration.yaml', acs / 'integration.yaml')
+    Result, render, render_conformance, write_evidence = _import_status()
+    results = [decorator_result(), Result('acs', 'harness', False, '2.0.3',
+                                          {n: [] for n in range(1, 18)},
+                                          display_name='OWASP Agent Control Standard')]
+    checked = date(2026, 12, 19)
+    write_evidence(saved / EVIDENCE, results, checked)
+    (saved / 'STATUS.md').write_text(render(results, checked))
+    (saved / 'CONFORMANCE.md').write_text(render_conformance(results))
+    applied = stage(repo, saved)
+    assert applied.returncode == 0, applied.stderr
+    assert (repo / 'STATUS.md').read_bytes() == (saved / 'STATUS.md').read_bytes()
+
+
 @pytest.mark.parametrize('case', [
     'missing', 'unknown', 'directory', 'nested', 'badge', 'outside', 'extra', 'hardlink', 'fifo',
     'package-symlink', 'artifact-symlink', 'target-symlink', 'nul', 'binary', 'oversize', 'empty',
-    'schema-bool', 'duplicate', 'mismatch', 'version', 'partial', 'no-list', 'untrusted-name',
-    'duplicate-name', 'invalid-step',
+    'schema-bool', 'duplicate', 'engine', 'partial', 'no-list', 'untrusted-name',
+    'duplicate-name', 'invalid-step', 'prose-cert', 'table-row', 'arbitrary-status', 'bad-diagnostic',
+    'conformance-case', 'swapped-candidate',
 ])
 def test_bad_input_never_stages_or_reports(case, pair, tmp_path, monkeypatch):
     repo, saved = pair
     status, page = saved / 'STATUS.md', saved / PAGE
-    status.write_text(status.read_text() + 'changed\n')
     before = (repo / 'STATUS.md').read_bytes()
     if case == 'missing':
         page.unlink()
@@ -82,14 +178,40 @@ def test_bad_input_never_stages_or_reports(case, pair, tmp_path, monkeypatch):
     elif case in ('nul', 'binary', 'oversize', 'empty'):
         status.write_bytes({'nul': b'x\0', 'binary': b'\xff', 'oversize': b'a' * 1048577, 'empty': b''}[case])
     elif case == 'duplicate':
-        data = (saved / META).read_text()
-        (saved / META).write_text('{"release_engine": "1.1",' + data[1:])
-    elif case in ('schema-bool', 'mismatch', 'version', 'partial'):
-        metadata = json.loads((saved / META).read_text())
-        metadata.update({'schema-bool': dict(schema=True), 'mismatch': dict(prerelease_engine='9'),
-                         'version': dict(release_engine='@someone'), 'partial': dict(
-                             prerelease_available=True, prerelease_engine='3.0.0rc1')}[case])
-        (saved / META).write_text(json.dumps(metadata))
+        payload = json.loads((saved / EVIDENCE).read_text())
+        payload['integrations'].append(payload['integrations'][0])
+        (saved / EVIDENCE).write_text(json.dumps(payload))
+    elif case in ('schema-bool', 'engine', 'partial'):
+        payload = json.loads((saved / EVIDENCE).read_text())
+        if case == 'schema-bool':
+            payload['schema'] = True
+        elif case == 'engine':
+            payload['integrations'][0]['engine'] = '@someone'
+        else:
+            write_valid_artifact(saved, candidate=True)
+            (saved / 'STATUS-PRERELEASE.md').unlink()
+        (saved / EVIDENCE).write_text(json.dumps(payload))
+    elif case == 'prose-cert':
+        status.write_text(status.read_text() + '\nDecorator (`decorator`) is **certified**\n')
+    elif case == 'table-row':
+        status.write_text(status.read_text().replace(
+            '| Decorator (`decorator`) | framework | verified |',
+            'Decorator (`decorator`) | framework | **certified** |', 1))
+    elif case == 'arbitrary-status':
+        status.write_text(status.read_text().replace('| verified |', '| invalid |'))
+    elif case == 'bad-diagnostic':
+        payload = json.loads((saved / EVIDENCE).read_text())
+        payload['integrations'][0]['steps']['4'] = ['@mention attack']
+        (saved / EVIDENCE).write_text(json.dumps(payload))
+    elif case == 'conformance-case':
+        payload = json.loads((saved / EVIDENCE).read_text())
+        payload['integrations'][0]['conformance'] = {'x': 'passed **certified**'}
+        (saved / EVIDENCE).write_text(json.dumps(payload))
+    elif case == 'swapped-candidate':
+        write_valid_artifact(saved, candidate=True)
+        payload = json.loads((saved / CANDIDATE_EVIDENCE).read_text())
+        payload['integrations'][0]['engine'] = '9.9.9'
+        (saved / CANDIDATE_EVIDENCE).write_text(json.dumps(payload))
     else:
         entry = ['decorator', 'step 4: failed']
         (saved / REGRESSIONS).write_text(json.dumps({
@@ -104,20 +226,19 @@ def test_bad_input_never_stages_or_reports(case, pair, tmp_path, monkeypatch):
         reporter.publish_from_artifact(repo, saved, 'example/project')
 
 
-
 def test_unchanged_and_prerelease_runs_propose_only_changed_pages(pair, monkeypatch):
     repo, saved = pair
     unchanged = stage(repo, saved)
     assert unchanged.returncode == 0, unchanged.stderr
     assert unchanged.stdout.splitlines() == ['list<<END_PATHS', 'END_PATHS']
-    metadata = json.loads((saved / META).read_text())
-    metadata.update(prerelease_available=True, prerelease_engine='3.0.0rc1')
-    (saved / META).write_text(json.dumps(metadata))
-    for report in REPORTS:
-        shutil.copyfile(saved / report, saved / report.replace('.md', '-PRERELEASE.md'))
-    (saved / PAGE).write_text((saved / PAGE).read_text().replace('Status: **verified**', 'Status: **contributed**'))
-    (saved / 'STATUS.md').write_text((saved / 'STATUS.md').read_text() + 'changed\n')
-    (saved / 'prerelease-regressions.json').write_text(json.dumps([['decorator', 'step 4: failed\n@someone']]))
+    checked = date(2026, 12, 16)
+    candidate = decorator_result('3.0.0rc1', steps={4: ['failed body']})
+    _, render, render_conformance, write_evidence = _import_status()
+    for report in ('STATUS-PRERELEASE.md', 'CONFORMANCE-PRERELEASE.md'):
+        text = render([candidate], checked) if report.startswith('STATUS') else render_conformance([candidate])
+        (saved / report).write_text(text)
+    write_evidence(saved / CANDIDATE_EVIDENCE, [candidate], checked)
+    (saved / 'prerelease-regressions.json').write_text(json.dumps([['decorator', 'step 4: failed body']]) + '\n')
     issues = []
     reporter = load_script()
 
@@ -131,14 +252,14 @@ def test_unchanged_and_prerelease_runs_propose_only_changed_pages(pair, monkeypa
     for _ in range(2):
         reporter.publish_from_artifact(repo, saved, 'example/project')
     assert len(issues) == 1
-    assert '3.0.0rc1' in issues[0]['body'] and '@someone' not in issues[0]['body']
+    assert '3.0.0rc1' in issues[0]['body'] and 'step 4: failed body' in issues[0]['body']
     assert '@vadim-kyvvu' in issues[0]['body']
     result = stage(repo, saved)
     assert result.returncode == 0, result.stderr
-    changed = {'STATUS.md', 'STATUS-PRERELEASE.md', 'CONFORMANCE-PRERELEASE.md', PAGE}
+    changed = {'STATUS-PRERELEASE.md', 'CONFORMANCE-PRERELEASE.md'}
     assert result.stdout.splitlines() == ['list<<END_PATHS', *sorted(changed), 'END_PATHS']
     assert all((repo / name).read_bytes() == (saved / name).read_bytes() for name in changed)
-    assert not (repo / META).exists()
+    assert not (repo / EVIDENCE).exists()
 
 
 def test_checkout_and_archive_cannot_overlap(pair):
@@ -148,12 +269,15 @@ def test_checkout_and_archive_cannot_overlap(pair):
     assert stage(repo, inside).returncode
 
 
-@pytest.mark.parametrize('path,old,new', [(PAGE, 'Status: **verified**', 'Status: **certified**'),
-                                          ('STATUS.md', '| verified |', '| certified |')])
-def test_reports_cannot_claim_certification_for_noncertified_packages(pair, path, old, new):
+def test_reports_cannot_claim_certification_for_noncertified_packages(pair):
     repo, saved = pair
-    (saved / path).write_text((saved / path).read_text().replace(old, new))
-    assert stage(repo, saved).returncode
+    for path, old, new in ((PAGE, 'Status: **verified**', 'Status: **certified**'),
+                           ('STATUS.md', '| verified |', '| certified |')):
+        (saved / path).write_text((saved / path).read_text().replace(old, new))
+        assert stage(repo, saved).returncode
+        write_valid_artifact(saved)
+        for name in (*REPORTS, PAGE):
+            shutil.copyfile(saved / name, repo / name)
 
 
 def test_privileged_steps_consume_the_generation_jobs_exact_artifact(tmp_path):
@@ -174,21 +298,25 @@ def test_privileged_steps_consume_the_generation_jobs_exact_artifact(tmp_path):
     steps = generate['steps']
     compute = next(step['run'] for step in steps if step.get('name') == 'Compute statuses')
     assert '-m kyvvu_integration_tests.status' in compute and '--candidate' not in compute
+    assert '--evidence status-evidence.json' in compute
     candidate = next(step['run'] for step in steps if step.get('name') == 'Compute prerelease status')
     assert '--candidate' in candidate and '--no-update-pages' in candidate
     assert '--output STATUS-PRERELEASE.md' in candidate
+    assert '--evidence status-prerelease-evidence.json' in candidate
     upload = steps[-1]
     assert upload['uses'].startswith('actions/upload-artifact@')
     assert upload['with']['archive'] and upload['with']['if-no-files-found'] == 'error'
     assert upload['with']['name'] == 'integration-status-${{ github.run_attempt }}'
-    assert {META, REGRESSIONS, *REPORTS, 'prerelease-regressions.json', 'STATUS-PRERELEASE.md',
-            'CONFORMANCE-PRERELEASE.md', 'frameworks/*/README.md', 'frameworks/*/docs/index.md',
-            'harnesses/*/README.md', 'harnesses/*/docs/index.md'} == set(upload['with']['path'].splitlines())
+    assert {EVIDENCE, CANDIDATE_EVIDENCE, REGRESSIONS, *REPORTS, 'prerelease-regressions.json',
+            'STATUS-PRERELEASE.md', 'CONFORMANCE-PRERELEASE.md', 'frameworks/*/README.md',
+            'frameworks/*/docs/index.md', 'harnesses/*/README.md', 'harnesses/*/docs/index.md'
+            } == set(upload['with']['path'].splitlines())
     assert generate['outputs']['artifact-id'] == '${{ steps.' + upload['id'] + '.outputs.artifact-id }}'
+    trusted = ("needs.status.result == 'success' && (github.event_name == 'schedule' || "
+               "github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'")
     for name, permissions in [('report-regressions', {'issues': 'write'}), ('propose', {})]:
         job = jobs[name]
-        assert job['if'] == ("(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
-                              "&& github.ref == 'refs/heads/main'")
+        assert job['if'] == trusted
         assert job['permissions'] == {'contents': 'read', **permissions}
         assert job['needs'] == 'status'
         steps = job['steps']
@@ -254,7 +382,7 @@ esac
         return subprocess.run([*cli, '--repo', repository, *args], env=env,
                               text=True, capture_output=True, timeout=5)
 
-    (saved / REGRESSIONS).write_text(json.dumps([['decorator', 'step 17: event oversized']]))
+    fail_step(saved, 17, 'event oversized')
     assert 'required' in run().stderr
     assert run(saved / REGRESSIONS).returncode == 2
     assert run('--artifact-dir', saved, '--engine', '2').returncode == 2
@@ -266,6 +394,23 @@ esac
     assert body.count('step 17: event oversized') == 2 and '2.0.2' in body and '2.0.3rc1' in body
     gh.write_text('#!/bin/sh\nif [ "$2" = list ]; then echo "[]"; else exit 1; fi\n')
     assert run('--artifact-dir', saved).returncode
+
+
+def test_unreleased_engine_from_evidence_reaches_issues(pair, monkeypatch):
+    repo, saved = pair
+    engine = '75b75e73c82801c27e23f72188b56d1adfc259a3 (unreleased)'
+    fail_step(saved, 4, 'blocked', engine)
+    issues = []
+    reporter = load_script()
+
+    def fake_gh(*args):
+        if args[:2] == ('issue', 'list'):
+            return issues
+        issues.append({'body': Path(args[args.index('--body-file') + 1]).read_text(),
+                       'title': args[args.index('--title') + 1]})
+    monkeypatch.setattr(reporter, 'gh', fake_gh)
+    reporter.publish_from_artifact(repo, saved, 'example/project')
+    assert engine in issues[0]['title'] and engine in issues[0]['body']
 
 
 @pytest.mark.parametrize('script,args', [('status-issues.py', ['--engine', '2', 'regressions.json']),
@@ -286,9 +431,10 @@ def test_applied_certification_requires_an_existing_package_and_marker(pair):
     package = Path(PAGE).parent
     manifest = repo / package / 'integration.yaml'
     manifest.write_text(manifest.read_text().replace('certified: false', 'certified: true'))
+    write_valid_artifact(saved, result=decorator_result(certified=True))
     (saved / PAGE).write_text((saved / PAGE).read_text().replace('Status: **verified**', 'Status: **certified**'))
-    (saved / 'STATUS.md').write_text((saved / 'STATUS.md').read_text().replace(
-        '| Decorator (`decorator`) | framework | verified |', '| Decorator (`decorator`) | framework | certified |'))
+    for name in (*REPORTS, PAGE):
+        shutil.copyfile(saved / name, repo / name)
     (repo / 'frameworks/other').mkdir()
     assert stage(repo, saved).returncode == 0
     assert 'Status: **certified**' in (repo / PAGE).read_text()
@@ -335,21 +481,24 @@ def test_oversized_input_is_rejected_even_when_descriptor_grows(tmp_path, monkey
 
 
 @pytest.mark.parametrize('bad', [
-    {'schema': 2}, {'extra': 1}, {'prerelease_available': 0}, {'release_engine': '5' * 65},
+    {'schema': 2}, {'extra': 1}, {'checked': '19 Dec 2026'},
 ])
-def test_exact_metadata_types_and_engine_length(pair, bad):
+def test_exact_evidence_types_and_engine_length(pair, bad):
     repo, saved = pair
-    metadata = json.loads((saved / META).read_text())
-    metadata['release_engine'] = '5' * 64
-    (saved / META).write_text(json.dumps(metadata))
+    engine = '5' * 64
+    write_valid_artifact(saved, result=decorator_result(engine))
+    for name in REPORTS:
+        shutil.copyfile(saved / name, repo / name)
     assert stage(repo, saved).returncode == 0
-    (saved / META).write_text(json.dumps(metadata | bad))
+    payload = json.loads((saved / EVIDENCE).read_text())
+    (saved / EVIDENCE).write_text(json.dumps(payload | bad))
     assert stage(repo, saved).returncode
 
 
 def test_regression_diagnostics_are_bounded(pair):
     repo, saved = pair
     limit = 'step 1: failure'.ljust(32000)
+    fail_step(saved, 1, limit.removeprefix('step 1: '))
     for entry in [['decorator', limit], ['decorator', limit + '!'], {'decorator': 1, 'step 1: failed': 2}]:
         (saved / REGRESSIONS).write_text(json.dumps([entry]))
         valid = entry == ['decorator', limit]
@@ -372,3 +521,89 @@ def test_manifest_can_never_add_output_syntax(pair):
     folder.rename(folder.with_name('unknown\nname'))
     with pytest.raises(ValueError):
         load_script().artifact.packages(repo)
+
+def test_only_documented_host_citations_can_enter_conformance(pair):
+    repo, saved = pair
+    case = 'domain_allowlist/decisions.yaml'
+    text = 'passed; blocked step.exec execute (HookAborted); unreachable after block: none; host contract: '
+    reference = 'https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/hooks/dispatch.py'
+    for suffix in [reference, reference + '/other', 'https://example.org/', reference + '\nextra']:
+        write_valid_artifact(saved, result=decorator_result(conformance={case: text + suffix}))
+        accepted = stage(repo, saved).returncode == 0
+        assert accepted == (suffix == reference)
+
+
+def test_diagnostics_and_steps_have_inclusive_limits():
+    artifact = load_script().artifact
+    for message in ('x', 'x' * 32000):
+        assert artifact.check_text(message) == message
+    for bad in (None, '', 'x' * 32001, 'line\nnext', '@user', '<b>'):
+        with pytest.raises(ValueError):
+            artifact.check_text(bad)
+    assert artifact.check_steps({'17': ['x'] * 32}) == {17: ['x'] * 32}
+    for bad in ([], {'18': []}, {'0': []}, {'5': ['x'] * 33}, {'4': 'text'}):
+        with pytest.raises(ValueError):
+            artifact.check_steps(bad)
+    for version in [None, '4' * 65, '1.0rc0+', '1.2.3\n', 'not-an-engine']:
+        with pytest.raises(ValueError):
+            artifact.check_version(version)
+
+
+def test_conformance_inventory_fields_are_bounded():
+    check = load_script().artifact.check_conformance
+    largest = {'case/' + str(i).zfill(190) + '.yaml': 'passed' for i in range(512)}
+    assert check(largest) == largest
+    assert check({'suite/case.yaml': 'failed: error'})
+    invalid = [{**largest, 'extra/file.yaml': 'passed'}, {'a/' + 'b' * 194 + '.yaml': 'passed'},
+               {'x.yaml': 'passed'}, {'a/b.yaml': 'unknown'}, [], {'../d.yaml': 'passed'}]
+    for entry in invalid:
+        with pytest.raises(ValueError):
+            check(entry)
+
+
+def test_legacy_reporter_refuses_unknown_packages_or_malformed_diagnostics(pair, monkeypatch):
+    repo, _ = pair
+    reporter = load_script()
+    monkeypatch.setattr(reporter, 'gh', lambda *_: pytest.fail('must validate before any GitHub call'))
+    ok = ['decorator', 'step 17: error']
+    reporter.publish(repo, [], '2.0.2', 'example/project')
+    for malformed in [None, [None], [[1, ok[1]]], [ok, ok], [['unknown', ok[1]]], [['a', 'b', 'c']]]:
+        with pytest.raises(ValueError):
+            reporter.publish(repo, malformed, '2.0.2', 'example/project')
+    for reason in (None, 'step 17: x'.ljust(32001), 'step 18: x', 'step 1: x\0bad'):
+        with pytest.raises(ValueError):
+            reporter.publish(repo, [['decorator', reason]], '2.0.2', 'example/project')
+
+
+def test_malformed_manifests_do_not_control_badges_or_certification(pair):
+    repo, saved = pair
+    manifest = (repo / PAGE).with_name('integration.yaml')
+    original = manifest.read_text()
+    for before, after in [('kind: framework', 'kind: harness'), ('framework: Decorator', 'framework: []'),
+                          ('certified: false', 'certified: "true"')]:
+        manifest.write_text(original.replace(before, after))
+        with pytest.raises(ValueError):
+            load_script().artifact.packages(repo)
+        assert stage(repo, saved).returncode
+    manifest.write_text(original)
+    (repo / PAGE).write_text('No status block\n')
+    assert stage(repo, saved).returncode
+
+
+def test_reject_ambiguous_evidence_even_when_saved_pages_are_unchanged(pair):
+    repo, saved = pair
+    artifact = load_script().artifact
+    path = saved / EVIDENCE
+    good = json.loads(path.read_text())
+    entry, = good['integrations']
+    for entries in [[], [entry, entry], None, {'decorator': entry}, [None], [dict(entry, extra=1)],
+                    [dict(entry, name='other')]]:
+        path.write_text(json.dumps(dict(good, integrations=entries)))
+        with pytest.raises(ValueError):
+            artifact.load(repo, saved)
+    path.write_text(json.dumps(dict(good, integrations=[])))
+    with pytest.raises(ValueError):
+        artifact.parse_evidence(path, {})
+    path.write_text('{"schema": 1, ' + json.dumps(good)[1:])
+    with pytest.raises(ValueError):
+        artifact.load(repo, saved)

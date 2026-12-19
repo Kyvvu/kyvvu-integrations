@@ -1,25 +1,42 @@
 """Treat a downloaded run as data. The trusted checkout determines every path."""
 from __future__ import annotations
 
+from datetime import date
 import json
 import os
 from pathlib import Path
 import re
 import stat
+import sys
 from typing import Any, NamedTuple
 
 import yaml
 
+# Both consumers run with -I. Import only the shared stdlib renderer from the
+# trusted checkout, never from downloaded artifacts or installed integrations.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'utilities/integration-tests'))
+from kyvvu_integration_tests import status_report as report  # noqa: E402
 
-METADATA = 'status-metadata.json'
+
+EVIDENCE = 'status-evidence.json'
+CANDIDATE_EVIDENCE = 'status-prerelease-evidence.json'
 REGRESSIONS = 'status-regressions.json'
 CANDIDATE = 'prerelease-regressions.json'
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,99}')
-VERSION = re.compile(r'\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+[a-z0-9.]+)?', re.ASCII)
+VERSION = re.compile(
+    r'\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+[a-z0-9.]+)?', re.ASCII,
+)
+UNRELEASED = re.compile(r'^[0-9a-f]{40} \(unreleased\)$')
 BADGE = re.compile(
     r'<!-- BEGIN GENERATED STATUS -->\nStatus: \*\*(verified|contributed|certified)\*\* '
     r'\(\[suite results\]\((?:https://github\.com/Kyvvu/kyvvu-integrations/blob/main/|\.\./\.\./\.\./)STATUS\.md\)\)\.'
     r'\n<!-- END GENERATED STATUS -->'
+)
+CASE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*\.yaml')
+STEP = re.compile(r'[1-9]|1[0-7]')
+UNSAFE = re.compile(
+    r'[@<>#&*|!\x60\\~]|\]\s*[\[(]|://|\bwww\.|\b(?:certified|verified|contributed)\b',
+    re.IGNORECASE,
 )
 
 
@@ -30,7 +47,8 @@ class Artifact(NamedTuple):
 
 class Package(NamedTuple):
     path: Path
-    label: str
+    kind: str
+    display_name: str
     certified: bool
 
 
@@ -50,9 +68,13 @@ def read_package(manifest: Path) -> tuple[str, Package]:
     name = data.get('name') if isinstance(data, dict) else None
     if not NAME.fullmatch(manifest.parent.name) or not isinstance(name, str) or not NAME.fullmatch(name):
         raise ValueError('Invalid integration name')
-    display = data.get(data['kind'], name)
-    label = f'{display} (`{name}`)' if display else name
-    return name, Package(manifest.parent, label, data.get('certified') is True)
+    kind = data.get('kind')
+    if {'framework': 'frameworks', 'harness': 'harnesses'}.get(kind) != manifest.parent.parent.name:
+        raise ValueError('Invalid integration kind')
+    display = data.get(kind, name)
+    if not isinstance(display, str) or type(data.get('certified')) is not bool:
+        raise ValueError('Invalid integration metadata')
+    return name, Package(manifest.parent, kind, display, data['certified'])
 
 
 def packages(repo: Path) -> dict[str, Package]:
@@ -61,7 +83,7 @@ def packages(repo: Path) -> dict[str, Package]:
         base = repo / kind
         if base.is_symlink():
             raise ValueError('Unsafe package directory')
-        for package in base.glob('*'):
+        for package in sorted(base.glob('*')):
             if package.is_symlink():
                 raise ValueError('Unsafe package')
             manifest = package / 'integration.yaml'
@@ -80,24 +102,80 @@ def unique_object(items: list[tuple[str, Any]]) -> dict[str, Any]:
     return dict(items)
 
 
-def check_version(value: Any) -> None:
-    if not isinstance(value, str) or len(value) > 64 or not VERSION.fullmatch(value):
-        raise ValueError('Invalid engine version')
+def check_version(value: Any) -> str:
+    if isinstance(value, str) and len(value) <= 64 and (VERSION.fullmatch(value) or UNRELEASED.fullmatch(value)):
+        return value
+    raise ValueError('Invalid engine version')
 
 
-def metadata(path: Path) -> dict[str, Any]:
-    data = json.loads(read(path, 4096), object_pairs_hook=unique_object)
-    fields = {'schema', 'release_engine', 'prerelease_available', 'prerelease_engine'}
-    if (not isinstance(data, dict) or set(data) != fields
-            or type(data['schema']) is not int or data['schema'] != 1
-            or type(data['prerelease_available']) is not bool):
-        raise ValueError('Invalid status metadata')
-    check_version(data['release_engine'])
-    if data['prerelease_available']:
-        check_version(data['prerelease_engine'])
-    elif data['prerelease_engine'] is not None:
-        raise ValueError('Unexpected prerelease')
-    return data
+def check_text(value: Any) -> str:
+    if not isinstance(value, str) or not 1 <= len(value) <= 32000 or not value.isprintable() or UNSAFE.search(value):
+        raise ValueError('Expected bounded plain-text diagnostics')
+    return value
+
+
+def check_steps(raw: Any) -> dict[int, list[str]]:
+    if not isinstance(raw, dict):
+        raise ValueError('Invalid steps')
+    steps: dict[int, list[str]] = {}
+    for key, messages in raw.items():
+        if not STEP.fullmatch(key) or not isinstance(messages, list) or len(messages) > 32:
+            raise ValueError('Invalid step evidence')
+        steps[int(key)] = [check_text(item) for item in messages]
+    return steps
+
+
+def check_outcome(value: Any) -> str:
+    # A host that stops on a block must cite its contract. Never introduce
+    # new URLs from an untrusted run, even inside otherwise valid evidence.
+    text = value
+    if isinstance(value, str) and value.startswith('passed; blocked '):
+        prefix, separator, url = value.rpartition('; host contract: ')
+        contracts = Path(report.__file__).with_name('host_contracts.md')
+        if not separator or url not in re.findall(r'\]\((https://[^\s)]+)\)', read(contracts)):
+            raise ValueError('Expected a documented host contract')
+        text = prefix
+    outcome = check_text(text)
+    if outcome != 'passed' and not outcome.startswith(('passed; blocked ', 'not applicable: ', 'failed: ')):
+        raise ValueError('Invalid conformance outcome')
+    return value
+
+
+def check_conformance(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict) or len(raw) > 512:
+        raise ValueError('Invalid conformance')
+    result = {}
+    for key, value in raw.items():
+        if len(key) > 200 or not CASE.fullmatch(key):
+            raise ValueError('Invalid conformance case')
+        result[key] = check_outcome(value)
+    return result
+
+
+def parse_result(entry: Any, name: str, package: Package) -> report.Result:
+    if (not isinstance(entry, dict) or set(entry) != {'name', 'engine', 'steps', 'conformance'}
+            or entry['name'] != name):
+        raise ValueError('Invalid integration evidence or checkout order')
+    return report.Result(name, package.kind, package.certified, check_version(entry['engine']),
+                         check_steps(entry['steps']), check_conformance(entry['conformance']),
+                         display_name=package.display_name)
+
+
+def parse_evidence(path: Path, known: dict[str, Package]) -> tuple[date, list[report.Result]]:
+    data = json.loads(read(path, 2 * 1024 * 1024), object_pairs_hook=unique_object)
+    if (not isinstance(data, dict) or set(data) != {'schema', 'checked', 'integrations'}
+            or type(data['schema']) is not int or data['schema'] != 1):
+        raise ValueError('Invalid status evidence')
+    if not isinstance(data['checked'], str) or date.fromisoformat(data['checked']).isoformat() != data['checked']:
+        raise ValueError('Invalid checked date')
+    entries = data['integrations']
+    if not known or not isinstance(entries, list) or len(entries) != len(known):
+        raise ValueError('Integration inventory mismatch')
+    # discover() sorts package paths. A harness can precede a framework
+    # alphabetically by name but must still appear after every framework.
+    results = [parse_result(entry, name, package)
+               for entry, (name, package) in zip(entries, known.items(), strict=True)]
+    return date.fromisoformat(data['checked']), results
 
 
 def check_failure(reason: Any) -> None:
@@ -140,72 +218,69 @@ def validate_tree(folder: Path, expected: set[str]) -> None:
             validate_tree(path, {p.split('/', 1)[1] for p in expected if p.startswith(name + '/')})
 
 
-def page_names(repo: Path, known: dict[str, Package], candidate: bool) -> set[str]:
-    pages = {'STATUS.md', 'CONFORMANCE.md'}
-    if candidate:
-        pages.update({'STATUS-PRERELEASE.md', 'CONFORMANCE-PRERELEASE.md'})
-    for package, _, _ in known.values():
-        if (package / 'docs').is_symlink():
+def package_pages(repo: Path, known: dict[str, Package]) -> dict[str, str]:
+    pages = {}
+    for name, info in known.items():
+        if (info.path / 'docs').is_symlink():
             raise ValueError('Unsafe documentation directory')
-        for page in (package / 'README.md', package / 'docs/index.md'):
+        for page in (info.path / 'README.md', info.path / 'docs/index.md'):
             if os.path.lexists(page):
-                pages.add(page.relative_to(repo).as_posix())
+                pages[page.relative_to(repo).as_posix()] = name
     return pages
 
 
-def check_badge(old: str, new: str, certified: bool) -> None:
-    # Package text, links and layout must be byte-identical outside the status word.
+def badge(old: str, expected: str) -> str:
     marker = BADGE.search(old)
-    labels = {'verified', 'contributed'}
-    if certified:
-        labels.add('certified')
-    if marker is None or new not in {
-        old[:marker.start(1)] + word + old[marker.end(1):] for word in labels
-    }:
-        raise ValueError('Unexpected package page edit')
+    if marker is None:
+        raise ValueError('Missing checkout status block')
+    return old[:marker.start(1)] + expected + old[marker.end(1):]
 
 
-def check_report(name: str, text: str, allowed_labels: set[str]) -> None:
-    status = name.startswith('STATUS')
-    if not text.startswith('# Integration status\n' if status else '# Framework and harness conformance results\n'):
-        raise ValueError('Unexpected report format')
-    if status:
-        for row in text.splitlines():
-            fields = [cell.strip() for cell in row.split('|', 4)]
-            if len(fields) == 5 and fields[3] == 'certified' and fields[1] not in allowed_labels:
-                raise ValueError('Unapproved certification')
+def track(repo: Path, saved: Path, known: dict[str, Package], previous: str,
+          evidence: str, failures: str, suffix: str) -> Artifact:
+    checked, results = parse_evidence(saved / evidence, known)
+    pages = {
+        f'STATUS{suffix}.md': report.render(results, checked),
+        f'CONFORMANCE{suffix}.md': report.render_conformance(results),
+    }
+    if not suffix:
+        labels = {item.name: report.status(item) for item in results}
+        for path, name in package_pages(repo, known).items():
+            pages[path] = badge(read(repo / path), labels[name])
+    expected = report.compare(previous, results)
+    if regressions(json.loads(read(saved / failures)), known) != expected:
+        raise ValueError('Regression list does not match the two reports')
+    engines = {item.name: item.engine for item in results}
+    return Artifact(pages, [(engines[name], [(name, reason)]) for name, reason in expected])
 
 
-def changed_pages(repo: Path, saved: Path, pages: set[str], known: dict[str, Package]) -> dict[str, str]:
-    certified = {p.path: p.label for p in known.values() if p.certified}
-    changes = {}
-    for relative in sorted(pages):
-        target = repo / relative
-        old = read(target) if os.path.lexists(target) else ''
-        new = read(saved / relative)
-        if new == old:
-            continue
-        if '/' in relative:
-            check_badge(old, new, repo.joinpath(*Path(relative).parts[:2]) in certified)
-        else:
-            check_report(relative, new, set(certified.values()))
-        changes[relative] = new
-    return changes
-
-
-def load(repo: Path, saved: Path) -> Artifact:
+def check_roots(repo: Path, saved: Path) -> None:
     for folder in (repo, saved):
         if not folder.is_dir() or folder.resolve() != folder.absolute():
             raise ValueError('Expected real directories')
     if saved.resolve().is_relative_to(repo.resolve()) or repo.resolve().is_relative_to(saved.resolve()):
         raise ValueError('Artifact must reside outside the checkout')
+
+
+def load(repo: Path, saved: Path) -> Artifact:
+    check_roots(repo, saved)
     known = packages(repo)
-    info = metadata(saved / METADATA)
-    candidate = info['prerelease_available']
-    pages = page_names(repo, known, candidate)
-    sources = {REGRESSIONS: info['release_engine']}
+    packages_by_page = package_pages(repo, known)
+    expected = {EVIDENCE, REGRESSIONS, 'STATUS.md', 'CONFORMANCE.md', *packages_by_page}
+    candidate = os.path.lexists(saved / CANDIDATE_EVIDENCE)
     if candidate:
-        sources[CANDIDATE] = info['prerelease_engine']
-    validate_tree(saved, pages | {METADATA, *sources})
-    reports = [(version, regressions(json.loads(read(saved / name)), known)) for name, version in sources.items()]
-    return Artifact(changed_pages(repo, saved, pages, known), reports)
+        expected.update({CANDIDATE_EVIDENCE, CANDIDATE, 'STATUS-PRERELEASE.md', 'CONFORMANCE-PRERELEASE.md'})
+    validate_tree(saved, expected)
+    previous = read(repo / 'STATUS.md') if os.path.lexists(repo / 'STATUS.md') else ''
+    pages, reports = track(repo, saved, known, previous, EVIDENCE, REGRESSIONS, '')
+    if candidate:
+        extra, issues = track(repo, saved, known, pages['STATUS.md'], CANDIDATE_EVIDENCE, CANDIDATE, '-PRERELEASE')
+        pages.update(extra)
+        reports.extend(issues)
+    changes = {}
+    for name, text in sorted(pages.items()):
+        if read(saved / name) != text:
+            raise ValueError('Report does not match trusted rendering')
+        if not os.path.lexists(repo / name) or read(repo / name) != text:
+            changes[name] = text
+    return Artifact(changes, reports)

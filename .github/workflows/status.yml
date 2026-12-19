@@ -37,7 +37,7 @@ jobs:
           else
             touch "$RUNNER_TEMP/previous-status.md"
           fi
-          rm -f STATUS-PRERELEASE.md CONFORMANCE-PRERELEASE.md status-regressions.json prerelease-regressions.json status-metadata.json
+          rm -f STATUS-PRERELEASE.md CONFORMANCE-PRERELEASE.md status-regressions.json prerelease-regressions.json status-evidence.json status-prerelease-evidence.json
       - name: Compute statuses
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -47,21 +47,9 @@ jobs:
           then
             args+=(--allow-certification-loss)
           fi
-          uv run --no-sync python -m kyvvu_integration_tests.status "${args[@]}" --previous "$RUNNER_TEMP/previous-status.md" --regressions status-regressions.json
-      - name: Record release status metadata
-        run: |
-          uv run --no-sync python - <<'PYTHON'
-          import json
-          from importlib.metadata import version
-          from pathlib import Path
-
-          Path('status-metadata.json').write_text(json.dumps({
-              'schema': 1,
-              'release_engine': version('kyvvu-engine'),
-              'prerelease_available': False,
-              'prerelease_engine': None,
-          }, indent=2) + '\n')
-          PYTHON
+          uv run --no-sync python -m kyvvu_integration_tests.status "${args[@]}" \
+            --previous "$RUNNER_TEMP/previous-status.md" --regressions status-regressions.json \
+            --evidence status-evidence.json
       - name: Current release baseline for prerelease
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: cp STATUS.md "$RUNNER_TEMP/current-status.md"
@@ -78,21 +66,7 @@ jobs:
       - name: Compute prerelease status
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.engine_candidate.outputs.available == 'true'
         run: |
-          uv run --no-sync python -m kyvvu_integration_tests.status --candidate --allow-certification-loss --no-update-pages --output STATUS-PRERELEASE.md --conformance-output CONFORMANCE-PRERELEASE.md --previous "$RUNNER_TEMP/current-status.md" --regressions prerelease-regressions.json
-      - name: Record prerelease status metadata
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.engine_candidate.outputs.available == 'true'
-        run: |
-          uv run --no-sync python - <<'PYTHON'
-          import json
-          from importlib.metadata import version
-          from pathlib import Path
-
-          path = Path('status-metadata.json')
-          metadata = json.loads(path.read_text())
-          metadata['prerelease_available'] = True
-          metadata['prerelease_engine'] = version('kyvvu-engine')
-          path.write_text(json.dumps(metadata, indent=2) + '\n')
-          PYTHON
+          uv run --no-sync python -m kyvvu_integration_tests.status --candidate --allow-certification-loss --no-update-pages --output STATUS-PRERELEASE.md --conformance-output CONFORMANCE-PRERELEASE.md --previous "$RUNNER_TEMP/current-status.md" --regressions prerelease-regressions.json --evidence status-prerelease-evidence.json
       - id: status-artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -105,7 +79,8 @@ jobs:
             STATUS-PRERELEASE.md
             CONFORMANCE-PRERELEASE.md
             CONFORMANCE.md
-            status-metadata.json
+            status-evidence.json
+            status-prerelease-evidence.json
             status-regressions.json
             prerelease-regressions.json
             frameworks/*/README.md
@@ -114,7 +89,7 @@ jobs:
             harnesses/*/docs/index.md
   report-regressions:
     needs: status
-    if: &trusted (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: &trusted needs.status.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
