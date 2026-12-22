@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
 from kyvvu._task_context import _active_tools, _current_task_id
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+# The middleware extra is optional, and other packages collect this suite without it.
+collect_ignore = [] if find_spec("langchain") else ["test_middleware.py"]
 
 
 @pytest.fixture(autouse=True)

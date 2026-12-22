@@ -1,0 +1,274 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Kyvvu B.V.
+
+"""LangChain agent middleware for Kyvvu."""
+from __future__ import annotations
+
+from collections import Counter, OrderedDict
+from contextlib import contextmanager
+from dataclasses import dataclass
+from importlib.resources import files
+from inspect import Parameter, signature
+from itertools import takewhile
+from threading import Lock
+from typing import Annotated, Any, Awaitable, Callable, Dict, Iterator, NotRequired, Optional
+from uuid import UUID, uuid4
+
+from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, default_template
+from kyvvu_engine import KyvvuSettings
+from langchain_core.callbacks import BaseCallbackHandler, BaseCallbackManager
+from langchain_core.messages import AIMessage
+from langchain_core.runnables.config import var_child_runnable_config
+from langchain_core.tools import BaseTool, StructuredTool, Tool
+
+from .langchain import KyvvuLangChainHandler
+
+try:
+    from langchain.agents.middleware import AgentMiddleware
+    from langchain.agents.middleware.types import AgentState, PrivateStateAttr, ToolCallRequest
+except ImportError as exc:
+    raise ImportError(
+        "langchain is required for KyvvuMiddleware. "
+        "Install with: pip install 'kyvvu-langchain[middleware]'"
+    ) from exc
+
+__all__ = ["KyvvuMiddleware"]
+
+_BLOCKED_TASK_LIMIT = 1024
+_RELEASE_THRESHOLD = 256
+
+
+class KyvvuState(AgentState[Any]):
+    kyvvu_task_id: NotRequired[Annotated[Optional[str], PrivateStateAttr]]
+
+
+def _local_client() -> Kyvvu:
+    settings = KyvvuSettings()
+    if settings.api_key:
+        # With a key the client silently drops local policies.
+        raise KyvvuConfigError(
+            "KyvvuMiddleware() runs locally, but an API key is configured. Create the client yourself, "
+            "call kv.register_agent(...) and pass it: KyvvuMiddleware(kv)."
+        )
+    return Kyvvu(
+        agent_id="langchain-agent", framework="langchain",
+        policy_file=settings.policy_file or str(files("kyvvu_langchain") / "manifests" / "example.yaml"),
+    )
+
+
+class _ToolCallHandler(KyvvuLangChainHandler):
+    """Records a tool's arguments by name instead of as one string."""
+
+    def emit_step(
+        self, context: Dict[str, Any], input_data: Optional[Dict[str, Any]],
+        step_run_id: str, *, evaluate: bool = True,
+    ) -> None:
+        if context["event"] == "on_tool_start" and input_data:
+            input_data = input_data["input"]
+        super().emit_step(context, input_data, step_run_id, evaluate=evaluate)
+
+    def final_input(
+        self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Return the arguments the tool body receives, without injected ones."""
+        bodies = [tool._run, tool._arun]
+        if isinstance(tool, (StructuredTool, Tool)):
+            bodies += [body for body in (tool.func, tool.coroutine) if body is not None]
+        defaults: Dict[str, Any] = {}
+        for body in bodies:
+            for name, parameter in signature(body).parameters.items():
+                default = parameter.default
+                if name in named or default is Parameter.empty:
+                    continue
+                known = defaults.setdefault(name, default)
+                if known is not default and known != default:
+                    raise KyvvuConfigError(
+                        f"Tool {tool.name!r} has different defaults for {name!r} in its sync and async functions"
+                    )
+        arguments = {name: default for name, default in defaults.items() if default is not None} | named
+        visible: Dict[str, Any] = tool._filter_injected_args(arguments)
+        # LangChain's filter also drops these two names when they are the tool's own arguments.
+        visible.update((name, arguments[name]) for name in ("callbacks", "run_manager") if name in arguments)
+        return visible
+
+
+@dataclass(frozen=True)
+class _TaskCallback(BaseCallbackHandler):
+    """Sends tool runs to a fixed task; tracing can hide the run that opened it."""
+
+    handler: _ToolCallHandler
+    task_id: str
+    raise_error = True
+    run_inline = True
+
+    def on_tool_start(
+        self, serialized: Dict[str, Any], input_str: str, *, run_id: UUID,
+        parent_run_id: Optional[UUID] = None, inputs: Optional[Dict[str, Any]] = None, **kwargs: Any,
+    ) -> None:
+        block = self.handler._blocks.get(self.task_id)
+        if block is not None:
+            raise KyvvuBlockedError(block.result, step_name=block.step_name)
+        if inputs is None:
+            raise KyvvuConfigError("KyvvuMiddleware needs a tool's arguments by name, not as a plain string")
+        arguments: Any = inputs
+        self.handler.on_tool_start(serialized, arguments, run_id=run_id, parent_run_id=UUID(self.task_id), **kwargs)
+
+    def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
+        self.handler.on_tool_end(output, run_id=run_id)
+
+    def on_tool_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
+        self.handler.on_tool_error(error, run_id=run_id)
+
+
+def _refuse_unobservable(tool: Optional[BaseTool]) -> None:
+    for name in ("invoke", "ainvoke", "run", "arun", "_to_args_and_kwargs"):
+        owner = next((cls for cls in type(tool).__mro__ if name in vars(cls)), None)
+        if owner not in (BaseTool, StructuredTool, Tool, None):
+            raise KyvvuConfigError(
+                f"{type(tool).__name__} overrides {name}(), so its calls can bypass the checks of "
+                f"KyvvuMiddleware. Implement _run() or _arun() instead."
+            )
+
+
+class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
+    """Check every tool call of a ``create_agent`` agent before its body runs.
+
+    A blocked call raises :class:`KyvvuBlockedError` and ends the run. List this
+    middleware first, and use one instance per agent.
+
+    Args:
+        kyvvu: A configured :class:`~kyvvu.core.Kyvvu` instance. ``None`` runs
+            locally with ``KV_POLICY_FILE`` or the packaged example manifest, and
+            declares the agent's own tools unless ``KV_DECLARED_TOOLS`` is set.
+        template: As for :class:`KyvvuLangChainHandler`.
+
+    Raises:
+        KyvvuConfigError: If *kyvvu* is ``None`` and an API key is configured.
+    """
+
+    state_schema = KyvvuState
+
+    def __init__(self, kyvvu: Optional[Kyvvu] = None, template: object = default_template) -> None:
+        super().__init__()
+        self.kv: Kyvvu = kyvvu if kyvvu is not None else _local_client()
+        self._declares_tools = kyvvu is None and self.kv.declared_tools is None
+        self._handler = _ToolCallHandler(self.kv, template)
+        self._lock = Lock()
+        self._running: Counter[str] = Counter()
+        self._release_at = _RELEASE_THRESHOLD
+        self._blocked: OrderedDict[str, KyvvuBlockedError] = OrderedDict()
+
+    def before_agent(self, state: KyvvuState, runtime: Any) -> dict[str, Any]:
+        """Open a task and record the new user input."""
+        self._release_evicted()
+        task_id = uuid4()
+        new = list(takewhile(lambda message: not isinstance(message, AIMessage), reversed(state["messages"])))
+        self._handler.on_chain_start({}, {"messages": new[::-1]}, run_id=task_id)
+        return {"kyvvu_task_id": str(task_id)}
+
+    async def abefore_agent(self, state: KyvvuState, runtime: Any) -> dict[str, Any]:
+        return self.before_agent(state, runtime)
+
+    def after_agent(self, state: KyvvuState, runtime: Any) -> Optional[dict[str, Any]]:
+        """Record the final answer and close the task, or raise a block that was swallowed."""
+        task_id = state.get("kyvvu_task_id")
+        if task_id is None:
+            return None
+        self._raise_if_blocked(task_id)
+        self.kv.require_open_task(task_id)
+        self._handler.on_chain_end({"messages": state["messages"][-1:]}, run_id=UUID(task_id))
+        return {"kyvvu_task_id": None}
+
+    async def aafter_agent(self, state: KyvvuState, runtime: Any) -> Optional[dict[str, Any]]:
+        return self.after_agent(state, runtime)
+
+    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Any]) -> Any:
+        """Run the tool only if policy allows the call."""
+        with self._governed(request):
+            return handler(request)
+
+    async def awrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Awaitable[Any]],
+    ) -> Any:
+        with self._governed(request):
+            return await handler(request)
+
+    @contextmanager
+    def _governed(self, request: ToolCallRequest) -> Iterator[None]:
+        task_id = request.state.get("kyvvu_task_id")
+        if task_id is None:
+            raise KyvvuConfigError("KyvvuMiddleware has no open task for this tool call")
+        with self._lock:
+            self._running[task_id] += 1
+        try:
+            self._raise_if_blocked(task_id)
+            self.kv.require_open_task(task_id)
+            _refuse_unobservable(request.tool)
+            self._declare_tools(request)
+            self._attach(request, task_id)
+            token = self.kv.push_task_context(task_id)
+            try:
+                yield
+            except KyvvuBlockedError as exc:
+                # A decorated step inside the tool body does not report its block.
+                self._handler.on_block(task_id, exc)
+                raise
+            finally:
+                self.kv.pop_task_context(token)
+        finally:
+            self._leave(task_id)
+
+    def _attach(self, request: ToolCallRequest, task_id: str) -> None:
+        callback = _TaskCallback(self._handler, task_id)
+        # The second config covers a tool that another middleware invokes itself.
+        for config in (request.runtime.config, var_child_runnable_config.get()):
+            if config is None:
+                continue
+            manager = config.get("callbacks")
+            if not isinstance(manager, BaseCallbackManager):
+                raise KyvvuConfigError("KyvvuMiddleware needs the callback manager of a LangGraph node")
+            manager.add_handler(callback, inherit=False)
+
+    def _declare_tools(self, request: ToolCallRequest) -> None:
+        if not self._declares_tools:
+            return
+        tools = getattr(request.runtime, "tools", None) or [request.tool]
+        names = {tool.name for tool in tools if tool is not None}
+        with self._lock:
+            self.kv.set_declared_tools(sorted(names.union(self.kv.declared_tools or ())))
+
+    def _leave(self, task_id: str) -> None:
+        """Close a blocked task after its last running call."""
+        with self._lock:
+            self._running[task_id] -= 1
+            if self._running[task_id]:
+                return
+            del self._running[task_id]
+            block = self._handler._blocks.get(task_id)
+            if block is None:
+                return
+            # Copied without its traceback, which would keep the run's state in memory.
+            self._blocked[task_id] = KyvvuBlockedError(block.result, step_name=block.step_name)
+            if len(self._blocked) > _BLOCKED_TASK_LIMIT:
+                self._blocked.popitem(last=False)
+        self._handler.on_chain_error(block, run_id=UUID(task_id))
+
+    def _release_evicted(self) -> None:
+        """Forget tasks the engine evicted; LangChain does not report a crashed run."""
+        handler = self._handler
+        with self._lock:
+            if len(handler.owned_tasks) + len(handler.ended_tasks) < self._release_at:
+                return
+            handler.ended_tasks.clear()
+            for task_id in list(handler.owned_tasks):
+                if not self.kv.runner.is_task_open(task_id):
+                    handler.owned_tasks.discard(task_id)
+                    handler._chain_depth.pop(task_id, None)
+                    handler.forget_root(task_id)
+                    self.kv._release_task(task_id)
+            self._release_at = max(_RELEASE_THRESHOLD, 2 * len(handler.owned_tasks))
+
+    def _raise_if_blocked(self, task_id: str) -> None:
+        block = self._blocked.get(task_id)
+        if block is not None:
+            raise KyvvuBlockedError(block.result, step_name=block.step_name)
