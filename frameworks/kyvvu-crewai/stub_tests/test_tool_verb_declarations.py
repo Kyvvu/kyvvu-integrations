@@ -47,9 +47,11 @@ def _tool_verb(event_bus: object, listener: KyvvuCrewAIListener, name: str) -> s
     return recorded[0].verb.value
 
 
-@pytest.mark.parametrize("name", ["search_kb", "get_and_delete_user", "refund_customer"])
-def test_undeclared_crew_tool_records_post(event_bus: object, name: str) -> None:
-    assert _tool_verb(event_bus, _listener(), name) == "POST"
+@pytest.mark.parametrize(("name", "verb"), [
+    ("search_kb", "GET"), ("get_and_delete_user", "DELETE"), ("refund_customer", "POST"),
+])
+def test_undeclared_crew_tool_records_the_verb_of_its_name(event_bus: object, name: str, verb: str) -> None:
+    assert _tool_verb(event_bus, _listener(), name) == verb
 
 
 def test_crew_read_declaration_matches_sanitized_tool_name(event_bus: object) -> None:
@@ -75,8 +77,8 @@ def test_crew_read_declaration_matches_hashed_long_tool_name(event_bus: object) 
 
 def test_crew_read_declaration_does_not_match_a_longer_name(event_bus: object) -> None:
     assert _tool_verb(
-        event_bus, _listener(read_only_tools=["Search Web Tool"]),
-        "search_web_tool_extra",
+        event_bus, _listener(read_only_tools=["Query Web Tool"]),
+        "query_web_tool_extra",
     ) == "POST"
 
 

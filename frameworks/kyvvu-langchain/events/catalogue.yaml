@@ -29,6 +29,11 @@ events:
   - retriever_start
 - name: on_tool_start
   rules:
+  - tool_code
+  - tool_sql_schema
+  - tool_sql
+  - tool_file
+  - tool_todos
   - tool_default
 - name: on_custom_event
   rules:

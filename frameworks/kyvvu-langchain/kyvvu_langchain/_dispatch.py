@@ -29,7 +29,7 @@ def install() -> None:
         for handler, run_id, done in checks:
             if run_id in handler.pending_steps and not done:
                 done.append(True)
-                handler.authorize_final_input(run_id, handler.final_input(tool, positional, named))
+                handler.authorize_tool_call(run_id, tool, positional, named)
         return positional, named
 
     setattr(convert, '_kyvvu_dispatch', True)

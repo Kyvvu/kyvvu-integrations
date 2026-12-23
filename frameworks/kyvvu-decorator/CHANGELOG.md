@@ -5,6 +5,11 @@
 - `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after
   argument validation, or used by a decorated step or `add_step()`. A passed gate does not change this.
 - Add `Kyvvu.refuse_call_id()`, which framework integrations call for a block after validation.
+- **Changed:** the verb of a tool callback now comes from the matching template rule. It was always `GET` or `POST`. `read_only_tools` and `write_tools` still take precedence.
+- Add `FrameworkAdapter.build_step()`, and a `context` for `authorize_final_input()`: the kind, verb and
+  properties of a tool call are derived again from the arguments its body receives.
+- `FrameworkAdapter.record_step()` takes `properties` that are known only after the call, such as token usage.
+- A tool that states its own verb needs no entry in `read_only_tools` or `write_tools`.
 
 ## [2.0.1] - Unreleased
 

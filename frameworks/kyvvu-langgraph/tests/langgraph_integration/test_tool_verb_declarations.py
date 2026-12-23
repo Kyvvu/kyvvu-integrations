@@ -49,14 +49,16 @@ def _tool_verb(handler: KyvvuLangGraphHandler, name: str) -> str:
     return recorded[0].verb.value
 
 
-@pytest.mark.parametrize("name", ["search_kb", "get_and_delete_user", "refund_customer"])
-def test_undeclared_graph_tool_records_post(name: str) -> None:
-    assert _tool_verb(_handler(), name) == "POST"
+@pytest.mark.parametrize(("name", "verb"), [
+    ("search_kb", "GET"), ("get_and_delete_user", "DELETE"), ("refund_customer", "POST"),
+])
+def test_undeclared_graph_tool_records_the_verb_of_its_name(name: str, verb: str) -> None:
+    assert _tool_verb(_handler(), name) == verb
 
 
 def test_read_only_graph_tool_requires_an_exact_name() -> None:
-    assert _tool_verb(_handler(read_only_tools=["search_kb"]), "search_kb") == "GET"
-    assert _tool_verb(_handler(read_only_tools=["search_kb"]), "search_kb2") == "POST"
+    assert _tool_verb(_handler(read_only_tools=["query_kb"]), "query_kb") == "GET"
+    assert _tool_verb(_handler(read_only_tools=["query_kb"]), "query_kb2") == "POST"
 
 
 def test_declared_write_graph_tool_overrides_read_name_template() -> None:

@@ -71,7 +71,7 @@ A policy often depends on what a tool does. If a tool reads personal data, say s
         classification: personal
 ```
 
-Declare classified tools in `read_only_tools` or `write_tools` on the client. Those declarations determine tool verbs and take precedence over the template verb.
+Declare classified tools in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. A tool can also state its own verb with `metadata={"kyvvu": {"verb": "DELETE"}}`. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. Check in the trace that each tool has the kind and verb you expect.
 
 See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/custom-template.md) for loading a custom template and for template loading and match fields.
 

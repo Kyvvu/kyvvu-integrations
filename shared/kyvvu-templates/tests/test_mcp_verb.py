@@ -1,11 +1,11 @@
-"""An MCP tool's verb is derived from its name, by one list every integration shares."""
+"""A tool's verb is derived from its name, by one list every integration shares."""
 
 from __future__ import annotations
 
 import pytest
 from kyvvu_engine import Verb
 
-from kyvvu_templates import derive_mcp_verb
+from kyvvu_templates import BehaviorTemplate, derive_mcp_verb
 
 
 @pytest.mark.parametrize(
@@ -45,3 +45,33 @@ from kyvvu_templates import derive_mcp_verb
 def test_derive_mcp_verb(name: str, verb: Verb) -> None:
     """A write word at the start of the name or after a separator makes it a write."""
     assert derive_mcp_verb(name) is verb
+
+
+@pytest.mark.parametrize(
+    ("name", "verb"),
+    [
+        ("delete_customer", "DELETE"),
+        ("update_customer", "PATCH"),
+        ("send_email", "POST"),
+        ("lookup_customer", "GET"),
+        ("getCustomer", "GET"),
+        ("sql_db_list_tables", "GET"),
+        # A write word outranks a read word.
+        ("get_and_delete_user", "DELETE"),
+        # A name that does not say is a write.
+        ("python_repl", "POST"),
+        ("terminal", "POST"),
+        ("sql_db_query", "POST"),
+        ("refund_customer", "POST"),
+        (None, "POST"),
+    ],
+)
+def test_tool_verb_expression(name: str | None, verb: str) -> None:
+    """``tool_verb(name)`` never turns an unknown name into a read."""
+    template = BehaviorTemplate({"format_version": 2, "rules": [{
+        "id": "tool", "match": {"event": "on_tool_start"},
+        "behavior": {"kind": "step.resource", "verb": {"$expr": "tool_verb(name or '')"}},
+    }]})
+    behavior = template.match({"event": "on_tool_start", "name": name})
+    assert behavior is not None
+    assert behavior["verb"] == verb

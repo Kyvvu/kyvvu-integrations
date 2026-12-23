@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add `check_gate_example`: an agent continues after a block that only needs a passed gate.
+- Check that a verb in a replacement template reaches the recorded action.
 
 ## [2.0.0] - Unreleased
 

@@ -324,6 +324,98 @@ class FrameworkAdapter:
         """
         return None
 
+    def build_step(
+        self, context: Dict[str, Any], input_data: Optional[Dict[str, Any]], step_run_id: str,
+    ) -> Behavior:
+        """Map an event to the step it describes, without evaluating it.
+
+        Args:
+            context: Event context for template matching.
+            input_data: Captured input key-value pairs.
+            step_run_id: Run identifier; it becomes the step's ``action_id``.
+
+        Raises:
+            KyvvuConfigError: If ``context["task_id"]`` is not a task open in
+                this client, or a classified tool has no declared verb.
+        """
+        matched = self.match(context)
+        if matched is None:
+            # A callback this adapter already treats as a step, which the
+            # active template has no rule for, is recorded as step.unknown: the
+            # same thing the shipped templates' catch-all rules do. Never
+            # dropped, because a dropped step is a step no policy ever saw.
+            matched = {
+                "kind": self.template.capture(context, agent_id=self.kv.agent_id or "", task_id="unmatched").kind.value,
+                "step_name": capture_step_name(context.get("name") or context.get("event") or "unknown"),
+            }
+
+        agent_id = self.kv.agent_id or ""
+        task_id = context.get("task_id", "")
+        # Refuse a step into a task this client does not have open (ended, or
+        # never started here) rather than start a second record of it.
+        self.kv.require_open_task(task_id)
+
+        kind = (
+            ActionKind(matched["kind"]) if "kind" in matched
+            else self.template.capture(context, agent_id=agent_id, task_id=task_id).kind
+        )
+        raw_verb = matched.get("verb")
+        verb: Optional[Verb] = Verb(raw_verb) if raw_verb else None
+
+        # Everything below is captured from the framework: coerce to I-JSON
+        # so an unrepresentable value never fails the host's callback.
+        matched = BehaviorTemplate.copy_payload({
+            **matched, "properties": self.build_properties(matched, context, step_run_id),
+        }, input_data)
+        properties = to_ijson_capture(matched.get("properties") or {})
+        properties.setdefault("call_id", str(context.get("call_id") or step_run_id))
+        input_data = capture_dict(matched.get("input"))
+
+        if context.get("event") in ("on_tool_start", "tool_usage_started"):
+            tool_name = str(context.get("name") or "tool")
+            is_read = self.tool_is_declared(tool_name, self.kv.read_only_tools)
+            is_write = self.tool_is_declared(tool_name, self.kv.write_tools)
+            states_verb = "verb" in (context.get("declared") or {})
+            if not is_read and not is_write and not states_verb:
+                data = properties.get("data")
+                target = properties.get("target")
+                if (isinstance(data, dict) and data
+                        or isinstance(target, dict) and "trust" in target):
+                    raise KyvvuConfigError(
+                        f"Tool {tool_name!r} needs a read_only_tools or write_tools declaration"
+                    )
+            if kind in (
+                ActionKind.step_resource, ActionKind.step_message,
+                ActionKind.step_self, ActionKind.step_credential,
+            ):
+                # A client declaration outranks the template, which decides otherwise.
+                if is_read and not is_write:
+                    verb = Verb.GET
+                elif verb is None or (is_write and verb is Verb.GET):
+                    verb = Verb.POST
+
+        behavior = Behavior(
+            agent_id=agent_id,
+            task_id=task_id,
+            # Framework-supplied: mapped (deterministically) and normalised so
+            # that an id or name outside the grammar never fails the host.
+            action_id=compliant_action_id(step_run_id),
+            kind=kind,
+            verb=verb,
+            step_name=capture_step_name(matched.get("step_name") or "", fallback=kind.value),
+            properties=properties,
+            input=input_data,
+        )
+
+        # Framework tool/node identities are separate from payloads. Custom
+        # event names may be computed from runtime data and remain private.
+        if context.get("event") in {
+            "on_tool_start", "on_retriever_start", "on_llm_start", "on_chat_model_start",
+            "on_message_in", "on_message_out", "tool_usage_started", "llm_call_started",
+        }:
+            behavior = behavior.with_trusted_step_name(capture_step_name(context.get("name")))
+        return behavior
+
     def emit_step(
         self,
         context: Dict[str, Any],
@@ -371,78 +463,8 @@ class FrameworkAdapter:
                 open (``TaskClosedError`` when it has ended). Nothing is
                 recorded for it.
         """
-        matched = self.match(context)
-        if matched is None:
-            # A callback this adapter already treats as a step, which the
-            # active template has no rule for, is recorded as step.unknown: the
-            # same thing the shipped templates' catch-all rules do. Never
-            # dropped, because a dropped step is a step no policy ever saw.
-            matched = {
-                "kind": self.template.capture(context, agent_id=self.kv.agent_id or "", task_id="unmatched").kind.value,
-                "step_name": capture_step_name(context.get("name") or context.get("event") or "unknown"),
-            }
-
-        agent_id = self.kv.agent_id or ""
-        task_id = context.get("task_id", "")
-        # Refuse a step into a task this client does not have open (ended, or
-        # never started here) rather than start a second record of it.
-        self.kv.require_open_task(task_id)
-
-        kind = (
-            ActionKind(matched["kind"]) if "kind" in matched
-            else self.template.capture(context, agent_id=agent_id, task_id=task_id).kind
-        )
-        raw_verb = matched.get("verb")
-        verb: Optional[Verb] = Verb(raw_verb) if raw_verb else None
-
-        # Everything below is captured from the framework: coerce to I-JSON
-        # so an unrepresentable value never fails the host's callback.
-        matched = BehaviorTemplate.copy_payload({
-            **matched, "properties": self.build_properties(matched, context, step_run_id),
-        }, input_data)
-        properties = to_ijson_capture(matched.get("properties") or {})
-        properties.setdefault("call_id", str(context.get("call_id") or step_run_id))
-        input_data = capture_dict(matched.get("input"))
-
-        if context.get("event") in ("on_tool_start", "tool_usage_started"):
-            tool_name = str(context.get("name") or "tool")
-            is_read = self.tool_is_declared(tool_name, self.kv.read_only_tools)
-            is_write = self.tool_is_declared(tool_name, self.kv.write_tools)
-            if not is_read and not is_write:
-                data = properties.get("data")
-                target = properties.get("target")
-                if (isinstance(data, dict) and data
-                        or isinstance(target, dict) and "trust" in target):
-                    raise KyvvuConfigError(
-                        f"Tool {tool_name!r} needs a read_only_tools or write_tools declaration"
-                    )
-            if kind in (
-                ActionKind.step_resource, ActionKind.step_message,
-                ActionKind.step_self, ActionKind.step_credential,
-            ):
-                verb = Verb.GET if is_read and not is_write else Verb.POST
-
-        behavior = Behavior(
-            agent_id=agent_id,
-            task_id=task_id,
-            # Framework-supplied: mapped (deterministically) and normalised so
-            # that an id or name outside the grammar never fails the host.
-            action_id=compliant_action_id(step_run_id),
-            kind=kind,
-            verb=verb,
-            step_name=capture_step_name(matched.get("step_name") or "", fallback=kind.value),
-            properties=properties,
-            input=input_data,
-        )
-
-        # Framework tool/node identities are separate from payloads. Custom
-        # event names may be computed from runtime data and remain private.
-        if context.get("event") in {
-            "on_tool_start", "on_retriever_start", "on_llm_start", "on_chat_model_start",
-            "on_message_in", "on_message_out", "tool_usage_started", "llm_call_started",
-        }:
-            behavior = behavior.with_trusted_step_name(capture_step_name(context.get("name")))
-
+        behavior = self.build_step(context, input_data, step_run_id)
+        agent_id, task_id, kind = behavior.agent_id, behavior.task_id, behavior.kind
         if not evaluate:
             self.pending_steps[step_run_id] = behavior
             self.start_times[step_run_id] = time.monotonic()
@@ -489,17 +511,30 @@ class FrameworkAdapter:
         )
         self.start_times[step_run_id] = time.monotonic()
 
-    def authorize_final_input(self, step_run_id: str, input_data: Dict[str, Any]) -> None:
-        """Authorize the final input as the same action after host validation."""
+    def authorize_final_input(
+        self, step_run_id: str, input_data: Dict[str, Any], context: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Authorize the final input as the same action after host validation.
+
+        Args:
+            step_run_id: Run identifier used when :meth:`emit_step` was called.
+            input_data: The input that the host's tool receives.
+            context: The event context with that input. When given, the kind,
+                verb and properties are derived from it again, so that an
+                argument the host dropped cannot decide them.
+        """
         intended = self.pending_steps.get(step_run_id)
         if intended is None:
             return
         captured = capture_dict(input_data)
-        properties = dict(intended.properties)
+        action = self.build_step(context, input_data, step_run_id) if context is not None else intended
+        properties = dict(action.properties)
         if intended.input != captured:
             properties["original_input"] = intended.input
         copied = BehaviorTemplate.copy_payload({"properties": properties}, input_data)
         final = intended.model_copy(update={
+            "kind": action.kind,
+            "verb": action.verb,
             "input": capture_dict(copied.get("input")),
             "properties": to_ijson_capture(copied.get("properties") or {}),
         })
@@ -533,6 +568,7 @@ class FrameworkAdapter:
         self,
         step_run_id: str,
         output: Optional[Dict[str, Any]] = None,
+        properties: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Complete a step previously started by :meth:`emit_step`.
 
@@ -540,6 +576,8 @@ class FrameworkAdapter:
             step_run_id: Run identifier used when :meth:`emit_step` was called.
             output: Step output dict (``status``, ``result`` or ``error``).
                 If ``None``, a default ``{"status": "success"}`` is used.
+            properties: Properties known only after the call, such as token
+                usage. They are added to those of the evaluated step.
         """
         intended = self.pending_steps.pop(step_run_id, None)
         start = self.start_times.pop(step_run_id, None)
@@ -559,7 +597,10 @@ class FrameworkAdapter:
                 output["decision"] = "deny"
         output["execution_time_seconds"] = elapsed
 
-        completed = intended.model_copy(update={"output": capture_dict(output)})
+        completed = intended.model_copy(update={
+            "output": capture_dict(output),
+            "properties": {**intended.properties, **to_ijson_capture(properties or {})},
+        })
         try:
             self.kv.runner.record(completed)
             logger.debug("kyvvu: recorded step run_id=%s (%.3fs)", step_run_id, elapsed)

@@ -13,8 +13,8 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Kyvvu B.V.", email = "info@kyvvu.com" }]
 dependencies = [
-    "kyvvu>=2.0.0,<3.0.0",
-    "kyvvu-templates>=1.0.0,<2.0.0",
+    "kyvvu>=2.1.0,<3.0.0",
+    "kyvvu-templates>=1.4.0,<2.0.0",
     # LangGraph checkpoint deserialization uses Reviver(allowed_objects="core").
     "langchain-core>=1.2.5",
 ]

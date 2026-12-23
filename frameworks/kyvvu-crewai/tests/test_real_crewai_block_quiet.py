@@ -37,7 +37,7 @@ _BLOCK_RESOURCE_WRITES = {
     "params": {
         "condition": {
             "rule_type": "current_is",
-            "params": {"kind": "step.resource", "verb": "POST"},
+            "params": {"kind": "step.resource", "verb": "DELETE"},
         }
     },
     "severity": "critical",

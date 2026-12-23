@@ -11,9 +11,11 @@ the set cannot quietly fall behind the code that emits.
 """
 from __future__ import annotations
 
+from importlib.resources import files
 from typing import Any
 
 import pytest
+import yaml
 
 from kyvvu.templates import load
 from kyvvu_langchain import KyvvuLangChainHandler
@@ -74,3 +76,16 @@ def test_agent_finish_is_not_an_emitted_event() -> None:
 def test_interrupt_is_emitted_by_langgraph_only() -> None:
     assert "on_interrupt" in KyvvuLangGraphHandler.emitted_events
     assert "on_interrupt" not in KyvvuLangChainHandler.emitted_events
+
+
+def test_tools_are_mapped_as_in_the_langchain_template() -> None:
+    """The handler is shared, so a tool must be recorded the same way in both packages."""
+    langchain, langgraph = (
+        yaml.safe_load((files(f"kyvvu_{name}.templates") / f"{name}.template.yaml").read_text())
+        for name in ("langchain", "langgraph")
+    )
+    for template in (langchain, langgraph):
+        template["context"].pop("kind")
+        template["rules"] = [rule for rule in template["rules"] if rule["match"]["event"] == "on_tool_start"]
+    assert langgraph["context"] == langchain["context"]
+    assert langgraph["rules"] == langchain["rules"]

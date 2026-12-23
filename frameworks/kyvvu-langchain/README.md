@@ -158,9 +158,9 @@ not recorded. The agent's tools may not override LangChain's own methods, such a
 such a call raises `KyvvuConfigError`. Another middleware must not replace a tool with
 one that does.
 
-The middleware records the user input, tool calls and final answer. It does not
-record model calls, so policies on `step.model` need the callback handler. Use one or
-the other with a client, not both. A trace without payloads still lists argument names.
+The middleware records the user input, model calls, tool calls and final answer. A
+blocked model call ends the run, also with `on_block="continue"`. Use the middleware or
+the callback handler with a client, not both. A trace without payloads still lists argument names.
 The example manifest warns on every final answer. LangChain runs no hook after a run
 that fails, is cancelled or is not read to its end; that task stays open until the
 engine evicts it, by default after an hour. A run paused by an interrupt can resume

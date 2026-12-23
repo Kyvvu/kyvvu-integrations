@@ -16,10 +16,10 @@ from unittest.mock import MagicMock
 import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
-    AgentMiddleware, ToolRetryMiddleware, after_agent, before_agent, before_model,
+    AgentMiddleware, ModelRetryMiddleware, ToolRetryMiddleware, after_agent, before_agent, before_model,
 )
 from langchain.tools import ToolRuntime
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.language_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool, Tool, tool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -60,7 +60,7 @@ class TaskSink(Sink):
         return [step["kind"] for step in self.of("task.")]
 
 
-class ScriptedModel(GenericFakeChatModel):
+class ScriptedModel(FakeMessagesListChatModel):
     def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedModel:
         return self
 
@@ -97,7 +97,7 @@ def email(recipient: str) -> AIMessage:
 
 
 def script(*messages: AIMessage) -> ScriptedModel:
-    return ScriptedModel(messages=iter([*messages, AIMessage("done")]))
+    return ScriptedModel(responses=[*messages, AIMessage("done")])
 
 
 def block_when(field: str, pattern: str) -> dict[str, Any]:
@@ -574,7 +574,7 @@ def test_a_tool_called_inside_a_tool_is_not_a_step(govern, send_email, sent, asy
     assert [(s["step_name"], s["input"]) for s in sink.tools] == [("outer", {"recipient": GOOD})]
 
 
-def test_only_tool_runs_are_observed(govern, send_email):
+def test_a_model_call_of_another_middleware_is_observed(govern, send_email):
     def ask_a_model(request: Any, handler: Any) -> Any:
         script().invoke("ok?")
         return handler(request)
@@ -583,8 +583,54 @@ def test_only_tool_runs_are_observed(govern, send_email):
     order = [KyvvuMiddleware(kv), Around(ask_a_model)]
     run(create_agent(script(email(GOOD)), [send_email], middleware=order))
     assert [s["kind"] for s in sink.steps] == [
-        "task.start", "step.message", "step.resource", "step.message", "task.end",
+        "task.start", "step.message", "step.model", "step.model", "step.resource", "step.model", "step.message",
+        "task.end",
     ]
+
+
+# -- Model calls ----------------------------------------------------------------
+
+
+MODEL_LIMIT = {
+    "name": "one model call", "rule_type": "execution_max_steps", "severity": "critical",
+    "enforcement_point": "step_execution", "params": {"kind": "step.model", "max_steps": 1},
+}
+
+
+@both_modes
+@pytest.mark.parametrize("on_block", ["error", "continue"])
+def test_a_blocked_model_call_ends_the_run(govern, send_email, sent, on_block, async_call):
+    kv, sink = govern(MODEL_LIMIT)
+    middleware = KyvvuMiddleware(kv, on_block=on_block)
+    with pytest.raises(KyvvuBlockedError, match="one model call"):
+        run(create_agent(script(email(GOOD)), [send_email], middleware=[middleware]), async_call)
+    assert sent == [GOOD]
+    assert [s["output"]["status"] for s in sink.of("step.model")] == ["success", "blocked"]
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+def test_every_attempt_of_a_retried_model_call_is_checked(govern):
+    attempts: list[None] = []
+
+    class FailsOnce(ScriptedModel):
+        def _generate(self, *args: Any, **kwargs: Any) -> Any:
+            attempts.append(None)
+            if len(attempts) == 1:
+                raise ConnectionError("try again")
+            return super()._generate(*args, **kwargs)
+
+    kv, sink = govern()
+    model = FailsOnce(responses=[AIMessage("done")])
+    run(create_agent(model, [], middleware=[KyvvuMiddleware(kv), ModelRetryMiddleware(initial_delay=0)]))
+    assert [s["output"]["status"] for s in sink.of("step.model")] == ["failed", "success"]
+
+
+def test_a_model_call_records_its_token_usage(govern):
+    kv, sink = govern()
+    reply = AIMessage("done", usage_metadata={"input_tokens": 10, "output_tokens": 2, "total_tokens": 12})
+    run(create_agent(ScriptedModel(responses=[reply]), [], middleware=[KyvvuMiddleware(kv)]))
+    (step,) = sink.of("step.model")
+    assert step["properties"]["usage"]["total_tokens"] == 12
 
 
 def test_an_unknown_tool_name_does_not_end_the_run(govern, send_email):
@@ -996,7 +1042,7 @@ def test_a_block_inside_a_tool_body(govern, policy, on_block, continues, async_c
     with nullcontext() if continues else pytest.raises(KyvvuBlockedError):
         run(agent, async_call)
     assert ran == (["read_crm"] if continues else [])
-    assert len(list(model.messages)) == (0 if continues else 2)
+    assert len(sink.of("step.model")) == (3 if continues else 1)
     assert sink.boundaries == ["task.start", "task.end" if continues else "task.error"]
 
 

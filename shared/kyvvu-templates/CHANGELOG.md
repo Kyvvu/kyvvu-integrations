@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.0] - Unreleased
+
+- Add the expression function `tool_verb(name)`: the verb of a tool from its name, and `POST` when the name does not say.
+
 ## [1.3.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 1.3.0 was a release candidate and was never published.

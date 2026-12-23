@@ -174,8 +174,8 @@ class Kyvvu:
             with :meth:`register_agent`.
         declared_tools: Tool names this agent may invoke, including offline.
             Defaults to ``KV_DECLARED_TOOLS`` (comma-separated).
-        read_only_tools: Tool names whose callback events are reads.
-        write_tools: Tool names explicitly classified as writes.
+        read_only_tools: Tool names whose callback events record ``GET``.
+        write_tools: Tool names whose callback events never record ``GET``.
         policies: Inline policy set in local mode. Ignored with an API key.
         policy_file: Local manifest path. Ignored with an API key.
         environment: Deployment environment string. Use :class:`Environment`

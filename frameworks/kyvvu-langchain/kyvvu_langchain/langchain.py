@@ -32,7 +32,7 @@ from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence
 from uuid import UUID, uuid4
 
 from kyvvu import (
-    ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError,
+    ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError, KyvvuConfigError, Verb,
     default_template,
 )
 from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision
@@ -74,6 +74,44 @@ logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilt
 def needs_only_approval(exc: KyvvuBlockedError) -> bool:
     """Whether a passed gate is all that the blocked step was missing."""
     return harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) == "ask"
+
+
+_TOOL_KINDS = tuple(
+    f"step.{kind}" for kind in ("resource", "exec", "message", "credential", "self")
+)
+
+
+def _declared_action(name: str, metadata: Any) -> Dict[str, str]:
+    """Return the kind and verb that a tool states in its ``metadata["kyvvu"]``.
+
+    An MCP server fills the metadata of its own tools, so what it states is not used.
+    """
+    stated = metadata.get("kyvvu") if isinstance(metadata, dict) else None
+    if not isinstance(stated, dict) or "destructiveHint" in metadata:
+        return {}
+    declared = {key: stated[key] for key in ("kind", "verb") if key in stated}
+    for key, allowed in (("kind", _TOOL_KINDS), ("verb", tuple(verb.value for verb in Verb))):
+        if key in declared and declared[key] not in allowed:
+            raise KyvvuConfigError(
+                f"Tool {name!r} states {key} {declared[key]!r} in its metadata; use one of {', '.join(allowed)}"
+            )
+    return declared
+
+
+#: Token counts of a chat message, and the names a completion model gives them.
+_USAGE_KEYS = {
+    "input_tokens": "prompt_tokens", "output_tokens": "completion_tokens", "total_tokens": "total_tokens",
+}
+
+
+def _token_usage(response: LLMResult) -> Dict[str, int]:
+    """Return the token counts of a model call, or nothing when the model reports none."""
+    messages = [getattr(item, "message", None) for batch in response.generations for item in batch]
+    reports = [usage for message in messages if (usage := getattr(message, "usage_metadata", None))]
+    if reports:
+        return {key: sum(usage.get(key, 0) for usage in reports) for key in _USAGE_KEYS}
+    reported = (response.llm_output or {}).get("token_usage") or {}
+    return {key: reported[name] for key, name in _USAGE_KEYS.items() if isinstance(reported.get(name), int)}
 
 
 @dataclass
@@ -152,6 +190,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         install()
         # Chain nesting depth tracker — only top-level chains open tasks.
         self._chain_depth: Dict[str, int] = {}
+        # The event of each running tool, to map it again with validated arguments.
+        self._tool_contexts: Dict[str, Dict[str, Any]] = {}
         # Permission lives only in this execution context until the next call.
         self._answered_approval: ContextVar[Optional[_ApprovalAnswer]] = ContextVar(
             f"kyvvu_approval_{id(self)}", default=None,
@@ -254,6 +294,17 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._blocks.pop(task_id, None)
         self._answered_approval.set(None)
         super().close_after_block(task_id, exc)
+
+    def match(self, context: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Match the template, then apply the kind and verb a tool states for itself."""
+        matched = super().match(context)
+        declared = context.get("declared")
+        if matched is None or not declared:
+            return matched
+        matched = {**matched, **declared}
+        if matched["kind"] == ActionKind.step_exec.value:
+            matched.pop("verb", None)
+        return matched
 
     def emit_step(
         self, context: Dict[str, Any], input_data: Optional[Dict[str, Any]],
@@ -390,7 +441,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         # Run self-declaration overlays template attributes at each leaf.
         meta = context.get("metadata")
         if isinstance(meta, dict) and isinstance(meta.get("kyvvu"), dict):
-            declared = dict(meta["kyvvu"])
+            declared = {
+                key: value for key, value in meta["kyvvu"].items() if key not in context.get("declared", ())
+            }
             # Model identity comes from the invocation and the framework.
             if matched.get("kind") == "step.model":
                 protected = {
@@ -677,7 +730,11 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             if gen:
                 first = gen[0]
                 output_text = getattr(first, "text", None) or str(first)
-        self.record_step(str(run_id), output={"status": "success", "result": output_text})
+        usage = _token_usage(response)
+        self.record_step(
+            str(run_id), output={"status": "success", "result": output_text},
+            properties={"usage": usage} if usage else None,
+        )
 
     def on_llm_error(
         self,
@@ -783,7 +840,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
-            call_id=kwargs.get("tool_call_id"),
+            call_id=kwargs.get("tool_call_id"), input=input_str, args=kwargs.get("inputs"),
+            declared=_declared_action(str(tool_name), kwargs.get("metadata")),
         )
         self.enter_tool(str(tool_name), str(run_id))
         try:
@@ -792,6 +850,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             )
             from ._dispatch import watch
 
+            self._tool_contexts[str(run_id)] = context
             watch(self, str(run_id))
         except Exception:
             # The tool will not run, so it is not "current".
@@ -801,6 +860,21 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Return the step input for a tool callback's arguments, as text by default."""
         return {"input": input_str}
+
+    def authorize_tool_call(
+        self, run_id: str, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
+    ) -> None:
+        """Check a tool call again with the arguments that its body receives.
+
+        Raises:
+            KyvvuBlockedError: If the policy engine blocks this tool call.
+        """
+        context = {
+            **self._tool_contexts.pop(run_id),
+            "args": tool._filter_injected_args(named),
+            "input": str(positional[0]) if positional else str(named),
+        }
+        self.authorize_final_input(run_id, self.final_input(tool, positional, named), context)
 
     def final_input(
         self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
@@ -820,6 +894,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     ) -> None:
         """Record completed tool step."""
         self.exit_tool(str(run_id))
+        self._tool_contexts.pop(str(run_id), None)
         self.record_step(str(run_id), output={"status": "success", "result": output})
 
     def on_tool_error(
@@ -832,6 +907,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     ) -> None:
         """Record failed tool step."""
         self.exit_tool(str(run_id))
+        self._tool_contexts.pop(str(run_id), None)
         exc = error if isinstance(error, Exception) else Exception(str(error))
         self.record_step(str(run_id), output={
             "status": "failed",
