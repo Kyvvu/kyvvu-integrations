@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Fix `KyvvuLangGraphHandler` with LangSmith tracing on: tool, model and retriever calls inside
+  an agent's middleware, or inside a `@traceable` function that the graph calls, are recorded in
+  the graph's task. This needs the matching `kyvvu-langchain` release.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.
