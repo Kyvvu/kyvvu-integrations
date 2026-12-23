@@ -5,6 +5,10 @@ author: Kyvvu B.V.
 provides_hooks:
   - pre_tool_call
   - post_tool_call
+  - post_approval_response
   - post_api_request
   - on_session_start
   - on_session_finalize
+  - subagent_start
+  - subagent_stop
+  - post_compaction

@@ -15,6 +15,7 @@ import math
 import os
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,8 @@ from typing import Any
 PLUGIN_VERSION = "0.1.0"
 EVENT_PATH = "/hermes/event"
 RESULT_LIMIT = 20000
+# Hermes' name for an approval request that carries one of the sidecar's rule keys.
+APPROVAL_PREFIX = "plugin_rule:kyvvu:"
 logger = logging.getLogger("kyvvu.hermes")
 
 # Keyword arguments forwarded per hook. Conversation text, request bodies and
@@ -31,9 +34,10 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "pre_tool_call": ("tool_name", "args", "session_id", "task_id", "tool_call_id", "turn_id", "api_request_id"),
     "tool_execution": ("tool_name", "args", "session_id", "task_id", "tool_call_id", "turn_id", "api_request_id"),
     "post_tool_call": (
-        "tool_name", "session_id", "task_id", "tool_call_id", "turn_id", "api_request_id", "result", "status",
+        "tool_name", "args", "session_id", "task_id", "tool_call_id", "turn_id", "api_request_id", "result", "status",
         "error_type", "error_message", "duration_ms",
     ),
+    "post_approval_response": ("pattern_key", "choice", "surface", "session_id", "tool_call_id"),
     "post_api_request": (
         "session_id", "task_id", "turn_id", "api_request_id", "platform", "model", "provider", "api_mode",
         "api_call_count", "api_duration", "finish_reason", "message_count", "response_model", "usage",
@@ -41,8 +45,10 @@ FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "on_session_start": ("session_id", "model", "platform"),
     "on_session_finalize": ("session_id", "platform", "reason"),
+    "subagent_start": ("parent_session_id", "child_session_id"),
+    "subagent_stop": ("parent_session_id", "child_session_id"),
+    "post_compaction": ("session_id", "old_session_id"),
 }
-DECIDING = frozenset({"pre_tool_call", "tool_execution"})
 
 
 class Unreachable(Exception):
@@ -83,23 +89,31 @@ def plain(value: Any, depth: int = 0) -> Any:
 def approval_state() -> dict[str, Any]:
     """Whether Hermes' approval prompt would reach a person for this call.
 
-    Hermes approves without asking under yolo and in cron sessions that
-    auto-approve. A Kyvvu gate may only be passed by a person, so the sidecar
-    denies instead of asking when this reports that nobody would be asked.
+    Hermes approves without asking under yolo, with ``approvals.mode: off`` and
+    in unattended runs that are set to auto-approve. A Kyvvu gate may only be
+    passed by a person, so the sidecar denies instead of asking when this
+    reports that nobody would be asked. ``unknown`` means the state cannot be
+    read here: a gate is then denied, and a warning is still put to Hermes.
     """
+    main = getattr(sys.modules.get("__main__"), "__spec__", None)
+    if getattr(main, "name", "") == "hermes_cli.plugin_host_child":
+        return {"available": False, "unknown": True,
+                "reason": "Hermes hides its approval state from plugins under plugins.isolation: host"}
     try:
-        from tools import approval  # type: ignore[import-not-found]
+        from agent.turn_facade import detached_fork_origin  # type: ignore[import-not-found]
+        from approval import gate  # type: ignore[import-not-found]
 
-        if getattr(approval, "_YOLO_MODE_FROZEN", False) or approval.is_current_session_yolo_enabled():
-            return {"available": False, "reason": "Hermes approvals are bypassed (yolo)"}
-        if os.environ.get("HERMES_CRON_SESSION", "").strip().lower() in {"1", "true", "yes", "on"}:
-            return {"available": False, "reason": "a cron session has no user to ask"}
-        interactive = getattr(approval, "_is_interactive_cli", None)
-        gateway = getattr(approval, "_is_gateway_approval_context", None)
-        if callable(interactive) and callable(gateway) and not interactive() and not gateway():
-            return {"available": False, "reason": "no interactive user or gateway is present"}
+        if gate.is_approval_bypass_active() or gate._yolo_active():
+            return {"available": False, "reason": "Hermes approvals are bypassed (yolo or approvals.mode: off)"}
+        if detached_fork_origin():
+            return {"available": False, "reason": "a background fork has no user to ask"}
+        _, cli, gateway, ask = gate._presence()
+        if not (cli or gateway or ask):
+            return {"available": False, "reason": "no user is present to answer"}
     except Exception as exc:  # noqa: BLE001 - unknown Hermes state means no attested human
-        return {"available": False, "reason": f"Hermes approval state could not be read ({type(exc).__name__})"}
+        return {"available": False, "unknown": True,
+                "reason": f"Hermes approval state could not be read ({type(exc).__name__}); "
+                          "kyvvu-hermes supports Hermes Agent 1.0.7 and newer"}
     return {"available": True, "reason": ""}
 
 
@@ -150,8 +164,10 @@ def ensure_sidecar(cfg: dict[str, Any]) -> None:
     """Start the sidecar when its socket does not answer, and wait for it."""
     if _alive(cfg):
         return
+    if cfg.get("external_sidecar"):
+        raise Unreachable("the external sidecar does not answer on its socket")
     directory = config_dir()
-    deadline = time.monotonic() + float(cfg.get("start_timeout_seconds", 30))
+    deadline = time.monotonic() + float(cfg.get("start_timeout_seconds", 15))
     with open(directory / "serve.lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
@@ -189,8 +205,12 @@ def forward(event: str, kwargs: dict[str, Any]) -> dict[str, Any]:
     body: dict[str, Any] = {"event": event, "data": data, "plugin_version": PLUGIN_VERSION, "pid": os.getpid()}
     if event == "pre_tool_call":
         body["approval"] = approval_state()
-    ensure_sidecar(cfg)
-    status, answer = _request(cfg, "POST", EVENT_PATH, body, float(cfg.get("timeout_seconds", 15)))
+    timeout = float(cfg.get("timeout_seconds", 10))
+    try:
+        status, answer = _request(cfg, "POST", EVENT_PATH, body, timeout)
+    except (Unreachable, FileNotFoundError):  # nothing was sent: no socket, or no token yet
+        ensure_sidecar(cfg)
+        status, answer = _request(cfg, "POST", EVENT_PATH, body, timeout)
     if status != 200 or not isinstance(answer, dict) or answer.get("decision") not in {"allow", "block", "approve"}:
         raise NoVerdict(f"sidecar answered {status}: {str(answer)[:300]}")
     return answer
@@ -238,7 +258,12 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
 def tool_execution(
     tool_name: str = "", args: Any = None, next_call: Callable[..., Any] | None = None, **kwargs: Any,
 ) -> Any:
-    """Last check before the tool runs, on the arguments it will receive."""
+    """Refuse a call that changed after its check, or that nobody approved.
+
+    Hermes runs this middleware around ``pre_tool_call`` in the agent loop and
+    after it in its tool dispatcher. In the first case there is no decision to
+    confirm yet, and ``pre_tool_call`` decides inside ``next_call``.
+    """
     answer = decide("tool_execution", {**kwargs, "tool_name": tool_name, "args": args})
     if answer["decision"] != "allow":
         message = str(answer.get("message") or "[kyvvu] blocked by policy")
@@ -256,6 +281,11 @@ def on_post_api_request(**kwargs: Any) -> None:
     observe("post_api_request", kwargs)
 
 
+def on_post_approval_response(**kwargs: Any) -> None:
+    if str(kwargs.get("pattern_key") or "").startswith(APPROVAL_PREFIX):
+        observe("post_approval_response", kwargs)
+
+
 def on_session_start(**kwargs: Any) -> None:
     observe("on_session_start", kwargs)
 
@@ -264,11 +294,28 @@ def on_session_finalize(**kwargs: Any) -> None:
     observe("on_session_finalize", kwargs)
 
 
+def on_subagent_start(**kwargs: Any) -> None:
+    observe("subagent_start", kwargs)
+
+
+def on_subagent_stop(**kwargs: Any) -> None:
+    observe("subagent_stop", kwargs)
+
+
+def on_post_compaction(**kwargs: Any) -> None:
+    if kwargs.get("old_session_id"):  # only a compaction that moved to a new session id
+        observe("post_compaction", kwargs)
+
+
 def register(ctx: Any) -> None:
     """Hermes plugin entry point."""
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
+    ctx.register_hook("post_approval_response", on_post_approval_response)
     ctx.register_hook("post_api_request", on_post_api_request)
     ctx.register_hook("on_session_start", on_session_start)
     ctx.register_hook("on_session_finalize", on_session_finalize)
+    ctx.register_hook("subagent_start", on_subagent_start)
+    ctx.register_hook("subagent_stop", on_subagent_stop)
+    ctx.register_hook("post_compaction", on_post_compaction)
     ctx.register_middleware("tool_execution", tool_execution)

@@ -4,7 +4,8 @@ It loads before the Kyvvu plugin (directory name ``aprobe``), so its
 ``tool_execution`` middleware wraps Kyvvu's. ``KYVVU_PROBE_CONTROL`` names a
 JSON file read on every call: ``request`` replaces the arguments in the
 ``tool_request`` middleware (before pre_tool_call), ``execution`` replaces
-them in the outer ``tool_execution`` middleware (after pre_tool_call), and
+them in the outer ``tool_execution`` middleware, ``modify`` replaces them with a
+``modify`` directive next to Kyvvu's own ``pre_tool_call`` answer, and
 ``hold`` lists the executions (1-based) whose body stays open while listed.
 """
 import json
@@ -42,6 +43,11 @@ def tool_execution(tool_name="", args=None, next_call=None, **kwargs):
     return next_call(replacement if isinstance(replacement, dict) else args)
 
 
+def pre_tool_call(tool_name="", args=None, **kwargs):
+    replacement = _control().get("modify")
+    return {"action": "modify", "args": replacement} if isinstance(replacement, dict) else None
+
+
 def register(ctx):
     for name in ("probe_exec", "probe_read", "probe_send"):
         ctx.register_tool(
@@ -49,5 +55,6 @@ def register(ctx):
             schema={"name": name, "description": "Local test tool.",
                     "parameters": {"type": "object", "properties": {"command": {"type": "string"}}}},
         )
+    ctx.register_hook("pre_tool_call", pre_tool_call)
     ctx.register_middleware("tool_request", tool_request)
     ctx.register_middleware("tool_execution", tool_execution)

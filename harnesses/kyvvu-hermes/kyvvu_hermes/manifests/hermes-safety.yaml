@@ -24,7 +24,7 @@ version: 1.0.0
 policies:
 - name: No shell network command after secret read
   description: Deny curl, wget, nc, scp, rsync, ssh and similar terminal commands, also when run by a path such
-    as /usr/bin/curl, once the session has read a file classified as a secret.
+    as /usr/bin/curl, and `hermes send`, once the session or one of its subagents has read a file classified as a secret.
   rule_type: any_of
   params:
     conditions:
@@ -51,7 +51,7 @@ policies:
           rule_type: field_matches_regex
           params:
             field: properties.command
-            pattern: (^|[\s;&|(`$/])(curl|wget|nc|ncat|netcat|socat|scp|sftp|rsync|ssh|ftp|telnet)(\s|$)
+            pattern: (^|[\s;&|(`$/])(curl|wget|nc|ncat|netcat|socat|scp|sftp|rsync|ssh|ftp|telnet)(\s|$)|(^|[\s;&|(`])hermes\s+send(\s|$)
   severity: critical
   enforcement_point: step_execution
 - name: No network command naming a secret file
@@ -97,8 +97,8 @@ policies:
   severity: critical
   enforcement_point: step_execution
 - name: No web or browser request after secret read
-  description: Deny web_search, web_extract, browser navigation and browser input once the session has read a secret.
-    A URL, a search query or typed text can carry the secret out.
+  description: Deny web and X searches, fetching a URL, operating a page and operating the desktop once the session
+    has read a secret. A URL, a search query or typed text can carry the secret out.
   rule_type: any_of
   params:
     conditions:
@@ -124,12 +124,12 @@ policies:
           rule_type: field_matches_regex
           params:
             field: properties.target.resource_type
-            pattern: ^(url|search|browser)$
+            pattern: ^(url|search|browser|desktop)$
   severity: critical
   enforcement_point: step_execution
 - name: No message after secret read
-  description: Deny send_message to a connected platform (Telegram, Discord, Slack and others) once the session
-    has read a secret. Questions to the user (clarify) stay allowed.
+  description: Deny messages to remote agents (A2A) once the session has read a secret. Questions to the user (clarify)
+    stay allowed.
   rule_type: any_of
   params:
     conditions:
@@ -155,17 +155,12 @@ policies:
           rule_type: field_matches_regex
           params:
             field: properties.message.channel
-            pattern: ^platform$
+            pattern: ^(agent|platform)$
   severity: critical
   enforcement_point: step_execution
 - name: No MCP write after secret read
-  description: 'Deny MCP tool calls that create, send or change something (verb POST,
-
-    PATCH or DELETE) once the session has read a secret. MCP reads stay
-
-    allowed.
-
-    '
+  description: Deny MCP, connector and Discord calls that create, send or change something (verb POST, PATCH or DELETE)
+    once the session has read a secret. Reads stay allowed.
   rule_type: any_of
   params:
     conditions:
@@ -195,7 +190,7 @@ policies:
             - rule_type: field_matches_regex
               params:
                 field: step_name
-                pattern: ^mcp__
+                pattern: ^(mcp__|connectors__|discord)
             - rule_type: field_matches_regex
               params:
                 field: verb
@@ -203,7 +198,7 @@ policies:
   severity: critical
   enforcement_point: step_execution
 - name: No code execution after secret read
-  description: Deny execute_code, browser_console and browser_cdp once the session has read a secret. Code can open
+  description: Deny execute_code, browser_exec and browser_cdp once the session has read a secret. Code can open
     a network connection that the terminal policies do not see.
   rule_type: any_of
   params:
@@ -230,7 +225,7 @@ policies:
           rule_type: field_matches_regex
           params:
             field: step_name
-            pattern: ^(execute_code|browser_console|browser_cdp)$
+            pattern: ^(execute_code|browser_exec|browser_cdp)$
   severity: critical
   enforcement_point: step_execution
 - name: No recursive delete of root
@@ -350,10 +345,11 @@ policies:
   severity: critical
   enforcement_point: step_execution
 - name: No change to Kyvvu or Hermes plugin settings
-  description: 'Deny terminal commands that name kyvvu-hermes, its state directory, the Kyvvu plugin directory or
-    the `hermes plugins` command, and file writes to the state directory, the plugin directory or Hermes'' config.yaml.
-    This keeps the agent from switching off its own policy check. Literal matching only: aliases and variable expansion
-    can evade it.'
+  description: Deny what would switch the policy check off. Terminal commands may not name kyvvu-hermes, its state directory
+    or the Kyvvu plugin directory, disable plugins, change Hermes' plugin or approval settings, start a Hermes without plugins,
+    stop Hermes or Kyvvu by name, or write to or delete Hermes' config.yaml. File tools may not touch the state directory
+    and the plugin directory, or write config.yaml. The Hermes home is taken to be ~/.hermes, $HERMES_HOME or, in the
+    official Docker image, /opt/data. The match is literal, so aliases and variable expansion can evade it.
   rule_type: all_of
   params:
     conditions:
@@ -363,7 +359,14 @@ policies:
           rule_type: field_matches_regex
           params:
             field: properties.command
-            pattern: (^|[^A-Za-z0-9_-])(?:kyvvu-hermes|kyvvu_hermes|kyvvu-serve)([^A-Za-z0-9_-]|$)|(^|/)\.kyvvu/integrations/hermes(/|$)|\.hermes/plugins/kyvvu(/|$)|(^|[\s;&|(`])hermes\s+plugins\s+(disable|remove|uninstall)(\s|$)
+            pattern: '(^|[^A-Za-z0-9_-])(?:kyvvu-hermes|kyvvu_hermes|kyvvu-serve)([^A-Za-z0-9_-]|$)|\.kyvvu([/\s\"'';&|)]|$)|plugins/kyvvu([/\s\"'';&|)]|$)|(^|[\s;&|(`/])hermes\s+(?:\S+\s+)*?(?:plugins\s+(?:disable|remove|uninstall)|config\s+(?:set|unset|edit)\s+[\"'']?(?:plugins|approvals)|config\s+edit|--safe-mode|--ignore-user-config)([.\s\"'']|$)|\b(?:pkill|killall)\s[^;&|]*(?:kyvvu|hermes)|(?:>|\b(?:tee|cp|mv|rm|dd|install|ln|truncate|sed\s+(?:-\S+\s+)*-i\S*)\s)[^;&|]*(?:\.hermes|/opt/data|\$\{?HERMES_HOME\}?)/?(?:config\.yaml|plugins)?/?([\s\"'';&|)]|$)'
+    - rule_type: not
+      params:
+        condition:
+          rule_type: field_matches_regex
+          params:
+            field: properties.target.host
+            pattern: (^|/)\.kyvvu(/|$)|(^|/)plugins/kyvvu(/|$)
     - rule_type: any_of
       params:
         conditions:
@@ -380,7 +383,7 @@ policies:
               rule_type: field_matches_regex
               params:
                 field: properties.target.host
-                pattern: (^|/)\.kyvvu/integrations/hermes(/|$)|(^|/)\.hermes/plugins/kyvvu(/|$)|(^|/)\.hermes/config\.yaml$
+                pattern: ((^|/)\.hermes|^/opt/data)/config\.yaml$
   severity: critical
   enforcement_point: step_execution
 - name: Ask before git reset --hard
@@ -443,7 +446,7 @@ policies:
   severity: high
   enforcement_point: step_execution
 - name: Ask before changing a scheduled job
-  description: cronjob creates, changes or removes a job that runs later without the user present.
+  description: cronjob_manage creates, changes, removes or runs a job that works without the user present.
   rule_type: not
   params:
     condition:
@@ -453,11 +456,30 @@ policies:
         - rule_type: field_matches_regex
           params:
             field: step_name
-            pattern: ^cronjob$
+            pattern: ^cronjob_manage$
         - rule_type: field_matches_regex
           params:
             field: properties.target.action
-            pattern: ^(create|update|pause|resume|remove|run)$
+            pattern: ^(create|edit|update|pause|resume|remove|run)$
+  severity: high
+  enforcement_point: step_execution
+- name: Ask before installing or connecting an extension
+  description: manage_catalog and manage_connections install plugins, skills and MCP servers, and connect accounts. They
+    give the agent new tools and run code of others.
+  rule_type: not
+  params:
+    condition:
+      rule_type: all_of
+      params:
+        conditions:
+        - rule_type: field_matches_regex
+          params:
+            field: properties.target.resource_type
+            pattern: ^extension$
+        - rule_type: field_matches_regex
+          params:
+            field: verb
+            pattern: ^(POST|DELETE)$
   severity: high
   enforcement_point: step_execution
 - name: Warn on unclassified steps

@@ -150,6 +150,15 @@ def test_status_reports_the_install(home: Path) -> None:
     assert run("status").exit_code == 1
 
 
+def test_external_sidecar_is_saved_and_reported(home: Path, tmp_path: Path) -> None:
+    run("setup", "--local", "--hermes-home", str(home), "--external-sidecar")
+    assert load().external_sidecar and json.loads((tmp_path / "kyvvu/plugin.json").read_text())["external_sidecar"]
+    assert "external, socket" in run("status").output
+    assert "nothing changed" in run("setup", "--local").output
+    run("setup", "--local", "--managed-sidecar")
+    assert not load().external_sidecar
+
+
 def test_console_script_and_module_entry_point(home: Path) -> None:
     script = Path(sys.executable).with_name("kyvvu-hermes")
     assert "setup" in subprocess.run([str(script), "--help"], capture_output=True, text=True, check=True).stdout

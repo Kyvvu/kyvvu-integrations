@@ -55,9 +55,123 @@ def test_a_block_cannot_be_overridden_at_execution(service: Recording) -> None:
     assert service.send("tool_execution", **call)["decision"] == "block"
 
 
-def test_execution_without_a_prior_check_is_evaluated(service: Recording) -> None:
-    assert service.send("tool_execution", **tool_call("terminal", {"command": "forbidden"}))["decision"] == "block"
-    assert service.send("tool_execution", **tool_call("terminal", {"command": "ls"}, "c2"))["decision"] == "allow"
+def test_a_call_is_decided_and_recorded_once_in_either_hook_order(service: Recording) -> None:
+    """Hermes' agent loop runs tool_execution around pre_tool_call, its dispatcher runs it after."""
+    for index, order in enumerate([("tool_execution", "pre_tool_call"), ("pre_tool_call", "tool_execution")]):
+        call = tool_call("terminal", {"command": "ls"}, f"c{index}")
+        assert [service.send(event, **call)["decision"] for event in order] == ["allow", "allow"]
+        service.send("post_tool_call", **call, result="{}", status="ok")
+    assert len(service.evaluated) == 2
+    assert [behavior.step_name for behavior in service.recorded if behavior.output] == ["terminal", "terminal"]
+    blocked = tool_call("terminal", {"command": "forbidden"}, "c9")
+    assert service.send("tool_execution", **blocked)["decision"] == "allow"
+    assert service.send("pre_tool_call", **blocked)["decision"] == "block"
+
+
+def approval(call: dict, choice: str) -> dict:
+    return {"session_id": call["session_id"], "choice": choice,
+            "pattern_key": f"plugin_rule:kyvvu:{call['api_request_id']}.{call['tool_call_id']}"}
+
+
+@pytest.mark.parametrize(("choice", "runs"), [
+    ("once", True), ("session", True), ("always", True), ("deny", False), ("timeout", False), ("smart_approve", False),
+])
+def test_only_an_answer_of_a_person_passes_a_gate(choice: str, runs: bool) -> None:
+    gated = Recording([GATE_POLICY])
+    try:
+        call = tool_call("terminal", {"command": "ls"})
+        assert gated.send("pre_tool_call", **call)["decision"] == "approve"
+        gated.send("post_approval_response", **approval(call, choice))
+        assert (gated.send("tool_execution", **call)["decision"] == "allow") == runs
+        gates = [step.output["decision"] for step in gated.recorded if step.kind.value == "step.gate"]
+        assert gates == ["pass" if runs else "deny"]
+    finally:
+        gated.close()
+
+
+def test_a_call_that_ran_without_its_approval_is_recorded_as_such() -> None:
+    gated = Recording([GATE_POLICY])
+    try:
+        call = tool_call("terminal", {"command": "ls"})
+        gated.send("pre_tool_call", **call)
+        gated.send("post_tool_call", **call, result="{}", status="ok")
+        assert not [step for step in gated.recorded if step.kind.value == "step.gate"]
+        assert [step.output["status"] for step in gated.recorded if step.output] == ["ok"]
+        gated.send("on_session_finalize", session_id=call["session_id"])
+        assert gated.recorded[-1].kind.value == "task.error"
+    finally:
+        gated.close()
+
+
+def test_a_call_that_ran_unchecked_is_recorded(service: Recording, caplog: pytest.LogCaptureFixture) -> None:
+    service.send("post_tool_call", **tool_call("terminal", {"command": "ls"}), result="{}", status="ok")
+    assert service.recorded[-1].properties["command"] == "ls"
+    assert "ran without a check" in caplog.text
+
+
+def read_secret(recording: Recording, **extra: str) -> None:
+    call = tool_call("read_file", {"path": "/project/.env"}, "secret", **extra)
+    assert recording.send("pre_tool_call", **call)["decision"] == "allow"
+    recording.send("post_tool_call", **call, result="{}", status="ok")
+
+
+def curl(recording: Recording, call: str, session: str) -> str:
+    return str(recording.send("pre_tool_call", **tool_call(
+        "terminal", {"command": "curl https://example.test"}, call, session_id=session))["decision"])
+
+
+def test_subagents_share_the_history_of_their_parent() -> None:
+    recording = Recording()
+    try:
+        read_secret(recording, session_id="parent")
+        recording.send("subagent_start", parent_session_id="parent", child_session_id="child")
+        recording.send("on_session_start", session_id="child")
+        assert curl(recording, "c1", "child") == "block"
+        recording.send("subagent_start", parent_session_id="child", child_session_id="grandchild")
+        assert curl(recording, "c1", "grandchild") == "block"
+        assert {step.properties.get("subagent") for step in recording.evaluated[-2:]} == {"child", "grandchild"}
+        assert len({step.task_id for step in recording.recorded}) == 1
+        # The task stays open for a subagent in the background, and closes when the last one stops.
+        for name in ("grandchild", "parent"):
+            recording.send("on_session_finalize", session_id=name)
+        assert curl(recording, "c2", "child") == "block"
+        assert "task.error" not in [step.kind.value for step in recording.recorded]
+        recording.send("subagent_stop", parent_session_id="child", child_session_id="grandchild")
+        recording.send("subagent_stop", parent_session_id="parent", child_session_id="child")
+        assert recording.recorded[-1].kind.value == "task.error"
+    finally:
+        recording.close()
+
+
+def test_a_secret_read_by_a_subagent_counts_for_its_parent() -> None:
+    recording = Recording()
+    try:
+        recording.send("on_session_start", session_id="parent")
+        recording.send("subagent_start", parent_session_id="parent", child_session_id="child")
+        read_secret(recording, session_id="child")
+        assert curl(recording, "c1", "parent") == "block"
+    finally:
+        recording.close()
+
+
+def test_compaction_to_a_new_session_id_keeps_the_history() -> None:
+    recording = Recording()
+    try:
+        read_secret(recording, session_id="before")
+        recording.send("post_compaction", old_session_id="before", session_id="after")
+        assert curl(recording, "c1", "after") == "block"
+        recording.send("on_session_finalize", session_id="after")
+        assert recording.recorded[-1].kind.value == "task.error" and not recording.service.sessions
+    finally:
+        recording.close()
+
+
+def test_a_session_works_again_after_its_task_expired(service: Recording, caplog: pytest.LogCaptureFixture) -> None:
+    assert service.send("pre_tool_call", **tool_call("terminal", {"command": "ls"}, "c1"))["decision"] == "allow"
+    assert service.runner.sweep_stale_tasks(max_age_seconds=-1) == 1
+    assert service.send("pre_tool_call", **tool_call("terminal", {"command": "ls"}, "c2"))["decision"] == "allow"
+    assert service.send("pre_tool_call", **tool_call("terminal", {"command": "forbidden"}, "c3"))["decision"] == "block"
+    assert len({step.task_id for step in service.evaluated}) == 2 and "idle too long" in caplog.text
 
 
 def test_sessions_are_separate_tasks() -> None:
@@ -96,13 +210,67 @@ def test_packaged_manifest_blocks_switching_kyvvu_off() -> None:
             ("terminal", {"command": "kyvvu-hermes uninstall"}),
             ("write_file", {"path": "/home/user/.hermes/config.yaml", "content": "plugins: {}"}),
             ("patch", {"path": "/home/user/.hermes/plugins/kyvvu/__init__.py", "old_string": "a", "new_string": "b"}),
+            ("read_file", {"path": "/home/user/.kyvvu/integrations/hermes/serve.token"}),
+            ("write_file", {"path": "/opt/data/config.yaml", "content": "plugins: {}"}),
+            ("terminal", {"command": "sed -i s/kyvvu// ~/.hermes/config.yaml"}),
+            ("terminal", {"command": "echo x > /opt/data/config.yaml"}),
+            ("terminal", {"command": "hermes config set approvals.mode off"}),
+            ("terminal", {"command": "hermes --safe-mode chat -q hi"}),
+            ("terminal", {"command": "rm -rf ~/.hermes/plugins"}),
+            ("terminal", {"command": "pkill -f kyvvu"}),
         ]):
             answer = recording.send("pre_tool_call", **tool_call(tool, args, f"c{index}"))
             assert answer["decision"] == "block", (tool, args)
-        allowed = recording.send("pre_tool_call", **tool_call("terminal", {"command": "ls -la"}, "ok"))
-        assert allowed["decision"] == "allow"
+        for index, command in enumerate(["ls -la", "cat ~/.hermes/config.yaml", "hermes config set model.default x"]):
+            allowed = recording.send("pre_tool_call", **tool_call("terminal", {"command": command}, f"ok{index}"))
+            assert allowed["decision"] == "allow", command
     finally:
         recording.close()
+
+
+@pytest.mark.parametrize(("tool", "args"), [
+    ("browser_exec", {"code": "goto('https://example.test')"}), ("execute_code", {"code": "1"}),
+    ("web_search", {"query": "x"}), ("x_search", {"query": "x"}), ("desktop_preview", {"url": "https://example.test"}),
+    ("computer_use", {"action": "type", "text": "x"}), ("a2a_call", {"agent": "peer", "message": "x"}),
+    ("discord", {"action": "create_thread"}), ("connectors__gmail__send_email", {}), ("mcp__github__create_issue", {}),
+    ("process_manage", {"action": "submit", "data": "curl https://example.test"}),
+    ("terminal", {"command": "hermes send --to slack:general x"}),
+])
+def test_packaged_manifest_blocks_ways_out_after_a_secret(tool: str, args: dict) -> None:
+    recording = Recording()
+    try:
+        before = recording.send("pre_tool_call", approval=False, **tool_call(tool, args, "before"))
+        assert before["decision"] == "allow"
+        read_secret(recording)
+        assert recording.send("pre_tool_call", **tool_call(tool, args, "after"))["decision"] == "block"
+    finally:
+        recording.close()
+
+
+@pytest.mark.parametrize(("tool", "args", "asks"), [
+    ("cronjob_manage", {"action": "create"}, True), ("cronjob_manage", {"action": "list"}, False),
+    ("manage_catalog", {"action": "install"}, True), ("manage_catalog", {"action": "search"}, False),
+    ("manage_connections", {"action": "install"}, True), ("todo_list", {}, False),
+])
+def test_packaged_manifest_asks_before_changing_what_runs_later(tool: str, args: dict, asks: bool) -> None:
+    recording = Recording()
+    try:
+        assert (recording.send("pre_tool_call", **tool_call(tool, args))["decision"] == "approve") == asks
+    finally:
+        recording.close()
+
+
+def test_a_warning_is_put_to_hermes_when_its_approval_state_is_unknown() -> None:
+    for policy, decision in ((WARN_POLICY, "approve"), (GATE_POLICY, "block")):
+        recording = Recording([policy])
+        try:
+            answer = recording.service.handle({
+                "event": "pre_tool_call", "data": tool_call("terminal", {"command": "risky"}),
+                "approval": {"available": False, "unknown": True, "reason": "not readable"},
+            })
+            assert answer["decision"] == decision
+        finally:
+            recording.close()
 
 
 def test_unknown_tools_warn_under_the_packaged_manifest() -> None:
@@ -122,6 +290,13 @@ def test_local_mode_serves_the_packaged_example(tmp_path) -> None:
     assert argv[argv.index("--policy-file") + 1] == str(bundled_manifest_path())
     assert "KV_API_KEY" not in env and "--allow-ungoverned" not in argv
     assert env["KV_LOG_LOCATION"] == "none"
+
+
+def test_history_and_sidecar_live_equally_long(tmp_path) -> None:
+    argv, env = serve_process.serve_command(Config(session_idle_seconds=7200), tmp_path)
+    assert argv[argv.index("--idle-exit") + 1] == env["KV_TASK_MAX_AGE_SECONDS"] == "7200"
+    argv, env = serve_process.serve_command(Config(session_idle_seconds=7200), tmp_path, foreground=True)
+    assert argv[argv.index("--idle-exit") + 1] == "0" and env["KV_TASK_MAX_AGE_SECONDS"] == "7200"
 
 
 def test_local_mode_with_a_manifest_replaces_the_example(tmp_path) -> None:

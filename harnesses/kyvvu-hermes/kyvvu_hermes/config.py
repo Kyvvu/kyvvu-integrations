@@ -56,8 +56,10 @@ class Config:
             platform.
         log_full_content: Platform mode: send full tool input and output in
             the trace. When false they are sent as key lists and lengths.
-        serve_idle_exit_seconds: The sidecar stops after this long without a
-            request.
+        session_idle_seconds: How long the history of an idle session is kept.
+            The sidecar also stops after this long without any event.
+        external_sidecar: The sidecar is started by something else, for
+            example in a container of its own. The plugin then never starts one.
         hermes_home: The Hermes home the plugin was installed into.
     """
 
@@ -72,7 +74,8 @@ class Config:
     template_file: str = ""
     log_location: str = ""
     log_full_content: bool = False
-    serve_idle_exit_seconds: int = 3600
+    session_idle_seconds: int = 86400
+    external_sidecar: bool = False
     hermes_home: str = ""
 
     @property

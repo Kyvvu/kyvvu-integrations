@@ -4,6 +4,11 @@
 ``POST /hermes/event`` to the engine's server. The Hermes plugin sends every
 hook to it. This process alone maps events to actions, holds the task state
 of each Hermes session, and asks the engine for decisions.
+
+A call is decided once, at ``pre_tool_call``, which Hermes fires exactly once
+per execution and treats as a refusal when it fails. ``tool_execution`` only
+compares: Hermes runs it around ``pre_tool_call`` in the agent loop, where no
+decision exists yet, and after it in the tool dispatcher.
 """
 from __future__ import annotations
 
@@ -35,6 +40,8 @@ from kyvvu_hermes.mapper import capture_event
 logger = logging.getLogger("kyvvu.hermes.serve")
 EVENT_PATH = "/hermes/event"
 RULE_KEY_PREFIX = "kyvvu:"
+HUMAN_YES = frozenset({"once", "session", "always"})
+NOT_RUN = frozenset({"blocked", "cancelled"})
 COMPLETION_FIELDS = ("status", "result", "result_chars", "error_type", "error_message", "duration_ms")
 
 
@@ -44,19 +51,22 @@ class Call:
 
     behavior: Behavior
     digest: str
-    state: str  # allowed | warned | ask | denied | running
+    state: str  # allowed | warned | ask | denied | refused (at tool_execution)
     engine_recorded: bool = False
+    confirmed: bool = False  # tool_execution saw the arguments the tool runs with
 
 
 @dataclass
 class Session:
-    """The open task of one Hermes session."""
+    """The open task of one Hermes session and the subagents working in it."""
 
     task_id: str
     seq: int = 0
     hard_block: bool = False
     calls: dict[str, Call] = field(default_factory=dict)
     used: set[str] = field(default_factory=set)
+    children: set[str] = field(default_factory=set)
+    closing: dict[str, Any] | None = None
     lock: threading.RLock = field(default_factory=threading.RLock)
 
     def next_seq(self) -> int:
@@ -91,6 +101,7 @@ class Service:
         self.runner = runner
         self.cfg = cfg
         self.sessions: dict[str, Session] = {}
+        self.parents: dict[str, str] = {}  # subagent or compacted session id -> session id that holds the task
         self.guard = threading.Lock()
         self.agent_id = cfg.agent_id or runner.policy_status().agent_id or runner.settings.agent_key or "local-agent"
 
@@ -125,16 +136,23 @@ class Service:
 
     # -- sessions ------------------------------------------------------------
 
+    def _root(self, session_id: Any) -> str:
+        """The session that holds the task: a subagent works in its parent's."""
+        name = str(session_id or "no-session")
+        return self.parents.get(name, name)
+
     def _session(self, data: dict[str, Any], *, started: bool = False) -> Session:
         """Return the session's open task, opening one on its first event."""
-        session_id = str(data.get("session_id") or "no-session")
+        session_id = self._root(data.get("session_id"))
         with self.guard:
             session = self.sessions.get(session_id)
-            if session is not None:
+            if session is not None and self.runner.is_task_open(session.task_id):
                 return session
+            if session is not None:
+                logger.warning("session %s was idle too long: its history is gone, a new task starts", session_id)
             # A session first seen without on_session_start was resumed, or this
             # sidecar restarted. Its earlier task is gone, so it gets a new one.
-            suffix = "" if started else f".r{int(time.time())}"
+            suffix = "" if started and session is None else f".r{time.time_ns() // 1_000_000}"
             session = Session(task_id=compliant_task_id(f"{session_id}{suffix}"))
             start = {"event": "on_session_start", "session_id": session_id,
                      "model": data.get("model"), "platform": data.get("platform")}
@@ -143,9 +161,24 @@ class Service:
             return session
 
     def _finalize(self, data: dict[str, Any]) -> None:
+        name = str(data.get("session_id") or "no-session")
+        root = self._root(name)
         with self.guard:
-            session = self.sessions.pop(str(data.get("session_id") or "no-session"), None)
-        if session is None:
+            session = self.sessions.get(root)
+            if session is None or name in session.children:
+                return  # a subagent's end is reported by subagent_stop
+            if session.children:
+                session.closing = data  # subagents still work in this task
+                return
+            self._forget(root)
+        self._close(session, data)
+
+    def _forget(self, root: str) -> None:
+        del self.sessions[root]
+        self.parents = {name: parent for name, parent in self.parents.items() if parent != root}
+
+    def _close(self, session: Session, data: dict[str, Any]) -> None:
+        if not self.runner.is_task_open(session.task_id):
             return
         with session.lock:
             closing = self._capture(session, {"event": "on_session_finalize", **data}, seq=session.next_seq())
@@ -159,15 +192,57 @@ class Service:
 
             end_task(EndTaskRequest(task_id=session.task_id, agent_id=self.agent_id), runner=self.runner)
 
+    def _subagent_start(self, data: dict[str, Any]) -> None:
+        """Let a subagent work in its parent's task, so that it inherits the history."""
+        child, parent = data.get("child_session_id"), data.get("parent_session_id")
+        if not child or not parent or child == parent:
+            return
+        session = self._session({"session_id": parent})
+        with self.guard:
+            self.parents[str(child)] = self._root(parent)
+            session.children.add(str(child))
+
+    def _subagent_stop(self, data: dict[str, Any]) -> None:
+        child = str(data.get("child_session_id") or "")
+        root = self._root(child)
+        with self.guard:
+            session = self.sessions.get(root)
+            if session is None:
+                return
+            session.children.discard(child)
+            closing = session.closing
+            if closing is None or session.children:
+                return
+            self._forget(root)
+        self._close(session, closing)
+
+    def _compacted(self, data: dict[str, Any]) -> None:
+        """Keep the task when compaction moves a conversation to a new session id."""
+        old, new = data.get("old_session_id"), data.get("session_id")
+        if old and new and old != new:
+            with self.guard:
+                root = self._root(old)
+                self.parents[str(new)] = root
+                session = self.sessions.get(root)
+                if session is not None and str(old) in session.children:
+                    session.children.add(str(new))
+
     # -- tool calls ----------------------------------------------------------
 
+    def _key(self, data: dict[str, Any]) -> str:
+        """The call's identity in its task; a subagent's calls are kept apart from its parent's."""
+        key, name = call_key(data), str(data.get("session_id") or "no-session")
+        if key and name in self.parents:
+            key = compliant_action_id(f"{hashlib.sha256(name.encode()).hexdigest()[:8]}.{key}")
+        return key
+
     def _find(self, session: Session, data: dict[str, Any]) -> tuple[str, Call | None]:
-        key = call_key(data)
+        key = self._key(data)
         if key:
             return key, session.calls.get(key)
         digest = args_digest(data.get("tool_name"), data.get("args"))
         for candidate, call in reversed(list(session.calls.items())):
-            if call.digest == digest and call.state != "running":
+            if call.digest == digest:
                 return candidate, call
         return "", None
 
@@ -202,8 +277,15 @@ class Service:
         names = "; ".join(policy.name for policy in policies if policy.violated) or "policy"
         return decision, names, bool(result.blocked)
 
+    def _call_event(self, data: dict[str, Any], action_id: str) -> dict[str, Any]:
+        name = str(data.get("session_id") or "")
+        subagent = {"subagent": name} if name in self.parents else {}
+        fields = {name: value for name, value in data.items() if name not in COMPLETION_FIELDS}
+        return {"event": "pre_tool_call", **fields, "call_id": action_id, **subagent}
+
     def _evaluate_call(
         self, session: Session, data: dict[str, Any], key: str, *, can_ask: bool, why_not: str, final: bool = False,
+        can_warn: bool | None = None,
     ) -> dict[str, Any]:
         """Map and evaluate a call, and keep it under ``key`` for its later hooks.
 
@@ -219,7 +301,7 @@ class Service:
         try:
             limits.data_size(data.get("args"))
             behavior = self._capture(
-                session, {"event": "pre_tool_call", **data, "call_id": action_id}, action_id=action_id,
+                session, self._call_event(data, action_id), action_id=action_id,
             )
             limits.require_policy_payload(behavior.input, behavior.properties)
         except MappingError as exc:
@@ -234,7 +316,7 @@ class Service:
             return self._answer("allow")
         if decision == "warn":
             call.state = "warned"
-            if can_ask and self.cfg.enforce:
+            if (can_ask if can_warn is None else can_warn) and self.cfg.enforce:
                 logger.info("ask    %s  (warning: %s)", label, names)
                 return self._answer("approve", f"policy warning: {names}", rule_key=RULE_KEY_PREFIX + key)
             logger.warning("warn   %s  (%s)", label, names)
@@ -258,90 +340,121 @@ class Service:
         given = body.get("approval")
         approval: dict[str, Any] = given if isinstance(given, dict) else {}
         session = self._session(data)
+        available = bool(approval.get("available"))
         with session.lock:
             return self._evaluate_call(
-                session, data, call_key(data), can_ask=bool(approval.get("available")),
+                session, data, self._key(data), can_ask=available, can_warn=available or bool(approval.get("unknown")),
                 why_not=str(approval.get("reason") or "nobody can be asked"),
             )
 
+    def _approval_response(self, data: dict[str, Any]) -> None:
+        """Record what the person answered to a request that carries one of our rule keys."""
+        key = str(data.get("pattern_key") or "").rpartition(RULE_KEY_PREFIX)[2]
+        with self.guard:
+            session = next((session for session in self.sessions.values() if key in session.calls), None)
+        if session is None:
+            return
+        with session.lock:
+            call = session.calls.get(key)
+            if call is None:
+                return
+            passed = data.get("choice") in HUMAN_YES
+            if call.state == "warned":
+                outcome = "approved by the user" if passed else f"not approved ({data.get('choice')})"
+                logger.info("       %s  %s", describe(call.behavior), outcome)
+            if call.state != "ask":
+                return
+            self._gate(session, call, "pass" if passed else "deny")
+            if not passed:
+                call.state = "denied"
+                logger.info("       %s  not approved (%s)", describe(call.behavior), data.get("choice"))
+                return
+            # Evaluate again, so that the gate policy sees the recorded pass.
+            approved = call.behavior.model_copy(update={
+                "action_id": compliant_action_id(f"{call.behavior.action_id}.approved"),
+            })
+            decision, names, recorded = self._verdict(approved)
+            call.behavior, call.engine_recorded = approved, recorded
+            if decision in {"allow", "warn"}:
+                call.state = "allowed"
+                logger.info("       %s  approved by the user", describe(approved))
+            else:
+                call.state = "denied"
+                session.hard_block = True
+                logger.warning("block  %s  (after approval: %s)", describe(approved), names)
+
+    def _gate(self, session: Session, call: Call, decision: str) -> None:
+        event = {"event": "native_gate", "approves": call.behavior.properties.get("call_id"), "decision": decision}
+        self._record(self._capture(
+            session, event,
+            action_id=compliant_action_id(f"{call.behavior.action_id}.gate"), seq=session.next_seq(),
+        ))
+
     def _tool_execution(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Confirm the final arguments and settle an approval before the tool runs."""
+        """Hold a decided call to its decision and its arguments."""
         data = body["data"]
         session = self._session(data)
         with session.lock:
             key, call = self._find(session, data)
-            if call is None or call.digest != args_digest(data.get("tool_name"), data.get("args")):
-                # Not evaluated yet, or the arguments changed after evaluation.
+            if call is None:
+                return self._answer("allow")  # the agent loop: pre_tool_call follows inside the middleware
+            if call.state in {"ask", "denied"}:
+                reason = "nobody approved it" if call.state == "ask" else "blocked by policy"
+                call.state = "refused"
+                return self._answer("block", reason)
+            if call.digest != args_digest(data.get("tool_name"), data.get("args")):
                 # No prompt can be shown at this point, so a needed approval denies.
                 answer = self._evaluate_call(
-                    session, data, key, can_ask=False, final=call is not None,
-                    why_not="the call can no longer be put to the user",
+                    session, data, key, can_ask=False, final=True, why_not="the call can no longer be put to the user",
                 )
-                current = session.calls.get(key) if key else None
-                if answer["decision"] == "allow" and current is not None and current.state != "denied":
-                    current.state = "running"
-                return answer
-            if call.state == "denied":
-                return self._answer("block", "blocked by policy")
-            if call.state == "ask":
-                # Hermes ran its approval prompt and went on to execute: record the
-                # pass, then evaluate again so the gate policy sees it.
-                gate = self._capture(
-                    session, {"event": "native_gate", "approves": call.behavior.properties.get("call_id"),
-                              "decision": "pass"},
-                    action_id=compliant_action_id(f"{call.behavior.action_id}.gate"), seq=session.next_seq(),
-                )
-                self._record(gate)
-                approved = call.behavior.model_copy(update={
-                    "action_id": compliant_action_id(f"{call.behavior.action_id}.approved"),
-                })
-                decision, names, recorded = self._verdict(approved)
-                call.behavior, call.engine_recorded = approved, recorded
-                if decision not in {"allow", "warn"}:
-                    call.state = "denied"
-                    session.hard_block = True
-                    logger.info("block  %s  (after approval: %s)", describe(approved), names)
-                    return self._answer("block", f"blocked by policy after approval: {names}")
-            if call.state in {"ask", "warned"} and self.cfg.enforce:
-                logger.info("       %s  approved by the user", describe(call.behavior))
-            call.state = "running"
+                if answer["decision"] != "allow":
+                    call.state = "refused"
+                    session.calls[key] = call
+                    return answer
+                call = session.calls[key]
+            call.confirmed = True
             return self._answer("allow")
 
     def _post_tool_call(self, data: dict[str, Any]) -> None:
         session = self._session(data)
         with session.lock:
-            key = call_key(data)
-            call = session.calls.pop(key, None) if key else None
-            if call is None:
-                tool = data.get("tool_name")
-                running = [name for name, item in session.calls.items()
-                           if item.state == "running" and item.behavior.properties.get("tool_name") == tool]
-                call = session.calls.pop(running[0]) if running else None
-            if call is None:
+            key, call = self._find(session, data)
+            session.calls.pop(key, None)
+            ran = data.get("status") not in NOT_RUN and (call is None or call.state != "refused")
+            if not ran:
+                if call is not None and call.state == "ask":
+                    self._gate(session, call, "deny")  # Hermes refused without putting it to anyone
+                    logger.info("       %s  not approved", describe(call.behavior))
                 return
-            if call.state == "ask":
-                # The prompt did not lead to execution: denied, timed out or unanswerable.
-                self._record(self._capture(
-                    session, {"event": "native_gate", "approves": call.behavior.properties.get("call_id"),
-                              "decision": "deny"},
-                    action_id=compliant_action_id(f"{call.behavior.action_id}.gate"), seq=session.next_seq(),
-                ))
-                logger.info("       %s  not approved", describe(call.behavior))
-                return
-            if call.state == "warned" and data.get("status") == "blocked":
-                logger.info("       %s  not approved", describe(call.behavior))
-            if call.state not in {"running", "allowed", "warned"} or data.get("status") == "blocked":
+            output = {name: data[name] for name in COMPLETION_FIELDS if data.get(name) is not None} or {"status": "ok"}
+            if call is None:
+                self._record_unchecked(session, data, key, output)
                 return
             completed = call.behavior
+            changed = "args" in data and call.digest != args_digest(data.get("tool_name"), data["args"])
+            if self.cfg.enforce and call.state in {"ask", "denied"}:
+                session.hard_block = True
+                logger.error("ran without the approval it needs: %s", describe(completed))
+            elif changed and not call.confirmed:
+                # Another plugin changed the arguments after the last check; record what ran.
+                completed = self._capture(
+                    session, self._call_event(data, str(completed.action_id)), action_id=completed.action_id,
+                )
+                logger.warning("ran with arguments changed after the check: %s", describe(completed))
             if call.engine_recorded:
-                # Monitor mode: the engine recorded the refused intent; the execution gets its own identity.
+                # The engine recorded the refused intent; the execution gets its own identity.
                 completed = completed.model_copy(update={
                     "action_id": compliant_action_id(f"{completed.action_id}.executed"),
                 })
-            output = {name: data[name] for name in COMPLETION_FIELDS if data.get(name) is not None}
-            self._record(completed.model_copy(update={
-                "output": output or {"status": "ok"}, "seq": session.next_seq(),
-            }))
+            self._record(completed.model_copy(update={"output": output, "seq": session.next_seq()}))
+
+    def _record_unchecked(self, session: Session, data: dict[str, Any], key: str, output: dict[str, Any]) -> None:
+        """Keep the trace complete for a call that ran while this sidecar did not answer."""
+        action_id = compliant_action_id(f"{key or uuid4().hex}.unchecked.{len(session.used)}")
+        session.used.add(action_id)
+        behavior = self._capture(session, self._call_event(data, action_id), action_id=action_id)
+        logger.warning("ran without a check: %s", describe(behavior))
+        self._record(behavior.model_copy(update={"output": output, "seq": session.next_seq()}))
 
     def _post_api_request(self, data: dict[str, Any]) -> None:
         session = self._session(data)
@@ -367,6 +480,14 @@ class Service:
             self._post_tool_call(data)
         elif event == "post_api_request":
             self._post_api_request(data)
+        elif event == "post_approval_response":
+            self._approval_response(data)
+        elif event == "subagent_start":
+            self._subagent_start(data)
+        elif event == "subagent_stop":
+            self._subagent_stop(data)
+        elif event == "post_compaction":
+            self._compacted(data)
         elif event == "on_session_start":
             self._session(data, started=True)
         elif event == "on_session_finalize":
@@ -387,6 +508,8 @@ def install(app: Any) -> None:
         logger.addHandler(handler)
         logger.setLevel(logging.INFO)
         logger.propagate = False
+        # A line per event would bury the decisions. A filter survives uvicorn's own logging setup.
+        logging.getLogger("uvicorn.access").addFilter(lambda _record: False)
     service = Service(app.state.kyvvu_runner, config_mod.load())
     app.state.kyvvu_hermes = service
 

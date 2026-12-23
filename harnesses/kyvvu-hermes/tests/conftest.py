@@ -68,19 +68,23 @@ class Host:
             [sys.executable, "-m", "kyvvu_hermes", *args], env=self.env, text=True, capture_output=True, check=check,
         )
 
-    def setup(self, policies: list[dict[str, Any]], *extra: str, **config: Any) -> None:
+    def setup(
+        self, policies: list[dict[str, Any]] | None, *extra: str, hermes: dict[str, Any] | None = None, **config: Any,
+    ) -> None:
+        """Install Kyvvu with these policies; None takes the packaged Hermes Safety manifest."""
         from kyvvu_hermes.config import Config, save
 
         (self.home / "plugins").mkdir(parents=True, exist_ok=True)
         shutil.copytree(TESTS / "probe_plugin", self.home / "plugins" / "aprobe", dirs_exist_ok=True)
-        (self.home / "config.yaml").write_text(yaml.safe_dump({"plugins": {"enabled": ["aprobe"]}}))
+        (self.home / "config.yaml").write_text(yaml.safe_dump({"plugins": {"enabled": ["aprobe"]}, **(hermes or {})}))
         manifest = self.root / "manifest.yaml"
         manifest.write_text(yaml.safe_dump({"name": "Test policies", "version": "1.0.0", "policies": policies}))
         template = self.root / "template.yaml"
         template.write_text(yaml.safe_dump(PROBE_TEMPLATE, sort_keys=False))
         save(Config(log_location=str(self.trace), template_file=str(template), environment="development",
-                    serve_idle_exit_seconds=120, **config), self.kyvvu)
-        self.kyvvu_hermes("setup", "--local", "--manifest", str(manifest), "--hermes-home", str(self.home),
+                    session_idle_seconds=600, **config), self.kyvvu)
+        source = [] if policies is None else ["--manifest", str(manifest)]
+        self.kyvvu_hermes("setup", "--local", *source, "--hermes-home", str(self.home),
                           "--fail-mode", "closed", *extra)
 
     def start(self, **env: str) -> list[str]:
@@ -110,6 +114,15 @@ class Host:
 
     def call(self, tool: str, command: str, call: str = "call-1", **extra: Any) -> dict[str, Any]:
         return self.send(op="call", tool=tool, args={"command": command}, call=call, **extra)
+
+    def agent(self, *plan: tuple[str, dict[str, Any]], toolsets: tuple[str, ...] = ("probe",), **extra: Any,
+              ) -> dict[str, Any]:
+        """Run a conversation through Hermes' agent loop in which the model makes these tool calls."""
+        return self.send(op="agent", plan=plan, toolsets=toolsets, **extra)
+
+    def log(self) -> str:
+        path = self.kyvvu / "serve.log"
+        return path.read_text() if path.exists() else ""
 
     def executed(self) -> list[dict[str, Any]]:
         if not self.probe_log.exists():

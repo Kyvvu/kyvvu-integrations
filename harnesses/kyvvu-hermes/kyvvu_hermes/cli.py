@@ -30,8 +30,10 @@ def _plugin_settings(config: config_mod.Config, directory: Path) -> dict[str, An
         "serve_command": [sys.executable, "-m", "kyvvu_hermes", "serve"],
         "fail_mode": config.fail_mode,
         "enforce": config.enforce,
-        "timeout_seconds": 15,
-        "start_timeout_seconds": 30,
+        "external_sidecar": config.external_sidecar,
+        # Together below Hermes' own limit of 30 seconds for a plugin hook.
+        "timeout_seconds": 10,
+        "start_timeout_seconds": 15,
         "version": __version__,
     }
 
@@ -50,6 +52,7 @@ def setup(
     agent_key: Annotated[str, typer.Option("--agent-key", help="Name of this agent on the platform.")] = "",
     api_url: Annotated[str, typer.Option("--api-url", help="Kyvvu platform URL.")] = "",
     fail_mode: Annotated[str, typer.Option("--fail-mode", help="open or closed: what happens to tool calls when the sidecar cannot be reached.")] = "",
+    external_sidecar: Annotated[bool | None, typer.Option("--external-sidecar/--managed-sidecar", help="Whether something else runs `kyvvu-hermes serve --foreground` (default: the plugin starts the sidecar).", show_default=False)] = None,
     monitor: Annotated[bool, typer.Option("--monitor", help="Record violations without blocking.")] = False,
     enforce: Annotated[bool, typer.Option("--enforce", help="Block violations (the default).")] = False,
 ) -> None:
@@ -83,6 +86,8 @@ def setup(
         if fail_mode not in {"open", "closed"}:
             raise _fail("--fail-mode takes open or closed")
         config.fail_mode = fail_mode
+    if external_sidecar is not None:
+        config.external_sidecar = external_sidecar
     if monitor and enforce:
         raise _fail("choose one of --monitor and --enforce")
     if monitor or enforce:
@@ -177,7 +182,11 @@ def status() -> None:
     else:
         typer.echo(f"Policies:     platform {config.api_url}, agent {config.agent_key} ({config.agent_id})")
     pid = serve_process.running_pid(directory)
-    typer.echo(f"Sidecar:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
+    if config.external_sidecar:
+        socket = serve_process.socket_path(directory)
+        typer.echo(f"Sidecar:      external, socket {socket} {'present' if socket.exists() else 'missing'}")
+    else:
+        typer.echo(f"Sidecar:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
     typer.echo(f"Sidecar log:  {directory / 'serve.log'}")
     if not (installed and enabled):
         raise typer.Exit(1)
@@ -185,7 +194,7 @@ def status() -> None:
 
 @app.command()
 def serve(
-    foreground: Annotated[bool, typer.Option("--foreground", help="Stay attached to the terminal.")] = False,
+    foreground: Annotated[bool, typer.Option("--foreground", help="Stay attached and never stop when idle, for a supervisor or container.")] = False,
 ) -> None:
     """Run the sidecar. The Hermes plugin starts it when needed."""
     directory = config_mod.config_dir()

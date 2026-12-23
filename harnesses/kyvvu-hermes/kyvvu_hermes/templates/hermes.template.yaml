@@ -7,6 +7,8 @@
 
 name: hermes
 context_keys:
+- action
+- action_verb
 - args
 - classification
 - command
@@ -28,6 +30,7 @@ context_keys:
 - path
 - pattern
 - query
+- read_actions
 - read_commands
 - secret_arg
 - secret_file
@@ -174,25 +177,25 @@ rules:
         command:
           $expr: truncate(str(args.get('code', '')), 2000)
 
-  - id: process
-    description: Background process control (poll, write, kill)
-    match: {tool_name: process}
+  - id: process_manage
+    description: Background process control; write and submit type into a running shell
+    match: {tool_name: process_manage}
     behavior:
       kind: step.exec
-      step_name: process
+      step_name: process_manage
       properties:
         command:
-          $expr: "'process ' + str(args.get('action', ''))"
+          $expr: truncate('process_manage ' + action + ' ' + str(args.get('data', '')), 2000)
 
-  - id: browser_console
-    description: JavaScript evaluated in the browser page
-    match: {tool_name: browser_console}
+  - id: browser_exec
+    description: Python that drives a real browser
+    match: {tool_name: browser_exec}
     behavior:
       kind: step.exec
-      step_name: browser_console
+      step_name: browser_exec
       properties:
         command:
-          $expr: truncate(str(args.get('expression', '')), 2000)
+          $expr: truncate(str(args.get('code', '')), 2000)
 
   - id: browser_cdp
     description: Raw Chrome DevTools Protocol command
@@ -331,40 +334,92 @@ rules:
           host: "{{ url }}"
           resource_type: url
 
-  - id: browser_navigate
-    match: {tool_name: browser_navigate}
+  - id: x_search
+    match: {tool_name: x_search}
     behavior:
       kind: step.resource
       verb: GET
-      step_name: browser_navigate
+      step_name: x_search
+      properties:
+        target:
+          host: "{{ query }}"
+          resource_type: search
+
+  - id: fetch_url
+    description: Tools that make Hermes or the desktop app open a URL
+    match:
+      name_pattern: "^(a2a_discover|kanban_attach_url|desktop_preview)$"
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: "{{ tool_name }}"
       properties:
         target:
           host: "{{ url }}"
           resource_type: url
 
-  - id: browser_read
-    description: Browser actions that read the current page
+  - id: browser_dialog
+    description: Answer a dialog of the current page
+    match: {tool_name: browser_dialog}
+    behavior:
+      kind: step.resource
+      verb: POST
+      step_name: browser_dialog
+      properties:
+        target:
+          resource_type: browser
+
+  - id: drive_preview
+    description: Read or operate the page in the desktop preview pane
+    match: {tool_name: drive_preview}
+    behavior:
+      kind: step.resource
+      verb: "{{ action_verb }}"
+      step_name: drive_preview
+      properties:
+        target:
+          resource_type: browser
+          action: "{{ action }}"
+
+  - id: browser_vault
+    description: Use or save a login, code or card of the user's password manager
+    match: {tool_name: browser_vault}
+    behavior:
+      kind: step.credential
+      verb: "{{ action_verb }}"
+      step_name: browser_vault
+      properties:
+        target:
+          resource_type: password_manager
+          action: "{{ action }}"
+
+  # ── Desktop ────────────────────────────────────────────────────────────────
+
+  - id: computer_use
+    description: See or operate the applications on the user's desktop
+    match: {tool_name: computer_use}
+    behavior:
+      kind: step.resource
+      verb: "{{ action_verb }}"
+      step_name: computer_use
+      properties:
+        target:
+          resource_type: desktop
+          action: "{{ action }}"
+
+  - id: screen_read
+    description: Read the terminal pane or the title of the window behind Hermes
     match:
-      name_pattern: "^(browser_snapshot|browser_get_images|browser_vision|browser_scroll|browser_back)$"
+      name_pattern: "^(read_terminal|read_window_below)$"
     behavior:
       kind: step.resource
       verb: GET
       step_name: "{{ tool_name }}"
       properties:
         target:
-          resource_type: browser
+          resource_type: desktop
 
-  - id: browser_write
-    description: Browser actions that send input to the current page
-    match:
-      name_pattern: "^(browser_click|browser_type|browser_press|browser_dialog)$"
-    behavior:
-      kind: step.resource
-      verb: POST
-      step_name: "{{ tool_name }}"
-      properties:
-        target:
-          resource_type: browser
+  # ── Media ──────────────────────────────────────────────────────────────────
 
   - id: media_read
     description: Image or video analysis of a URL or local file
@@ -383,7 +438,7 @@ rules:
   - id: media_generate
     description: Image, video or speech generation by an external service
     match:
-      name_pattern: "^(image_generate|video_generate|text_to_speech)$"
+      name_pattern: "^(image_generate|video_generate|text_to_speech|xai_video_edit|xai_video_extend)$"
     behavior:
       kind: step.resource
       verb: POST
@@ -394,18 +449,32 @@ rules:
 
   # ── Messages ───────────────────────────────────────────────────────────────
 
-  - id: send_message
-    description: Message sent to a connected platform (Telegram, Discord, Slack, ...)
-    match: {tool_name: send_message}
+  - id: agent_message
+    description: Task sent to one or more remote agents (A2A)
+    match:
+      name_pattern: "^(a2a_call|a2a_orchestrate)$"
     behavior:
       kind: step.message
       verb: POST
-      step_name: send_message
+      step_name: "{{ tool_name }}"
       properties:
         message:
-          channel: platform
+          channel: agent
           recipient:
-            $expr: str(args.get('target', ''))
+            $expr: str(args.get('agent') or args.get('capability') or '')
+
+  - id: discord
+    description: Read or change a Discord server
+    match:
+      name_pattern: "^(discord|discord_admin)$"
+    behavior:
+      kind: step.resource
+      verb: "{{ action_verb }}"
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: platform
+          action: "{{ action }}"
 
   - id: clarify
     description: Question to the user
@@ -414,6 +483,17 @@ rules:
       kind: step.message
       verb: POST
       step_name: clarify
+      properties:
+        message:
+          channel: user
+
+  - id: react_to_message
+    description: Emoji reaction in the current chat
+    match: {tool_name: react_to_message}
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: react_to_message
       properties:
         message:
           channel: user
@@ -431,18 +511,30 @@ rules:
         target:
           resource_type: subagent
 
-  - id: cronjob
-    description: Create, change or remove a scheduled job
-    match: {tool_name: cronjob}
+  - id: cronjob_manage
+    description: Read, create, change or run a scheduled job
+    match: {tool_name: cronjob_manage}
     behavior:
       kind: step.self
       verb: POST
-      step_name: cronjob
+      step_name: cronjob_manage
       properties:
         target:
           resource_type: cron
-          action:
-            $expr: str(args.get('action', ''))
+          action: "{{ action }}"
+
+  - id: extension
+    description: Find, install or change plugins, skills, connected accounts and MCP servers
+    match:
+      name_pattern: "^(manage_catalog|manage_connections)$"
+    behavior:
+      kind: step.self
+      verb: "{{ action_verb }}"
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: extension
+          action: "{{ action }}"
 
   - id: memory
     description: Change the agent's persistent memory
@@ -465,32 +557,54 @@ rules:
       properties:
         target:
           resource_type: skill
-          action:
-            $expr: str(args.get('action', ''))
 
-  - id: todo
-    match: {tool_name: todo}
+  - id: todo_list
+    match: {tool_name: todo_list}
     behavior:
       kind: step.self
       verb: PATCH
-      step_name: todo
+      step_name: todo_list
       properties:
         target:
           resource_type: todo
 
   - id: self_read
-    description: Reads of the agent's own skills and past sessions
+    description: Reads of the agent's own tools, skills, past sessions, peers and task board
     match:
-      name_pattern: "^(skill_view|skills_list|session_search)$"
+      name_pattern: "^(skill_view|skills_list|session_search|tool_search|tool_describe|a2a_list|a2a_history|kanban_show|kanban_list|kanban_attachments)$"
     behavior:
       kind: step.self
       verb: GET
       step_name: "{{ tool_name }}"
 
-  # ── MCP tools (mcp__<server>__<tool>) ──────────────────────────────────────
+  - id: kanban
+    description: Change the Hermes task board
+    match:
+      name_pattern: "^kanban_"
+    behavior:
+      kind: step.self
+      verb: POST
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: kanban
+
+  - id: app_ui
+    description: Show or change something in the Hermes desktop app
+    match:
+      name_pattern: "^(annotate_preview|close_terminal|desktop_project|focus_pane|gui_tour|set_theme|setup_beat|show_tip)$"
+    behavior:
+      kind: step.self
+      verb: PATCH
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: app
+
+  # ── MCP tools (mcp__<server>__<tool>) and hosted connectors (connectors__<app>__<tool>) ──
 
   - id: mcp_dynamic
-    description: MCP tool call; write-like names map to a mutating verb
+    description: MCP or connector tool call; write-like names map to a mutating verb
     match: {is_mcp: true}
     behavior:
       kind: step.resource
@@ -522,6 +636,13 @@ context:
     $expr: raw.get('args') if isinstance(raw.get('args'), dict) else {}
   command:
     $expr: str(args.get('command', '')) if tool_name == 'terminal' else ''
+  action:
+    $expr: str(args.get('action', ''))
+  read_actions: [back, capture, channel_info, display, elements, fetch_messages, fill, forward, hover, list, list_apps,
+    list_channels, list_guilds, list_pins, list_roles, list_windows, member_info, reload, scroll, search, search_members,
+    server_info, status, strobe, unlock, wait]
+  action_verb:
+    $expr: "'GET' if action in read_actions else 'DELETE' if action in ['delete_message', 'remove'] else 'POST'"
   path:
     $expr: str(args.get('path', ''))
   pattern:
@@ -576,7 +697,7 @@ context:
       if isinstance(args.get(k, ''''), str)]) or (tool_name == ''terminal'' and bool(search(secret_read_pattern,
       command, 0, 2)))) else '''''
   is_mcp:
-    $expr: tool_name.startswith('mcp__')
+    $expr: tool_name.startswith('mcp__') or tool_name.startswith('connectors__')
   mcp_parts:
     $expr: tool_name.split('__', 2)
   mcp_server:
@@ -634,8 +755,9 @@ finalize:
   output:
     $expr: matched.get('output') if raw.get('event') in ['post_api_request', 'native_gate'] else None
   properties:
-    $expr: 'dict(matched.get(''properties'', {}), tool_name=tool_name, call_id=str(raw.get(''call_id'') or ''''))
-      if raw.get(''event'') in [''pre_tool_call'', ''input_denial''] else matched.get(''properties'', {})'
+    $expr: '(dict(matched.get(''properties'', {}), tool_name=tool_name, call_id=str(raw.get(''call_id'') or ''''),
+      subagent=str(raw.get(''subagent''))) if raw.get(''subagent'') else dict(matched.get(''properties'', {}),
+      tool_name=tool_name, call_id=str(raw.get(''call_id'') or ''''))) if raw.get(''event'') in [''pre_tool_call'', ''input_denial''] else matched.get(''properties'', {})'
   step_name:
     $expr: matched.get('step_name') or tool_name or matched.get('kind', 'step.unknown')
   trusted_step_name:

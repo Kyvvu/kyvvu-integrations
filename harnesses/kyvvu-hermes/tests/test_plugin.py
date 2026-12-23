@@ -50,7 +50,7 @@ def test_plugin_uses_the_standard_library_only() -> None:
     roots = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import)
              for alias in node.names}
     roots |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
-    assert roots - {"tools"} <= set(sys.stdlib_module_names)  # ``tools`` is Hermes' own package
+    assert roots - {"agent", "approval"} <= set(sys.stdlib_module_names)  # Hermes' own packages
 
 
 def test_plugin_version_matches_the_package(plugin: Any) -> None:
@@ -59,7 +59,8 @@ def test_plugin_version_matches_the_package(plugin: Any) -> None:
 
 
 @pytest.mark.parametrize("event", ["pre_tool_call", "tool_execution", "post_tool_call", "post_api_request",
-                                   "on_session_start", "on_session_finalize"])
+                                   "on_session_start", "on_session_finalize", "post_approval_response",
+                                   "subagent_start", "subagent_stop", "post_compaction"])
 def test_forwards_the_event_unchanged(plugin: Any, monkeypatch: pytest.MonkeyPatch, event: str) -> None:
     sent = answering(plugin, monkeypatch, {"decision": "allow", "message": ""})
     kwargs = {**CALL, "result": "{}", "status": "ok", "model": "m", "platform": "cli", "reason": "shutdown",
@@ -115,6 +116,28 @@ def test_unreachable_sidecar_follows_fail_mode(plugin: Any, tmp_path: Path, mode
         assert directive["action"] == "block" and "fail_mode=closed (deny)" in directive["message"]
 
 
+def test_external_sidecar_is_never_started(plugin: Any, tmp_path: Path) -> None:
+    started = tmp_path / "started"
+    settings = json.loads((tmp_path / "plugin.json").read_text())
+    (tmp_path / "plugin.json").write_text(json.dumps({
+        **settings, "external_sidecar": True, "serve_command": ["/usr/bin/touch", str(started)]}))
+    assert "external sidecar does not answer" in plugin.on_pre_tool_call(**CALL)["message"]
+    assert not started.exists()
+
+
+def test_only_answers_to_kyvvu_requests_are_forwarded(plugin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = answering(plugin, monkeypatch, {"decision": "allow", "message": ""})
+    plugin.on_post_approval_response(pattern_key="recursive delete", choice="once", command="rm -r x")
+    plugin.on_post_approval_response(pattern_key="plugin_rule:kyvvu:r.c", choice="once", command="private")
+    assert [item["body"]["data"] for item in sent] == [{"pattern_key": "plugin_rule:kyvvu:r.c", "choice": "once"}]
+
+
+def test_compaction_in_place_is_not_forwarded(plugin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = answering(plugin, monkeypatch, {"decision": "allow", "message": ""})
+    plugin.on_post_compaction(session_id="s", old_session_id="")
+    assert sent == []
+
+
 def test_missing_configuration_blocks(plugin: Any, tmp_path: Path) -> None:
     (tmp_path / "plugin.json").unlink()
     assert plugin.on_pre_tool_call(**CALL)["action"] == "block"
@@ -143,4 +166,5 @@ def test_long_results_are_bounded_for_transport(plugin: Any, monkeypatch: pytest
 
 
 def test_approval_is_unavailable_outside_hermes(plugin: Any) -> None:
-    assert plugin.approval_state()["available"] is False
+    state = plugin.approval_state()
+    assert state["available"] is False and state["unknown"] is True and "1.0.7" in state["reason"]

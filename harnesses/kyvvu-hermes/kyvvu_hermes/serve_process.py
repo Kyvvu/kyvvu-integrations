@@ -48,18 +48,22 @@ def policy_file(config: Config) -> str:
     return config.policy_file or str(bundled_manifest_path())
 
 
-def serve_command(config: Config, directory: Path) -> tuple[list[str], dict[str, str]]:
+def serve_command(config: Config, directory: Path, *, foreground: bool = False) -> tuple[list[str], dict[str, str]]:
     """The ``kyvvu-serve`` argv and environment for this configuration.
 
-    The API key travels in the environment, never on the command line.
+    The API key travels in the environment, never on the command line. A
+    foreground sidecar is supervised by whoever started it and never exits
+    because it is idle.
     """
+    idle = max(60, int(config.session_idle_seconds))
     argv = [
         serve_executable(), "--uds", str(socket_path(directory)), "--token-file", str(token_path(directory)),
-        "--extension", EXTENSION, "--idle-exit", str(max(0, int(config.serve_idle_exit_seconds))),
+        "--extension", EXTENSION, "--idle-exit", "0" if foreground else str(idle),
     ]
     env = {key: value for key, value in os.environ.items() if not key.startswith("KV_")}
     env["KYVVU_HERMES_CONFIG_DIR"] = str(directory)
     env["KV_ENVIRONMENT"] = config.environment
+    env["KV_TASK_MAX_AGE_SECONDS"] = str(idle)
     if config.local:
         argv += ["--policy-file", policy_file(config)]
         env["KV_LOG_LOCATION"] = config.log_location or "none"
@@ -83,7 +87,7 @@ def run(config: Config, directory: Path, *, foreground: bool = False) -> None:
     """
     secure_dir(directory)
     ensure_token(directory)
-    argv, env = serve_command(config, directory)
+    argv, env = serve_command(config, directory, foreground=foreground)
     if not foreground:
         if os.fork() > 0:
             os._exit(0)
