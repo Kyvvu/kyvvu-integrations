@@ -568,6 +568,14 @@ rules:
         target:
           resource_type: todo
 
+  - id: tool_call
+    description: Wrapper around calls of other tools; Hermes sends each of those through the hooks as a call of its own
+    match: {tool_name: tool_call}
+    behavior:
+      kind: step.self
+      verb: POST
+      step_name: tool_call
+
   - id: self_read
     description: Reads of the agent's own tools, skills, past sessions, peers and task board
     match:

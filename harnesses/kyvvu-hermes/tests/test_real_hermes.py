@@ -200,14 +200,14 @@ def test_oversized_event_is_denied_before_the_body(host: Host) -> None:
 
 def test_sidecar_failure_follows_fail_mode(host: Host) -> None:
     host.setup([BLOCK_POLICY])
-    settings = json.loads((host.kyvvu / "plugin.json").read_text())
+    settings = json.loads((host.kyvvu / "plugin" / "plugin.json").read_text())
     settings.update(serve_command=["/bin/false"], start_timeout_seconds=2)
-    (host.kyvvu / "plugin.json").write_text(json.dumps(settings))
+    (host.kyvvu / "plugin" / "plugin.json").write_text(json.dumps(settings))
     host.start()
     refused = host.call("probe_exec", "safe", call="call-1")["result"]
     assert "fail_mode=closed (deny)" in refused and commands(host) == []
     settings["fail_mode"] = "open"
-    (host.kyvvu / "plugin.json").write_text(json.dumps(settings))
+    (host.kyvvu / "plugin" / "plugin.json").write_text(json.dumps(settings))
     assert "local result" in host.call("probe_exec", "safe", call="call-2")["result"]
     assert commands(host) == ["safe"]
 

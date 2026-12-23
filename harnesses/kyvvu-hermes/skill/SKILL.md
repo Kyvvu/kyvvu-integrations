@@ -23,11 +23,13 @@ needed to connect Kyvvu.
 
 ## 1. Install
 
-Install the PyPI release in an environment of its own, not in Hermes' Python
-environment. Hermes pins its dependencies to exact versions.
+`hermes --version` must show 1.0.7 or newer; Hermes 0.x is not supported.
+`kyvvu-hermes` is not on PyPI yet. Install it from source in an environment of its
+own, not in Hermes' Python environment, because Hermes pins its dependencies to
+exact versions.
 
 ```sh
-uv pip install kyvvu-hermes==0.1.0
+uv pip install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=harnesses/kyvvu-hermes"
 ```
 
 ## 2. Connect locally
@@ -87,6 +89,8 @@ uv run --no-sync --directory harnesses/kyvvu-hermes pytest tests/ -q
 
 ## What to tell the user
 
+- When the sidecar cannot be reached, tool calls run unchecked. Offer
+  `kyvvu-hermes setup --fail-mode closed`, which blocks them instead.
 - Sessions started with `--safe-mode` or `--ignore-user-config` load no user
   plugins and are not checked.
 - Model calls are recorded after they happened and cannot be blocked.

@@ -1,8 +1,9 @@
 """Configuration at ``~/.kyvvu/integrations/hermes/config.json``.
 
 The directory is created with mode 0700 and the files with mode 0600. It holds
-the configuration, the sidecar's socket, token, pid and log, the settings the
-Hermes plugin reads (``plugin.json``), and what ``uninstall`` needs to restore.
+the configuration, the sidecar's pid and log, and what ``uninstall`` needs to
+restore. ``plugin/`` holds all the Hermes plugin needs: its settings
+(``plugin.json``), the socket and the token.
 """
 from __future__ import annotations
 

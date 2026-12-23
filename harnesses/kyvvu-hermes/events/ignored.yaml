@@ -1,6 +1,10 @@
 ignored:
-  tool_execution: Second check of the call evaluated at pre_tool_call; it has no meaning of its own.
+  tool_execution: Holds a call to the decision made at pre_tool_call; it has no meaning of its own.
   post_tool_call: Completes the action evaluated at pre_tool_call with its result; it has no meaning of its own.
+  post_approval_response: Subscribed. The answer to a Kyvvu approval request is recorded as native_gate.
+  subagent_start: Subscribed. The child session works in its parent's task; the delegate_task call is checked as a tool call.
+  subagent_stop: Subscribed. It ends the link to the parent's task; the child's own calls describe its work.
+  post_compaction: Subscribed. When compaction moved the conversation to a new session id, the sidecar keeps the task; it has no meaning of its own.
   transform_terminal_output: Not subscribed. Kyvvu does not change tool output.
   transform_tool_result: Not subscribed. Kyvvu does not change tool results.
   transform_llm_output: Not subscribed. Kyvvu does not change model output.
@@ -11,14 +15,39 @@ ignored:
   api_request_error: Not subscribed. Failed provider requests are not recorded in this release.
   on_session_end: Not subscribed. It fires after every turn; the task ends at on_session_finalize.
   on_session_reset: Not subscribed. on_session_finalize already closed the old session's task, and the new session opens its task on its first event.
-  subagent_start: Not subscribed. The delegate_task call is checked as a tool call and the child session is its own task.
-  subagent_stop: Not subscribed. The child session's own events describe its work.
   pre_gateway_dispatch: Not subscribed. Incoming gateway messages are not recorded as steps in this release.
-  pre_approval_request: Not subscribed. Hermes does not fire it for the approval prompt of a plugin's approve directive on the CLI.
-  post_approval_response: Not subscribed. Hermes does not fire it for the approval prompt of a plugin's approve directive on the CLI; the outcome is observed at tool_execution and post_tool_call.
+  pre_approval_request: Not subscribed. The answer is taken from post_approval_response.
   kanban_task_claimed: Not subscribed. Kanban board state is not an agent action; a worker's tool calls are checked in its own session.
   kanban_task_completed: Not subscribed. Kanban board state is not an agent action; the kanban_complete tool call is checked as a tool call.
   kanban_task_blocked: Not subscribed. Kanban board state is not an agent action; the kanban_block tool call is checked as a tool call.
   tool_request: Not subscribed. Kyvvu does not change tool arguments; pre_tool_call already receives the arguments this middleware produced.
   llm_request: Not subscribed. Kyvvu does not change provider requests.
   llm_execution: Not subscribed. A middleware that fails is skipped by Hermes, so it cannot refuse a model call reliably.
+  agent_loop_stopped: Not subscribed. It reports an interruption and is not an agent action.
+  gateway_platform_event: Not subscribed. Incoming platform events are not agent actions.
+  on_human_input_request: Not subscribed. The answer to a Kyvvu request is taken from post_approval_response.
+  on_human_input_resolved: Not subscribed. It carries no answer; the answer to a Kyvvu request is taken from post_approval_response.
+  on_interim_message: Not subscribed. Assistant text is not recorded as a step in this release.
+  on_kanban_dispatch_tick: Not subscribed. Kanban board state is not an agent action.
+  on_kanban_task_updated: Not subscribed. Kanban board state is not an agent action; the kanban tool call is checked as a tool call.
+  on_kanban_worker_exited: Not subscribed. Kanban worker state is not an agent action.
+  on_kanban_worker_spawned: Not subscribed. A worker's tool calls are checked in its own session.
+  on_kanban_worker_stale_claim: Not subscribed. Kanban worker state is not an agent action.
+  on_room_member_activity: Not subscribed. The agent's tool calls are checked in its own session.
+  on_session_delete: Not subscribed. The task ended at on_session_finalize.
+  on_session_open: Not subscribed. The task starts at on_session_start or at the first event of a resumed session.
+  on_session_prompt: Not subscribed. The answer to a Kyvvu request is taken from post_approval_response.
+  on_session_prompt_settled: Not subscribed. The answer to a Kyvvu request is taken from post_approval_response.
+  on_skill_lifecycle: Not subscribed. It is bookkeeping; skill tool calls are checked as tool calls.
+  on_stream_start: Not subscribed. The completed model call is recorded from post_api_request.
+  on_stream_delta: Not subscribed. The completed model call is recorded from post_api_request.
+  on_stream_end: Not subscribed. The completed model call is recorded from post_api_request.
+  on_tool_start: Not subscribed. It cannot stop a call; the call was checked at pre_tool_call.
+  pre_auxiliary_call: Not subscribed. Auxiliary model calls are not recorded as steps in this release.
+  post_auxiliary_call: Not subscribed. Auxiliary model calls are not recorded as steps in this release.
+  post_curator_run: Not subscribed. It reports maintenance and is not an agent action.
+  post_gateway_admission: Not subscribed. Incoming messages are not recorded as steps in this release.
+  pre_background_review: Not subscribed. The review's tool calls are checked as tool calls.
+  pre_command: Not subscribed. Slash commands come from the user and are not agent actions.
+  pre_transcription: Not subscribed. Transcription of incoming audio is not an agent action.
+  transform_api_error_classification: Not subscribed. Kyvvu does not change error handling.

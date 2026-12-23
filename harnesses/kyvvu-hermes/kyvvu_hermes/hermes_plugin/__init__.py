@@ -64,9 +64,14 @@ def config_dir() -> Path:
     return Path(override) if override else Path.home() / ".kyvvu" / "integrations" / "hermes"
 
 
+def plugin_dir() -> Path:
+    """The part of the configuration directory this plugin needs: its settings, the socket and the token."""
+    return config_dir() / "plugin"
+
+
 def settings() -> dict[str, Any]:
     """Read what setup wrote for the plugin; read per call, never cached."""
-    with open(config_dir() / "plugin.json", encoding="utf-8") as handle:
+    with open(plugin_dir() / "plugin.json", encoding="utf-8") as handle:
         data = json.load(handle)
     if not isinstance(data, dict):
         raise ValueError("plugin.json does not hold an object")
@@ -129,8 +134,8 @@ class _Connection(http.client.HTTPConnection):
 
 
 def _request(cfg: dict[str, Any], method: str, path: str, body: Any, timeout: float) -> tuple[int, Any]:
-    token = Path(cfg["token_file"]).read_text(encoding="utf-8").strip()
-    connection = _Connection(cfg["socket"], timeout)
+    token = (plugin_dir() / "serve.token").read_text(encoding="utf-8").strip()
+    connection = _Connection(str(plugin_dir() / "serve.sock"), timeout)
     try:
         try:
             connection.connect()
@@ -168,7 +173,7 @@ def ensure_sidecar(cfg: dict[str, Any]) -> None:
         raise Unreachable("the external sidecar does not answer on its socket")
     directory = config_dir()
     deadline = time.monotonic() + float(cfg.get("start_timeout_seconds", 15))
-    with open(directory / "serve.lock", "a", encoding="utf-8") as lock:
+    with open(plugin_dir() / "serve.lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             if _alive(cfg):

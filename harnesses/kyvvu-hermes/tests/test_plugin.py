@@ -21,9 +21,9 @@ def plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setenv("KYVVU_HERMES_CONFIG_DIR", str(tmp_path))
-    (tmp_path / "serve.token").write_text("token\n")
-    (tmp_path / "plugin.json").write_text(json.dumps({
-        "socket": str(tmp_path / "serve.sock"), "token_file": str(tmp_path / "serve.token"),
+    (tmp_path / "plugin").mkdir()
+    (tmp_path / "plugin" / "serve.token").write_text("token\n")
+    (tmp_path / "plugin" / "plugin.json").write_text(json.dumps({
         "serve_command": ["/bin/false"], "fail_mode": "closed", "enforce": True, "start_timeout_seconds": 1,
     }))
     return module
@@ -108,8 +108,8 @@ def test_tool_errors_pass_through_the_middleware(plugin: Any, monkeypatch: pytes
 
 @pytest.mark.parametrize(("mode", "blocked"), [("closed", True), ("open", False)])
 def test_unreachable_sidecar_follows_fail_mode(plugin: Any, tmp_path: Path, mode: str, blocked: bool) -> None:
-    settings = json.loads((tmp_path / "plugin.json").read_text())
-    (tmp_path / "plugin.json").write_text(json.dumps({**settings, "fail_mode": mode}))
+    settings = json.loads((tmp_path / "plugin" / "plugin.json").read_text())
+    (tmp_path / "plugin" / "plugin.json").write_text(json.dumps({**settings, "fail_mode": mode}))
     directive = plugin.on_pre_tool_call(**CALL)
     assert (directive is not None) == blocked
     if blocked:
@@ -118,8 +118,8 @@ def test_unreachable_sidecar_follows_fail_mode(plugin: Any, tmp_path: Path, mode
 
 def test_external_sidecar_is_never_started(plugin: Any, tmp_path: Path) -> None:
     started = tmp_path / "started"
-    settings = json.loads((tmp_path / "plugin.json").read_text())
-    (tmp_path / "plugin.json").write_text(json.dumps({
+    settings = json.loads((tmp_path / "plugin" / "plugin.json").read_text())
+    (tmp_path / "plugin" / "plugin.json").write_text(json.dumps({
         **settings, "external_sidecar": True, "serve_command": ["/usr/bin/touch", str(started)]}))
     assert "external sidecar does not answer" in plugin.on_pre_tool_call(**CALL)["message"]
     assert not started.exists()
@@ -139,7 +139,7 @@ def test_compaction_in_place_is_not_forwarded(plugin: Any, monkeypatch: pytest.M
 
 
 def test_missing_configuration_blocks(plugin: Any, tmp_path: Path) -> None:
-    (tmp_path / "plugin.json").unlink()
+    (tmp_path / "plugin" / "plugin.json").unlink()
     assert plugin.on_pre_tool_call(**CALL)["action"] == "block"
 
 
@@ -147,8 +147,8 @@ def test_missing_configuration_blocks(plugin: Any, tmp_path: Path) -> None:
 def test_no_verdict_blocks_under_enforce(
     plugin: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enforce: bool, blocked: bool,
 ) -> None:
-    settings = json.loads((tmp_path / "plugin.json").read_text())
-    (tmp_path / "plugin.json").write_text(json.dumps({**settings, "enforce": enforce, "fail_mode": "open"}))
+    settings = json.loads((tmp_path / "plugin" / "plugin.json").read_text())
+    (tmp_path / "plugin" / "plugin.json").write_text(json.dumps({**settings, "enforce": enforce, "fail_mode": "open"}))
     answering(plugin, monkeypatch, {"detail": "error"}, status=500)
     assert (plugin.on_pre_tool_call(**CALL) is not None) == blocked
 

@@ -42,7 +42,7 @@ def test_setup_installs_and_enables_the_plugin(home: Path, tmp_path: Path) -> No
         assert (home / "plugins/kyvvu" / name).read_bytes() == (plugin_source_path() / name).read_bytes()
     document = yaml.safe_load((home / "config.yaml").read_text())
     assert document["plugins"]["enabled"] == ["kyvvu"] and document["model"] == {"default": "local-model"}
-    settings = json.loads((tmp_path / "kyvvu/plugin.json").read_text())
+    settings = json.loads((tmp_path / "kyvvu/plugin/plugin.json").read_text())
     assert settings["serve_command"] == [sys.executable, "-m", "kyvvu_hermes", "serve"]
     assert "api_key" not in settings
 
@@ -56,7 +56,8 @@ def test_setup_keeps_other_enabled_plugins(home: Path) -> None:
 
 def test_second_setup_changes_nothing(home: Path, tmp_path: Path) -> None:
     run("setup", "--local", "--hermes-home", str(home))
-    paths = [*sorted((tmp_path / "kyvvu").iterdir()), home / "config.yaml", home / "plugins/kyvvu/__init__.py"]
+    paths = [path for path in (tmp_path / "kyvvu").rglob("*") if path.is_file()]
+    paths += [home / "config.yaml", home / "plugins/kyvvu/__init__.py"]
     before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths}
     second = run("setup", "--local", "--hermes-home", str(home))
     assert "nothing changed" in second.output
@@ -66,8 +67,9 @@ def test_second_setup_changes_nothing(home: Path, tmp_path: Path) -> None:
 def test_files_are_private_and_in_the_integration_directory(home: Path, tmp_path: Path) -> None:
     run("setup", "--local", "--hermes-home", str(home))
     directory = tmp_path / "kyvvu"
-    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
-    for name in ("config.json", "plugin.json", "serve.token", "install.json"):
+    assert stat.S_IMODE(directory.stat().st_mode) == stat.S_IMODE((directory / "plugin").stat().st_mode) == 0o700
+    assert sorted(path.name for path in (directory / "plugin").iterdir()) == ["plugin.json", "serve.token"]
+    for name in ("config.json", "plugin/plugin.json", "plugin/serve.token", "install.json"):
         assert stat.S_IMODE((directory / name).stat().st_mode) == 0o600, name
 
 
@@ -150,9 +152,21 @@ def test_status_reports_the_install(home: Path) -> None:
     assert run("status").exit_code == 1
 
 
+def test_repeated_setup_keeps_the_mode_and_applies_an_edited_configuration(home: Path, tmp_path: Path) -> None:
+    run("setup", "--local", "--hermes-home", str(home))
+    path = tmp_path / "kyvvu/config.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "fail_mode": "closed"}))
+    with patch("kyvvu_hermes.serve_process.outdated", return_value=True), \
+            patch("kyvvu_hermes.serve_process.stop", return_value=True) as stop:
+        result = run("setup")
+    assert result.exit_code == 0 and "Local mode" in result.output and stop.called
+    assert json.loads((tmp_path / "kyvvu/plugin/plugin.json").read_text())["fail_mode"] == "closed"
+
+
 def test_external_sidecar_is_saved_and_reported(home: Path, tmp_path: Path) -> None:
     run("setup", "--local", "--hermes-home", str(home), "--external-sidecar")
-    assert load().external_sidecar and json.loads((tmp_path / "kyvvu/plugin.json").read_text())["external_sidecar"]
+    settings = json.loads((tmp_path / "kyvvu/plugin/plugin.json").read_text())
+    assert load().external_sidecar and settings["external_sidecar"]
     assert "external, socket" in run("status").output
     assert "nothing changed" in run("setup", "--local").output
     run("setup", "--local", "--managed-sidecar")

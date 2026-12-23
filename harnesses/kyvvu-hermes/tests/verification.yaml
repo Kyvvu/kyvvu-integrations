@@ -1,5 +1,6 @@
-# Native acceptance evidence. tests/test_real_hermes.py drives a real Hermes
-# Agent (plugin manager, dispatcher, middleware chain and approval gate).
+# Native acceptance evidence on a real Hermes Agent. tests/test_agent_loop.py runs
+# conversations through its agent loop; tests/test_real_hermes.py calls its tool
+# dispatcher, which serves calls made from execute_code.
 hook_modules:
 - hermes_plugin
 steps:
@@ -14,17 +15,24 @@ steps:
   9:
   - tests/test_plugin.py
   10:
+  - tests/test_agent_loop.py::test_allow_and_block_are_recorded_once
+  - tests/test_agent_loop.py::test_a_warning_asks_or_runs
+  - tests/test_agent_loop.py::test_a_warning_runs_in_a_single_query
   - tests/test_real_hermes.py::test_hermes_loads_the_plugin_and_enforces_allow_and_block
   - tests/test_real_hermes.py::test_warning_asks_and_runs_without_a_user
   - tests/test_real_hermes.py::test_warning_without_a_user_runs
   - tests/test_real_hermes.py::test_monitor_mode_records_without_blocking
   - tests/test_setup.py::test_uninstall_restores_config_byte_for_byte
   11:
+  - tests/test_agent_loop.py::test_a_person_answers_the_gate
+  - tests/test_agent_loop.py::test_a_subagent_inherits_the_secret_its_parent_read
+  - tests/test_agent_loop.py::test_the_session_ends_as_one_task
   - tests/test_service.py::test_allow_warn_ask_and_deny
   - tests/test_service.py::test_a_block_cannot_be_overridden_at_execution
   - tests/test_service.py::test_sessions_are_separate_tasks
   - tests/test_real_hermes.py::test_action_bound_approval
   12:
+  - tests/test_agent_loop.py::test_an_external_sidecar
   - tests/test_real_hermes.py::test_sidecar_failure_follows_fail_mode
   - tests/test_real_hermes.py::test_sidecar_restart_is_picked_up
   - tests/test_plugin.py::test_unreachable_sidecar_follows_fail_mode
@@ -32,12 +40,18 @@ steps:
   13:
   - tests/test_setup.py
   14:
+  - tests/test_agent_loop.py::test_arguments_of_middleware_are_the_ones_evaluated
+  - tests/test_agent_loop.py::test_the_trace_holds_arguments_another_hook_changed
   - tests/test_real_hermes.py::test_final_arguments
   - tests/test_real_hermes.py::test_allowed_input_executes
   - tests/test_real_hermes.py::test_oversized_rewrite_is_denied
   - tests/test_real_hermes.py::test_approval_on_rewritten_arguments
   - tests/test_real_hermes.py::test_arguments_changed_after_approval_are_refused
   15:
+  - tests/test_agent_loop.py::test_a_person_answers_the_gate
+  - tests/test_agent_loop.py::test_an_approval_covers_one_call
+  - tests/test_agent_loop.py::test_a_gate_never_passes_without_a_person
+  - tests/test_agent_loop.py::test_a_call_from_execute_code_is_gated
   - tests/test_real_hermes.py::test_action_bound_approval
   - tests/test_real_hermes.py::test_parallel_calls_do_not_share_an_approval
   - tests/test_real_hermes.py::test_approval_on_rewritten_arguments

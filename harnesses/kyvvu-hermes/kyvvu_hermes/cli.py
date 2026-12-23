@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Annotated, Any
@@ -23,10 +24,8 @@ CONNECT_HINT = (
 )
 
 
-def _plugin_settings(config: config_mod.Config, directory: Path) -> dict[str, Any]:
+def _plugin_settings(config: config_mod.Config) -> dict[str, Any]:
     return {
-        "socket": str(serve_process.socket_path(directory)),
-        "token_file": str(serve_process.token_path(directory)),
         "serve_command": [sys.executable, "-m", "kyvvu_hermes", "serve"],
         "fail_mode": config.fail_mode,
         "enforce": config.enforce,
@@ -66,7 +65,7 @@ def setup(
     key = api_key or os.environ.get("KV_API_KEY", "")
     if local:
         key = ""
-    elif not key and not config.api_key:
+    elif not key and not config.api_key and not (directory / "config.json").exists():
         if sys.stdin.isatty():
             typer.echo("No API key given. " + CONNECT_HINT)
             key = typer.prompt("Kyvvu API key (leave empty for local mode)", default="", show_default=False, hide_input=True)
@@ -108,15 +107,15 @@ def setup(
     except install_mod.InstallError as exc:
         raise _fail(str(exc)) from exc
     serve_process.ensure_token(directory)
-    settings = json.dumps(_plugin_settings(config, directory), indent=2, sort_keys=True) + "\n"
-    settings_path = directory / "plugin.json"
+    settings = json.dumps(_plugin_settings(config), indent=2, sort_keys=True) + "\n"
+    settings_path = serve_process.plugin_dir(directory) / "plugin.json"
     if not settings_path.exists() or settings_path.read_text(encoding="utf-8") != settings:
         config_mod.secure_write(settings_path, settings)
         changes.append(f"wrote {settings_path}")
     if json.dumps(config.__dict__, sort_keys=True) != before or not (directory / "config.json").exists():
         config_mod.save(config, directory)
         changes.append(f"saved {directory / 'config.json'}")
-    if changes and serve_process.stop(directory):
+    if (changes or serve_process.outdated(directory)) and serve_process.stop(directory):
         changes.append("stopped the running sidecar; the next Hermes event starts it with the new configuration")
     for change in changes:
         typer.echo(f"  {change}")
@@ -143,10 +142,8 @@ def uninstall(
         changes += install_mod.uninstall(directory / "install.json")
     except install_mod.InstallError as exc:
         raise _fail(str(exc)) from exc
-    for name in ("plugin.json", "serve.token", "serve.sock", "serve.pid", "serve.lock"):
-        path = directory / name
-        if path.exists():
-            path.unlink()
+    (directory / "serve.pid").unlink(missing_ok=True)
+    shutil.rmtree(serve_process.plugin_dir(directory), ignore_errors=True)
     if purge:
         for name in ("config.json", "serve.log"):
             (directory / name).unlink(missing_ok=True)
@@ -166,7 +163,7 @@ def status() -> None:
         config = config_mod.load(directory)
     except config_mod.ConfigLoadError as exc:
         raise _fail(str(exc)) from exc
-    if not (directory / "plugin.json").exists():
+    if not (serve_process.plugin_dir(directory) / "plugin.json").exists():
         typer.echo("Not set up. Run `kyvvu-hermes setup`.")
         raise typer.Exit(1)
     home = Path(config.hermes_home)

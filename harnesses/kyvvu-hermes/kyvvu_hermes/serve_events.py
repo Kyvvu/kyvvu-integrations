@@ -41,6 +41,8 @@ logger = logging.getLogger("kyvvu.hermes.serve")
 EVENT_PATH = "/hermes/event"
 RULE_KEY_PREFIX = "kyvvu:"
 HUMAN_YES = frozenset({"once", "session", "always"})
+# Hermes answers these itself. Its dispatcher reports their end without a pre_tool_call.
+CATALOG_TOOLS = frozenset({"tool_search", "tool_describe", "tool_call"})
 NOT_RUN = frozenset({"blocked", "cancelled"})
 COMPLETION_FIELDS = ("status", "result", "result_chars", "error_type", "error_message", "duration_ms")
 
@@ -428,6 +430,8 @@ class Service:
                 return
             output = {name: data[name] for name in COMPLETION_FIELDS if data.get(name) is not None} or {"status": "ok"}
             if call is None:
+                if data.get("tool_name") in CATALOG_TOOLS:
+                    return
                 self._record_unchecked(session, data, key, output)
                 return
             completed = call.behavior

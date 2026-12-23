@@ -7,6 +7,8 @@ the rest is Hermes: its agent loop, plugins, approval gate, subagents and
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import time
 from typing import Any
 
@@ -156,3 +158,22 @@ def test_the_session_ends_as_one_task(host: Host) -> None:
               kwargs={"session_id": "host-session", "platform": "cli", "reason": "shutdown"})
     kinds = [step["kind"] for step in host.steps() if step.get("seq")]
     assert kinds[0] == "task.start" and kinds[-1] == "task.end" and kinds.count("task.start") == 1
+
+
+def test_an_external_sidecar(host: Host) -> None:
+    """The plugin uses a sidecar started separately, and never starts one itself."""
+    host.setup([BLOCK_POLICY], "--external-sidecar")
+    host.start()
+    assert "external sidecar does not answer" in host.agent(probe("safe"), session="before")["results"][0]
+    sidecar = subprocess.Popen([sys.executable, "-m", "kyvvu_hermes", "serve", "--foreground"], env=host.env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 30
+        while not (host.kyvvu / "plugin" / "serve.sock").exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        results = host.agent(probe("safe"), probe("forbidden"))["results"]
+        assert "local result" in results[0] and "blocked by policy" in results[1]
+    finally:
+        sidecar.terminate()
+        sidecar.wait(timeout=20)
+    assert commands(host) == ["safe"]

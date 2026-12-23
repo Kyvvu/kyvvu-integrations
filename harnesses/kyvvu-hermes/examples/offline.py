@@ -36,7 +36,7 @@ def run() -> list[str]:
                         fail_mode="closed", environment="development")
         save(config, root)
         serve_process.ensure_token(root)
-        secure_write(root / "plugin.json", json.dumps(_plugin_settings(config, root)))
+        secure_write(root / "plugin" / "plugin.json", json.dumps(_plugin_settings(config)))
         os.environ["KYVVU_HERMES_CONFIG_DIR"] = directory
         plugin = load_plugin()
         session = {"session_id": "offline-session"}

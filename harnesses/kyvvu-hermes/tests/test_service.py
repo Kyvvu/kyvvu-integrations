@@ -210,7 +210,7 @@ def test_packaged_manifest_blocks_switching_kyvvu_off() -> None:
             ("terminal", {"command": "kyvvu-hermes uninstall"}),
             ("write_file", {"path": "/home/user/.hermes/config.yaml", "content": "plugins: {}"}),
             ("patch", {"path": "/home/user/.hermes/plugins/kyvvu/__init__.py", "old_string": "a", "new_string": "b"}),
-            ("read_file", {"path": "/home/user/.kyvvu/integrations/hermes/serve.token"}),
+            ("read_file", {"path": "/home/user/.kyvvu/integrations/hermes/plugin/serve.token"}),
             ("write_file", {"path": "/opt/data/config.yaml", "content": "plugins: {}"}),
             ("terminal", {"command": "sed -i s/kyvvu// ~/.hermes/config.yaml"}),
             ("terminal", {"command": "echo x > /opt/data/config.yaml"}),

@@ -15,12 +15,17 @@ from kyvvu_hermes.config import Config, secure_dir, secure_write
 EXTENSION = "kyvvu_hermes.serve_events:install"
 
 
+def plugin_dir(directory: Path) -> Path:
+    """What the Hermes plugin needs, kept apart from the API key, the manifest and the log."""
+    return directory / "plugin"
+
+
 def socket_path(directory: Path) -> Path:
-    return directory / "serve.sock"
+    return plugin_dir(directory) / "serve.sock"
 
 
 def token_path(directory: Path) -> Path:
-    return directory / "serve.token"
+    return plugin_dir(directory) / "serve.token"
 
 
 def pid_path(directory: Path) -> Path:
@@ -86,6 +91,7 @@ def run(config: Config, directory: Path, *, foreground: bool = False) -> None:
     behind as a zombie of it.
     """
     secure_dir(directory)
+    secure_dir(plugin_dir(directory))
     ensure_token(directory)
     argv, env = serve_command(config, directory, foreground=foreground)
     if not foreground:
@@ -103,6 +109,14 @@ def running_pid(directory: Path) -> int | None:
     except (OSError, ValueError):
         return None
     return pid if socket_path(directory).exists() else None
+
+
+def outdated(directory: Path) -> bool:
+    """Whether the configuration was changed after the running sidecar read it."""
+    try:
+        return (directory / "config.json").stat().st_mtime > pid_path(directory).stat().st_mtime
+    except OSError:
+        return False
 
 
 def stop(directory: Path, timeout: float = 10.0) -> bool:
