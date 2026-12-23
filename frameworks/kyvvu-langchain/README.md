@@ -133,6 +133,9 @@ policy reads an argument by name, for example `field: input.recipient`; the call
 handler records all arguments as one string in `input.input`. A blocked call raises
 `KyvvuBlockedError`, which ends the run.
 
+An approval through LangChain's `HumanInTheLoopMiddleware` is not recorded as a Kyvvu
+gate. A policy that requires a gate still blocks the call after a person has approved it.
+
 List `KyvvuMiddleware` first, so that its task covers the whole run, and use a separate
 instance for each agent. A sub-agent needs an instance with a client of its own. The
 middleware checks the tool runs that LangChain starts for the agent. It does not see a
