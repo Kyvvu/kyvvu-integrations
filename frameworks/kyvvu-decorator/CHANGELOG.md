@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+- `Kyvvu` forgets a task that the engine has evicted. `active_task_ids` no longer lists it and
+  `require_open_task()` refuses it.
+- Calls into an evicted task raise `KyvvuConfigError`, where most raised `TaskClosedError`. Code
+  that catches `TaskClosedError` for this must catch both.
+- A decorated function whose task is evicted while it runs returns its result. Its completion
+  is not recorded.
+- Add `Kyvvu.task_ended()`, which tells whether this client ended a task.
+
 ## [2.1.0] - 2026-12-24
 
 - `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after

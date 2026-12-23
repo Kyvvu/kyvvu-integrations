@@ -258,7 +258,7 @@ The caller decides what comes next:
 
 - **Give up on the task**: `kv.error_task(task_id)` records `task.error` and closes it, `kv.end_task(task_id)` after a hard denial records `task.error` and raises that denial. `error_task` on a task that is already closed raises.
 - Resolve a gate-only refusal and retry in the same task: record a `step.gate` (a decorated gate, or `kv.add_step(kind="step.gate", ...)`), then call the action again. The blocked attempt stays in the history but is ignored by `step_requires_gate` and `step_requires_predecessor`, and `step_directly_preceded_by` looks past it.
-- **Do nothing**: a task nobody closes is evicted by the stale-task sweeper after `KV_TASK_MAX_AGE_SECONDS`.
+- **Do nothing**: a task nobody closes is evicted by the stale-task sweeper after `KV_TASK_MAX_AGE_SECONDS`. Later calls into it raise `KyvvuConfigError`.
 
 The decorator retains a hard policy denial even if application code or a
 framework fallback catches `KyvvuBlockedError`. Close with `kv.error_task(error=exc)`;

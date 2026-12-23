@@ -32,7 +32,7 @@ from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence
 from uuid import UUID, uuid4
 
 from kyvvu import (
-    ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError,
+    ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError, KyvvuConfigError,
     default_template,
 )
 from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision
@@ -544,6 +544,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             self.close_after_block(root_task_id, block)
             raise block
 
+        ours = root_task_id in self.owned_tasks
         # The root chain end is the single outbound response path.
         if root_task_id not in self.ended_tasks and self.task_is_open(root_task_id):
             msg_run_id = f"{run_id}__message_out"
@@ -566,6 +567,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             "outputs": outputs,
         }
         self.safe_end_task(root_task_id, lambda: self.emit_task_end(context, task_id=root_task_id))
+        if ours and self._was_evicted(root_task_id):
+            raise KyvvuConfigError(f"task {root_task_id!r} expired before the run finished, so its answer is withheld")
 
     def on_chain_error(
         self,
