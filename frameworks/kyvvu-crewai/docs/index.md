@@ -614,4 +614,8 @@ the blocked answer. Kyvvu still records `task.error`, never `task.end`, and
 exposes `listener.is_blocked` and `listener.blocked_exception`; discard that
 returned answer. Completion-listener exceptions cannot change the direct kickoff return path.
 
-See [LangChain final input enforcement](https://docs.kyvvu.com/integrations/langchain/#final-input-enforcement).
+After the tool's schema has validated the arguments, they are evaluated again before the body
+runs. If the body fails and CrewAI tries the same call again, it gets the same arguments. With
+function calling, a tool class that replaces `run` without calling the original is not evaluated
+again. If a hook that runs after Kyvvu's runs the same tool, that run is evaluated instead of the
+call. See [LangChain final input enforcement](https://docs.kyvvu.com/integrations/langchain/#final-input-enforcement).
