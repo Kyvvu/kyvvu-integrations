@@ -54,6 +54,7 @@ _SQL_WORDS: dict[Verb, frozenset[str]] = {
     Verb.PATCH: frozenset({"update", "alter", "merge"}),
     Verb.POST: frozenset({
         "insert", "create", "grant", "revoke", "call", "exec", "execute", "into", "copy", "load", "attach",
+        "rename", "replace", "set", "kill", "shutdown", "vacuum", "reindex", "refresh", "lock", "detach", "pragma", "do",
     }),
     Verb.GET: frozenset({"select", "show", "describe", "explain"}),
 }
@@ -109,5 +110,5 @@ def sql_verb(text: str) -> Verb:
     # Without digits, because MySQL runs a comment such as /*!50000DROP ... */.
     words = set(re.findall(r"[^\W\d]+", text))
     verb = next((verb for verb, known in _SQL_WORDS.items() if not known.isdisjoint(words)), Verb.POST)
-    # A second statement may start with a word that is not on the list, such as RENAME.
+    # A second statement may start with a word that is not on the list, such as ANALYZE.
     return Verb.POST if verb is Verb.GET and re.search(r";\s*[\w/(-]", text) else verb
