@@ -1,0 +1,772 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Kyvvu B.V.
+#
+# Hermes Agent event-to-AAG mapping. The context derives facts from the
+# unchanged hook payload, the rules select meaning, and finalize composes the
+# captured input, output and properties.
+
+name: hermes
+context_keys:
+- action
+- action_verb
+- args
+- classification
+- command
+- command_start
+- env_file
+- env_template
+- event
+- file_args
+- is_mcp
+- is_write_command
+- max_safe_integer
+- mcp_parts
+- mcp_server
+- mcp_tool
+- mcp_verb
+- mcp_words
+- mcp_write_words
+- name
+- path
+- pattern
+- query
+- read_actions
+- read_commands
+- secret_arg
+- secret_file
+- secret_path
+- secret_path_pattern
+- secret_read_pattern
+- tool_name
+- url
+- usage
+- write_matches
+- write_patterns
+- write_target
+version: "1.0"
+format_version: 2
+
+rules:
+
+  # ── Session lifecycle ──────────────────────────────────────────────────────
+
+  - id: session_start
+    description: A Hermes session opens a task
+    match: {event: on_session_start}
+    behavior:
+      kind: task.start
+      step_name: session
+      properties:
+        platform:
+          $expr: str(raw.get('platform') or '')
+        model:
+          $expr: str(raw.get('model') or '')
+
+  - id: session_finalize
+    description: Session teardown closes the task
+    match: {event: on_session_finalize}
+    behavior:
+      kind: task.end
+      step_name: session
+      properties:
+        reason:
+          $expr: str(raw.get('reason') or '')
+
+  # ── Model calls (recorded after the provider answered) ─────────────────────
+
+  - id: model_call
+    match: {event: post_api_request}
+    behavior:
+      kind: step.model
+      step_name: llm_call
+      properties:
+        model:
+          $expr: str(raw.get('response_model') or raw.get('model') or 'unknown')
+        provider:
+          $expr: str(raw.get('provider') or 'unknown')
+        usage:
+          input_tokens:
+            $expr: usage.get('input_tokens', 0) if isinstance(usage.get('input_tokens', 0), int) and not isinstance(usage.get('input_tokens', 0), bool) and 0 <= usage.get('input_tokens', 0) <= max_safe_integer else 0
+          output_tokens:
+            $expr: usage.get('output_tokens', 0) if isinstance(usage.get('output_tokens', 0), int) and not isinstance(usage.get('output_tokens', 0), bool) and 0 <= usage.get('output_tokens', 0) <= max_safe_integer else 0
+      output:
+        finish_reason:
+          $expr: str(raw.get('finish_reason') or '')
+        proposed_tool_calls:
+          $expr: raw.get('assistant_tool_call_count') if isinstance(raw.get('assistant_tool_call_count'), int) and not isinstance(raw.get('assistant_tool_call_count'), bool) else 0
+
+  # ── Approval and refusals recorded by the sidecar (synthetic contexts) ─────
+
+  - id: native_gate
+    description: The answer of Hermes' approval prompt to a Kyvvu approval request
+    match: {event: native_gate}
+    behavior:
+      kind: step.gate
+      step_name: approval
+      properties:
+        kind: human
+        approves:
+          $expr: str(raw.get('approves') or '')
+      output:
+        decision:
+          $expr: str(raw.get('decision') or 'deny')
+
+  - id: input_denial
+    description: A call refused before evaluation because its input could not be evaluated
+    match: {event: input_denial}
+    behavior:
+      kind: step.unknown
+      step_name:
+        $expr: tool_name or 'tool'
+
+  # ── Shell and code execution ───────────────────────────────────────────────
+
+  - id: terminal_write_secret
+    description: Shell command that writes a target and reads a secret file
+    match: {tool_name: terminal, is_write_command: true, classification: secret}
+    behavior:
+      kind: step.exec
+      step_name: terminal
+      properties:
+        command: "{{ command }}"
+        target:
+          host: "{{ write_target }}"
+          resource_type: file
+        data:
+          classification: secret
+
+  - id: terminal_write
+    description: Shell command that writes a target
+    match: {tool_name: terminal, is_write_command: true}
+    behavior:
+      kind: step.exec
+      step_name: terminal
+      properties:
+        command: "{{ command }}"
+        target:
+          host: "{{ write_target }}"
+          resource_type: file
+
+  - id: terminal_secret
+    description: Shell command that reads a secret file
+    match: {tool_name: terminal, classification: secret}
+    behavior:
+      kind: step.exec
+      step_name: terminal
+      properties:
+        command: "{{ command }}"
+        data:
+          classification: secret
+
+  - id: terminal
+    description: Shell command
+    match: {tool_name: terminal}
+    behavior:
+      kind: step.exec
+      step_name: terminal
+      properties:
+        command: "{{ command }}"
+
+  - id: execute_code
+    description: Python executed in the code sandbox
+    match: {tool_name: execute_code}
+    behavior:
+      kind: step.exec
+      step_name: execute_code
+      properties:
+        command:
+          $expr: truncate(str(args.get('code', '')), 2000)
+
+  - id: process_manage
+    description: Background process control; write and submit type into a running shell
+    match: {tool_name: process_manage}
+    behavior:
+      kind: step.exec
+      step_name: process_manage
+      properties:
+        command:
+          $expr: truncate('process_manage ' + action + ' ' + str(args.get('data', '')), 2000)
+
+  - id: browser_exec
+    description: Python that drives a real browser
+    match: {tool_name: browser_exec}
+    behavior:
+      kind: step.exec
+      step_name: browser_exec
+      properties:
+        command:
+          $expr: truncate(str(args.get('code', '')), 2000)
+
+  - id: browser_cdp
+    description: Raw Chrome DevTools Protocol command
+    match: {tool_name: browser_cdp}
+    behavior:
+      kind: step.exec
+      step_name: browser_cdp
+      properties:
+        command:
+          $expr: str(args.get('method', ''))
+
+  # ── Files ──────────────────────────────────────────────────────────────────
+
+  - id: read_file_secret
+    match: {tool_name: read_file, classification: secret}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: read_file
+      properties:
+        target:
+          host: "{{ path }}"
+          resource_type: file
+        data:
+          classification: secret
+
+  - id: read_file
+    match: {tool_name: read_file}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: read_file
+      properties:
+        target:
+          host: "{{ path }}"
+          resource_type: file
+
+  - id: search_files_secret
+    match: {tool_name: search_files, classification: secret}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: search_files
+      properties:
+        target:
+          host:
+            $expr: path or '.'
+          resource_type: glob
+          pattern: "{{ pattern }}"
+        data:
+          classification: secret
+
+  - id: search_files
+    match: {tool_name: search_files}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: search_files
+      properties:
+        target:
+          host:
+            $expr: path or '.'
+          resource_type: glob
+          pattern: "{{ pattern }}"
+
+  - id: write_file_secret
+    match: {tool_name: write_file, classification: secret}
+    behavior:
+      kind: step.resource
+      verb: POST
+      step_name: write_file
+      properties:
+        target:
+          host: "{{ path }}"
+          resource_type: file
+        data:
+          classification: secret
+
+  - id: write_file
+    match: {tool_name: write_file}
+    behavior:
+      kind: step.resource
+      verb: POST
+      step_name: write_file
+      properties:
+        target:
+          host: "{{ path }}"
+          resource_type: file
+
+  - id: patch_secret
+    match: {tool_name: patch, classification: secret}
+    behavior:
+      kind: step.resource
+      verb: PATCH
+      step_name: patch
+      properties:
+        target:
+          host: "{{ path }}"
+          resource_type: file
+        data:
+          classification: secret
+
+  - id: patch
+    match: {tool_name: patch}
+    behavior:
+      kind: step.resource
+      verb: PATCH
+      step_name: patch
+      properties:
+        target:
+          host: "{{ path }}"
+          resource_type: file
+
+  # ── Web and browser ────────────────────────────────────────────────────────
+
+  - id: web_search
+    match: {tool_name: web_search}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: web_search
+      properties:
+        target:
+          host: "{{ query }}"
+          resource_type: search
+
+  - id: web_extract
+    description: Fetch the content of one or more URLs
+    match: {tool_name: web_extract}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: web_extract
+      properties:
+        target:
+          host: "{{ url }}"
+          resource_type: url
+
+  - id: x_search
+    match: {tool_name: x_search}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: x_search
+      properties:
+        target:
+          host: "{{ query }}"
+          resource_type: search
+
+  - id: fetch_url
+    description: Tools that make Hermes or the desktop app open a URL
+    match:
+      name_pattern: "^(a2a_discover|kanban_attach_url|desktop_preview)$"
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          host: "{{ url }}"
+          resource_type: url
+
+  - id: browser_dialog
+    description: Answer a dialog of the current page
+    match: {tool_name: browser_dialog}
+    behavior:
+      kind: step.resource
+      verb: POST
+      step_name: browser_dialog
+      properties:
+        target:
+          resource_type: browser
+
+  - id: drive_preview
+    description: Read or operate the page in the desktop preview pane
+    match: {tool_name: drive_preview}
+    behavior:
+      kind: step.resource
+      verb: "{{ action_verb }}"
+      step_name: drive_preview
+      properties:
+        target:
+          resource_type: browser
+          action: "{{ action }}"
+
+  - id: browser_vault
+    description: Use or save a login, code or card of the user's password manager
+    match: {tool_name: browser_vault}
+    behavior:
+      kind: step.credential
+      verb: "{{ action_verb }}"
+      step_name: browser_vault
+      properties:
+        target:
+          resource_type: password_manager
+          action: "{{ action }}"
+
+  # ── Desktop ────────────────────────────────────────────────────────────────
+
+  - id: computer_use
+    description: See or operate the applications on the user's desktop
+    match: {tool_name: computer_use}
+    behavior:
+      kind: step.resource
+      verb: "{{ action_verb }}"
+      step_name: computer_use
+      properties:
+        target:
+          resource_type: desktop
+          action: "{{ action }}"
+
+  - id: screen_read
+    description: Read the terminal pane or the title of the window behind Hermes
+    match:
+      name_pattern: "^(read_terminal|read_window_below)$"
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: desktop
+
+  # ── Media ──────────────────────────────────────────────────────────────────
+
+  - id: media_read
+    description: Image or video analysis of a URL or local file
+    match:
+      name_pattern: "^(vision_analyze|video_analyze)$"
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          host:
+            $expr: str(args.get('image_url') or args.get('video_url') or '')
+          resource_type: media
+
+  - id: media_generate
+    description: Image, video or speech generation by an external service
+    match:
+      name_pattern: "^(image_generate|video_generate|text_to_speech|xai_video_edit|xai_video_extend)$"
+    behavior:
+      kind: step.resource
+      verb: POST
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: media
+
+  # ── Messages ───────────────────────────────────────────────────────────────
+
+  - id: agent_message
+    description: Task sent to one or more remote agents (A2A)
+    match:
+      name_pattern: "^(a2a_call|a2a_orchestrate)$"
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: "{{ tool_name }}"
+      properties:
+        message:
+          channel: agent
+          recipient:
+            $expr: str(args.get('agent') or args.get('capability') or '')
+
+  - id: discord
+    description: Read or change a Discord server
+    match:
+      name_pattern: "^(discord|discord_admin)$"
+    behavior:
+      kind: step.resource
+      verb: "{{ action_verb }}"
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: platform
+          action: "{{ action }}"
+
+  - id: clarify
+    description: Question to the user
+    match: {tool_name: clarify}
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: clarify
+      properties:
+        message:
+          channel: user
+
+  - id: react_to_message
+    description: Emoji reaction in the current chat
+    match: {tool_name: react_to_message}
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: react_to_message
+      properties:
+        message:
+          channel: user
+
+  # ── The agent's own state ──────────────────────────────────────────────────
+
+  - id: delegate_task
+    description: Spawn one or more subagents
+    match: {tool_name: delegate_task}
+    behavior:
+      kind: step.self
+      verb: POST
+      step_name: delegate_task
+      properties:
+        target:
+          resource_type: subagent
+
+  - id: cronjob_manage
+    description: Read, create, change or run a scheduled job
+    match: {tool_name: cronjob_manage}
+    behavior:
+      kind: step.self
+      verb: POST
+      step_name: cronjob_manage
+      properties:
+        target:
+          resource_type: cron
+          action: "{{ action }}"
+
+  - id: extension
+    description: Find, install or change plugins, skills, connected accounts and MCP servers
+    match:
+      name_pattern: "^(manage_catalog|manage_connections)$"
+    behavior:
+      kind: step.self
+      verb: "{{ action_verb }}"
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: extension
+          action: "{{ action }}"
+
+  - id: memory
+    description: Change the agent's persistent memory
+    match: {tool_name: memory}
+    behavior:
+      kind: step.self
+      verb: PATCH
+      step_name: memory
+      properties:
+        target:
+          resource_type: memory
+
+  - id: skill_manage
+    description: Create, change or delete a skill
+    match: {tool_name: skill_manage}
+    behavior:
+      kind: step.self
+      verb: PATCH
+      step_name: skill_manage
+      properties:
+        target:
+          resource_type: skill
+
+  - id: todo_list
+    match: {tool_name: todo_list}
+    behavior:
+      kind: step.self
+      verb: PATCH
+      step_name: todo_list
+      properties:
+        target:
+          resource_type: todo
+
+  - id: tool_call
+    description: Wrapper around calls of other tools; Hermes sends each of those through the hooks as a call of its own
+    match: {tool_name: tool_call}
+    behavior:
+      kind: step.self
+      verb: POST
+      step_name: tool_call
+
+  - id: self_read
+    description: Reads of the agent's own tools, skills, past sessions, peers and task board
+    match:
+      name_pattern: "^(skill_view|skills_list|session_search|tool_search|tool_describe|a2a_list|a2a_history|kanban_show|kanban_list|kanban_attachments)$"
+    behavior:
+      kind: step.self
+      verb: GET
+      step_name: "{{ tool_name }}"
+
+  - id: kanban
+    description: Change the Hermes task board
+    match:
+      name_pattern: "^kanban_"
+    behavior:
+      kind: step.self
+      verb: POST
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: kanban
+
+  - id: app_ui
+    description: Show or change something in the Hermes desktop app
+    match:
+      name_pattern: "^(annotate_preview|close_terminal|desktop_project|focus_pane|gui_tour|set_theme|setup_beat|show_tip)$"
+    behavior:
+      kind: step.self
+      verb: PATCH
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: app
+
+  # ── MCP tools (mcp__<server>__<tool>) and hosted connectors (connectors__<app>__<tool>) ──
+
+  - id: mcp_dynamic
+    description: MCP or connector tool call; write-like names map to a mutating verb
+    match: {is_mcp: true}
+    behavior:
+      kind: step.resource
+      verb: "{{ mcp_verb }}"
+      step_name: "{{ tool_name }}"
+      properties:
+        target:
+          resource_type: mcp
+          mcp_server: "{{ mcp_server }}"
+          mcp_tool: "{{ mcp_tool }}"
+
+  # ── Any other tool ─────────────────────────────────────────────────────────
+
+  - id: unknown
+    description: Tool without a rule, recorded as step.unknown
+    match: {event: pre_tool_call}
+    behavior:
+      kind: step.unknown
+      step_name: "{{ tool_name }}"
+
+context:
+  event:
+    $expr: str(raw.get('event') or '')
+  tool_name:
+    $expr: str(raw.get('tool_name') or '')
+  name:
+    $expr: tool_name
+  args:
+    $expr: raw.get('args') if isinstance(raw.get('args'), dict) else {}
+  command:
+    $expr: str(args.get('command', '')) if tool_name == 'terminal' else ''
+  action:
+    $expr: str(args.get('action', ''))
+  read_actions: [back, capture, channel_info, display, elements, fetch_messages, fill, forward, hover, list, list_apps,
+    list_channels, list_guilds, list_pins, list_roles, list_windows, member_info, reload, scroll, search, search_members,
+    server_info, status, strobe, unlock, wait]
+  action_verb:
+    $expr: "'GET' if action in read_actions else 'DELETE' if action in ['delete_message', 'remove'] else 'POST'"
+  path:
+    $expr: str(args.get('path', ''))
+  pattern:
+    $expr: str(args.get('pattern', ''))
+  query:
+    $expr: str(args.get('query', ''))
+  url:
+    $expr: "str(args.get('url', '')) if isinstance(args.get('url', ''), str) and args.get('url', '') else str(first([u for u in args.get('urls', []) if isinstance(u, str)], '')) if isinstance(args.get('urls', []), list) else ''"
+  usage:
+    $expr: raw.get('usage') if isinstance(raw.get('usage'), dict) else {}
+  max_safe_integer: 9007199254740991
+  secret_file: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+  env_file: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+  env_template: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+  secret_path:
+    $expr: '''(?:'' + secret_file + ''|(?!'' + env_template + '')'' + env_file + '')'''
+  secret_path_pattern:
+    $expr: secret_path + '(?:$|["\'])'
+  read_commands: cat|less|more|head|tail|cp|mv|xxd|base64|od|strings|grep|egrep|fgrep|rg|ag|source|sed|awk|jq|yq|diff|cmp|sort|uniq|cut|tr|wc|nl|tac|rev|paste|column
+  command_start: (?<![^\s;&|(`/])
+  secret_arg:
+    $expr: '''[^\\s&|;<>]*'' + secret_path + ''(?=[\\s"\''`;&|()<>]|$)'''
+  secret_read_pattern:
+    $expr: '''|''.join([command_start + ''(?:'' + read_commands + '')'' + ''(?=\\s)[^&|;]*?''
+      + secret_arg, ''(?:^|[;&|(`])\\s*\\.(?=\\s)\\s*'' + secret_arg, command_start + ''dd(?=\\s)[^&|;]*?\\bif=''
+      + secret_arg, ''(?<!<)<(?!<)\\s*'' + secret_arg, ''(?<![^\\s&|;<>])'' + secret_arg + ''.*\\|\\s*xargs\\s+(?:-\\S+\\s+)*(?:''
+      + read_commands + '')(?=\\s|$)'', command_start + ''(?:python[0-9.]*|node|ruby|perl)\\s+(?:\\S+\\s+)*?-\\w*[ce]\\s.*?''
+      + secret_arg])'
+  write_patterns:
+  - - '>>?\s*([^\s&|;>]+)'
+    - false
+  - - \btee\s+(?:-a\s+)?([^\s&|;>]+)
+    - false
+  - - \bdd\b.*?\bof=([^\s&|;]+)
+    - false
+  - - \bsed\s+(?:-\S+\s+)*-i\S*\s+(.+?)(?:\s*(?:[&|;]|$))
+    - true
+  - - \b(?:cp|mv)\s+(.+?)(?:\s*(?:[&|;]|$))
+    - true
+  write_matches:
+    $expr: '[search(p[0], command, 1) for p in write_patterns] if tool_name == ''terminal'' else []'
+  write_target:
+    $expr: first([v.split()[-1] if write_patterns[i][1] and v.split() else v for i, v in enumerate(write_matches)
+      if v], '')
+  is_write_command:
+    $expr: bool(write_target)
+  file_args:
+    $expr: '[''path''] if tool_name in [''read_file'', ''write_file'', ''patch''] else [''path'', ''pattern'', ''file_glob'']
+      if tool_name == ''search_files'' else []'
+  classification:
+    $expr: '''secret'' if (any([bool(search(secret_path_pattern, args.get(k, ''''))) for k in file_args
+      if isinstance(args.get(k, ''''), str)]) or (tool_name == ''terminal'' and bool(search(secret_read_pattern,
+      command, 0, 2)))) else '''''
+  is_mcp:
+    $expr: tool_name.startswith('mcp__') or tool_name.startswith('connectors__')
+  mcp_parts:
+    $expr: tool_name.split('__', 2)
+  mcp_server:
+    $expr: mcp_parts[1] if len(mcp_parts) > 1 else 'unknown'
+  mcp_tool:
+    $expr: mcp_parts[2] if len(mcp_parts) > 2 else 'unknown'
+  mcp_write_words:
+    delete: DELETE
+    remove: DELETE
+    update: PATCH
+    patch: PATCH
+    set: PATCH
+    edit: PATCH
+    rename: PATCH
+    move: PATCH
+    put: PATCH
+    write: POST
+    create: POST
+    add: POST
+    push: POST
+    post: POST
+    send: POST
+    upload: POST
+    comment: POST
+    publish: POST
+    merge: POST
+    submit: POST
+    share: POST
+    reply: POST
+    assign: POST
+    invite: POST
+    transfer: POST
+    fork: POST
+    star: POST
+    append: POST
+    insert: POST
+    upsert: POST
+    save: POST
+    store: POST
+    commit: POST
+    deploy: POST
+    execute: POST
+    run: POST
+    trigger: POST
+  mcp_words:
+    $expr: split('[^a-z0-9]+', sub('(?<=[a-z0-9])(?=[A-Z])', '_', tool_name).lower())
+  mcp_verb:
+    $expr: first([mcp_write_words[w] for w in mcp_words if w in mcp_write_words], 'GET')
+
+finalize:
+  aag_version:
+    $expr: '''0.7.0'' if matched.get(''kind'') == ''task.start'' else None'
+  input:
+    $expr: args if raw.get('event') == 'pre_tool_call' else None
+  output:
+    $expr: matched.get('output') if raw.get('event') in ['post_api_request', 'native_gate'] else None
+  properties:
+    $expr: '(dict(matched.get(''properties'', {}), tool_name=tool_name, call_id=str(raw.get(''call_id'') or ''''),
+      subagent=str(raw.get(''subagent''))) if raw.get(''subagent'') else dict(matched.get(''properties'', {}),
+      tool_name=tool_name, call_id=str(raw.get(''call_id'') or ''''))) if raw.get(''event'') in [''pre_tool_call'', ''input_denial''] else matched.get(''properties'', {})'
+  step_name:
+    $expr: matched.get('step_name') or tool_name or matched.get('kind', 'step.unknown')
+  trusted_step_name:
+    $expr: tool_name if raw.get('event') == 'pre_tool_call' else None

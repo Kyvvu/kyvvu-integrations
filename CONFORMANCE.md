@@ -615,3 +615,62 @@ Engine: 2.0.2.
 | usage_budget/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | usage_budget/refused-call-does-not-count.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | working_hours_only/scenario-06-recorded-hours.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
+
+## Hermes Agent (`hermes`)
+
+Engine: 2.0.2.
+
+| Case | Result |
+| --- | --- |
+| all_of/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| any_of/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| conditional_successor_required/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| current_is/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| current_is/source-unavailable-closed.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| current_is/source-unavailable-open.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| domain_allowlist/decisions.yaml | passed |
+| execution_max_steps/demo-crewai-research.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-finance.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-gmail.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-math.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-research.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-support-billing.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-support-general.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-support-technical.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/parallel-pair.yaml | passed |
+| execution_max_steps/scenario-03-bulk-email.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/scenario-10-seven-step-budget.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_in_list/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_matches_regex/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_not_empty/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_not_empty/demo-support-registration.yaml | not applicable: Hermes hooks do not carry platform registrations. |
+| field_not_empty/support-registration-refusal.yaml | not applicable: Hermes hooks do not carry platform registrations. |
+| history_contains/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| max_consecutive_same_type/scenario-04-model-loop.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| not/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| not/scenario-08-compound-data-approval.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
+| sequence_forbidden/scenario-05-forbidden-pipeline.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/scenario-07-lifecycle.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/scenario-07-task-isolation.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_directly_preceded_by/scenario-09-intervening-model.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/scenario-10-seven-step-path.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_forbidden_for_classification/scenario-06-classification.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_name_in_allowlist/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_not_after/decisions.yaml | passed |
+| step_preceded_by_without_intervening/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_dedicated_predecessor/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_gate/bound-action.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_gate/bound-parallel.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_gate/bound-window.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_gate/demo-gmail-approval.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_gate/demo-support-billing-approval.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_gate/scenario-01-gate-states.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_predecessor/decisions.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| tainted_path_block/scenario-02-credential-exec.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| tainted_path_block/secret-then-outbound-network.yaml | passed |
+| usage_budget/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| usage_budget/refused-call-does-not-count.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| working_hours_only/scenario-06-recorded-hours.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |

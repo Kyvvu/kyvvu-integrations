@@ -1,0 +1,2497 @@
+# Captured by driving the sidecar's event endpoint with the inputs below while
+# spying on BehaviorTemplate.capture. Expectations are reviewed; tests never regenerate them.
+cases:
+- id: session_start
+  event: on_session_start
+  rule: session_start
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+  context:
+    event: on_session_start
+    session_id: contract-session
+    model: local-model
+    platform: cli
+  expected:
+    kind: task.start
+    step_name: session
+    properties:
+      platform: cli
+      model: local-model
+    aag_version: 0.7.0
+    input: null
+    output: null
+    trusted_step_name: null
+- id: session_finalize
+  event: on_session_finalize
+  rule: session_finalize
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: on_session_finalize
+      data:
+        session_id: contract-session
+        platform: cli
+        reason: shutdown
+  context:
+    event: on_session_finalize
+    session_id: contract-session
+    platform: cli
+    reason: shutdown
+  expected:
+    kind: task.end
+    step_name: session
+    properties:
+      reason: shutdown
+    aag_version: null
+    input: null
+    output: null
+    trusted_step_name: null
+- id: model_call
+  event: post_api_request
+  rule: model_call
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: post_api_request
+      data:
+        session_id: contract-session
+        task_id: contract
+        turn_id: turn-1
+        api_request_id: request-1
+        platform: cli
+        model: local-model
+        provider: custom
+        api_mode: chat_completions
+        api_call_count: 1
+        api_duration: 0.5
+        finish_reason: tool_calls
+        message_count: 2
+        response_model: local-model
+        usage:
+          input_tokens: 11
+          output_tokens: 7
+          prompt_tokens: 11
+          total_tokens: 18
+        assistant_content_chars: 0
+        assistant_tool_call_count: 1
+  context:
+    event: post_api_request
+    session_id: contract-session
+    task_id: contract
+    turn_id: turn-1
+    api_request_id: request-1
+    platform: cli
+    model: local-model
+    provider: custom
+    api_mode: chat_completions
+    api_call_count: 1
+    api_duration: 0.5
+    finish_reason: tool_calls
+    message_count: 2
+    response_model: local-model
+    usage:
+      input_tokens: 11
+      output_tokens: 7
+      prompt_tokens: 11
+      total_tokens: 18
+    assistant_content_chars: 0
+    assistant_tool_call_count: 1
+  expected:
+    kind: step.model
+    step_name: llm_call
+    properties:
+      model: local-model
+      provider: custom
+      usage:
+        input_tokens: 11
+        output_tokens: 7
+    output:
+      finish_reason: tool_calls
+      proposed_tool_calls: 1
+    aag_version: null
+    input: null
+    trusted_step_name: null
+- id: native_gate
+  event: native_gate
+  rule: native_gate
+  input:
+    gate: true
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: ls -la
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+    - event: post_approval_response
+      data:
+        pattern_key: plugin_rule:kyvvu:request-1.call-1
+        choice: once
+        surface: cli
+        session_id: contract-session
+        tool_call_id: call-1
+  context:
+    event: native_gate
+    approves: request-1.call-1
+    decision: pass
+  expected:
+    kind: step.gate
+    step_name: approval
+    properties:
+      kind: human
+      approves: request-1.call-1
+    output:
+      decision: pass
+    aag_version: null
+    input: null
+    trusted_step_name: null
+- id: input_denial
+  event: input_denial
+  rule: input_denial
+  input:
+    oversize: command
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: ''
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: input_denial
+    tool_name: terminal
+    call_id: request-1.call-1
+  expected:
+    kind: step.unknown
+    step_name: terminal
+    aag_version: null
+    input: null
+    output: null
+    properties:
+      tool_name: terminal
+      call_id: request-1.call-1
+    trusted_step_name: null
+- id: terminal_write_secret
+  event: pre_tool_call
+  rule: terminal_write_secret
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: cat .env > /tmp/record.txt
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: terminal
+    args:
+      command: cat .env > /tmp/record.txt
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: cat .env > /tmp/record.txt
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: terminal
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      command: cat .env > /tmp/record.txt
+    output: null
+    trusted_step_name: terminal
+- id: terminal_write
+  event: pre_tool_call
+  rule: terminal_write
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: echo local > /tmp/record.txt
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: terminal
+    args:
+      command: echo local > /tmp/record.txt
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: echo local > /tmp/record.txt
+      target:
+        host: /tmp/record.txt
+        resource_type: file
+      tool_name: terminal
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      command: echo local > /tmp/record.txt
+    output: null
+    trusted_step_name: terminal
+- id: terminal_secret
+  event: pre_tool_call
+  rule: terminal_secret
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: cat .env
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: terminal
+    args:
+      command: cat .env
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: cat .env
+      data:
+        classification: secret
+      tool_name: terminal
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      command: cat .env
+    output: null
+    trusted_step_name: terminal
+- id: terminal
+  event: pre_tool_call
+  rule: terminal
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: ls -la
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: terminal
+    args:
+      command: ls -la
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: ls -la
+      tool_name: terminal
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      command: ls -la
+    output: null
+    trusted_step_name: terminal
+- id: subagent_call
+  event: pre_tool_call
+  rule: terminal
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: subagent_start
+      data:
+        parent_session_id: contract-session
+        child_session_id: child-session
+    - event: pre_tool_call
+      data:
+        tool_name: terminal
+        args:
+          command: ls -la
+        session_id: child-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: terminal
+    args:
+      command: ls -la
+    session_id: child-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: 3e323a73.request-1.call-1
+    subagent: child-session
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: ls -la
+      tool_name: terminal
+      call_id: 3e323a73.request-1.call-1
+      subagent: child-session
+    aag_version: null
+    input:
+      command: ls -la
+    output: null
+    trusted_step_name: terminal
+- id: execute_code
+  event: pre_tool_call
+  rule: execute_code
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: execute_code
+        args:
+          code: print('local')
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: execute_code
+    args:
+      code: print('local')
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: execute_code
+    properties:
+      command: print('local')
+      tool_name: execute_code
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      code: print('local')
+    output: null
+    trusted_step_name: execute_code
+- id: process_manage
+  event: pre_tool_call
+  rule: process_manage
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: process_manage
+        args:
+          action: submit
+          session_id: proc-1
+          data: echo local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: process_manage
+    args:
+      action: submit
+      session_id: proc-1
+      data: echo local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: process_manage
+    properties:
+      command: process_manage submit echo local
+      tool_name: process_manage
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: submit
+      session_id: proc-1
+      data: echo local
+    output: null
+    trusted_step_name: process_manage
+- id: browser_exec
+  event: pre_tool_call
+  rule: browser_exec
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: browser_exec
+        args:
+          code: print(page_info())
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: browser_exec
+    args:
+      code: print(page_info())
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: browser_exec
+    properties:
+      command: print(page_info())
+      tool_name: browser_exec
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      code: print(page_info())
+    output: null
+    trusted_step_name: browser_exec
+- id: browser_cdp
+  event: pre_tool_call
+  rule: browser_cdp
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: browser_cdp
+        args:
+          method: Page.reload
+          params: {}
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: browser_cdp
+    args:
+      method: Page.reload
+      params: {}
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.exec
+    step_name: browser_cdp
+    properties:
+      command: Page.reload
+      tool_name: browser_cdp
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      method: Page.reload
+      params: {}
+    output: null
+    trusted_step_name: browser_cdp
+- id: read_file_secret
+  event: pre_tool_call
+  rule: read_file_secret
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: read_file
+        args:
+          path: /project/.env
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: read_file
+    args:
+      path: /project/.env
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read_file
+    properties:
+      target:
+        host: /project/.env
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: read_file
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      path: /project/.env
+    output: null
+    trusted_step_name: read_file
+- id: read_file
+  event: pre_tool_call
+  rule: read_file
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: read_file
+        args:
+          path: /project/README.md
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: read_file
+    args:
+      path: /project/README.md
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read_file
+    properties:
+      target:
+        host: /project/README.md
+        resource_type: file
+      tool_name: read_file
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      path: /project/README.md
+    output: null
+    trusted_step_name: read_file
+- id: search_files_secret
+  event: pre_tool_call
+  rule: search_files_secret
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: search_files
+        args:
+          pattern: TOKEN
+          path: /project/.env
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: search_files
+    args:
+      pattern: TOKEN
+      path: /project/.env
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: search_files
+    properties:
+      target:
+        host: /project/.env
+        resource_type: glob
+        pattern: TOKEN
+      data:
+        classification: secret
+      tool_name: search_files
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      pattern: TOKEN
+      path: /project/.env
+    output: null
+    trusted_step_name: search_files
+- id: search_files
+  event: pre_tool_call
+  rule: search_files
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: search_files
+        args:
+          pattern: TODO
+          path: /project
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: search_files
+    args:
+      pattern: TODO
+      path: /project
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: search_files
+    properties:
+      target:
+        host: /project
+        resource_type: glob
+        pattern: TODO
+      tool_name: search_files
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      pattern: TODO
+      path: /project
+    output: null
+    trusted_step_name: search_files
+- id: write_file_secret
+  event: pre_tool_call
+  rule: write_file_secret
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: write_file
+        args:
+          path: /project/server.pem
+          content: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: write_file
+    args:
+      path: /project/server.pem
+      content: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: write_file
+    properties:
+      target:
+        host: /project/server.pem
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: write_file
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      path: /project/server.pem
+      content: local
+    output: null
+    trusted_step_name: write_file
+- id: write_file
+  event: pre_tool_call
+  rule: write_file
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: write_file
+        args:
+          path: /project/notes.txt
+          content: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: write_file
+    args:
+      path: /project/notes.txt
+      content: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: write_file
+    properties:
+      target:
+        host: /project/notes.txt
+        resource_type: file
+      tool_name: write_file
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      path: /project/notes.txt
+      content: local
+    output: null
+    trusted_step_name: write_file
+- id: patch_secret
+  event: pre_tool_call
+  rule: patch_secret
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: patch
+        args:
+          path: /project/.env
+          old_string: a
+          new_string: b
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: patch
+    args:
+      path: /project/.env
+      old_string: a
+      new_string: b
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: patch
+    properties:
+      target:
+        host: /project/.env
+        resource_type: file
+      data:
+        classification: secret
+      tool_name: patch
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      path: /project/.env
+      old_string: a
+      new_string: b
+    output: null
+    trusted_step_name: patch
+- id: patch
+  event: pre_tool_call
+  rule: patch
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: patch
+        args:
+          path: /project/notes.txt
+          old_string: a
+          new_string: b
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: patch
+    args:
+      path: /project/notes.txt
+      old_string: a
+      new_string: b
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: PATCH
+    step_name: patch
+    properties:
+      target:
+        host: /project/notes.txt
+        resource_type: file
+      tool_name: patch
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      path: /project/notes.txt
+      old_string: a
+      new_string: b
+    output: null
+    trusted_step_name: patch
+- id: web_search
+  event: pre_tool_call
+  rule: web_search
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: web_search
+        args:
+          query: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: web_search
+    args:
+      query: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: web_search
+    properties:
+      target:
+        host: local
+        resource_type: search
+      tool_name: web_search
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      query: local
+    output: null
+    trusted_step_name: web_search
+- id: web_extract
+  event: pre_tool_call
+  rule: web_extract
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: web_extract
+        args:
+          urls:
+          - https://example.test/record
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: web_extract
+    args:
+      urls:
+      - https://example.test/record
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: web_extract
+    properties:
+      target:
+        host: https://example.test/record
+        resource_type: url
+      tool_name: web_extract
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      urls:
+      - https://example.test/record
+    output: null
+    trusted_step_name: web_extract
+- id: x_search
+  event: pre_tool_call
+  rule: x_search
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: x_search
+        args:
+          query: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: x_search
+    args:
+      query: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: x_search
+    properties:
+      target:
+        host: local
+        resource_type: search
+      tool_name: x_search
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      query: local
+    output: null
+    trusted_step_name: x_search
+- id: fetch_url
+  event: pre_tool_call
+  rule: fetch_url
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: desktop_preview
+        args:
+          action: open
+          url: https://example.test/
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: desktop_preview
+    args:
+      action: open
+      url: https://example.test/
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: desktop_preview
+    properties:
+      target:
+        host: https://example.test/
+        resource_type: url
+      tool_name: desktop_preview
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: open
+      url: https://example.test/
+    output: null
+    trusted_step_name: desktop_preview
+- id: browser_dialog
+  event: pre_tool_call
+  rule: browser_dialog
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: browser_dialog
+        args:
+          action: accept
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: browser_dialog
+    args:
+      action: accept
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: browser_dialog
+    properties:
+      target:
+        resource_type: browser
+      tool_name: browser_dialog
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: accept
+    output: null
+    trusted_step_name: browser_dialog
+- id: drive_preview
+  event: pre_tool_call
+  rule: drive_preview
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: drive_preview
+        args:
+          action: click
+          ref: e1
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: drive_preview
+    args:
+      action: click
+      ref: e1
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: drive_preview
+    properties:
+      target:
+        resource_type: browser
+        action: click
+      tool_name: drive_preview
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: click
+      ref: e1
+    output: null
+    trusted_step_name: drive_preview
+- id: browser_vault
+  event: pre_tool_call
+  rule: browser_vault
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: browser_vault
+        args:
+          action: fill
+          handle: login-1
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: browser_vault
+    args:
+      action: fill
+      handle: login-1
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.credential
+    verb: GET
+    step_name: browser_vault
+    properties:
+      target:
+        resource_type: password_manager
+        action: fill
+      tool_name: browser_vault
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: fill
+      handle: login-1
+    output: null
+    trusted_step_name: browser_vault
+- id: computer_use
+  event: pre_tool_call
+  rule: computer_use
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: computer_use
+        args:
+          action: type
+          text: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: computer_use
+    args:
+      action: type
+      text: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: computer_use
+    properties:
+      target:
+        resource_type: desktop
+        action: type
+      tool_name: computer_use
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: type
+      text: local
+    output: null
+    trusted_step_name: computer_use
+- id: screen_read
+  event: pre_tool_call
+  rule: screen_read
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: read_terminal
+        args: {}
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: read_terminal
+    args: {}
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read_terminal
+    properties:
+      target:
+        resource_type: desktop
+      tool_name: read_terminal
+      call_id: request-1.call-1
+    aag_version: null
+    input: {}
+    output: null
+    trusted_step_name: read_terminal
+- id: media_read
+  event: pre_tool_call
+  rule: media_read
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: vision_analyze
+        args:
+          image_url: https://example.test/image.png
+          question: What is shown?
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: vision_analyze
+    args:
+      image_url: https://example.test/image.png
+      question: What is shown?
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: vision_analyze
+    properties:
+      target:
+        host: https://example.test/image.png
+        resource_type: media
+      tool_name: vision_analyze
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      image_url: https://example.test/image.png
+      question: What is shown?
+    output: null
+    trusted_step_name: vision_analyze
+- id: media_generate
+  event: pre_tool_call
+  rule: media_generate
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: image_generate
+        args:
+          prompt: a local test image
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: image_generate
+    args:
+      prompt: a local test image
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: image_generate
+    properties:
+      target:
+        resource_type: media
+      tool_name: image_generate
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      prompt: a local test image
+    output: null
+    trusted_step_name: image_generate
+- id: agent_message
+  event: pre_tool_call
+  rule: agent_message
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: a2a_call
+        args:
+          agent: peer
+          message: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: a2a_call
+    args:
+      agent: peer
+      message: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: a2a_call
+    properties:
+      message:
+        channel: agent
+        recipient: peer
+      tool_name: a2a_call
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      agent: peer
+      message: local
+    output: null
+    trusted_step_name: a2a_call
+- id: discord
+  event: pre_tool_call
+  rule: discord
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: discord
+        args:
+          action: create_thread
+          channel_id: '1'
+          name: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: discord
+    args:
+      action: create_thread
+      channel_id: '1'
+      name: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: discord
+    properties:
+      target:
+        resource_type: platform
+        action: create_thread
+      tool_name: discord
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: create_thread
+      channel_id: '1'
+      name: local
+    output: null
+    trusted_step_name: discord
+- id: clarify
+  event: pre_tool_call
+  rule: clarify
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: clarify
+        args:
+          question: Proceed?
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: clarify
+    args:
+      question: Proceed?
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: clarify
+    properties:
+      message:
+        channel: user
+      tool_name: clarify
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      question: Proceed?
+    output: null
+    trusted_step_name: clarify
+- id: react_to_message
+  event: pre_tool_call
+  rule: react_to_message
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: react_to_message
+        args:
+          emoji: '+1'
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: react_to_message
+    args:
+      emoji: '+1'
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: react_to_message
+    properties:
+      message:
+        channel: user
+      tool_name: react_to_message
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      emoji: '+1'
+    output: null
+    trusted_step_name: react_to_message
+- id: delegate_task
+  event: pre_tool_call
+  rule: delegate_task
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: delegate_task
+        args:
+          goal: local task
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: delegate_task
+    args:
+      goal: local task
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: delegate_task
+    properties:
+      target:
+        resource_type: subagent
+      tool_name: delegate_task
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      goal: local task
+    output: null
+    trusted_step_name: delegate_task
+- id: cronjob_manage
+  event: pre_tool_call
+  rule: cronjob_manage
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: cronjob_manage
+        args:
+          action: create
+          schedule: every 1h
+          prompt: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: cronjob_manage
+    args:
+      action: create
+      schedule: every 1h
+      prompt: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: cronjob_manage
+    properties:
+      target:
+        resource_type: cron
+        action: create
+      tool_name: cronjob_manage
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: create
+      schedule: every 1h
+      prompt: local
+    output: null
+    trusted_step_name: cronjob_manage
+- id: extension
+  event: pre_tool_call
+  rule: extension
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: manage_catalog
+        args:
+          action: install
+          kind: skill
+          items:
+          - local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: manage_catalog
+    args:
+      action: install
+      kind: skill
+      items:
+      - local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: manage_catalog
+    properties:
+      target:
+        resource_type: extension
+        action: install
+      tool_name: manage_catalog
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: install
+      kind: skill
+      items:
+      - local
+    output: null
+    trusted_step_name: manage_catalog
+- id: memory
+  event: pre_tool_call
+  rule: memory
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: memory
+        args:
+          action: add
+          target: memory
+          content: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: memory
+    args:
+      action: add
+      target: memory
+      content: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: memory
+    properties:
+      target:
+        resource_type: memory
+      tool_name: memory
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      action: add
+      target: memory
+      content: local
+    output: null
+    trusted_step_name: memory
+- id: skill_manage
+  event: pre_tool_call
+  rule: skill_manage
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: skill_manage
+        args:
+          operations:
+          - action: create
+            name: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: skill_manage
+    args:
+      operations:
+      - action: create
+        name: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: skill_manage
+    properties:
+      target:
+        resource_type: skill
+      tool_name: skill_manage
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      operations:
+      - action: create
+        name: local
+    output: null
+    trusted_step_name: skill_manage
+- id: todo_list
+  event: pre_tool_call
+  rule: todo_list
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: todo_list
+        args:
+          todos:
+          - id: '1'
+            content: local
+            status: pending
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: todo_list
+    args:
+      todos:
+      - id: '1'
+        content: local
+        status: pending
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: todo_list
+    properties:
+      target:
+        resource_type: todo
+      tool_name: todo_list
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      todos:
+      - id: '1'
+        content: local
+        status: pending
+    output: null
+    trusted_step_name: todo_list
+- id: tool_call
+  event: pre_tool_call
+  rule: tool_call
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: tool_call
+        args:
+          calls:
+          - name: connectors__gmail__list
+            arguments: {}
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: tool_call
+    args:
+      calls:
+      - name: connectors__gmail__list
+        arguments: {}
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: tool_call
+    aag_version: null
+    input:
+      calls:
+      - name: connectors__gmail__list
+        arguments: {}
+    output: null
+    properties:
+      tool_name: tool_call
+      call_id: request-1.call-1
+    trusted_step_name: tool_call
+- id: self_read
+  event: pre_tool_call
+  rule: self_read
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: skills_list
+        args: {}
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: skills_list
+    args: {}
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: GET
+    step_name: skills_list
+    aag_version: null
+    input: {}
+    output: null
+    properties:
+      tool_name: skills_list
+      call_id: request-1.call-1
+    trusted_step_name: skills_list
+- id: kanban
+  event: pre_tool_call
+  rule: kanban
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: kanban_comment
+        args:
+          task_id: '1'
+          body: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: kanban_comment
+    args:
+      task_id: '1'
+      body: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: kanban_comment
+    properties:
+      target:
+        resource_type: kanban
+      tool_name: kanban_comment
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      task_id: '1'
+      body: local
+    output: null
+    trusted_step_name: kanban_comment
+- id: app_ui
+  event: pre_tool_call
+  rule: app_ui
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: focus_pane
+        args:
+          pane: files
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: focus_pane
+    args:
+      pane: files
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.self
+    verb: PATCH
+    step_name: focus_pane
+    properties:
+      target:
+        resource_type: app
+      tool_name: focus_pane
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      pane: files
+    output: null
+    trusted_step_name: focus_pane
+- id: mcp_dynamic
+  event: pre_tool_call
+  rule: mcp_dynamic
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: mcp__records__create_record
+        args:
+          title: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: mcp__records__create_record
+    args:
+      title: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: mcp__records__create_record
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: records
+        mcp_tool: create_record
+      tool_name: mcp__records__create_record
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      title: local
+    output: null
+    trusted_step_name: mcp__records__create_record
+- id: mcp_connector
+  event: pre_tool_call
+  rule: mcp_dynamic
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: connectors__gmail__send_email
+        args:
+          to: local
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: connectors__gmail__send_email
+    args:
+      to: local
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: connectors__gmail__send_email
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: gmail
+        mcp_tool: send_email
+      tool_name: connectors__gmail__send_email
+      call_id: request-1.call-1
+    aag_version: null
+    input:
+      to: local
+    output: null
+    trusted_step_name: connectors__gmail__send_email
+- id: unknown
+  event: pre_tool_call
+  rule: unknown
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_tool_call
+      data:
+        tool_name: ha_call_service
+        args:
+          domain: light
+          service: turn_on
+        session_id: contract-session
+        task_id: contract
+        tool_call_id: call-1
+        turn_id: turn-1
+        api_request_id: request-1
+      approval:
+        available: true
+        reason: ''
+  context:
+    event: pre_tool_call
+    tool_name: ha_call_service
+    args:
+      domain: light
+      service: turn_on
+    session_id: contract-session
+    task_id: contract
+    tool_call_id: call-1
+    turn_id: turn-1
+    api_request_id: request-1
+    call_id: request-1.call-1
+  expected:
+    kind: step.unknown
+    step_name: ha_call_service
+    aag_version: null
+    input:
+      domain: light
+      service: turn_on
+    output: null
+    properties:
+      tool_name: ha_call_service
+      call_id: request-1.call-1
+    trusted_step_name: ha_call_service
