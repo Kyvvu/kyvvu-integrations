@@ -34,7 +34,7 @@ class ContextEntry:
     """One append-only entry in a session's audit chain.
 
     Attributes:
-        entry_id: Identifier unique within the session.
+        entry_id: Identifier unique within the session: the originating request_id.
         step_id: The originating request_id.
         step_type: The originating method name.
         request_hash: SHA-256 of JCS(params) of the originating request.
@@ -166,7 +166,9 @@ class SessionChain:
         """
         count = self._counts.get(session_id, 0)
         entry = ContextEntry(
-            entry_id=f"{session_id}:{count}",
+            # The request id: unique within the session (a repeat is a replay)
+            # and known to an observer, who can then recompute the chain.
+            entry_id=step_id,
             step_id=step_id,
             step_type=step_type,
             request_hash=request_hash(params),

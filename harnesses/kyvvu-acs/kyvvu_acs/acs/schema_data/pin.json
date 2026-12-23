@@ -1,8 +1,8 @@
 {
   "repo": "https://github.com/GenAI-Security-Project/agent-control-standard",
-  "commit": "834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8",
-  "version": "0.1.4",
-  "refresh_command": "python3 kyvvu-acs/scripts/update-acs-schemas.py --commit 834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8 --version 0.1.4",
+  "commit": "8eae5e395a30fae5ea106406bab9d16c9306b276",
+  "version": "0.1.6",
+  "refresh_command": "python3 kyvvu-acs/scripts/update-acs-schemas.py --commit 8eae5e395a30fae5ea106406bab9d16c9306b276 --version 0.1.6",
   "sha256": {
     "acs_schema.json": "0342208269cace0aa04e961f6d896f79e914181fe08862c71084e0da547354a0",
     "agbom/component.json": "b3d4ef0edf57f6488f7894dd1e52aa40df033b8ea333725a3a81b4992bad16e5",
@@ -10,7 +10,7 @@
     "ask-details.json": "1a8a5348b677b265afa8f2f96394ced1811eddbd4bc4a0cdde3f7ac9322cdf1c",
     "context-entry.json": "efe01385a6150960c693653a36d38bd7b829697965631295b94a8c3115b95205",
     "defer-details.json": "5c0f3d28201f20f1aef9a06a7b66922ddd3f8f41a801665cf14432b5ddbaa5cf",
-    "handshake.json": "9fabf14e732372cdcab4923bd977ecd9fcd32896e4e4126cc460a640e0d627ab",
+    "handshake.json": "8fef01d540d141973f14b68d52aa849365d9525b09ea06f7e418f728c69be524",
     "hooks/agbom-changed.json": "a505e13c2f266b1630f5462b6ba5e5b8b9d95e8b5f6ac78942f7cba7a77d6a03",
     "hooks/agbom-snapshot.json": "3061a810b4ba4e74762094a21c0fd58e2028186fe0753027e6bd0bd3bee12317",
     "hooks/agent-response.acs-provenance.json": "ad2ab50e483988119af6ba12f1f391cb73cbbc295783e3d806f687d53550e9ea",
@@ -24,7 +24,7 @@
     "hooks/memory-store.json": "515f4f4a4b4c411a77a94660cd805a14964abb721470871340ea5ae0cb907b6b",
     "hooks/post-compact.json": "761c88f368300b0dd493d3c9ebd673e0150dd44c0cdd85f043104078de7500df",
     "hooks/pre-compact.json": "a2877b1bfe99e26874e5cc1f883b03b0b405bb27a897baabacc12e606da19cab",
-    "hooks/session-end.json": "85ac6df83879d408e65d7af55ddbe499a09422b8b9c71514ef91b61ad905ec03",
+    "hooks/session-end.json": "1669c9ad91ef4a27aa4dead44f1bb87066e54991958debc838345edf427e87bb",
     "hooks/session-start.json": "47d7eafa04318a2897880d0c4d097f0ac727016336c72a1c93916d6db6698e59",
     "hooks/skill-load.json": "a992c21016de8c446cb0086178afe2ce0dae7d683e13e867e2b13432e948407b",
     "hooks/skill-register.json": "f6a7a064329e5a751021c78eccb3c90ce4b842031aed700497ab1deb97c6a242",
@@ -35,7 +35,7 @@
     "hooks/tool-call-request.acs-provenance.json": "7c3865cc25ff65898488dad6a3c57bed24f6a734eceee09b78e9cbe9272a7faa",
     "hooks/tool-call-request.json": "fe166b2b070be94fe2fe88a96db7dc1583b65b7c328a8b15b620a065af6b7691",
     "hooks/tool-call-result.acs-provenance.json": "9fa5ed54206869269fac56a84ea990276fb4900f7654987a1b5f2c8a689c2c69",
-    "hooks/tool-call-result.json": "ee165f486aedcf2c79ba87a53602456b76808687cdac975591c756414c556537",
+    "hooks/tool-call-result.json": "8f9e68825e224c187bed87f4b9e0463a50f374757e801542868f5f6512c5ca2e",
     "hooks/turn-end.json": "90327d410700ffa7ffe7be58198c4990eae3befe5bacd17bdbe6565401a6ce09",
     "hooks/turn-start.json": "d8769e384d946b5a38d4ea5c738eae7dcde39cc0476ade0d98d0ab8a7b3e129d",
     "hooks/user-message.acs-provenance.json": "a55fe5a41f68a31f5aec4006a8b66c8493e6a962e14b1972d176975bc0c348a4",
@@ -44,9 +44,9 @@
     "modifications.json": "5602fb5ed3adb0ab360f29774f0c58b63fb7270f94130cf77d6d3bd93fe1ecc8",
     "provenance-summary.json": "66c361d77c1d67d4e6b57c4b0781de61312bf101f5fd829fca1d0b6760a4169d",
     "provenance.json": "89327dcc0864b9587b14502f2e4bbe35bb64fc6b2e148b628b303d88b2f49dc3",
-    "request-envelope.json": "6b7d3c9266144c834fe0efea5098d225262e30970f4c3b0dd29fd5475ad7a36b",
-    "response-envelope.json": "afd16189ad044fcf380f69366589bd04aba246fed5d1e740dda2cb1ca36bc751",
-    "trace/ocsf-mapping.json": "e58364c36817ccd04bd0024e0995743d6c0f078450794fca7fbb6c63914529f5",
-    "trace/otel-mapping.json": "20610eea8bb11cd5b569b46f88035be3bc9e2418bdaf52bf6aebd51590978f9a"
+    "request-envelope.json": "6a78cf87e0de482e183ac522115ffe4516867924a4f4115bc02f25a75d5e9b90",
+    "response-envelope.json": "6900326bef6c44d250707b12c81f4d7fea3a261dc7fa78ed80fef674be076885",
+    "trace/ocsf-mapping.json": "48d0fc2836fea92e5f57edb417c76ce59cddc9884c912cc36ebf7ea1e810bff4",
+    "trace/otel-mapping.json": "6e8ef4ca17344031a786dc0b945cb96910dbb7ac77076d4b41e0b08f1a1e8ef8"
   }
 }

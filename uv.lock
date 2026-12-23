@@ -1292,7 +1292,7 @@ test = [
 requires-dist = [
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.100.0" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23,<5" },
-    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-langgraph", marker = "extra == 'test'", editable = "frameworks/kyvvu-langgraph" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
@@ -1351,8 +1351,8 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23,<5" },
-    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
-    { name = "kyvvu-engine", extras = ["serve"], marker = "extra == 'dev'", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
+    { name = "kyvvu-engine", extras = ["serve"], marker = "extra == 'dev'", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
@@ -1405,8 +1405,8 @@ test = [
 requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23,<5" },
-    { name = "kyvvu-engine", extras = ["serve"], git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
-    { name = "kyvvu-engine", extras = ["serve"], marker = "extra == 'dev'", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", extras = ["serve"], git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
+    { name = "kyvvu-engine", extras = ["serve"], marker = "extra == 'dev'", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
@@ -1477,7 +1477,7 @@ provides-extras = ["test", "dev"]
 [[package]]
 name = "kyvvu-engine"
 version = "2.0.1"
-source = { git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936#08ed5541bdc034a82b3ccaf2be96b71e3235a936" }
+source = { git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3#75b75e73c82801c27e23f72188b56d1adfc259a3" }
 dependencies = [
     { name = "google-re2" },
     { name = "opentelemetry-api" },
@@ -1556,7 +1556,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.100" },
-    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1" },
     { name = "packaging", specifier = ">=24" },
@@ -1653,7 +1653,7 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.100.0" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23,<5" },
     { name = "kyvvu", editable = "frameworks/kyvvu-decorator" },
-    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-langchain", editable = "frameworks/kyvvu-langchain" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
@@ -1693,7 +1693,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1" },
@@ -1724,7 +1724,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.100.0" },
-    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4.0" },
     { name = "pytest-timeout", marker = "extra == 'dev'", specifier = ">=2.4.0" },

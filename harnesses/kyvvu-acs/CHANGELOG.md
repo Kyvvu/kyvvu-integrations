@@ -1,6 +1,23 @@
 # Changelog
 
-## [1.0.2] - Unreleased
+## [Unreleased]
+
+- The vendored ACS schemas follow ACS release 0.1.6 (spec v0.1.0, commit `8eae5e3`). Compared with release 0.1.4 only `sessionEnd` changes on the wire: its `summary` may carry `decision_failures`, a count per failure class, which kyvvu-acs accepts.
+- New tests: a `sessionEnd` with `summary.decision_failures` gets a valid decision, and a `toolCallResult` whose `request_id_ref` names no earlier `toolCallRequest` is recorded with the reference kept in the step's input (ACS `hooks.md`, `toolCallResult`).
+
+## [1.0.3] - 2026-12-23
+
+Changes that make kyvvu-acs pass the ACS-Core conformance suite in the ACS repository (`adapters/tests/conformance/`).
+
+- A request is checked in the order envelope shape, signature, payload. An invalid envelope or payload is refused with `INVALID_REQUEST` (-32600) and is no longer answered with a `deny`. A request changed after signing is `SIGNATURE_INVALID` whatever the change did to its payload.
+- `handshake/hello` is signed like any other request; only `system/ping` is exempt. A ClientHello with a required field missing is `INVALID_REQUEST`.
+- An error response is signed when the request names a `key_id` this Guardian holds.
+- `system/ping` answers with `server_timestamp` next to `status` and `echo`.
+- The `entry_id` of a chain entry is the request id, so an observer can recompute the chain from the requests alone.
+- New stand-alone manifest `acs-example-guardian.yaml` with the four refusals of ACS's example Guardian that the suite checks. It is not loaded by default.
+- The behavior template records a subagent's `intent_derivation` on its `task.start`.
+
+## [1.0.2] - 2026-12-14
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 1.0.1 was a release candidate and was never published.
 

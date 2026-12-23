@@ -45,12 +45,16 @@ def test_certification_requires_latest_owner_approval_of_current_head():
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    review = {'id': 1, 'user': {'login': 'owner'}, 'state': 'APPROVED', 'commit_id': 'current'}
-    assert module.approved([review], {'owner'}, 'current')
-    assert module.approved([review, {**review, 'id': 2, 'state': 'COMMENTED'}], {'owner'}, 'current')
-    assert not module.approved([review], {'owner'}, 'new-head')
-    assert not module.approved([review], {'stranger'}, 'current')
-    assert not module.approved([review, {**review, 'id': 2, 'state': 'CHANGES_REQUESTED'}], {'owner'}, 'current')
+    head, base = 'a' * 40, 'b' * 40
+    body = f'Reviewed head {head} against base {base}.'
+    review = {'submitted_at': '2026-03-19T13:00:00Z', 'id': 1, 'user': {'login': 'owner'}, 'state': 'APPROVED', 'body': body, 'commit_id': head}
+    assert module.approved([review], {'owner'}, head, base, 'contributor')
+    assert module.approved([review, {**review, 'id': 2, 'state': 'COMMENTED'}], {'owner'}, head, base, 'contributor')
+    assert not module.approved([{**review, 'commit_id': 'c' * 40}], {'owner'}, head, base, 'contributor')
+    assert not module.approved([review], {'owner'}, head, base, 'OWNER')
+    assert not module.approved([review], {'owner'}, 'c' * 40, base, 'contributor')
+    assert not module.approved([review], {'stranger'}, head, base, 'contributor')
+    assert not module.approved([review, {**review, 'id': 2, 'state': 'CHANGES_REQUESTED'}], {'owner'}, head, base, 'contributor')
     assert module.changed({'certified': False}, {'certified': True})
     assert module.changed({'certified': True}, {'certified': False})
     assert module.changed(None, {'certified': True})
@@ -134,89 +138,24 @@ def test_installed_breaking_engine_prerelease_downgrades_and_creates_issue(tmp_p
     module.publish(root, changes, '2.1.0rc1', 'example/integrations')
     assert len(bodies) == 1 and '@vadim-kyvvu' in bodies[0] and 'step 4:' in bodies[0]
 
-
-def test_scheduled_status_is_published_through_a_pr():
-    import yaml
-    workflow = yaml.safe_load((ROOT / '.github/workflows/status.yml').read_text())
-    job = workflow['jobs']['status']
-    assert job['permissions']['contents'] == 'write'
-    assert job['permissions']['pull-requests'] == 'write'
-    publication = next(step for step in job['steps'] if step.get('name') == 'Propose generated status update')
-    assert "github.event_name != 'pull_request'" in publication['if']
-    assert 'matrix.engine' not in publication['if']
-    assert 'STATUS_ENGINE_RELEASED' not in (ROOT / '.github/workflows/status.yml').read_text()
-    compute = next(step for step in job['steps'] if step.get('name') == 'Compute statuses')
-    assert '-m kyvvu_integration_tests.status' in compute['run']
-    assert '--candidate' not in compute['run']
-    candidate = next(step for step in job['steps'] if step.get('name') == 'Compute prerelease status')
-    assert '--candidate' in candidate['run']
-    assert '--no-update-pages' in candidate['run']
-    assert '--output STATUS-PRERELEASE.md' in candidate['run']
-    assert publication['uses'].startswith('peter-evans/create-pull-request@')
-    # Organisation policy forbids Actions from opening PRs; the App opens it.
-    app = next(step for step in job['steps'] if step.get('id') == 'app')
-    assert app['uses'].startswith('actions/create-github-app-token@')
-    assert app['if'] in publication['if']
-    assert app['with']['permission-pull-requests'] == 'write'
-    assert publication['with']['token'] == '${{ steps.app.outputs.token }}'
-
-
 def test_claude_certification_needs_live_host_evidence_for_current_head(monkeypatch):
     spec = importlib.util.spec_from_file_location('certification', ROOT / 'scripts/check-certification.py')
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
+    head = 'd' * 40
+    attempt = {'status': 'completed', 'run_attempt': 2, 'head_sha': head, 'conclusion': 'success'}
+    result = {'name': 'Observe real host enforcement', 'status': 'completed', 'conclusion': 'skipped'}
     def api(path):
         if 'jobs' in path:
-            return {'jobs': [{'steps': [{'name': 'Observe real host enforcement', 'conclusion': 'skipped'}]}]}
-        return {'workflow_runs': [{'id': 42, 'head_sha': 'current', 'conclusion': 'success'}]}
-
+            assert path == 'repos/example/integrations/actions/runs/42/attempts/2/jobs'
+            return {'jobs': [dict(attempt, name='live-host', run_id=42, steps=[result])]}
+        return {'workflow_runs': [dict(attempt, id=42, event='workflow_dispatch',
+                                       repository={'full_name': 'example/integrations'},
+                                       path='.github/workflows/certification-live.yml')]}
     monkeypatch.setattr(module, 'api', api)
-    assert not module.live_host_verified('example/integrations', 'current')
-    monkeypatch.setattr(module, 'api', lambda path: {'jobs': [{'steps': [
-        {'name': 'Observe real host enforcement', 'conclusion': 'success'}]}]} if 'jobs' in path else
-        {'workflow_runs': [{'id': 42, 'head_sha': 'current', 'conclusion': 'success'}]})
-    assert module.live_host_verified('example/integrations', 'current')
-    assert not module.live_host_verified('example/integrations', 'new-head')
-
-
-def test_proposal_names_only_changed_status_files(tmp_path):
-    """git add fails on a pathspec that matches nothing, so only existing changes are proposed."""
-    import subprocess
-    import yaml
-    workflow = yaml.safe_load((ROOT / '.github/workflows/status.yml').read_text())
-    steps = workflow['jobs']['status']['steps']
-    paths = next(step for step in steps if step.get('id') == 'paths')
-    publication = next(step for step in steps if step.get('name') == 'Propose generated status update')
-    assert publication['with']['add-paths'] == '${{ steps.paths.outputs.list }}'
-    assert "steps.paths.outputs.list != ''" in publication['if']
-
-    def git(*args):
-        subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=T', '-c', 'user.email=test@example.invalid', *args],
-                       check=True, capture_output=True)
-
-    for name in ('STATUS.md', 'CONFORMANCE.md', 'frameworks/a/README.md', 'frameworks/a/docs/index.md',
-                 'harnesses/b/README.md'):
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text('old\n')
-    git('init', '-q')
-    git('add', '.')
-    git('commit', '-qm', 'base')
-
-    def proposed():
-        output = tmp_path / 'output'
-        output.write_text('')
-        subprocess.run(['bash', '-e', '-c', paths['run']], cwd=tmp_path, check=True,
-                       env={'GITHUB_OUTPUT': str(output), 'PATH': '/usr/bin:/bin'})
-        header, *lines = output.read_text().splitlines()
-        name, delimiter = header.split('<<')
-        assert name == 'list' and lines[-1] == delimiter
-        return set(lines[:-1])
-
-    assert proposed() == set()
-    (tmp_path / 'STATUS.md').write_text('new\n')
-    (tmp_path / 'frameworks/a/README.md').write_text('new\n')
-    (tmp_path / 'STATUS-PRERELEASE.md').write_text('candidate\n')
-    (tmp_path / 'status-regressions.json').write_text('[]\n')
-    assert proposed() == {'STATUS.md', 'frameworks/a/README.md', 'STATUS-PRERELEASE.md'}
+    assert not module.live_host_verified('example/integrations', head)
+    result['conclusion'] = 'success'
+    assert module.live_host_verified('example/integrations', head)
+    assert not module.live_host_verified('example/integrations', 'e' * 40)

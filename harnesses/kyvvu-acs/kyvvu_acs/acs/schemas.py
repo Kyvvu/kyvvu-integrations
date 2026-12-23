@@ -70,8 +70,8 @@ class EnvelopeError(Exception):
     """A validation failure against the ACS schemas.
 
     Carries a short human message naming the first offending path. The server
-    turns this into a ``deny`` with ``reason_codes: ["envelope_invalid"]`` for a
-    ``steps/*`` hook (never an HTTP error), so a shim always reads JSON back.
+    answers it with the JSON-RPC error ``INVALID_REQUEST`` (-32600), in an HTTP
+    200 response, so a shim always reads JSON back.
     """
 
     def __init__(self, message: str) -> None:
@@ -153,15 +153,13 @@ def supported_methods() -> frozenset[str]:
     return frozenset(_METHOD_PAYLOAD_SCHEMA)
 
 
-def validate(method: str, envelope: dict[str, Any]) -> EnvelopeError | None:
-    """Validate a request envelope, then its payload for *method*.
+def validate_envelope(envelope: dict[str, Any]) -> EnvelopeError | None:
+    """Validate a request envelope's own shape against ``request-envelope.json``.
 
-    First checks the whole envelope against ``request-envelope.json`` (JSON-RPC
-    shape, ``params`` requireds, ``metadata``). Then, if *method* has a payload
-    schema, checks ``params.payload`` against it.
+    Covers the JSON-RPC shape, the ``params`` requireds and ``metadata``, with
+    their formats. It does not look inside ``params.payload``.
 
     Args:
-        method: The JSON-RPC method name.
         envelope: The full request envelope dict.
 
     Returns:
@@ -174,14 +172,24 @@ def validate(method: str, envelope: dict[str, Any]) -> EnvelopeError | None:
         first = errors[0]
         path = "/".join(str(p) for p in first.absolute_path) or "<root>"
         return EnvelopeError(f"envelope invalid at {path}: {first.message}")
+    return None
 
+
+def validate_payload(method: str, envelope: dict[str, Any]) -> EnvelopeError | None:
+    """Validate ``params.payload`` against the payload schema of *method*.
+
+    Args:
+        method: The JSON-RPC method name.
+        envelope: The full request envelope dict.
+
+    Returns:
+        ``None`` when valid, or when *method* has no payload schema (a
+        ``protocols/*`` or unknown method, which the server answers by policy);
+        an :class:`EnvelopeError` naming the first failure otherwise.
+    """
     relpath = _METHOD_PAYLOAD_SCHEMA.get(method)
     if relpath is None:
-        # No payload schema for this method (e.g. a protocols/* or unknown
-        # method). Envelope shape was valid; payload validation is the caller's
-        # concern (the server answers unknown methods by policy).
         return None
-
     payload = envelope.get("params", {}).get("payload", {})
     payload_validator = _validator_for(relpath)
     payload_errors = sorted(payload_validator.iter_errors(payload), key=lambda e: list(e.absolute_path))
@@ -190,3 +198,17 @@ def validate(method: str, envelope: dict[str, Any]) -> EnvelopeError | None:
         path = "/".join(str(p) for p in first.absolute_path) or "payload"
         return EnvelopeError(f"payload invalid at {path}: {first.message}")
     return None
+
+
+def validate(method: str, envelope: dict[str, Any]) -> EnvelopeError | None:
+    """Validate a request envelope, then its payload for *method*.
+
+    Args:
+        method: The JSON-RPC method name.
+        envelope: The full request envelope dict.
+
+    Returns:
+        ``None`` when valid; an :class:`EnvelopeError` naming the first failure
+        otherwise.
+    """
+    return validate_envelope(envelope) or validate_payload(method, envelope)

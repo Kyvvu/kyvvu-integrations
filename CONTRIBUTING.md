@@ -21,23 +21,20 @@ syncs its declared extras before ruff, strict mypy and pytest. `make test` runs
 all package suites plus the repository layout and dependency boundary checks.
 The shared contract suite is included in each integration's tests.
 
-Before the engine's public export, contributors need read access to the pinned
-source repository in the root uv source table. No engine source is copied here.
-At the release candidate the source switches to the public engine repository;
-at release it switches to PyPI. Package checks use the pinned engine. Published
-status, on pull requests and scheduled runs, uses the newest stable PyPI engine
-satisfying each integration's engine requirement. Before a compatible release
-exists, it uses the pin and labels the result "checked against engine <sha>
-(unreleased)". An index or installation failure fails the status run. Scheduled
-pre-release results remain separate and do not update published badges.
+The workspace pins the public engine source repository in the root uv source
+table. No engine source is copied here. At engine release the pin may switch to
+PyPI. Package checks use the pinned engine. Published status, on pull requests
+and scheduled runs, uses the newest stable PyPI engine satisfying each
+integration's engine requirement. Before a compatible release exists, it uses
+the pin and labels the result "checked against engine <sha> (unreleased)". An
+index or installation failure fails the status run. Scheduled pre-release
+results remain separate and do not update published badges.
 
-An operator must create the Actions secret `PLATFORM_READ_KEY`: a read-only
-fine-grained token with Contents read permission on the pinned source repository.
-CI supplies it through `scripts/git-askpass.sh` only when Git requests credentials.
-Do not put credentials in the source URL or lockfile. Fork pull requests cannot
-read this secret; a maintainer must run their checks in a trusted branch after
-review. The publishing workflow builds packages without resolving the private
-runtime dependency. See Releasing below for independent promotion and approval.
+CI checkouts use `persist-credentials: false` and do not require repository
+tokens for the public engine source. Do not put credentials in the source URL or
+lockfile. The publishing workflow builds package distributions without
+installing runtime dependencies. See Releasing below for independent promotion
+and approval.
 
 `python3 scripts/test-integrations-release.py CHECKOUT ENGINE_WHEEL` checks every
 integration against a release engine wheel and restores the source manifest and
@@ -89,11 +86,20 @@ uv run --no-sync python -m kyvvu_integration_tests.status
 
 This writes root `STATUS.md` and the generated status blocks in package READMEs
 and documentation pages. Include these generated changes with your contribution.
-The workflow uploads the computed table as an artifact on each pull request and
-every six hours. Both scheduled engine runs retain their own table. When an
-integration loses verified relative to the previously published release baseline, the scheduled job
-opens one issue naming its failing steps and code owners. It uses `GITHUB_TOKEN`
-with `issues: write`; no separate issue token is needed.
+On each pull request and every six hours a read-only job saves the tables,
+package pages, regression lists and test results in one artifact. Scheduled
+runs also test the candidate engine when one is available.
+
+On scheduled and manual runs from `main`, two separate jobs use the renderer
+and certification flags from that exact revision. They reconstruct the reports
+from the saved results. Every report, badge and regression list must match.
+The release is compared with the published baseline and the candidate with
+that run’s release. Only the release updates package badges.
+
+One job requests an App token only if validated pages changed, then opens a
+pull request. The other uses `issues: write` to report a loss of verification
+once per integration. It names the failing steps, owners and tested engine,
+including the source revision when the engine is unreleased.
 
 Each integration supplies `tests/test_factory_contract.py` for the shared
 capture contract and `tests/verification.yaml` selecting native acceptance tests
@@ -105,69 +111,97 @@ proves the installed hook contract using subprocesses and real transport; it
 does not imply a live agent was exercised. The cited upstream decision contracts
 and precise evidence limits appear in [CONFORMANCE.md](CONFORMANCE.md).
 
-Certification changes require approval of the current PR head by an owner from
-`.github/kyvvu-owners.yaml` on the trusted base branch. Protect that file and
-`integration.yaml` through `.github/CODEOWNERS`; configure branch protection to
-require code-owner review and the Certification approval check. Certification
-is refused whenever verification fails. Changing the flag does not replace
-Kyvvu's maintainer relationship and benefits agreement.
+### Requesting certification
+
+A different owner listed in `.github/kyvvu-owners.yaml` on the base commit
+must approve a certification change. This includes removing a certification
+or changing the name, kind or path of a certified integration. The owner's
+most recent decisive review must approve the current head. GitHub may update
+a review’s `commit_id` during branch synchronization, so the review must also
+identify the commits the owner reviewed.
+
+Put the following line first in the approval, replacing each placeholder
+with the corresponding full lowercase commit SHA. Review again when either
+commit changes.
+
+```text
+Reviewed head <head-sha> against base <base-sha>.
+```
+
+A harness also needs a successful live probe at that exact head. The probe
+currently exercises Claude Code and ACS. A skipped step supplies no evidence.
+Land changes to the probe before asking it to certify a harness.
+
+Protect the owners list and integration manifests with `.github/CODEOWNERS`.
+Require the Certification approval check and code-owner review in branch
+protection. Verification must pass independently. Kyvvu's maintainer
+relationship and benefits agreement remain separate requirements.
 
 ## Releasing
 
-Publication belongs to this repository. A package tag uploads to TestPyPI and
-creates an immutable release record; a separate approved promotion uploads the
-same bytes to PyPI. The platform never dispatches our publishing workflow.
+A registered package tag uploads to TestPyPI and records the exact wheel and
+source archive in an immutable GitHub Release. A separate promotion copies
+those same bytes to PyPI. The platform never dispatches this workflow.
 
-Before enabling promotion, an administrator configures the `pypi` environment
-with a deployment branch policy allowing `main` only. PyPI uploads use Trusted
-Publishing: each PyPI project lists the publisher `Kyvvu/kyvvu-integrations`,
-workflow `promote.yml`, environment `pypi`, so no PyPI token is stored anywhere.
-A new package needs a PyPI owner to add a pending publisher with the same
-fields before its first promotion. Set the environment
-variables `RELEASE_APPROVERS` to `vadim-kyvvu MKaptein` (space-separated GitHub
-logins) and `PYPI_PUBLISH_ENABLED` to `false` until the release window. Remove
-both control names from organization and repository variables: promotion refuses
-such collisions so GitHub's variable fallback cannot authorize a run. Configure
-`TEST_PYPI_TOKEN` for tag uploads and for the `pypi` environment's rehearsals.
-Enable immutable releases. Configure two tag rulesets on `refs/tags/*-v*`:
-creation with repository admins as the only bypass actors, and update/deletion
-with no bypass actors. These settings are operator prerequisites, outside the
-workflow code.
+### Set up publication
 
-1. Merge the version and changes into `main`; wait for its successful `ci.yml`
-   push run. Create the registered `<prefix>-v<version>` tag at that commit.
-   `publish.yml` builds once, retains the wheel and sdist as the `distribution`
-   run artifact, uploads those files to TestPyPI with hash-aware `uv publish
-   --check-url`, then creates a draft GitHub Release, attaches
-   `release-record.json`, and publishes it. The record binds distribution,
-   version, tag, commit, publish workflow run ID, and every filename and SHA256.
-2. Review the immutable record and its SHA256. An agent operating with Vadim's
-   credentials may dispatch promotion only after Vadim explicitly approves the
-   exact tags, commits and record hashes, individually or as a listed batch,
-   and that approval is recorded on the release issue. A retry reuses approval
-   only for unchanged artifacts and scope. Otherwise Vadim dispatches himself.
-3. Set the **environment** `PYPI_PUBLISH_ENABLED=true` for the approved release.
-   Dispatch `promote.yml` at branch `main`, with input `tag`. The first step
-   checks main, `github.triggering_actor` against the environment approvers,
-   and the enable flag. Promotion verifies tag ancestry, successful main CI,
-   immutable published record identity and successful tag-build run binding.
-   It downloads and hashes the exact TestPyPI inventory, installs the local
-   wheel in a fresh venv with dependencies from `https://pypi.org/simple` only,
-   and imports its module. Missing dependency floors on PyPI stop promotion.
-   It uploads the same files using `uv publish --check-url`, then downloads
-   and verifies the exact PyPI inventory. Missing, changed or extra files fail.
-4. Publish dependencies first. For 2.0: engine then CLI are published by the
-   platform; promote integrations in order templates, sdk (distribution `kyvvu`),
-   claude, acs, langchain, langgraph, crewai. Then re-run the platform docs
-   publication, which independently checks the frozen integration bytes on PyPI.
-   Close the environment enable flag after the release window.
+Protect the `pypi` environment so only the `main` branch can deploy. Require
+approval from one of `vadim-kyvvu` and `MKaptein`. Disable administrator
+bypass. Each project on PyPI must trust the publisher
+`Kyvvu/kyvvu-integrations`, workflow `promote.yml`, environment `pypi`.
+A PyPI owner must configure a pending publisher before a project's first
+upload. Production uses OIDC and needs no stored PyPI token.
 
-This is an operational approval gate, not protection against repository writers.
-Today main requires a PR but no approval: a writer could merge a workflow on main
-that uses the `pypi` environment. The boundary is narrower than a repository PyPI
-secret accessible to every branch's workflows. When this repository becomes
-public, add required reviewers to `pypi` (available on all plans for public
-repositories). Private Team repositories do not have that reviewer gate.
+Keep the following controls on the environment only. The workflow refuses
+organization or repository variables with either name.
+
+- Set `RELEASE_APPROVERS` to `vadim-kyvvu MKaptein`.
+- Leave `PYPI_PUBLISH_ENABLED` set to `false` outside the release window.
+
+Configure `TEST_PYPI_TOKEN` for tag uploads and rehearsals. Enable immutable
+releases. Protect creation of `refs/tags/*-v*` with a ruleset allowing only
+repository admins to bypass it. A second ruleset forbids updates and deletion
+with no bypass.
+
+### Prepare and review one packet
+
+1. Merge each version change to `main` and wait for a successful `ci.yml`
+   push run. Create each approved `<prefix>-v<version>` tag at its tested
+   commit. The `publish.yml` workflow builds once, saves the `distribution`
+   artifact, uploads to TestPyPI and attaches `release-record.json` to the
+   GitHub Release.
+2. Run `promote.yml` from `main` with `approved_digest` empty. This previews
+   the release without entering the protected environment. Supply a single
+   tag or a comma-separated list without spaces in `tag`. List each package
+   once, in dependency order. For example, use
+   `templates-v1.3.1,sdk-v2.0.1,langgraph-v2.0.1`.
+3. Inspect the preflight summary. It binds the execution revision, target,
+   ordered tags, package commits, build runs, record hashes, filenames and
+   file hashes to one SHA-256 digest. Preflight checks ancestry, successful
+   main CI, the successful tag build and the immutable record for every
+   package. A separate disposable runner verifies each package against
+   TestPyPI, installs its wheel and imports its module. Smoke tests have
+   no publication credentials. Missing dependency floors on the target
+   index must be resolved first.
+4. An agent operating with Vadim's credentials may request promotion only
+   after Vadim explicitly approves the exact packet and that approval is
+   recorded on the release issue. Otherwise Vadim dispatches it himself.
+   During the approved window set the environment variable
+   `PYPI_PUBLISH_ENABLED` to `true`. Dispatch the same tags at the same
+   `main` revision with the packet SHA-256 in `approved_digest`. A changed
+   selection, revision or release record requires a new preview and approval.
+5. The preflight and smoke jobs run again. Check the digest in this run's
+   summary before approving the single `pypi` deployment for the packet.
+   The release job checks the triggering actor, branch and environment
+   controls. It stages every file from TestPyPI and rechecks the full packet
+   before its first upload. It never installs or imports a candidate. Each
+   upload uses `uv publish --check-url` and verifies the published inventory
+   before proceeding. Close the enable flag after the release window.
+
+For 2.0 the platform publishes the engine and CLI first. Integration order
+is templates, sdk (distribution `kyvvu`), claude, acs, langchain, langgraph,
+crewai. Re-run platform docs publication afterwards to verify the published
+integration bytes independently.
 
 ### Recovery and rehearsal
 
@@ -185,21 +219,21 @@ The record step handles exactly four states for the tag:
 - Any other published state, including a different record or run ID: the tag
   is burnt. Bump the version and create a new tag. Never delete or move a tag.
 
-Promotion can be retried with the same approval for unchanged artifacts;
-`--check-url` checks hashes of already uploaded files, and final inventory
-verification also rejects extras. Fix a dependency's PyPI availability before
+PyPI uploads are sequential. A failure can leave earlier packages published.
+Retry the same packet only if its digest and scope are unchanged.
+`--check-url` checks hashes of previously uploaded files. Final verification
+also rejects extras. Fix a dependency's PyPI availability before
 retrying a clean-room failure. Do not rebuild or replace recorded bytes.
 
 Before the release, use the stdlib-only `kyvvu-release-rehearsal` project in
 `rehearsal/`, tag prefix `rehearsal` (initial version `0.0.1`). It is outside the
 normal workspace, integration catalogue and docs. Merge each version bump and
-wait for CI, push its tag, then dispatch `promote.yml` at main with
-`rehearsal=true`. Only this distribution is accepted in rehearsal, and it can
+wait for CI and push its tag. Use the same preview and digest procedure
+above with `rehearsal=true` on both runs and only one rehearsal tag. Only this distribution is accepted in rehearsal, and it can
 never be promoted to PyPI. The same ref, approver, CI, record, immutability and
 inventory checks run, and the environment's `PYPI_PUBLISH_ENABLED` must be
-`true` as for a real promotion. The clean-room index and upload target are
-TestPyPI, using `TEST_PYPI_TOKEN`, in a separate `rehearse` job that has no
-`id-token` permission. This exercises upload idempotence but **does not exercise
+`true` as for a real promotion. The isolated smoke job uses TestPyPI. The `rehearse` job uploads with `TEST_PYPI_TOKEN` and has no `id-token`
+permission. This exercises upload idempotence but **does not exercise
 production Trusted Publishing** (the OIDC exchange with PyPI).
 
 Rehearse refusal from a non-main ref and by a non-approver; verify a production
