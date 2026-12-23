@@ -167,7 +167,7 @@ def test_external_sidecar_is_saved_and_reported(home: Path, tmp_path: Path) -> N
     run("setup", "--local", "--hermes-home", str(home), "--external-sidecar")
     settings = json.loads((tmp_path / "kyvvu/plugin/plugin.json").read_text())
     assert load().external_sidecar and settings["external_sidecar"]
-    assert "external, socket" in run("status").output
+    assert "started separately, socket" in run("status").output
     assert "nothing changed" in run("setup", "--local").output
     run("setup", "--local", "--managed-sidecar")
     assert not load().external_sidecar

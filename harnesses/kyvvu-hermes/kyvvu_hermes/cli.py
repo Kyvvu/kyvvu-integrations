@@ -1,4 +1,4 @@
-"""The ``kyvvu-hermes`` command: setup, status, uninstall and the sidecar."""
+"""The ``kyvvu-hermes`` command: setup, status, uninstall and the process that checks the calls."""
 from __future__ import annotations
 
 import json
@@ -50,8 +50,8 @@ def setup(
     hermes_home: Annotated[str, typer.Option("--hermes-home", help="Hermes home (default: HERMES_HOME or ~/.hermes).")] = "",
     agent_key: Annotated[str, typer.Option("--agent-key", help="Name of this agent on the platform.")] = "",
     api_url: Annotated[str, typer.Option("--api-url", help="Kyvvu platform URL.")] = "",
-    fail_mode: Annotated[str, typer.Option("--fail-mode", help="open or closed: what happens to tool calls when the sidecar cannot be reached.")] = "",
-    external_sidecar: Annotated[bool | None, typer.Option("--external-sidecar/--managed-sidecar", help="Whether something else runs `kyvvu-hermes serve --foreground` (default: the plugin starts the sidecar).", show_default=False)] = None,
+    fail_mode: Annotated[str, typer.Option("--fail-mode", help="open or closed: what happens to tool calls when the Kyvvu process does not answer.")] = "",
+    external_sidecar: Annotated[bool | None, typer.Option("--external-sidecar/--managed-sidecar", help="Whether something else runs `kyvvu-hermes serve --foreground` (default: the plugin starts it).", show_default=False)] = None,
     monitor: Annotated[bool, typer.Option("--monitor", help="Record violations without blocking.")] = False,
     enforce: Annotated[bool, typer.Option("--enforce", help="Block violations (the default).")] = False,
 ) -> None:
@@ -116,7 +116,7 @@ def setup(
         config_mod.save(config, directory)
         changes.append(f"saved {directory / 'config.json'}")
     if (changes or serve_process.outdated(directory)) and serve_process.stop(directory):
-        changes.append("stopped the running sidecar; the next Hermes event starts it with the new configuration")
+        changes.append("stopped the running Kyvvu process; the next Hermes event starts it with the new configuration")
     for change in changes:
         typer.echo(f"  {change}")
     if not changes:
@@ -137,7 +137,7 @@ def uninstall(
     directory = config_mod.config_dir()
     changes = []
     if serve_process.stop(directory):
-        changes.append("stopped the sidecar")
+        changes.append("stopped the Kyvvu process")
     try:
         changes += install_mod.uninstall(directory / "install.json")
     except install_mod.InstallError as exc:
@@ -181,10 +181,10 @@ def status() -> None:
     pid = serve_process.running_pid(directory)
     if config.external_sidecar:
         socket = serve_process.socket_path(directory)
-        typer.echo(f"Sidecar:      external, socket {socket} {'present' if socket.exists() else 'missing'}")
+        typer.echo(f"Process:      started separately, socket {socket} {'present' if socket.exists() else 'missing'}")
     else:
-        typer.echo(f"Sidecar:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
-    typer.echo(f"Sidecar log:  {directory / 'serve.log'}")
+        typer.echo(f"Process:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
+    typer.echo(f"Log:          {directory / 'serve.log'}")
     if not (installed and enabled):
         raise typer.Exit(1)
 
@@ -193,7 +193,7 @@ def status() -> None:
 def serve(
     foreground: Annotated[bool, typer.Option("--foreground", help="Stay attached and never stop when idle, for a supervisor or container.")] = False,
 ) -> None:
-    """Run the sidecar. The Hermes plugin starts it when needed."""
+    """Run the process that checks the calls. The Hermes plugin starts it when needed."""
     directory = config_mod.config_dir()
     try:
         serve_process.run(config_mod.load(directory), directory, foreground=foreground)
@@ -203,8 +203,8 @@ def serve(
 
 @app.command()
 def stop() -> None:
-    """Stop the sidecar. The next Hermes event starts it again."""
-    typer.echo("Stopped the sidecar." if serve_process.stop(config_mod.config_dir()) else "No sidecar is running.")
+    """Stop the Kyvvu process. The next Hermes event starts it again."""
+    typer.echo("Stopped the Kyvvu process." if serve_process.stop(config_mod.config_dir()) else "No Kyvvu process is running.")
 
 
 def main() -> None:

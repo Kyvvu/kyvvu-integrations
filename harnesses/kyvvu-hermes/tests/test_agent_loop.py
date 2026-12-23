@@ -99,6 +99,15 @@ def test_a_warning_asks_or_runs(host: Host) -> None:
     assert commands(host) == ["risky one"]
 
 
+def test_a_warning_accepted_for_the_session_is_not_asked_again(host: Host) -> None:
+    host.setup([WARN_POLICY])
+    host.start()
+    outcome = host.agent(probe("risky one"), probe("risky two"), answer="session")
+    assert len(outcome["prompts"]) == 1 and commands(host) == ["risky one", "risky two"]
+    host.agent(probe("risky three"), answer="deny", session="second")
+    assert commands(host) == ["risky one", "risky two"]
+
+
 def test_a_warning_runs_in_a_single_query(host: Host) -> None:
     host.setup([WARN_POLICY])
     host.start(HERMES_SINGLE_QUERY_SESSION="1")

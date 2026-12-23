@@ -80,7 +80,7 @@ kyvvu-hermes status
 ```
 
 It is working when the plugin is reported as installed and enabled and, after
-one Hermes tool call, the sidecar is reported as running. The repository's
+one Hermes tool call, the process is reported as running. The repository's
 tests:
 
 ```sh
@@ -89,7 +89,7 @@ uv run --no-sync --directory harnesses/kyvvu-hermes pytest tests/ -q
 
 ## What to tell the user
 
-- When the sidecar cannot be reached, tool calls run unchecked. Offer
+- When the Kyvvu process does not answer, tool calls run unchecked. Offer
   `kyvvu-hermes setup --fail-mode closed`, which blocks them instead.
 - Sessions started with `--safe-mode` or `--ignore-user-config` load no user
   plugins and are not checked.

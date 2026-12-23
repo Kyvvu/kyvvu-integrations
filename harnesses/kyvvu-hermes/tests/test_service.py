@@ -6,7 +6,7 @@ import pytest
 from kyvvu_hermes import bundled_manifest_path, serve_process
 from kyvvu_hermes.config import Config
 
-from tests.support import BLOCK_POLICY, GATE_POLICY, WARN_POLICY, Recording, tool_call
+from tests.support import BLOCK_POLICY, GATE_POLICY, WARN_POLICY, Recording, regex_policy, tool_call
 
 
 @pytest.fixture
@@ -361,3 +361,34 @@ def test_platform_answer_is_the_only_policy_set(tmp_path, monkeypatch, empty) ->
         assert status.load_state.value == ("none_configured" if empty else "enforcing")
     finally:
         runner.stop()
+
+
+@pytest.mark.parametrize(("choice", "asks_again"), [("once", True), ("session", False), ("always", False)])
+def test_a_warning_can_be_accepted_for_the_session(choice: str, asks_again: bool) -> None:
+    recording = Recording([WARN_POLICY, regex_policy("Careful with sudo", "sudo", "high")])
+
+    def decide(command: str, call_id: str, **extra: str) -> str:
+        call = {**tool_call("terminal", {"command": command}, call_id), **extra}
+        return recording.send("pre_tool_call", **call)["decision"]
+
+    try:
+        first = tool_call("terminal", {"command": "risky one"}, "c1")
+        assert recording.send("pre_tool_call", **first)["decision"] == "approve"
+        recording.send("post_approval_response", **approval(first, choice))
+        assert decide("risky two", "c2") == ("approve" if asks_again else "allow")
+        assert decide("sudo ls", "c3") == decide("sudo risky", "c4") == "approve"  # another policy warns
+        assert decide("risky", "c5", session_id="another session") == "approve"
+        assert len(recording.evaluated) == 5
+    finally:
+        recording.close()
+
+
+def test_a_gate_is_never_passed_for_the_session() -> None:
+    recording = Recording([GATE_POLICY])
+    try:
+        for call_id in ("c1", "c2"):
+            call = tool_call("terminal", {"command": "ls"}, call_id)
+            assert recording.send("pre_tool_call", **call)["decision"] == "approve"
+            recording.send("post_approval_response", **approval(call, "session"))
+    finally:
+        recording.close()

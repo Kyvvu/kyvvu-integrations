@@ -41,6 +41,7 @@ logger = logging.getLogger("kyvvu.hermes.serve")
 EVENT_PATH = "/hermes/event"
 RULE_KEY_PREFIX = "kyvvu:"
 HUMAN_YES = frozenset({"once", "session", "always"})
+FOR_THE_SESSION = frozenset({"session", "always"})
 # Hermes answers these itself. Its dispatcher reports their end without a pre_tool_call.
 CATALOG_TOOLS = frozenset({"tool_search", "tool_describe", "tool_call"})
 NOT_RUN = frozenset({"blocked", "cancelled"})
@@ -56,6 +57,7 @@ class Call:
     state: str  # allowed | warned | ask | denied | refused (at tool_execution)
     engine_recorded: bool = False
     confirmed: bool = False  # tool_execution saw the arguments the tool runs with
+    policies: frozenset[str] = frozenset()  # the violated ones
 
 
 @dataclass
@@ -65,6 +67,7 @@ class Session:
     task_id: str
     seq: int = 0
     hard_block: bool = False
+    accepted: set[str] = field(default_factory=set)  # policies whose warning the user accepted for the session
     calls: dict[str, Call] = field(default_factory=dict)
     used: set[str] = field(default_factory=set)
     children: set[str] = field(default_factory=set)
@@ -85,6 +88,10 @@ def call_key(data: dict[str, Any]) -> str:
     """The action identity of a tool call, stable across its hooks."""
     parts = [str(data.get(name) or "") for name in ("api_request_id", "tool_call_id")]
     return compliant_action_id(".".join(part for part in parts if part)) if parts[1] else ""
+
+
+def policy_names(policies: frozenset[str]) -> str:
+    return "; ".join(sorted(policies)) or "policy"
 
 
 def describe(behavior: Behavior) -> str:
@@ -274,15 +281,14 @@ class Service:
             return {"decision": "allow", "message": f"[kyvvu] (monitor) {message}"}
         return {"decision": decision, "message": f"[kyvvu] {message}" if message else "", **extra}
 
-    def _verdict(self, behavior: Behavior) -> tuple[str, str, bool]:
-        """Evaluate and classify: (allow|warn|ask|deny, policy names, recorded by engine)."""
+    def _verdict(self, behavior: Behavior) -> tuple[str, frozenset[str], bool]:
+        """Evaluate and classify: (allow|warn|ask|deny, violated policies, recorded by engine)."""
         result = self._evaluate(behavior)
         policies = [PolicyResult.model_validate(policy) for policy in result.policies]
         decision = harness_decision(Action(result.action), policies, can_show_warning=True)
         if result.blocked and decision in {"allow", "warn"}:
             decision = "deny"
-        names = "; ".join(policy.name for policy in policies if policy.violated) or "policy"
-        return decision, names, bool(result.blocked)
+        return decision, frozenset(policy.name for policy in policies if policy.violated), bool(result.blocked)
 
     def _call_event(self, data: dict[str, Any], action_id: str) -> dict[str, Any]:
         name = str(data.get("session_id") or "")
@@ -314,12 +320,18 @@ class Service:
         except MappingError as exc:
             session.calls.pop(key, None)
             return self._input_denial(session, data, action_id, str(exc))
-        decision, names, recorded = self._verdict(behavior)
-        call = Call(behavior, args_digest(data.get("tool_name"), data.get("args")), "allowed", recorded)
+        decision, violated, recorded = self._verdict(behavior)
+        names = policy_names(violated)
+        call = Call(
+            behavior, args_digest(data.get("tool_name"), data.get("args")), "allowed", recorded, policies=violated,
+        )
         session.calls[key] = call
         label = describe(behavior)
         if decision == "allow":
             logger.info("allow  %s", label)
+            return self._answer("allow")
+        if decision == "warn" and violated <= session.accepted:
+            logger.info("allow  %s  (warning accepted for this session: %s)", label, names)
             return self._answer("allow")
         if decision == "warn":
             call.state = "warned"
@@ -368,6 +380,9 @@ class Service:
             passed = data.get("choice") in HUMAN_YES
             if call.state == "warned":
                 outcome = "approved by the user" if passed else f"not approved ({data.get('choice')})"
+                if data.get("choice") in FOR_THE_SESSION:
+                    session.accepted |= call.policies
+                    outcome += f", for this session: {policy_names(call.policies)}"
                 logger.info("       %s  %s", describe(call.behavior), outcome)
             if call.state != "ask":
                 return
@@ -380,7 +395,7 @@ class Service:
             approved = call.behavior.model_copy(update={
                 "action_id": compliant_action_id(f"{call.behavior.action_id}.approved"),
             })
-            decision, names, recorded = self._verdict(approved)
+            decision, violated, recorded = self._verdict(approved)
             call.behavior, call.engine_recorded = approved, recorded
             if decision in {"allow", "warn"}:
                 call.state = "allowed"
@@ -388,7 +403,7 @@ class Service:
             else:
                 call.state = "denied"
                 session.hard_block = True
-                logger.warning("block  %s  (after approval: %s)", describe(approved), names)
+                logger.warning("block  %s  (after approval: %s)", describe(approved), policy_names(violated))
 
     def _gate(self, session: Session, call: Call, decision: str) -> None:
         event = {"event": "native_gate", "approves": call.behavior.properties.get("call_id"), "decision": decision}

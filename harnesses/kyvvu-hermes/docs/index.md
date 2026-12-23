@@ -48,8 +48,7 @@ Setup registers the install as an agent and assigns no manifest. Assign
 manifests to the agent on the platform. Until then its steps are recorded and
 nothing is blocked. `kyvvu-hermes status` shows the state of the install.
 
-The [README](../README.md) describes the settings and how to run the sidecar
-separately.
+The [README](../README.md) describes the settings.
 
 ## Example
 
@@ -101,6 +100,29 @@ arguments, so the middleware lets the call go on to the hook.
 `post_approval_response` tells the sidecar what the person answered.
 `post_tool_call` adds the result to the recorded step.
 
+### Run the sidecar separately
+
+The plugin starts the sidecar when it is needed. With `external_sidecar` it never
+does, and you run the sidecar yourself, for example in a container next to the one
+Hermes runs in:
+
+```sh
+export KYVVU_HERMES_CONFIG_DIR=/run/kyvvu     # a directory both sides can reach
+kyvvu-hermes setup --external-sidecar --fail-mode closed --hermes-home /path/to/hermes-home
+kyvvu-hermes serve --foreground
+```
+
+Set the same `KYVVU_HERMES_CONFIG_DIR` for Hermes, and give Hermes only the
+`plugin/` folder in it. That folder holds the plugin's settings, the socket and the
+access token. The API key, the policies and the log stay outside it. The files are
+readable by their owner only, so both sides run under the same user id.
+
+The agent can then no longer read or change its policies. Programs it runs can
+still reach the socket, and the plugin itself is still in the Hermes home.
+
+Our tests cover two separate processes on one machine. We have not tested a setup
+with two containers.
+
 ## Decisions
 
 The engine's decision is translated by the rule all harness integrations share
@@ -109,7 +131,7 @@ The engine's decision is translated by the rule all harness integrations share
 | Engine decision | Answer to Hermes |
 | --- | --- |
 | allow | The tool runs. |
-| warn | Approve directive: Hermes asks the user, with the warning as the reason. When nobody can be asked, the tool runs and the warning is logged. |
+| warn | Approve directive: Hermes asks the user, with the warning as the reason. "For this session" and "permanent" accept the violated policies for the rest of the task. When nobody can be asked, the tool runs and the warning is logged. |
 | block where every violated policy only requires a human gate | Approve directive with a rule key unique to the call. When a person answers yes, the sidecar records a `step.gate` with `decision: pass` and `approves` set to the call, and evaluates the call again. Any other outcome records `decision: deny`, and the tool does not run. |
 | any other block | Block directive. The model receives the policy names as the tool result. |
 
@@ -267,8 +289,10 @@ table above with the reason it is not used.
 - A gate passes only when a person answers Hermes' prompt. Under `--yolo` or
   `/yolo`, with `approvals.mode: off`, in cron, webhook and API sessions without an
   approver and in single queries (`hermes chat -q`), the call is blocked without a
-  prompt. Hermes' "session" and "always" answers approve nothing else, because the
-  rule key is unique to the call.
+  prompt. An answer passes the gate of one call, also "for this session" and
+  "permanent": the rule key is unique to the call. After a warning these two answers
+  accept the violated policies until the task ends, and Kyvvu keeps nothing after
+  that.
 - Under `plugins.isolation: host` Hermes runs plugins in another process, where the
   approval state cannot be read. Calls that need a gate are blocked, and warnings
   are still put to Hermes.

@@ -10,7 +10,7 @@ check takes the whole session into account, including what its subagents did, so
 a policy can say "no network command after a secret was read". Every step is
 recorded in a trace.
 
-Kyvvu installs as a Hermes plugin. Hermes itself is not changed or forked.
+Two commands set it up. Hermes itself is not changed or forked.
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -20,7 +20,7 @@ Kyvvu installs as a Hermes plugin. Hermes itself is not changed or forked.
 - [What the user sees](#what-the-user-sees)
 - [Limits](#limits)
 - [Configuration](#configuration)
-- [Run the sidecar separately](#run-the-sidecar-separately)
+- [How it works](#how-it-works)
 - [Commands](#commands)
 
 ## Requirements
@@ -42,16 +42,16 @@ uv tool install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.
 kyvvu-hermes setup --local
 ```
 
-`pipx install` takes the same address. `setup --local` needs no account and sends
-nothing anywhere. It does three things:
+That is the whole setup. Start a new Hermes session, because a running session does
+not load new plugins, and Kyvvu checks every tool call in it. `setup --local` needs no
+account and sends nothing anywhere.
 
-1. It copies the plugin to `~/.hermes/plugins/kyvvu`.
-2. It adds `kyvvu` to `plugins.enabled` in `~/.hermes/config.yaml`.
-3. It saves its own settings in `~/.kyvvu/integrations/hermes/`.
+`setup` copies a plugin to `~/.hermes/plugins/kyvvu`, enables it in
+`~/.hermes/config.yaml` and keeps its own settings in
+`~/.kyvvu/integrations/hermes/`. If your Hermes home is elsewhere, set `HERMES_HOME`
+or pass `--hermes-home`. `pipx install` takes the same address as `uv tool install`.
 
-If your Hermes home is elsewhere, set `HERMES_HOME` or pass `--hermes-home`.
-Start a new Hermes session afterwards, because a running session does not load
-new plugins. Then check the install:
+To check the install:
 
 ```sh
 kyvvu-hermes status
@@ -155,8 +155,12 @@ everything.
 A blocked call does not stop the agent. The model reads the reason and may try
 something else, which is checked as well. The session is recorded as `task.error`.
 
-An approval covers one call, also when the user picks "for this session" or
-"permanent" in Hermes.
+Hermes offers to approve once, for this session or permanently:
+
+- After a **warning**, "for this session" accepts the policies named in the prompt for
+  the rest of the session, and Kyvvu does not ask about them again. "Permanent" does
+  the same. A new session asks again.
+- When a policy **requires approval**, every answer covers one call.
 
 ## Limits
 
@@ -165,12 +169,10 @@ An approval covers one call, also when the user picks "for this session" or
 - `hermes --safe-mode` loads no plugins, and `--ignore-user-config` loads none
   from your configuration.
 - Kyvvu runs as the same operating-system user as Hermes. A person or a program
-  with that user's rights can change the plugin or stop the sidecar. The example
-  manifest blocks the obvious ways for the agent itself, by matching text. Use a
-  sandbox for Hermes as a second level, and
-  [run the sidecar separately](#run-the-sidecar-separately) to keep the policies
-  and the API key out of the agent's reach.
-- **When the sidecar cannot be reached, tool calls run unchecked by default.**
+  with that user's rights can change the plugin or stop the Kyvvu process. The
+  example manifest blocks the obvious ways for the agent itself, by matching text.
+  Use a sandbox for Hermes as a second level.
+- **When the Kyvvu process does not answer, tool calls run unchecked by default.**
   `kyvvu-hermes setup --fail-mode closed` blocks them instead.
 
 **What a policy cannot see**
@@ -197,8 +199,9 @@ An approval covers one call, also when the user picks "for this session" or
 
 - The history of a session is kept until the session ends, or until it is idle for
   a day (`session_idle_seconds`). A session that continues after that starts with
-  an empty history, and so does one that continues after the sidecar was restarted.
-  A secret read before that moment no longer counts.
+  an empty history, and so does one that continues after the Kyvvu process was
+  restarted. A secret read before that moment no longer counts, and warnings
+  accepted for the session are asked again.
 
 The [integration page](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/docs/index.md#known-limitations)
 lists every Hermes event and how Kyvvu treats it.
@@ -210,14 +213,13 @@ lists every Hermes event and how Kyvvu treats it.
 
 | Setting | Default | Meaning | Setup option |
 | --- | --- | --- | --- |
-| `fail_mode` | `open` | What happens to tool calls when the sidecar cannot be reached: `open` runs them, `closed` blocks them. | `--fail-mode` |
+| `fail_mode` | `open` | What happens to tool calls when the Kyvvu process does not answer: `open` runs them, `closed` blocks them. | `--fail-mode` |
 | `enforce` | `true` | `false` records violations without blocking or asking. | `--enforce`, `--monitor` |
 | `policy_file` | the example manifest | Manifest for local mode. | `--manifest` |
 | `api_key` | empty | Kyvvu API key. Empty means local mode. | `--api-key`, `KV_API_KEY`, `--local` |
 | `api_url` | `https://platform.kyvvu.com` | Platform URL. | `--api-url` |
 | `agent_key` | `hermes-<host>-<user>` | Name of the agent on the platform. | `--agent-key` |
-| `session_idle_seconds` | `86400` | How long the history of an idle session is kept. The sidecar stops after this long without events. | |
-| `external_sidecar` | `false` | The sidecar is started separately and never by the plugin. | `--external-sidecar`, `--managed-sidecar` |
+| `session_idle_seconds` | `86400` | How long the history of an idle session is kept. The Kyvvu process stops after this long without calls. | |
 | `template_file` | empty | A behavior template whose rules are tried before the built-in ones. | |
 | `log_full_content` | `false` | Platform mode: send full tool input and output. | |
 | `log_location` | empty | Local mode: `stdout` or a file path for the trace. | |
@@ -226,42 +228,28 @@ The [behavior template](https://github.com/Kyvvu/kyvvu-integrations/blob/main/ha
 gives each Hermes tool its meaning for the policies. To describe a tool of your
 own, write a template with a rule for it and set `template_file`.
 
-## Run the sidecar separately
+## How it works
 
-| Part | Where it runs | What it does |
-| --- | --- | --- |
-| Plugin | Inside Hermes | Sends each event to the sidecar over a private Unix socket and returns the answer. It uses the Python standard library only and keeps no state. |
-| Sidecar | A process of its own | Keeps the history of each session and evaluates the policies with [`kyvvu-engine`](https://docs.kyvvu.com/engine). Only the sidecar talks to the platform. |
+`setup` adds a plugin to Hermes. The plugin uses Hermes' own hooks to pass each tool
+call, before it runs, to a Kyvvu process on the same machine. That process holds the
+policies and the history of each session, decides with the
+[Kyvvu engine](https://docs.kyvvu.com/engine), and records the trace.
 
-The plugin starts the sidecar when it is needed. You can also run it yourself, for
-example in a container next to the one Hermes runs in:
+The plugin starts the Kyvvu process with the first Hermes session, and the process
+stops after a day without calls. You do not have to start or manage it. All Hermes
+sessions of a user share one process.
 
-```sh
-export KYVVU_HERMES_CONFIG_DIR=/run/kyvvu     # a directory both sides can reach
-kyvvu-hermes setup --external-sidecar --fail-mode closed --hermes-home /path/to/hermes-home
-kyvvu-hermes serve --foreground
-```
-
-Set the same `KYVVU_HERMES_CONFIG_DIR` for Hermes, and give Hermes only the
-`plugin/` folder in it. That folder holds the plugin's settings, the socket and the
-access token. The API key, the policies and the log stay outside it. The files are
-readable by their owner only, so both sides run under the same user id.
-
-The agent can then no longer read or change its policies. Programs it runs can
-still reach the socket, and the plugin itself is still in the Hermes home.
-
-Our tests cover two separate processes on one machine. We have not tested a setup
-with two containers.
+The [integration page](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/docs/index.md#how-it-works)
+has the details, including how to run the Kyvvu process in a container of its own.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `kyvvu-hermes setup` | Install and enable the plugin, save the settings, and register with the platform when a key is given. |
-| `kyvvu-hermes status` | Show the plugin, the mode, the source of the policies and the sidecar. |
-| `kyvvu-hermes stop` | Stop the sidecar. The next Hermes event starts it again. |
+| `kyvvu-hermes status` | Show the plugin, the mode, the source of the policies and whether the Kyvvu process runs. |
+| `kyvvu-hermes stop` | Stop the Kyvvu process. The next tool call starts it again. |
 | `kyvvu-hermes uninstall` | Remove the plugin and restore `config.yaml`. `--purge` also deletes the settings. |
-| `kyvvu-hermes serve` | Run the sidecar. The plugin does this for you. |
 
 ## Develop
 
