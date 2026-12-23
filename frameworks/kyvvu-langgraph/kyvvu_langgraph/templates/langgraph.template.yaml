@@ -30,6 +30,7 @@ context:
         'on_interrupt': 'step.gate',
       }.get(raw.get('event'), raw.get('kind'))
   tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
+  sql_verb: {$expr: "sql_verb(str(raw.get('input') or ''))"}
 version: "1.0"
 description: |
   Maps LangGraph callback events to Kyvvu atomic behaviors.
@@ -143,8 +144,56 @@ rules:
 
   # ── Tool calls ────────────────────────────────────────────────────────────
 
+  - id: tool_code
+    description: Code and shell tools
+    match:
+      event: "on_tool_start"
+      name_pattern: >-
+        ^(bash|shell|terminal)(_tool)?$|(^|_)repl(_|$)|(^|_)(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+      properties:
+        command: "{{ input | omit_empty }}"
+
+  - id: tool_sql_schema
+    description: Tools of LangChain's SQL toolkit that do not run the agent's query
+    match:
+      event: "on_tool_start"
+      name_pattern: "^sql_db_(list_tables|schema|query_checker)$"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "database"
+
+  - id: tool_sql
+    description: SQL query — the statement decides the verb
+    match:
+      event: "on_tool_start"
+      name_pattern: "(^|_)(sql|database|db)(_[a-z]+)?_query$|^(execute|run|query)_(sql|database|db)(_|$)"
+    behavior:
+      kind: "step.resource"
+      verb: "{{ sql_verb }}"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "database"
+
+  - id: tool_todos
+    description: The agent's own plan, from LangChain's TodoListMiddleware
+    match:
+      event: "on_tool_start"
+      name_pattern: "^write_todos$"
+    behavior:
+      kind: "step.self"
+      verb: "POST"
+      step_name: "{{ name }}"
+
   - id: tool_default
-    description: Tool call — the verb comes from the name; a name that does not say is a write
+    description: Any other tool — the verb comes from the name; a name that does not say is a write
     match:
       event: "on_tool_start"
     behavior:

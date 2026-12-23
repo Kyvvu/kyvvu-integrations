@@ -17,7 +17,7 @@ def test_tool_templates_have_one_rule_that_derives_the_verb(
     template_name: str, tool_event: str,
 ) -> None:
     template = load(template_name)
-    tool_rules = [rule for rule in template.rules if rule.get("match", {}).get("event") == tool_event]
+    tool_rules = [rule for rule in template.rules if rule.get("match") == {"event": tool_event}]
     assert [rule["id"] for rule in tool_rules] == ["tool_default"]
     for name, verb in (("search_kb", "GET"), ("get_and_delete_user", "DELETE"), ("refund_customer", "POST")):
         behavior = template.match({"event": tool_event, "name": name})
