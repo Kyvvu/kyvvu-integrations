@@ -11,7 +11,7 @@ def test_package_imports() -> None:
 
 def test_version() -> None:
     """The package reports its version."""
-    assert kyvvu_acs.__version__ == "1.0.2"
+    assert kyvvu_acs.__version__ == "1.0.3"
 
 
 def test_public_names_resolve() -> None:

@@ -481,8 +481,8 @@ Catalogue sources:
 ## Version support
 
 - ACS spec: v0.1.0
-- ACS release: 0.1.4
-- Pinned commit: `834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8` of
+- ACS release: 0.1.6
+- Pinned commit: `8eae5e395a30fae5ea106406bab9d16c9306b276` of
   [`GenAI-Security-Project/agent-control-standard`](https://github.com/GenAI-Security-Project/agent-control-standard)
 
 The ACS JSON schemas are vendored into the package and pinned by SHA-256 in
