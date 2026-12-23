@@ -54,7 +54,7 @@ The LangChain template maps each tool call to an AAG step. By default a tool cal
 kyvvu template show langchain
 ```
 
-A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_default` in a copy of the bundled template, then pass the complete template to the handler:
+A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_code`, the first tool rule, in a copy of the bundled template, then pass the complete template to the handler:
 
 ```yaml
 # Rule to prepend inside the copied template's rules list

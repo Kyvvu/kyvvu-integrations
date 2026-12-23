@@ -263,20 +263,26 @@ A code or SQL tool with another name, such as `powershell` or `run_python_script
 
 The verb from the name:
 
-| Word in the tool's name | Verb |
+| The name | Verb |
 |---|---|
-| `delete`, `remove` | `DELETE` |
-| `update`, `patch`, `set`, `edit`, `rename`, `move`, `put` | `PATCH` |
-| `create`, `send`, `write`, `run` and other write words | `POST` |
-| The name starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
+| Contains `delete` or `remove` | `DELETE` |
+| Contains `update`, `patch`, `set`, `edit`, `rename`, `move` or `put` | `PATCH` |
+| Contains another write word, such as `create`, `send`, `write` or `run` | `POST` |
+| Starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
 | Any other name, such as `refund_customer` or `tavily_search`, and a name with `and`, `or` or `then` and no write word, such as `search_and_refund` | `POST` |
+
+If a name contains more than one write word, the first one decides, so `update_or_delete_customer` is a `PATCH`.
 
 A SQL query is a `GET` only if it is one statement with `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN` and no write word, such as `DROP`, `UPDATE` or `INSERT`. A write word inside a string counts too. A function that writes, such as `SELECT pg_terminate_backend(1)`, is a `GET`.
 
-The name can be wrong about what a tool does. These settings take precedence, in this order:
+`command` and the verb of a SQL query come from the arguments that the model sends. If the tool then fills in a default or changes an argument, only `input` contains the final value. A policy on what a command contains should therefore check `input`.
 
-1. `Kyvvu(read_only_tools=[...])` records `GET`, and `Kyvvu(write_tools=[...])` never does. Both are constructor-only and compare the exact name; neither has a `KV_` variable. CrewAI declarations use the framework's sanitized tool name.
-2. The rule of a custom template.
+The name can be wrong about what a tool does. You can correct it in two ways:
+
+- **On the client:** a tool in `Kyvvu(read_only_tools=[...])` records `GET`, and a tool in `Kyvvu(write_tools=[...])` never does. Use the exact name of the tool. Neither option has a `KV_` variable.
+- **In a custom template:** add a rule for the tool. This can also change the kind.
+
+The options on the client take precedence over a template.
 
 A tool with `data.*` or `target.trust` properties must appear in `read_only_tools` or `write_tools`, or its callback raises `KyvvuConfigError`.
 
@@ -288,7 +294,7 @@ event, and a warning is logged once per event. It is never dropped.
 
 ### A tool is `step.resource`, not `step.message`
 
-A tool that sends a message is recorded as a **`step.resource`**. `send_email` records `POST`; the kind is `step.resource` unless your own template says otherwise. The example manifest's tool allowlist covers `step.resource` and not `step.message`. It appears in the trace as:
+A tool that sends a message is recorded as a **`step.resource`**, unless your own template says otherwise. `send_email` appears in the trace as:
 
 <!-- sample: langchain/default-tool-output -->
 ```text
@@ -298,7 +304,7 @@ step.resource POST send_email properties={"target":{"resource_type":"tool"}} act
 
 and a policy that targets `step.message` does not see it. A manifest written for the decorator, where `@kv.step(ActionKind.step_message, Verb.POST)` makes the send a `step.message`, therefore never fires on the same tool under the handler. What it does see is the handler's own `step.message` steps: `user_input` (GET) and, at the end of the chain, `agent_response` (POST). A "no outbound message after a PII read" policy then blocks the **final answer** after the email has already gone out, which is the wrong step at the wrong time.
 
-The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_default`. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
+The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_code`, the first tool rule. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
 
 <!-- sample: langchain/tool-rules -->
 ```yaml
@@ -439,7 +445,7 @@ model = FakeToolModel(script=[
     AIMessage(content="done"),
 ])
 
-# 3. The built-in langchain template plus two rules, inserted before tool_default.
+# 3. The built-in langchain template plus two rules, inserted before tool_code.
 #    Rules are first match wins, so order matters.
 RULES = '''\
 # docs:start tool-rules
@@ -470,9 +476,9 @@ RULES = '''\
 '''
 base = subprocess.run(["kyvvu", "template", "show", "langchain"],
                       capture_output=True, text=True, check=True).stdout
-assert "  - id: tool_default" in base
+assert "  - id: tool_code" in base
 with open("org_langchain_template.yaml", "w") as f:
-    f.write(base.replace("  - id: tool_default", RULES + "  - id: tool_default", 1))
+    f.write(base.replace("  - id: tool_code", RULES + "  - id: tool_code", 1))
 
 # 4. One policy. The tool's arguments arrive as ONE string in `input`
 #    ("{'recipient': '...', 'body': '...'}"), so the recipient rule reads `input.input`.
@@ -720,7 +726,7 @@ handler = KyvvuLangChainHandler(kv, template=template)
 `Kyvvu(..., template=...)` would not do this: that template is for the
 decorator and `start_task()`, not for the handler.
 
-This rule, added to the copy **before** the `tool_default` rule, classifies any
+This rule, added to the copy **before** the `tool_code` rule, classifies any
 tool named `get_invoice` as financial data. It matches on the tool name and
 sets the same property a tool could set about itself:
 
