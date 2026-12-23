@@ -236,7 +236,22 @@ rules:
 
 The function `tool_verb` derives the verb from the words in a tool's name: `delete_customer` gives `DELETE`, `lookup_customer` gives `GET`, and a name that does not say, such as `refund_customer`, gives `POST`. A read word counts only at the start of the name, so `tavily_search` gives `POST`. The built-in LangChain, LangGraph and CrewAI templates use it.
 
-For a tool that runs SQL, `sql_verb(str(raw.get('input') or ''))` derives the verb from the statement. It searches the whole text, so `DROP` gives `DELETE` also when the text holds a `SELECT` too, and a text without a known word gives `POST`. A text with a second statement is never a `GET`. A write word inside a string or as the name of a function counts too, so `SELECT replace(a, 'x', 'y') FROM t` gives `POST`. Two kinds of writes give `GET`: a function that writes, such as `SELECT pg_terminate_backend(1)`, and a statement that `sql_verb` does not know, such as `ANALYZE`, when a comment or another argument holds a `SELECT`.
+For a tool that runs SQL, use `sql_verb(str(raw.get('input') or ''))`. It searches the whole text:
+
+| Text | Verb |
+|---|---|
+| Contains `DELETE`, `DROP` or `TRUNCATE` | `DELETE` |
+| Contains `UPDATE`, `ALTER` or `MERGE` | `PATCH` |
+| Contains another known write word, such as `INSERT` or `RENAME`, or a second statement | `POST` |
+| Contains `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN`, and none of the above | `GET` |
+| Contains no known word | `POST` |
+
+The first row that matches decides. A word counts wherever it stands, so `SELECT * FROM log WHERE action = 'delete'` gives `DELETE` and `SELECT replace(a, 'x', 'y') FROM t` gives `POST`.
+
+Two kinds of writes still give `GET`:
+
+- a function that writes, such as `SELECT pg_terminate_backend(1)`
+- a statement that `sql_verb` does not know, such as `ANALYZE`, when a comment or another argument contains a word such as `SELECT`
 
 ### Mapping to Kyvvu's property schema
 

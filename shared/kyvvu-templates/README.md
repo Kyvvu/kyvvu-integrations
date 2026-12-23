@@ -92,6 +92,9 @@ The available functions are:
 - `host(value)` extracts a URL hostname or returns `""`; `shell_words(value)`
   splits shell words, returning `[]` for invalid quoting; `loopback(value)`
   tests whether an IP address is loopback.
+- `tool_verb(name)` derives a verb from a tool's name, and returns `POST` when the
+  name does not say what the tool does. `sql_verb(text)` derives a verb from the
+  words of a SQL statement.
 - `truncate(value, max_length=2000)` bounds strings with the original-length
   marker and leaves other values intact.
 

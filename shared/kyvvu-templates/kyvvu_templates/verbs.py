@@ -3,21 +3,14 @@
 
 """The verb of a tool, derived from its name or from the SQL it runs.
 
-MCP does not say whether a tool reads or writes, so the verb is a heuristic
-over the tool's name. The name is split into words -- at ``_``, ``.``, ``/``,
-``-``, ``:`` and camelCase boundaries, case-insensitively -- and the first word
-on the write list decides the verb. So ``add_comment``, ``github_add_comment``
-and ``mcp__github__add_comment`` are all writes, because ``add`` starts the
-name or follows a separator. A name with no word on the list is a read
-(``GET``). A manifest or template overlay can reclassify a specific tool.
+- :func:`derive_mcp_verb` is for MCP tools. A name without a write word is a ``GET``.
+- :func:`tool_verb` is for tools of a framework. A name that does not say what the
+  tool does is a ``POST``, so that ``python_repl`` does not pass as a read.
+- :func:`sql_verb` is for the text of a SQL statement.
 
-This is the one list: protocol mappers call
-:func:`derive_mcp_verb`, so callers classify a tool the same way.
-
-:func:`tool_verb` is the function of that name in template expressions. It uses
-the same write list, but a name with no known word is a ``POST``: a tool such
-as ``python_repl`` must not pass as a read. :func:`sql_verb` is the function for
-a tool that runs SQL.
+A name is split into words at ``_``, ``.``, ``/``, ``-``, ``:`` and camelCase
+boundaries, in upper or lower case. The first write word in the name decides the
+verb, so ``add_comment`` and ``mcp__github__add_comment`` are both a ``POST``.
 """
 
 from __future__ import annotations
