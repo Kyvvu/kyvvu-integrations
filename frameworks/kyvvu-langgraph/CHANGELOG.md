@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Fix `KyvvuLangGraphHandler` with LangSmith tracing on: tool, model and retriever calls inside
+  an agent's middleware, or inside a `@traceable` function that the graph calls, are recorded in
+  the graph's task. This needs the matching `kyvvu-langchain` release.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 
