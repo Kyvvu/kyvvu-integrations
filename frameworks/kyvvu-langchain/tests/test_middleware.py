@@ -900,18 +900,35 @@ def test_one_line_allows_the_agents_own_tools(one_line, send_email, sent, async_
     assert sent == [GOOD]
 
 
-def test_one_line_keeps_a_declared_list(one_line, monkeypatch, send_email, sent):
+def _declaration_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == middleware.__name__ and r.levelno == logging.WARNING]
+
+
+def test_one_line_warns_once_about_the_tools_it_declares(one_line, send_email, sent, caplog):
+    model = script(email(GOOD), email(GOOD), AIMessage("first run"), email(GOOD))
+    agent = create_agent(model, [send_email], middleware=[one_line()])
+    with pytest.warns(UserWarning, match="agent_response"):
+        run(agent)
+        run(agent)
+    assert sent == [GOOD] * 3
+    [warning] = _declaration_warnings(caplog)
+    assert "send_email" in warning and "KV_DECLARED_TOOLS" in warning
+
+
+def test_one_line_keeps_a_declared_list(one_line, monkeypatch, send_email, sent, caplog):
     monkeypatch.setenv("KV_DECLARED_TOOLS", "read_record")
     with pytest.raises(KyvvuBlockedError):
         run(create_agent(script(email(GOOD)), [send_email], middleware=[one_line()]))
     assert sent == []
+    assert _declaration_warnings(caplog) == []
 
 
-def test_a_supplied_client_declares_its_own_tools(govern, send_email, sent):
+def test_a_supplied_client_declares_its_own_tools(govern, send_email, sent, caplog):
     kv, _ = govern(policy_file=EXAMPLE)
     with pytest.raises(KyvvuBlockedError):
         run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)]))
     assert sent == []
+    assert _declaration_warnings(caplog) == []
 
 
 def test_one_line_policy_source(monkeypatch):

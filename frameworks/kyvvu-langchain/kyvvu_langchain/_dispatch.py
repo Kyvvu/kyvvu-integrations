@@ -16,12 +16,6 @@ def watch(handler: Any, run_id: str) -> None:
     _checks.set((*active, (handler, run_id, [])))
 
 
-def _as_text(tool: BaseTool, positional: tuple[Any, ...], named: dict[str, Any]) -> dict[str, Any]:
-    if positional:
-        return {'input': str(positional[0] if len(positional) == 1 else positional)}
-    return {'input': str(named)}
-
-
 def install() -> None:
     original: Callable[..., Any] = BaseTool._to_args_and_kwargs
     if getattr(original, '_kyvvu_dispatch', False):
@@ -35,8 +29,7 @@ def install() -> None:
         for handler, run_id, done in checks:
             if run_id in handler.pending_steps and not done:
                 done.append(True)
-                final_input = getattr(handler, 'final_input', _as_text)
-                handler.authorize_final_input(run_id, final_input(tool, positional, named))
+                handler.authorize_final_input(run_id, handler.final_input(tool, positional, named))
         return positional, named
 
     setattr(convert, '_kyvvu_dispatch', True)

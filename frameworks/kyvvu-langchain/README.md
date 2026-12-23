@@ -122,7 +122,7 @@ agent = create_agent(model, tools, middleware=[KyvvuMiddleware()])
 ```
 
 `KyvvuMiddleware()` runs locally with no account. It reads `KV_POLICY_FILE`, or uses
-the packaged example manifest, and declares the agent's own tools unless
+the packaged example manifest, and declares the agent's own tools with a warning unless
 `KV_DECLARED_TOOLS` lists them. To use your own client, pass it: `KyvvuMiddleware(kv)`.
 With an API key configured, pass a client on which you called `register_agent()`.
 

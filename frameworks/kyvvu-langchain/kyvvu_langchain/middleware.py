@@ -4,6 +4,7 @@
 """LangChain agent middleware for Kyvvu."""
 from __future__ import annotations
 
+import logging
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -32,6 +33,8 @@ except ImportError as exc:
         "Install with: pip install 'kyvvu-langchain[middleware]'"
     ) from exc
 
+logger: logging.Logger = logging.getLogger(__name__)
+
 __all__ = ["KyvvuMiddleware"]
 
 _BLOCKED_TASK_LIMIT = 1024
@@ -59,13 +62,10 @@ def _local_client() -> Kyvvu:
 class _ToolCallHandler(KyvvuLangChainHandler):
     """Records a tool's arguments by name instead of as one string."""
 
-    def emit_step(
-        self, context: Dict[str, Any], input_data: Optional[Dict[str, Any]],
-        step_run_id: str, *, evaluate: bool = True,
-    ) -> None:
-        if context["event"] == "on_tool_start" and input_data:
-            input_data = input_data["input"]
-        super().emit_step(context, input_data, step_run_id, evaluate=evaluate)
+    def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        if inputs is None:
+            raise KyvvuConfigError("KyvvuMiddleware needs a tool's arguments by name, not as a plain string")
+        return inputs
 
     def final_input(
         self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
@@ -103,15 +103,12 @@ class _TaskCallback(BaseCallbackHandler):
 
     def on_tool_start(
         self, serialized: Dict[str, Any], input_str: str, *, run_id: UUID,
-        parent_run_id: Optional[UUID] = None, inputs: Optional[Dict[str, Any]] = None, **kwargs: Any,
+        parent_run_id: Optional[UUID] = None, **kwargs: Any,
     ) -> None:
         block = self.handler._blocks.get(self.task_id)
         if block is not None:
             raise KyvvuBlockedError(block.result, step_name=block.step_name)
-        if inputs is None:
-            raise KyvvuConfigError("KyvvuMiddleware needs a tool's arguments by name, not as a plain string")
-        arguments: Any = inputs
-        self.handler.on_tool_start(serialized, arguments, run_id=run_id, parent_run_id=UUID(self.task_id), **kwargs)
+        self.handler.on_tool_start(serialized, input_str, run_id=run_id, parent_run_id=UUID(self.task_id), **kwargs)
 
     def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
         self.handler.on_tool_end(output, run_id=run_id)
@@ -235,7 +232,16 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         tools = getattr(request.runtime, "tools", None) or [request.tool]
         names = {tool.name for tool in tools if tool is not None}
         with self._lock:
-            self.kv.set_declared_tools(sorted(names.union(self.kv.declared_tools or ())))
+            declared = self.kv.declared_tools or []
+            added = sorted(names.difference(declared))
+            if not added:
+                return
+            self.kv.set_declared_tools([*declared, *added])
+        logger.warning(
+            "kyvvu: KyvvuMiddleware declared the agent's own tools: %s. "
+            "Set KV_DECLARED_TOOLS or pass your own client to choose the list.",
+            ", ".join(added),
+        )
 
     def _leave(self, task_id: str) -> None:
         """Close a blocked task after its last running call."""
