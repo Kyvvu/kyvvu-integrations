@@ -245,8 +245,8 @@ The built-in template derives the verb from the tool's name:
 | `delete`, `remove` | `DELETE` |
 | `update`, `patch`, `set`, `edit`, `rename`, `move`, `put` | `PATCH` |
 | `create`, `send`, `write`, `run` and other write words | `POST` |
-| `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read`, `search`, and no write word | `GET` |
-| None of these, such as `refund_customer`, or two actions without a write word, such as `search_and_refund` | `POST` |
+| The name starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
+| Any other name, such as `refund_customer` or `tavily_search`, and a name with `and`, `or` or `then` and no write word, such as `search_and_refund` | `POST` |
 
 The name can be wrong about what a tool does. `Kyvvu(read_only_tools=[...])` records `GET` and `Kyvvu(write_tools=[...])` never does, whatever the template says. Both options are constructor-only and compare the exact name; neither has a `KV_` variable. CrewAI declarations use the framework's sanitized tool name. For other tools the verb in a custom template is recorded. A tool with `data.*` or `target.trust` properties must appear in one of these lists or its callback raises `KyvvuConfigError`.
 

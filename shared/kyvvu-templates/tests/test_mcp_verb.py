@@ -55,12 +55,23 @@ def test_derive_mcp_verb(name: str, verb: Verb) -> None:
         ("send_email", "POST"),
         ("lookup_customer", "GET"),
         ("getCustomer", "GET"),
-        ("sql_db_list_tables", "GET"),
         # A write word outranks a read word.
         ("get_and_delete_user", "DELETE"),
         # Two actions, of which one is not known.
         ("search_and_refund", "POST"),
         ("find_or_book", "POST"),
+        ("search_then_charge", "POST"),
+        # A read word that does not start the name says nothing about the action.
+        ("grant_read_access", "POST"),
+        ("revoke_read_access", "POST"),
+        ("mark_as_read", "POST"),
+        ("clear_list", "POST"),
+        ("drop_search_index", "POST"),
+        ("cancel_search", "POST"),
+        ("unsubscribe_mailing_list", "POST"),
+        ("tavily_search", "POST"),
+        ("github_search_repos", "POST"),
+        ("sql_db_list_tables", "POST"),
         # A name that does not say is a write.
         ("python_repl", "POST"),
         ("terminal", "POST"),
@@ -92,6 +103,11 @@ def test_tool_verb_expression(name: str | None, verb: str) -> None:
         ({"query": "UPDATE customers SET name = 'x'"}, "PATCH"),
         ({"query": "INSERT INTO customers VALUES (1)"}, "POST"),
         ({"query": "VACUUM"}, "POST"),
+        ({"query": "SELECT 1;"}, "GET"),
+        # MySQL runs the text of such a comment.
+        ({"query": "SELECT 1; /*!50000DROP TABLE customers*/"}, "DELETE"),
+        # A second statement can start with a word that is not known.
+        ({"query": "SELECT 1; RENAME TABLE a TO b"}, "POST"),
         ({}, "POST"),
         # A write word in a string counts, to be safe.
         ({"query": "SELECT * FROM log WHERE action = 'delete'"}, "DELETE"),

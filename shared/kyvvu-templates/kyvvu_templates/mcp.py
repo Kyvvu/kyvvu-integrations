@@ -43,7 +43,7 @@ _WRITE_WORDS: dict[str, Verb] = {
     ),
 }
 
-#: With no write word in the name, one of these makes the tool a read.
+#: A name that starts with one of these, and has no write word, is a read.
 _READ_WORDS = frozenset({
     "fetch", "find", "get", "glob", "grep", "list", "lookup", "ls", "read", "search",
 })
@@ -89,10 +89,11 @@ def derive_mcp_verb(tool_name: str) -> Verb:
 def tool_verb(tool_name: str) -> Verb:
     """Return the verb of the tool called *tool_name*, or ``POST`` when its name does not say.
 
-    ``search_and_refund`` is a ``POST``: the action after ``and`` or ``or`` may be an unknown write.
+    A read word counts only at the start: ``cancel_search`` is a ``POST``. So is
+    ``search_and_refund``, because its second action may be an unknown write.
     """
     words = _words(tool_name)
-    is_read = not _READ_WORDS.isdisjoint(words) and {"and", "or"}.isdisjoint(words)
+    is_read = words[0] in _READ_WORDS and {"and", "or", "then"}.isdisjoint(words)
     return _write_verb(words) or (Verb.GET if is_read else Verb.POST)
 
 
@@ -104,5 +105,9 @@ def sql_verb(text: str) -> Verb:
             word counts, also in a string or in an argument the tool does not
             have, so extra text cannot hide a write word.
     """
-    words = set(re.findall(r"\w+", _ESCAPED_SPACE.sub(" ", text.lower())))
-    return next((verb for verb, known in _SQL_WORDS.items() if not known.isdisjoint(words)), Verb.POST)
+    text = _ESCAPED_SPACE.sub(" ", text.lower())
+    # Without digits, because MySQL runs a comment such as /*!50000DROP ... */.
+    words = set(re.findall(r"[^\W\d]+", text))
+    verb = next((verb for verb, known in _SQL_WORDS.items() if not known.isdisjoint(words)), Verb.POST)
+    # A second statement may start with a word that is not on the list, such as RENAME.
+    return Verb.POST if verb is Verb.GET and re.search(r";\s*[\w/(-]", text) else verb
