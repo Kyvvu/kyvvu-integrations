@@ -13,7 +13,7 @@ def test_native_tool_approval_records_only_explicit_permission(listener_factory,
     kv = Kyvvu(agent_id="agent", settings=KyvvuSettings(
         policies=[{
             "name": "approve writes", "rule_type": "step_requires_gate", "params": {
-                "target_kinds": ["step.resource"], "target_verb": "POST", "gate_kind": "human",
+                "target_kinds": ["step.resource"], "target_verb": "DELETE", "gate_kind": "human",
             }, "severity": "critical", "enforcement_point": "step_execution", "enabled": True,
         }], log_location="none", incident_location="none",
     ))

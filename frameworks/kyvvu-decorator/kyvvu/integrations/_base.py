@@ -420,7 +420,11 @@ class FrameworkAdapter:
                 ActionKind.step_resource, ActionKind.step_message,
                 ActionKind.step_self, ActionKind.step_credential,
             ):
-                verb = Verb.GET if is_read and not is_write else Verb.POST
+                # A client declaration outranks the template, which decides otherwise.
+                if is_read and not is_write:
+                    verb = Verb.GET
+                elif verb is None or (is_write and verb is Verb.GET):
+                    verb = Verb.POST
 
         behavior = Behavior(
             agent_id=agent_id,

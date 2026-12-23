@@ -11,8 +11,8 @@ from crewai.events import (  # type: ignore[import-untyped]  # stub
 from kyvvu_engine.schemas import Action, EvalResult
 
 
-def test_read_sounding_tool_without_declaration_records_post(listener, event_bus) -> None:  # type: ignore[no-untyped-def]
-    """A search name does not make an undeclared tool read-only."""
+def test_tool_named_as_a_read_records_get(listener, event_bus) -> None:  # type: ignore[no-untyped-def]
+    """A search tool is a read without a declaration."""
     event_bus.emit(CrewKickoffStartedEvent(crew_name="crew"))
 
     listener.kv.runner.reset_mock()
@@ -23,7 +23,7 @@ def test_read_sounding_tool_without_declaration_records_post(listener, event_bus
     behavior = listener.kv.runner.evaluate.call_args[0][0]
     assert behavior.kind.value == "step.resource"
     assert behavior.verb is not None
-    assert behavior.verb.value == "POST"
+    assert behavior.verb.value == "GET"
     assert behavior.step_name == "search_web"
 
 

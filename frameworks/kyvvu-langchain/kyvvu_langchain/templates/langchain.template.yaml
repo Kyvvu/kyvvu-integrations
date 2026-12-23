@@ -28,6 +28,7 @@ context:
         'on_message_in': 'step.message',
         'on_message_out': 'step.message',
       }.get(raw.get('event'), raw.get('kind'))
+  tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
 version: "1.0"
 description: |
   Maps LangChain / LangGraph callback events to Kyvvu atomic behaviors.
@@ -38,6 +39,7 @@ description: |
     serialized   — LangChain serialized object dict (has .name, .id, …)
     inputs       — chain inputs dict (on_chain_start)
     outputs      — chain outputs dict (on_chain_end)
+    input        — tool arguments as text (on_tool_start)
   Rules are first-match-wins; order matters.
 
 rules:
@@ -127,12 +129,12 @@ rules:
   # ── Tool calls ────────────────────────────────────────────────────────────
 
   - id: tool_default
-    description: Tool call — treated as a write unless declared read-only
+    description: Tool call — the verb comes from the name; a name that does not say is a write
     match:
       event: "on_tool_start"
     behavior:
       kind: "step.resource"
-      verb: "POST"
+      verb: "{{ tool_verb }}"
       step_name: "{{ name | default('tool') }}"
       properties:
         target:

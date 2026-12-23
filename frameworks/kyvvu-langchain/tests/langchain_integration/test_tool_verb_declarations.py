@@ -1,4 +1,4 @@
-"""Tool callbacks use explicit client declarations for their resource verbs."""
+"""A tool's verb comes from the client's declarations, the template, or its name."""
 from __future__ import annotations
 
 import time
@@ -51,14 +51,16 @@ def _tool_verb(handler: KyvvuLangChainHandler, name: str, **kwargs: object) -> s
     return recorded[0].verb.value
 
 
-@pytest.mark.parametrize("name", ["search_kb", "get_and_delete_user", "refund_customer"])
-def test_undeclared_tool_records_post_regardless_of_name(name: str) -> None:
-    assert _tool_verb(_handler(), name) == "POST"
+@pytest.mark.parametrize(("name", "verb"), [
+    ("search_kb", "GET"), ("get_and_delete_user", "DELETE"), ("refund_customer", "POST"),
+])
+def test_undeclared_tool_records_the_verb_of_its_name(name: str, verb: str) -> None:
+    assert _tool_verb(_handler(), name) == verb
 
 
 def test_read_only_tool_uses_exact_name_and_overrides_the_template() -> None:
-    assert _tool_verb(_handler(read_only_tools=["search_kb"]), "search_kb") == "GET"
-    assert _tool_verb(_handler(read_only_tools=["search_kb"]), "search_kb2") == "POST"
+    assert _tool_verb(_handler(read_only_tools=["query_kb"]), "query_kb") == "GET"
+    assert _tool_verb(_handler(read_only_tools=["query_kb"]), "query_kb2") == "POST"
     assert _tool_verb(_handler(read_only_tools=["write_report"]), "write_report") == "GET"
 
 
@@ -66,29 +68,30 @@ def test_declared_write_tool_overrides_read_name_template() -> None:
     assert _tool_verb(_handler(write_tools=["search_kb"]), "search_kb") == "POST"
 
 
-def _custom_read_template(tmp_path: Path) -> BehaviorTemplate:
+def _custom_template(tmp_path: Path, verb: str) -> BehaviorTemplate:
     path = tmp_path / "tools.yaml"
-    path.write_text("""
-name: read-template
+    path.write_text(f"""
+name: tool-template
 version: "1"
 rules:
   - id: start
-    match: {event: on_chain_start}
-    behavior: {kind: task.start, step_name: agent}
+    match: {{event: on_chain_start}}
+    behavior: {{kind: task.start, step_name: agent}}
   - id: end
-    match: {event: on_chain_end}
-    behavior: {kind: task.end, step_name: agent}
+    match: {{event: on_chain_end}}
+    behavior: {{kind: task.end, step_name: agent}}
   - id: error
-    match: {event: on_chain_error}
-    behavior: {kind: task.error, step_name: agent}
+    match: {{event: on_chain_error}}
+    behavior: {{kind: task.error, step_name: agent}}
   - id: tool
-    match: {event: on_tool_start}
-    behavior: {kind: step.resource, verb: GET, step_name: "{{ name }}"}
+    match: {{event: on_tool_start}}
+    behavior: {{kind: step.resource, verb: {verb}, step_name: "{{{{ name }}}}"}}
 """)
     return BehaviorTemplate.from_path(path)
 
 
-def test_undeclared_tool_overrides_a_custom_template_get(tmp_path: Path) -> None:
+@pytest.mark.parametrize("verb", ["GET", "PATCH", "DELETE"])
+def test_custom_template_verb_is_recorded(tmp_path: Path, verb: str) -> None:
     kv = Kyvvu(
         api_key="KvKey-test", api_url="http://test", agent_key="tools",
         agent_id="agent-tools",
@@ -96,8 +99,8 @@ def test_undeclared_tool_overrides_a_custom_template_get(tmp_path: Path) -> None
     runner = MagicMock()
     runner.evaluate.return_value = EvalResult(action=Action.allow, risk_score=0.0)
     kv._runner = runner
-    handler = KyvvuLangChainHandler(kv, template=_custom_read_template(tmp_path))
-    assert _tool_verb(handler, "search_kb") == "POST"
+    handler = KyvvuLangChainHandler(kv, template=_custom_template(tmp_path, verb))
+    assert _tool_verb(handler, "customer_tool") == verb
 
 
 def test_write_declaration_overrides_a_custom_template_get(tmp_path: Path) -> None:
@@ -108,13 +111,13 @@ def test_write_declaration_overrides_a_custom_template_get(tmp_path: Path) -> No
     runner = MagicMock()
     runner.evaluate.return_value = EvalResult(action=Action.allow, risk_score=0.0)
     kv._runner = runner
-    handler = KyvvuLangChainHandler(kv, template=_custom_read_template(tmp_path))
+    handler = KyvvuLangChainHandler(kv, template=_custom_template(tmp_path, "GET"))
     assert _tool_verb(handler, "search_kb") == "POST"
 
 
 def test_read_only_tool_declarations_do_not_come_from_environment(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setenv("KV_READ_ONLY_TOOLS", "search_kb")
-    assert _tool_verb(_handler(), "search_kb") == "POST"
+    monkeypatch.setenv("KV_READ_ONLY_TOOLS", "query_kb")
+    assert _tool_verb(_handler(), "query_kb") == "POST"
 
 
 def test_write_tool_declarations_do_not_come_from_environment(monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -178,7 +181,7 @@ def test_undeclared_tool_without_an_approval_gate_is_blocked() -> None:
     handler.on_chain_start(serialized={"name": "Agent"}, inputs={}, run_id=root)
     with pytest.raises(KyvvuBlockedError):
         handler.on_tool_start(
-            serialized={"name": "search_kb"}, input_str="query",
+            serialized={"name": "query_kb"}, input_str="query",
             run_id=uuid4(), parent_run_id=root,
         )
 
