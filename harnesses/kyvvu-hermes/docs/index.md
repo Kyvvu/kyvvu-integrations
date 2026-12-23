@@ -48,7 +48,7 @@ Setup registers the install as an agent and assigns no manifest. Assign
 manifests to the agent on the platform. Until then its steps are recorded and
 nothing is blocked. `kyvvu-hermes status` shows the state of the install.
 
-The [README](../README.md) describes the settings.
+The [README](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/README.md) describes the settings.
 
 ## Example
 
