@@ -513,7 +513,7 @@ When a policy blocks a step during a LangChain callback:
 
 3. The integration filters LangChain's duplicate callback warning for `KyvvuBlockedError`. Unexpected callback exceptions still log normally; policy evidence remains in the engine trace.
 
-4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If framework code catches the block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
+4. LangChain then reports the failure through its own `on_chain_error` callback, which closes the task the handler opened as `task.error`. If framework code catches a hard block and carries on, the handler retains the failure and closes the root task as `task.error` when it completes.
 
 5. The agent code can catch `KyvvuBlockedError` at the top level.
 
@@ -602,6 +602,10 @@ still catch that exception; callers must treat the retained block as failure.
 The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
+
+A block that only needs a passed human gate is not kept. If your code catches it, the
+agent can pass the gate and make a new call with its own call ID. If it never does, the
+run ends normally with `task.end`, and the blocked step stays in the trace.
 
 ### Final input enforcement
 

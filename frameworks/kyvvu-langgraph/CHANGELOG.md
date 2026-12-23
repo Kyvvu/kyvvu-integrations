@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- A caught block that only needs a passed human gate no longer fails the run. If the agent
+  never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.

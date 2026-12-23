@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after
+  argument validation, or used by a decorated step or `add_step()`. A passed gate does not change this.
+- Add `Kyvvu.refuse_call_id()`, which framework integrations call for a block after validation.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.

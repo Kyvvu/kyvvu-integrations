@@ -8,6 +8,8 @@
   to change how a tool's arguments are recorded; the handler still records them as text.
 - Fix a tool body that calls another tool with callbacks disabled: it no longer fails with
   an `action_id` that is already used.
+- A caught block that only needs a passed human gate no longer fails the run. If the agent
+  never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 
 ## [2.0.1] - Unreleased
 

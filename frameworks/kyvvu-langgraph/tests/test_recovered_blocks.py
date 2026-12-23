@@ -1,7 +1,16 @@
 """Drive the real host and engine for approval and recovery regressions."""
+from contextlib import suppress
+
+from kyvvu import KyvvuBlockedError
 from kyvvu_integration_tests.recovery import check_fallback_block, check_scoped_approval, check_toolnode_block
 import pytest
-from kyvvu_integration_tests.recovery import check_changed_approval
+from kyvvu_integration_tests.recovery import (
+    ANSWER, GATE_SITUATIONS, USER_INPUT, State, check_changed_approval, check_gate_example,
+)
+from kyvvu_langgraph import KyvvuLangGraphHandler
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
+from langgraph.graph import START, StateGraph
 
 
 def test_scoped_approval():
@@ -48,3 +57,24 @@ def test_pending_approval_resumed_with_fresh_handler():
 @pytest.mark.parametrize("fresh_handler", [False, True])
 def test_checkpoint_answer_is_bound_to_original_request(change, fresh_handler):
     check_changed_approval(True, change=change, fresh_handler=fresh_handler)
+
+
+@pytest.mark.parametrize("situation", GATE_SITUATIONS)
+def test_an_agent_continues_after_a_gate_block(situation):
+    handlers = []
+
+    def run(kv, plan):
+        def agent(state: State, config: RunnableConfig) -> State:
+            for step in plan:
+                with suppress(KyvvuBlockedError):
+                    step() if step.__name__ == "pass_gate" else tool(step).invoke({}, config)
+            return state
+
+        handlers.append(KyvvuLangGraphHandler(kv))
+        graph = StateGraph(State).add_node("agent", agent).add_edge(START, "agent").compile()
+        graph.invoke({"value": "go"}, {"callbacks": handlers})
+
+    steps = check_gate_example(run, situation, before=[USER_INPUT], after=[ANSWER])
+    hard = situation == "other policy"
+    assert handlers[0].is_blocked == hard
+    assert (steps[0]["step_name"], steps[-1]["step_name"]) == ("chain", "task.error" if hard else "chain")

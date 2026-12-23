@@ -876,6 +876,26 @@ def test_remembered_blocks_are_bounded(monkeypatch, govern, send_email):
     assert len(ours._blocked) == 2
 
 
+# -- Blocks that only need an approval ----------------------------------------
+
+
+GATE = {
+    "name": "gate", "rule_type": "step_requires_gate", "severity": "critical", "enforcement_point": "step_execution",
+    "params": {"target_kinds": ["step.resource"], "target_verb": "POST"},
+}
+
+
+@both_modes
+@pytest.mark.parametrize("inner", [[], [Around(swallow)]], ids=["raised", "swallowed"])
+def test_by_default_a_gate_block_ends_the_run(govern, send_email, sent, inner, async_call):
+    kv, sink = govern(GATE)
+    with pytest.raises(KyvvuBlockedError):
+        run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv), *inner]), async_call)
+    assert sent == []
+    assert sink.boundaries == ["task.start", "task.error"]
+    assert not kv.active_task_ids
+
+
 # -- The one-line form --------------------------------------------------------
 
 

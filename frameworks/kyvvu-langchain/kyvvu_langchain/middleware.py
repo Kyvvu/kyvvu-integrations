@@ -62,6 +62,9 @@ def _local_client() -> Kyvvu:
 class _ToolCallHandler(KyvvuLangChainHandler):
     """Records a tool's arguments by name instead of as one string."""
 
+    def on_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
+        self._retain_block(task_id, exc)
+
     def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if inputs is None:
             raise KyvvuConfigError("KyvvuMiddleware needs a tool's arguments by name, not as a plain string")
