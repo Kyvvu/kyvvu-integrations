@@ -44,6 +44,7 @@ kyvvu-integration-tests = { workspace = true }
 
 [tool.pytest.ini_options]
 timeout = 180
+timeout_func_only = true  # the first test also builds the Hermes environment
 testpaths = ["tests"]
 pythonpath = ["."]
 
