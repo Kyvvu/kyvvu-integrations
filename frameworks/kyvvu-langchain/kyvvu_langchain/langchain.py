@@ -41,6 +41,7 @@ try:
     from langchain_core.agents import AgentFinish
     from langchain_core.callbacks import BaseCallbackHandler
     from langchain_core.outputs import LLMResult
+    from langchain_core.runnables.config import var_child_runnable_config
     from langchain_core.tools import BaseTool
 except ImportError as exc:
     raise ImportError(
@@ -265,6 +266,27 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                     self.on_block(task_id, exc)
                     raise
             super().emit_step(context, input_data, step_run_id, evaluate=evaluate)
+
+    def _untraced_parent(self, run_id: str) -> str:
+        """Return the running LangChain run if *run_id* is a LangSmith run inside its task."""
+        from langsmith.run_helpers import get_current_run_tree
+
+        tree = get_current_run_tree()
+        if tree is None or str(tree.id) != run_id:
+            return run_id
+        # LangChain's id decides the task; the trace only confirms that this run is part of it.
+        config = var_child_runnable_config.get() or {}
+        running = str(getattr(config.get("callbacks"), "parent_run_id", None))
+        task_runs = self.runs_by_root.get(self.root_run_ids.get(running, ""), set())
+        return running if any(part[-36:] in task_runs for part in tree.dotted_order.split(".")) else run_id
+
+    def resolve_root(
+        self, run_id: str, parent_run_id: Optional[str], *, opening_root: bool = False
+    ) -> str:
+        """Resolve the root task from LangChain's own parent run."""
+        if parent_run_id is not None and parent_run_id not in self.root_run_ids:
+            parent_run_id = self._untraced_parent(parent_run_id)
+        return super().resolve_root(run_id, parent_run_id, opening_root=opening_root)
 
     # ------------------------------------------------------------------
     # Property enrichment — forward framework tags + tool self-declaration

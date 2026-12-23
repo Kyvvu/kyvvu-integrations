@@ -8,6 +8,9 @@
   to change how a tool's arguments are recorded; the handler still records them as text.
 - Fix a tool body that calls another tool with callbacks disabled: it no longer fails with
   an `action_id` that is already used.
+- Fix `KyvvuLangChainHandler` with LangSmith tracing on: tool, model and retriever calls inside
+  an agent's middleware, or inside a `@traceable` function that the agent calls, are recorded in
+  the agent's task.
 
 ## [2.0.1] - Unreleased
 
