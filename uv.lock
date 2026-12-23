@@ -1520,7 +1520,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "kyvvu-engine", extras = ["serve"], git = "https://github.com/Kyvvu/platform?subdirectory=kyvvu-engine&rev=08ed5541bdc034a82b3ccaf2be96b71e3235a936" },
+    { name = "kyvvu-engine", extras = ["serve"], git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
     { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
     { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1" },
