@@ -137,6 +137,8 @@ def test_subagents_share_the_history_of_their_parent() -> None:
         assert curl(recording, "c2", "child") == "block"
         assert "task.error" not in [step.kind.value for step in recording.recorded]
         recording.send("subagent_stop", parent_session_id="child", child_session_id="grandchild")
+        recording.send("on_session_finalize", session_id="grandchild")
+        assert curl(recording, "c3", "child") == "block"
         recording.send("subagent_stop", parent_session_id="parent", child_session_id="child")
         assert recording.recorded[-1].kind.value == "task.error"
     finally:
@@ -160,8 +162,27 @@ def test_compaction_to_a_new_session_id_keeps_the_history() -> None:
         read_secret(recording, session_id="before")
         recording.send("post_compaction", old_session_id="before", session_id="after")
         assert curl(recording, "c1", "after") == "block"
+        assert "subagent" not in recording.evaluated[-1].properties
         recording.send("on_session_finalize", session_id="after")
         assert recording.recorded[-1].kind.value == "task.error" and not recording.service.sessions
+    finally:
+        recording.close()
+
+
+def test_a_finished_subagent_does_not_end_the_task_of_its_parent() -> None:
+    recording = Recording()
+    try:
+        recording.send("on_session_start", session_id="parent")
+        recording.send("subagent_start", parent_session_id="parent", child_session_id="child")
+        recording.send("post_compaction", old_session_id="child", session_id="child-2")
+        read_secret(recording, session_id="child-2")
+        recording.send("subagent_stop", parent_session_id="parent", child_session_id="child-2")
+        for name in ("child", "child-2"):
+            recording.send("on_session_finalize", session_id=name)
+        assert curl(recording, "c1", "parent") == "block"
+        assert {step.kind.value for step in recording.recorded}.isdisjoint({"task.end", "task.error"})
+        recording.send("on_session_finalize", session_id="parent")
+        assert recording.recorded[-1].kind.value == "task.error"
     finally:
         recording.close()
 

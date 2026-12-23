@@ -104,6 +104,7 @@ class Service:
         self.cfg = cfg
         self.sessions: dict[str, Session] = {}
         self.parents: dict[str, str] = {}  # subagent or compacted session id -> session id that holds the task
+        self.subagents: set[str] = set()
         self.guard = threading.Lock()
         self.agent_id = cfg.agent_id or runner.policy_status().agent_id or runner.settings.agent_key or "local-agent"
 
@@ -167,7 +168,7 @@ class Service:
         root = self._root(name)
         with self.guard:
             session = self.sessions.get(root)
-            if session is None or name in session.children:
+            if session is None or name in self.subagents:
                 return  # a subagent's end is reported by subagent_stop
             if session.children:
                 session.closing = data  # subagents still work in this task
@@ -178,6 +179,7 @@ class Service:
     def _forget(self, root: str) -> None:
         del self.sessions[root]
         self.parents = {name: parent for name, parent in self.parents.items() if parent != root}
+        self.subagents &= self.parents.keys()
 
     def _close(self, session: Session, data: dict[str, Any]) -> None:
         if not self.runner.is_task_open(session.task_id):
@@ -202,6 +204,7 @@ class Service:
         session = self._session({"session_id": parent})
         with self.guard:
             self.parents[str(child)] = self._root(parent)
+            self.subagents.add(str(child))
             session.children.add(str(child))
 
     def _subagent_stop(self, data: dict[str, Any]) -> None:
@@ -225,16 +228,18 @@ class Service:
             with self.guard:
                 root = self._root(old)
                 self.parents[str(new)] = root
+                if str(old) in self.subagents:
+                    self.subagents.add(str(new))
                 session = self.sessions.get(root)
                 if session is not None and str(old) in session.children:
-                    session.children.add(str(new))
+                    session.children ^= {str(old), str(new)}  # subagent_stop will name the new id
 
     # -- tool calls ----------------------------------------------------------
 
     def _key(self, data: dict[str, Any]) -> str:
         """The call's identity in its task; a subagent's calls are kept apart from its parent's."""
         key, name = call_key(data), str(data.get("session_id") or "no-session")
-        if key and name in self.parents:
+        if key and name in self.subagents:
             key = compliant_action_id(f"{hashlib.sha256(name.encode()).hexdigest()[:8]}.{key}")
         return key
 
@@ -281,7 +286,7 @@ class Service:
 
     def _call_event(self, data: dict[str, Any], action_id: str) -> dict[str, Any]:
         name = str(data.get("session_id") or "")
-        subagent = {"subagent": name} if name in self.parents else {}
+        subagent = {"subagent": name} if name in self.subagents else {}
         fields = {name: value for name, value in data.items() if name not in COMPLETION_FIELDS}
         return {"event": "pre_tool_call", **fields, "call_id": action_id, **subagent}
 
