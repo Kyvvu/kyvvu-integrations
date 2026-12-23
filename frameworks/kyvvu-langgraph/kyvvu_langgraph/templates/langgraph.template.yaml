@@ -149,7 +149,7 @@ rules:
     match:
       event: "on_tool_start"
       name_pattern: >-
-        ^(bash|shell|terminal)(_tool)?$|^python_repl(_ast)?$|(^|_)(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
+        ^(bash|shell|terminal)(_tool)?$|^python_repl(_ast)?$|^(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
     behavior:
       kind: "step.exec"
       step_name: "{{ name }}"

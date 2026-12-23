@@ -253,7 +253,7 @@ These names are recognised, in upper or lower case:
 - **Code and shell:**
   - `bash`, `shell` and `terminal`, also with `_tool` after it
   - `python_repl` and `python_repl_ast`
-  - `code_interpreter` and `python_interpreter`, also with a prefix such as `my_`
+  - `code_interpreter` and `python_interpreter`
   - `execute`, `exec` and `run`, alone or followed by `_bash`, `_code`, `_command`, `_commands`, `_javascript`, `_python`, `_python_code`, `_script`, `_shell` or `_shell_command`
 - **SQL queries:**
   - `sql_db_query` and `query_sql_db`

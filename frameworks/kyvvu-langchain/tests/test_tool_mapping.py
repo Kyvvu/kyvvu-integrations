@@ -35,6 +35,7 @@ def test_a_code_tool_is_an_execution(name):
 
 @pytest.mark.parametrize("name", [
     "search_python_docs", "run_query", "execute_trade", "get_terminal_status", "delete_repl_session",
+    "delete_code_interpreter",
 ])
 def test_a_tool_with_a_similar_name_is_not_an_execution(name):
     assert mapped(name)["kind"] == "step.resource"
@@ -56,8 +57,9 @@ def test_the_statement_decides_the_verb_of_a_sql_query(arguments, verb):
     ("delete_sql_query", {"name": "select top customers"}, "DELETE"),
     ("remove_db_query", {"id": "select-1"}, "DELETE"),
     ("run_db_migration", {"file": "select.sql"}, "POST"),
+    ("delete_code_interpreter", {"id": "5"}, "DELETE"),
 ])
-def test_a_tool_that_runs_no_query_keeps_the_verb_of_its_name(name, arguments, verb):
+def test_a_tool_that_runs_no_query_or_code_keeps_the_verb_of_its_name(name, arguments, verb):
     assert mapped(name, arguments)["verb"] == verb
 
 
