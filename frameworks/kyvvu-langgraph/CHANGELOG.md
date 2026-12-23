@@ -6,6 +6,10 @@
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
   A policy with `target_verb: POST` no longer covers a tool that now records another verb.
+- **Changed:** code and shell tools such as `terminal` and `python_repl` are recorded as `step.exec` with their
+  `command`, and `write_todos` as `step.self`. A policy on `step.resource` no longer covers them.
+- **Changed:** a tool that runs a SQL query, such as `sql_db_query`, records the verb of its statement, so
+  `DROP TABLE` is a `DELETE`.
 - Fix `KyvvuLangGraphHandler` with LangSmith tracing on: tool, model and retriever calls inside
   an agent's middleware, or inside a `@traceable` function that the graph calls, are recorded in
   the graph's task. This needs the matching `kyvvu-langchain` release.

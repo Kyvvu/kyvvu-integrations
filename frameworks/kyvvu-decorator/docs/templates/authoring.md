@@ -159,7 +159,7 @@ match:
 
 ### Why rule order matters
 
-Because of first-match-wins, **specific rules must come before general ones**. Put any custom tool property rules before the LangChain `tool_default` catch-all. The verb of the matching rule is recorded, unless the client declares the tool in `read_only_tools` or `write_tools`.
+Because of first-match-wins, **specific rules must come before general ones**. In a copy of the LangChain template, put your own tool rules before `tool_code`, the first tool rule. The verb of the matching rule is recorded, unless the client declares the tool in `read_only_tools` or `write_tools`.
 
 ### The fallback/default rule
 

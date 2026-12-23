@@ -229,28 +229,64 @@ order matters):
 | `on_llm_start` | `step.model` | none: leave `verb` out (or `null`) | Completion-style LLM call; model id in `properties.model` |
 | `on_chat_model_start` | `step.model` | none: leave `verb` out (or `null`) | Chat-style LLM call; model id in `properties.model` |
 | `on_retriever_start` | `step.resource` | `GET` | Read-only retrieval; `properties.target.resource_type = retriever` |
-| `on_tool_start` | `step.resource` | see [The verb of a tool](#the-verb-of-a-tool) | `properties.target.resource_type = tool` |
+| `on_tool_start` | see [Tools](#tools) | see [Tools](#tools) | Tool call |
 | `on_custom_event` | `step.unknown` | — | Application-defined `adispatch_custom_event` |
 
 Model callbacks set `properties.model` to the invoked model id, add
 `properties.provider` when LangChain supplies `ls_provider`, and place
 generation settings under `properties.model_params`.
 
-### The verb of a tool
+### Tools
 
-The built-in template derives the verb from the tool's name:
+The built-in template picks the first row that matches the tool's name:
 
-| Word in the tool's name | Verb |
+| Tool | Kind | Verb | Properties |
+|---|---|---|---|
+| Code and shell | `step.exec` | none | `command` |
+| `sql_db_list_tables`, `sql_db_schema`, `sql_db_query_checker` | `step.resource` | `GET` | `target.resource_type: database` |
+| SQL queries | `step.resource` | from the statement | `target.resource_type: database` |
+| `write_todos` | `step.self` | `POST` | |
+| Any other tool | `step.resource` | from the name | `target.resource_type: tool` |
+
+These names are recognised, in upper or lower case:
+
+- **Code and shell:**
+  - `bash`, `shell` and `terminal`, also with `_tool` after it
+  - `python_repl` and `python_repl_ast`
+  - `code_interpreter` and `python_interpreter`
+  - `execute`, `exec` and `run`, alone or followed by `_bash`, `_code`, `_command`, `_commands`, `_javascript`, `_python`, `_python_code`, `_script`, `_shell` or `_shell_command`
+- **SQL queries:**
+  - `sql_db_query` and `query_sql_db`
+  - `execute`, `run` or `query`, followed by `_sql`, `_database` or `_db`, also with `_query` after it
+
+A code or SQL tool with another name, such as `powershell` or `run_python_script`, is recorded as "Any other tool", so a policy on `step.exec` does not cover it. Add a rule for it to a [custom template](#org-wide-behavior-template-base-layer).
+
+The verb from the name:
+
+| The name | Verb |
 |---|---|
-| `delete`, `remove` | `DELETE` |
-| `update`, `patch`, `set`, `edit`, `rename`, `move`, `put` | `PATCH` |
-| `create`, `send`, `write`, `run` and other write words | `POST` |
-| The name starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
+| Contains `delete` or `remove` | `DELETE` |
+| Contains `update`, `patch`, `set`, `edit`, `rename`, `move` or `put` | `PATCH` |
+| Contains another write word, such as `create`, `send`, `write` or `run` | `POST` |
+| Starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
 | Any other name, such as `refund_customer` or `tavily_search`, and a name with `and`, `or` or `then` and no write word, such as `search_and_refund` | `POST` |
 
-The name can be wrong about what a tool does. `Kyvvu(read_only_tools=[...])` records `GET` and `Kyvvu(write_tools=[...])` never does, whatever the template says. Both options are constructor-only and compare the exact name; neither has a `KV_` variable. CrewAI declarations use the framework's sanitized tool name. For other tools the verb in a custom template is recorded. A tool with `data.*` or `target.trust` properties must appear in one of these lists or its callback raises `KyvvuConfigError`.
+If a name contains more than one write word, the first one decides, so `update_or_delete_customer` is a `PATCH`.
 
-A policy with `target_verb: POST` does not cover `DELETE` or `PATCH`. Add a policy for each verb that needs an approval.
+A SQL query is a `GET` only if it is one statement with `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN` and no write word, such as `DROP`, `UPDATE` or `INSERT`. A write word inside a string counts too. A function that writes, such as `SELECT pg_terminate_backend(1)`, is a `GET`.
+
+`command` and the verb of a SQL query come from the arguments that the model sends. If the tool then fills in a default or changes an argument, only `input` contains the final value. A policy on what a command contains should therefore check `input`.
+
+The name can be wrong about what a tool does. You can correct it in two ways:
+
+- **On the client:** a tool in `Kyvvu(read_only_tools=[...])` records `GET`, and a tool in `Kyvvu(write_tools=[...])` never does. Use the exact name of the tool. Neither option has a `KV_` variable.
+- **In a custom template:** add a rule for the tool. This can also change the kind.
+
+The options on the client take precedence over a template.
+
+A tool with `data.*` or `target.trust` properties must appear in `read_only_tools` or `write_tools`, or its callback raises `KyvvuConfigError`.
+
+A policy with `target_verb: POST` does not cover `DELETE` or `PATCH`, and a policy on `step.resource` does not cover `step.exec`. Add a policy for each kind and verb that needs an approval.
 
 A custom template **replaces** the built-in (see below), and must also contain the task boundary rules. A callback the handler treats as a step that
 the template has no rule for is recorded as `step.unknown`, named after the
@@ -258,7 +294,7 @@ event, and a warning is logged once per event. It is never dropped.
 
 ### A tool is `step.resource`, not `step.message`
 
-A LangChain tool is recorded as a **`step.resource`**, whatever it does. `send_email` records `POST`; the action kind is always `step.resource` unless your own template says otherwise. It appears in the trace as:
+A tool that sends a message is recorded as a **`step.resource`**, unless your own template says otherwise. `send_email` appears in the trace as:
 
 <!-- sample: langchain/default-tool-output -->
 ```text
@@ -268,7 +304,7 @@ step.resource POST send_email properties={"target":{"resource_type":"tool"}} act
 
 and a policy that targets `step.message` does not see it. A manifest written for the decorator, where `@kv.step(ActionKind.step_message, Verb.POST)` makes the send a `step.message`, therefore never fires on the same tool under the handler. What it does see is the handler's own `step.message` steps: `user_input` (GET) and, at the end of the chain, `agent_response` (POST). A "no outbound message after a PII read" policy then blocks the **final answer** after the email has already gone out, which is the wrong step at the wrong time.
 
-The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_default`. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
+The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_code`, the first tool rule. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
 
 <!-- sample: langchain/tool-rules -->
 ```yaml
@@ -309,7 +345,7 @@ Without the template, even when the tool carries the PII label as `metadata["kyv
 
 Two limits of what the handler knows about a tool call:
 
-- The tool's arguments arrive as one string, in `input`: `{"input": "{'recipient': 'customer@example.com', 'body': 'hi'}"}`. There is no `message.recipient` property, because the template context has only the tool's name, not its arguments. A recipient policy therefore matches the string, with `field: input.input` (see [Field and property paths](https://docs.kyvvu.com/reference/generated/rules#field-and-property-paths)); a fixed classification can instead travel with the tool as `metadata["kyvvu"]` (below).
+- The tool's arguments arrive as one string, in `input`: `{"input": "{'recipient': 'customer@example.com', 'body': 'hi'}"}`. There is no `message.recipient` property, because the template context has the tool's name and this string, not its arguments by name. A recipient policy therefore matches the string, with `field: input.input` (see [Field and property paths](https://docs.kyvvu.com/reference/generated/rules#field-and-property-paths)); a fixed classification can instead travel with the tool as `metadata["kyvvu"]` (below).
 - `agent_response` is a `step.message` POST too. A policy on `step.message` POST also covers it. Scope a policy to sends by adding a `step_name` condition (`field_matches_regex` on `step_name`, pattern `^send_`), as here, which blocks a `send_*` tool whose recipient is not on an approved domain:
 
 <!-- sample: langchain/recipient-policy -->
@@ -409,7 +445,7 @@ model = FakeToolModel(script=[
     AIMessage(content="done"),
 ])
 
-# 3. The built-in langchain template plus two rules, inserted before tool_default.
+# 3. The built-in langchain template plus two rules, inserted before tool_code.
 #    Rules are first match wins, so order matters.
 RULES = '''\
 # docs:start tool-rules
@@ -440,9 +476,9 @@ RULES = '''\
 '''
 base = subprocess.run(["kyvvu", "template", "show", "langchain"],
                       capture_output=True, text=True, check=True).stdout
-assert "  - id: tool_default" in base
+assert "  - id: tool_code" in base
 with open("org_langchain_template.yaml", "w") as f:
-    f.write(base.replace("  - id: tool_default", RULES + "  - id: tool_default", 1))
+    f.write(base.replace("  - id: tool_code", RULES + "  - id: tool_code", 1))
 
 # 4. One policy. The tool's arguments arrive as ONE string in `input`
 #    ("{'recipient': '...', 'body': '...'}"), so the recipient rule reads `input.input`.
@@ -690,7 +726,7 @@ handler = KyvvuLangChainHandler(kv, template=template)
 `Kyvvu(..., template=...)` would not do this: that template is for the
 decorator and `start_task()`, not for the handler.
 
-This rule, added to the copy **before** the `tool_default` rule, classifies any
+This rule, added to the copy **before** the `tool_code` rule, classifies any
 tool named `get_invoice` as financial data. It matches on the tool name and
 sets the same property a tool could set about itself:
 
@@ -790,7 +826,7 @@ Kyvvu evaluates the path; it does not serialise the dispatcher. If a policy requ
 | on_llm_start | `llm_start` → step.model | Captured |
 | on_chat_model_start | `chat_model_start` → step.model | Captured |
 | on_retriever_start | `retriever_start` → step.resource GET | Captured |
-| on_tool_start | `tool_default` → step.resource {{ tool_verb }} | Captured |
+| on_tool_start | `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_default` → step.resource {{ tool_verb }} | Captured |
 | on_custom_event | `custom_event` → step.unknown | Captured |
 | on_agent_action | Ignored: on_agent_action is not forwarded as an independent action by this callback handler. | on_agent_action is not forwarded as an independent action by this callback handler. |
 | on_agent_finish | Ignored: on_agent_finish is not forwarded as an independent action by this callback handler. | on_agent_finish is not forwarded as an independent action by this callback handler. |
@@ -820,7 +856,7 @@ These are the declared supported ranges. The event catalogue pins the reference 
 
 ### AAG action kinds and verbs never emitted
 
-The default template never emits step.exec, step.credential, step.self or step.gate for ordinary tools. The verb of a tool comes from its name, and is POST when the name does not say; read/write declarations and user templates refine this. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default template never emits step.credential or step.gate. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 

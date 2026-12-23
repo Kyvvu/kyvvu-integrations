@@ -149,6 +149,93 @@ cases:
     properties:
       target:
         resource_type: retriever
+- id: tool_code
+  event: on_tool_start
+  rule: tool_code
+  input:
+    callback: on_tool_start
+    args:
+    - name: terminal
+    - ls
+  context:
+    event: on_tool_start
+    name: terminal
+    metadata: null
+    tags: null
+    serialized:
+      name: terminal
+    input: ls
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: ls
+- id: tool_sql_schema
+  event: on_tool_start
+  rule: tool_sql_schema
+  input:
+    callback: on_tool_start
+    args:
+    - name: sql_db_schema
+    - customers
+  context:
+    event: on_tool_start
+    name: sql_db_schema
+    metadata: null
+    tags: null
+    serialized:
+      name: sql_db_schema
+    input: customers
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: sql_db_schema
+    properties:
+      target:
+        resource_type: database
+- id: tool_sql
+  event: on_tool_start
+  rule: tool_sql
+  input:
+    callback: on_tool_start
+    args:
+    - name: sql_db_query
+    - SELECT 1
+  context:
+    event: on_tool_start
+    name: sql_db_query
+    metadata: null
+    tags: null
+    serialized:
+      name: sql_db_query
+    input: SELECT 1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: sql_db_query
+    properties:
+      target:
+        resource_type: database
+- id: tool_todos
+  event: on_tool_start
+  rule: tool_todos
+  input:
+    callback: on_tool_start
+    args:
+    - name: write_todos
+    - '[]'
+  context:
+    event: on_tool_start
+    name: write_todos
+    metadata: null
+    tags: null
+    serialized:
+      name: write_todos
+    input: '[]'
+  expected:
+    kind: step.self
+    verb: POST
+    step_name: write_todos
 - id: tool_default
   event: on_tool_start
   rule: tool_default
