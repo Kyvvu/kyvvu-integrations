@@ -1328,7 +1328,8 @@ class Kyvvu:
         """
         self.require_full_input(intended)
         status = self.runner.ensure_policies()
-        if status.registration_blocked or (
+        reused = str(intended.properties.get("call_id")) in self._call_ids.get(intended.task_id, ())
+        if reused or status.registration_blocked or (
             status.load_state is PolicyLoadState.unavailable and self._settings.fail_mode == "closed"
         ):
             return self.evaluate_step(intended, context)
@@ -1371,6 +1372,11 @@ class Kyvvu:
             if harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) != "ask":
                 self._hard_blocks.setdefault(behavior.task_id, exc)
             raise
+
+    def refuse_call_id(self, behavior: Behavior) -> None:
+        """Refuse any later call in this task that repeats the call id of *behavior*."""
+        with self._call_id_lock:
+            self._call_ids.setdefault(behavior.task_id, set()).add(str(behavior.properties["call_id"]))
 
     def _close_task(
         self,

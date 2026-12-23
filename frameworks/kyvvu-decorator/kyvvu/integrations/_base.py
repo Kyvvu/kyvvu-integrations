@@ -510,6 +510,7 @@ class FrameworkAdapter:
             # This call was only previewed, so its refusal settles the one action.
             self.pending_steps.pop(step_run_id, None)
             self.start_times.pop(step_run_id, None)
+            self.kv.refuse_call_id(intended)
             self.on_block(final.task_id, exc)
             raise
         self.pending_steps[step_run_id] = final.model_copy(update={"action_id": result.action_id})

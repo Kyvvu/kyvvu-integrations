@@ -21,6 +21,7 @@ steps:
   - tests/test_final_arguments.py::test_validated_approval_window
   16:
   - tests/test_bound_approval.py::test_recovered_block
+  - tests/test_recovered_blocks.py::test_an_agent_continues_after_a_gate_block
   17:
   - tests/test_final_arguments.py::test_oversized_final_arguments
   - tests/test_oversized_events.py::test_oversized_event_keeps_kind

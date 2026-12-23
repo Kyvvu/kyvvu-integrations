@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `check_gate_example`: an agent continues after a block that only needs a passed gate.
+
 ## [2.0.0] - Unreleased
 
 - Require harness kind and display metadata instead of agent; discover packages in `harnesses/` instead of `agents/`. Status, layout and verification checks use the new names with no aliases.

@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from kyvvu_engine import KyvvuBlockedError
+from kyvvu_integration_tests.recovery import check_gate_example
 from kyvvu_templates.limits import BudgetError
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
 from pydantic_ai.capabilities import Hooks
@@ -134,6 +135,36 @@ def test_final_model_request_is_authorised(tmp_path, mutation, phase, streaming)
         assert called == []
     finally:
         runner.stop()
+
+
+def test_a_run_continues_after_a_gate_block(tmp_path):
+    """The host answers a gate block with its own approval, for the same tool call id."""
+    import yaml
+    from kyvvu_pydantic_ai.templates import template
+    from pydantic_ai.capabilities import HandleDeferredToolCalls
+
+    # The packaged template records every tool as step.exec; the example needs a read and a write.
+    data = yaml.safe_load(template.read_text())
+    next(rule for rule in data['rules'] if rule['id'] == 'tool-execute')['behavior'].update(
+        kind='step.resource', verb={'$expr': "'GET' if raw['call']['tool_name'] == 'read_crm' else 'POST'"},
+        output={'$expr': "{'status': 'success'} if 'result' in raw else None"},
+    )
+    path = tmp_path / 'tools.yaml'
+    path.write_text(yaml.safe_dump(data))
+
+    def run(runner, plan):
+        def model_fn(messages, info):
+            done = [p for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
+            name = ('read_crm', 'send_email', None)[len(done)]
+            return ModelResponse(parts=[ToolCallPart(name, {}, tool_call_id=name) if name else TextPart('done')])
+
+        Agent(FunctionModel(model_fn), tools=plan[:2], capabilities=[
+            KyvvuCapability(runner=runner, template_path=path),
+            HandleDeferredToolCalls(handler=lambda ctx, requests: requests.build_results(approve_all=True)),
+        ]).run_sync('go')
+
+    approval = ('step.gate', None, 'tool-approval', 'allow', {'decision': 'pass'})
+    check_gate_example(run, 'gate passed', gate=[approval], runner_only=True)
 
 
 @pytest.mark.parametrize('max_steps', [None, 1, 'bound'])

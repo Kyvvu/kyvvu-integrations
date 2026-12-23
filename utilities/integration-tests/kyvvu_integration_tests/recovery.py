@@ -1,10 +1,12 @@
 """Real host regressions for scoped approvals and recovered hard blocks."""
 # ruff: noqa: S101 - shared real-host test assertions
+from collections.abc import Callable, Sequence
 from importlib import import_module
 from typing import Any, TypedDict
 from uuid import uuid4
 
 import pytest
+from kyvvu_engine import KyvvuBlockedError, KyvvuRunner
 
 
 class State(TypedDict):
@@ -419,3 +421,91 @@ def check_changed_approval(graph: bool, *, change: str, fresh_handler: bool) -> 
         assert sink.steps[-1]["kind"] == "task.error"
     finally:
         kv.runner.stop()
+
+
+Row = tuple[str, str | None, str, str, dict[str, str]]
+
+USER_INPUT: Row = ("step.message", "GET", "user_input", "allow", {"status": "success"})
+READ: Row = ("step.resource", "GET", "read_crm", "allow", {"status": "success"})
+BLOCKED: Row = ("step.resource", "POST", "send_email", "block", {"status": "blocked"})
+XYZ_GATE: Row = ("step.gate", None, "xyz_gate", "allow", {"status": "success", "decision": "pass"})
+PASS_GATE: Row = ("step.resource", "GET", "pass_gate", "allow", {"status": "success"})
+SENT: Row = ("step.resource", "POST", "send_email", "allow", {"status": "success"})
+ANSWER: Row = ("step.message", "POST", "agent_response", "allow", {"status": "success"})
+
+GATE_SITUATIONS = ("gate passed", "no gate", "no new call", "other policy")
+
+
+def check_gate_example(
+    run: Callable[[Any, list[Callable[[], str]]], object], situation: str, *,
+    before: Sequence[Row] = (), gate: Sequence[Row] = (XYZ_GATE,), after: Sequence[Row] = (),
+    runner_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Compare the trace of an agent that is blocked until it passes a gate, and return its steps.
+
+    ``run(client, plan)`` starts an agent that calls the functions in ``plan`` in order and
+    carries on after a block. ``before``, ``gate`` and ``after`` are the rows the framework
+    adds; model calls are not compared. With ``runner_only`` the client is an engine runner,
+    for a package without ``kyvvu``.
+    """
+    ran = []
+
+    def read_crm() -> str:
+        """Read a customer record."""
+        ran.append("read_crm")
+        return "customer"
+
+    def send_email() -> str:
+        """Send an email."""
+        ran.append("send_email")
+        return "sent"
+
+    def xyz_gate() -> bool:
+        return True
+
+    def pass_gate() -> str:
+        """Ask for approval to send an email."""
+        client.step("step.gate")(xyz_gate)()
+        return "approved"
+
+    hard = situation == "other policy"
+    write = {"kind": "step.resource", "verb": "POST"}
+    policy = {
+        "name": "Sending is restricted", "severity": "critical", "enforcement_point": "step_execution",
+        "rule_type": "not" if hard else "step_requires_gate",
+        "params": {"condition": {"rule_type": "current_is", "params": write}} if hard
+        else {"target_kinds": [write["kind"]], "target_verb": write["verb"]},
+    }
+    plan, rows = {
+        "gate passed": ([read_crm, send_email, pass_gate, send_email], [READ, BLOCKED, *gate, SENT]),
+        "no gate": ([read_crm, send_email, send_email], [READ, BLOCKED, BLOCKED]),
+        "no new call": ([read_crm, send_email], [READ, BLOCKED]),
+        "other policy": ([read_crm, send_email], [READ, BLOCKED]),
+    }[situation]
+    client: Any = KyvvuRunner(api_key="", policies=[policy], log_location="none") if runner_only else (
+        import_module("kyvvu").Kyvvu(
+            api_key="", agent_id="gate-example", log_location="none", policies=[policy],
+            read_only_tools=["read_crm", "pass_gate"], write_tools=["send_email"],
+        ))
+    runner = client if runner_only else client.runner
+    sink = Sink()
+    runner._exporters.append(sink)
+    try:
+        if hard:
+            with pytest.raises(KyvvuBlockedError):
+                run(client, plan)
+        else:
+            run(client, plan)
+        runner.flush()
+        first, *actions, last = sink.steps
+        assert (first["kind"], last["kind"]) == ("task.start", "task.error" if hard else "task.end")
+        assert [
+            (step["kind"], step.get("verb"), step["step_name"], step["meta"]["kyvvu.eval"]["action"],
+             {key: value for key, value in step["output"].items() if key in ("status", "decision")})
+            for step in actions if step["kind"] != "step.model"
+        ] == [*before, *rows, *(() if hard else after)]
+        assert len({step["action_id"] for step in actions}) == len(actions)
+        assert ran == ["read_crm", "send_email"][:rows.count(SENT) + 1]
+        return sink.steps
+    finally:
+        runner.stop()
