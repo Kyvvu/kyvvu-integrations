@@ -255,8 +255,8 @@ The verb from the name:
 | `delete`, `remove` | `DELETE` |
 | `update`, `patch`, `set`, `edit`, `rename`, `move`, `put` | `PATCH` |
 | `create`, `send`, `write`, `run` and other write words | `POST` |
-| `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read`, `search`, and no write word | `GET` |
-| None of these, such as `refund_customer`, or two actions without a write word, such as `search_and_refund` | `POST` |
+| The name starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
+| Any other name, such as `refund_customer` or `tavily_search`, and a name with `and`, `or` or `then` and no write word, such as `search_and_refund` | `POST` |
 
 A SQL query is a `GET` only if its input contains `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN` and no write word, such as `DROP`, `UPDATE` or `INSERT`. A write word inside a string counts too.
 

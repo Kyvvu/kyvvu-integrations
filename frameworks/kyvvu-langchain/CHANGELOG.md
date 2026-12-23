@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
-  `lookup_customer` without a declaration. A name that does not say what the tool does still records `POST`.
+  `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
+  what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
   A policy with `target_verb: POST` no longer covers a tool that now records another verb.
 - **Changed:** code and shell tools such as `terminal` and `python_repl` are recorded as `step.exec` with their
   `command`, and `write_todos` as `step.self`. A policy on `step.resource` no longer covers them.

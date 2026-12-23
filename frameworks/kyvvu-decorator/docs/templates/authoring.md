@@ -234,9 +234,9 @@ rules:
     behavior: {kind: "step.resource", verb: "{{ tool_verb }}", step_name: "{{ name }}"}
 ```
 
-The function `tool_verb` derives the verb from the words in a tool's name: `delete_customer` gives `DELETE`, `lookup_customer` gives `GET`, and a name that does not say, such as `refund_customer`, gives `POST`. The built-in LangChain, LangGraph and CrewAI templates use it.
+The function `tool_verb` derives the verb from the words in a tool's name: `delete_customer` gives `DELETE`, `lookup_customer` gives `GET`, and a name that does not say, such as `refund_customer`, gives `POST`. A read word counts only at the start of the name, so `tavily_search` gives `POST`. The built-in LangChain, LangGraph and CrewAI templates use it.
 
-For a tool that runs SQL, `sql_verb(str(raw.get('input') or ''))` derives the verb from the statement. It searches the whole text, so `DROP` gives `DELETE` also when the text holds a `SELECT` too, and a text without a known word gives `POST`.
+For a tool that runs SQL, `sql_verb(str(raw.get('input') or ''))` derives the verb from the statement. It searches the whole text, so `DROP` gives `DELETE` also when the text holds a `SELECT` too, and a text without a known word gives `POST`. A text with a second statement is never a `GET`. A write word inside a string counts too. Two kinds of writes give `GET`: a function that writes, such as `SELECT pg_terminate_backend(1)`, and a statement that `sql_verb` does not know, such as `RENAME`, when a comment or another argument holds a `SELECT`.
 
 ### Mapping to Kyvvu's property schema
 
