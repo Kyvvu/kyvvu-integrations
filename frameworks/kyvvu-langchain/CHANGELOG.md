@@ -8,7 +8,8 @@
   A policy with `target_verb: POST` no longer covers a tool that now records another verb.
 - **Changed:** code and shell tools such as `terminal` and `python_repl` are recorded as `step.exec` with their
   `command`, and `write_todos` as `step.self`. A policy on `step.resource` no longer covers them.
-- **Changed:** a SQL query records the verb of its statement, so `DROP TABLE` is a `DELETE`.
+- **Changed:** a tool that runs a SQL query, such as `sql_db_query`, records the verb of its statement, so
+  `DROP TABLE` is a `DELETE`.
 - Add `KyvvuMiddleware` for `create_agent`, in the new `middleware` extra. It checks each
   tool call before its body runs, with the arguments available to policies by name.
 - Add `KyvvuLangChainHandler.tool_input()` and `final_input()`. A subclass can override them

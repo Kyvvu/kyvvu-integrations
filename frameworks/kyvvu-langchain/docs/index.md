@@ -242,11 +242,24 @@ The built-in template picks the first row that matches the tool's name:
 
 | Tool | Kind | Verb | Properties |
 |---|---|---|---|
-| Code and shell: `terminal`, `shell`, `bash`, `python_repl`, `code_interpreter`, `execute`, `run_command` and similar | `step.exec` | none | `command` |
+| Code and shell | `step.exec` | none | `command` |
 | `sql_db_list_tables`, `sql_db_schema`, `sql_db_query_checker` | `step.resource` | `GET` | `target.resource_type: database` |
-| SQL queries: `sql_db_query`, `execute_sql`, `query_database` and similar | `step.resource` | from the statement | `target.resource_type: database` |
+| SQL queries | `step.resource` | from the statement | `target.resource_type: database` |
 | `write_todos` | `step.self` | `POST` | |
 | Any other tool | `step.resource` | from the name | `target.resource_type: tool` |
+
+These names are recognised, in upper or lower case:
+
+- **Code and shell:**
+  - `bash`, `shell` and `terminal`, also with `_tool` after it
+  - `python_repl` and `python_repl_ast`
+  - `code_interpreter` and `python_interpreter`, also with a prefix such as `my_`
+  - `execute`, `exec` and `run`, alone or followed by `_bash`, `_code`, `_command`, `_commands`, `_javascript`, `_python`, `_python_code`, `_script`, `_shell` or `_shell_command`
+- **SQL queries:**
+  - `sql_db_query` and `query_sql_db`
+  - `execute`, `run` or `query`, followed by `_sql`, `_database` or `_db`, also with `_query` after it
+
+A code or SQL tool with another name, such as `powershell` or `run_python_script`, is recorded as "Any other tool", so a policy on `step.exec` does not cover it. Add a rule for it to a [custom template](#org-wide-behavior-template-base-layer).
 
 The verb from the name:
 
@@ -258,7 +271,7 @@ The verb from the name:
 | The name starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
 | Any other name, such as `refund_customer` or `tavily_search`, and a name with `and`, `or` or `then` and no write word, such as `search_and_refund` | `POST` |
 
-A SQL query is a `GET` only if its input contains `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN` and no write word, such as `DROP`, `UPDATE` or `INSERT`. A write word inside a string counts too.
+A SQL query is a `GET` only if it is one statement with `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN` and no write word, such as `DROP`, `UPDATE` or `INSERT`. A write word inside a string counts too. A function that writes, such as `SELECT pg_terminate_backend(1)`, is a `GET`.
 
 The name can be wrong about what a tool does. These settings take precedence, in this order:
 

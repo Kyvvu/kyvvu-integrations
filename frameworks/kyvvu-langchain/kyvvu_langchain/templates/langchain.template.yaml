@@ -134,7 +134,7 @@ rules:
     match:
       event: "on_tool_start"
       name_pattern: >-
-        ^(bash|shell|terminal)(_tool)?$|(^|_)repl(_|$)|(^|_)(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
+        ^(bash|shell|terminal)(_tool)?$|^python_repl(_ast)?$|(^|_)(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
     behavior:
       kind: "step.exec"
       step_name: "{{ name }}"
@@ -158,7 +158,7 @@ rules:
     description: SQL query — the statement decides the verb
     match:
       event: "on_tool_start"
-      name_pattern: "(^|_)(sql|database|db)(_[a-z]+)?_query$|^(execute|run|query)_(sql|database|db)(_|$)"
+      name_pattern: "^(sql_db_query|query_sql_db|(execute|run|query)_(sql|database|db)(_query)?)$"
     behavior:
       kind: "step.resource"
       verb: "{{ sql_verb }}"
