@@ -146,7 +146,9 @@ content. Do not read secrets or make external account calls to build fixtures.
     - Step 16 (C): recovery of a hard block cannot produce a successful
       `task.end`. Assert both the executed bodies and terminal trace; the
       guarded upstream entry point must withhold a blocked action's result. Missing
-      native evidence leaves the integration contributed.
+      native evidence leaves the integration contributed. A block that only
+      needs a passed human gate is not a hard block: use `check_gate_example` from
+      `kyvvu_integration_tests.recovery` to show that the agent can continue.
     - Step 17 (D): compare small and oversized events (for example 1 MiB model
       input/history or tool arguments) through real upstream objects. The large
       event keeps the small event's kind, verb and classification, with copied

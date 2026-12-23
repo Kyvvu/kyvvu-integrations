@@ -11,6 +11,10 @@
 - Fix `KyvvuLangChainHandler` with LangSmith tracing on: tool, model and retriever calls inside
   an agent's middleware, or inside a `@traceable` function that the agent calls, are recorded in
   the agent's task.
+- A caught block that only needs a passed human gate no longer fails the run. If the agent
+  never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
+- Add `KyvvuMiddleware(on_block="continue")`, which returns such a block to the model as an
+  error message. By default a block still ends the run.
 
 ## [2.0.1] - Unreleased
 

@@ -1,8 +1,10 @@
 """Decorator enforcement at the actual function boundary and task terminal."""
+from contextlib import suppress
 from functools import wraps
 import pytest
 from kyvvu import Kyvvu, KyvvuBlockedError, ActionKind
-from kyvvu_integration_tests.recovery import Sink
+from kyvvu_engine import Behavior
+from kyvvu_integration_tests.recovery import GATE_SITUATIONS, Sink, check_gate_example
 
 
 def client():
@@ -66,6 +68,20 @@ def test_caught_hard_block_cannot_end_as_success():
         assert not any(s['kind'] == 'task.end' for s in sink.steps)
     finally:
         kv.runner.stop()
+
+
+@pytest.mark.parametrize('situation', GATE_SITUATIONS)
+def test_a_task_continues_after_a_gate_block(situation):
+    def run(kv, plan):
+        kv.start_task()
+        for step in plan:
+            if step.__name__ != 'pass_gate':
+                step = kv.step('step.resource', 'GET' if step.__name__ == 'read_crm' else 'POST')(step)
+            with suppress(KyvvuBlockedError):
+                step()
+        kv.end_task()
+
+    check_gate_example(run, situation)
 
 
 def test_action_bound_gate():
@@ -161,6 +177,39 @@ def test_action_bound_gate_with_interleaved_async_calls():
     try:
         asyncio.run(run())
         assert bodies == ['first']
+    finally:
+        kv.runner.stop()
+
+
+@pytest.mark.parametrize('call_id', ['once', 1])
+@pytest.mark.parametrize('blocked_in', ['preview', 'final check'])
+def test_preview_refuses_a_blocked_call_id_after_the_gate(call_id, blocked_in):
+    kv = Kyvvu(agent_id='preview', api_key='', log_location='none', policies=[{
+        'name': 'approval', 'rule_type': 'step_requires_gate', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {'target_kinds': ['step.exec']},
+    }])
+
+    def step(call_id):
+        return Behavior(agent_id='preview', task_id=task_id, kind='step.exec', step_name='operation',
+                        properties={'call_id': call_id})
+
+    try:
+        task_id = kv.start_task()
+        context = kv.make_eval_context('preview', task_id)
+        if blocked_in == 'preview':
+            with pytest.raises(KyvvuBlockedError, match='approval'):
+                kv.preview_step(step(call_id), context)
+        else:
+            kv.refuse_call_id(step(call_id))
+        kv.add_step('step.gate', 'gate', output={'decision': 'pass'})
+        for _ in range(2):
+            assert kv.preview_step(step('new'), context).action.value == 'allow'
+        with pytest.raises(KyvvuBlockedError, match='call_id reuse refused') as refused:
+            kv.preview_step(step(call_id), context)
+        with pytest.raises(KyvvuBlockedError) as ended:
+            kv.end_task()
+        assert ended.value is refused.value
+        assert not kv._call_ids
     finally:
         kv.runner.stop()
 

@@ -122,6 +122,10 @@ The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
 
+A block that only needs a passed human gate is not kept. If your code catches it, the
+agent can pass the gate and make a new call with its own call ID. If it never does, the
+run ends normally with `task.end`, and the blocked step stays in the trace.
+
 ## Run the example and tests
 
 The examples are source files and are not included in wheels. With Python and

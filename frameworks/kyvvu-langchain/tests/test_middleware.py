@@ -6,6 +6,7 @@ import logging
 import runpy
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from importlib.resources import files
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,7 +15,9 @@ from unittest.mock import MagicMock
 
 import pytest
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, after_agent, before_agent, before_model
+from langchain.agents.middleware import (
+    AgentMiddleware, ToolRetryMiddleware, after_agent, before_agent, before_model,
+)
 from langchain.tools import ToolRuntime
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
@@ -26,7 +29,9 @@ from langsmith import Client, tracing_context
 from pydantic import BaseModel, field_validator
 
 from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, core
-from kyvvu_integration_tests.recovery import Sink
+from kyvvu_integration_tests.recovery import (
+    ANSWER, GATE_SITUATIONS, PASS_GATE, USER_INPUT, XYZ_GATE, Sink, check_gate_example,
+)
 from kyvvu_langchain import KyvvuLangChainHandler, middleware
 from kyvvu_langchain.middleware import KyvvuMiddleware
 
@@ -874,6 +879,169 @@ def test_remembered_blocks_are_bounded(monkeypatch, govern, send_email):
         with pytest.raises(KyvvuBlockedError):
             run(agent)
     assert len(ours._blocked) == 2
+
+
+# -- Blocks that only need an approval ----------------------------------------
+
+
+GATE = {
+    "name": "gate", "rule_type": "step_requires_gate", "severity": "critical", "enforcement_point": "step_execution",
+    "params": {"target_kinds": ["step.resource"], "target_verb": "POST"},
+}
+
+
+@both_modes
+@pytest.mark.parametrize("inner", [[], [Around(swallow)]], ids=["raised", "swallowed"])
+def test_by_default_a_gate_block_ends_the_run(govern, send_email, sent, inner, async_call):
+    kv, sink = govern(GATE)
+    with pytest.raises(KyvvuBlockedError):
+        run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv), *inner]), async_call)
+    assert sent == []
+    assert sink.boundaries == ["task.start", "task.error"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+@pytest.mark.parametrize("situation", GATE_SITUATIONS)
+def test_an_agent_continues_after_a_gate_block(situation, async_call):
+    def run_plan(kv: Any, plan: Any) -> None:
+        messages = [
+            AIMessage("", tool_calls=[{"name": step.__name__, "args": {}, "id": f"call-{index}"}])
+            for index, step in enumerate(plan)
+        ]
+        tools = [tool(step) for step in dict.fromkeys(plan)]
+        run(create_agent(script(*messages), tools, middleware=[KyvvuMiddleware(kv, on_block="continue")]), async_call)
+
+    check_gate_example(run_plan, situation, before=[USER_INPUT], gate=[XYZ_GATE, PASS_GATE], after=[ANSWER])
+
+
+@both_modes
+def test_a_parallel_call_runs_next_to_a_gate_block(govern, send_email, sent, async_call):
+    blocked, finished = threading.Event(), []
+
+    @tool
+    def slow() -> None:
+        """Finish only after the other call was blocked."""
+        assert blocked.wait(10)
+        finished.append(True)
+
+    def report(request: Any, handler: Any) -> Any:
+        try:
+            return handler(request)
+        except KyvvuBlockedError:
+            blocked.set()
+            raise
+
+    kv, sink = govern(GATE, read_only_tools=["slow"])
+    order = [KyvvuMiddleware(kv, on_block="continue"), Around(report)]
+    model = script(calls(("slow", {}), ("send_email", {"recipient": GOOD})))
+    answer = run(create_agent(model, [slow, send_email], middleware=order), async_call)["messages"][-2]
+    assert (answer.status, answer.tool_call_id, answer.name) == ("error", "call-1", "send_email")
+    assert answer.content == (
+        "send_email was blocked because it needs an approval first. After the approval, make a new tool call."
+    )
+    assert (finished, sent) == ([True], [])
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+@pytest.mark.parametrize("first", ["send_email", "delete"])
+def test_a_parallel_hard_block_still_ends_the_run(govern, send_email, first, async_call):
+    turn = threading.Event()
+
+    @tool
+    def delete() -> None:
+        """Delete a record."""
+
+    def in_order(request: Any, handler: Any) -> Any:
+        assert request.tool_call["name"] == first or turn.wait(10)
+        try:
+            return swallow(request, handler)
+        finally:
+            turn.set()
+
+    kv, sink = govern(GATE, block_when("step_name", "^delete$"))
+    order = [KyvvuMiddleware(kv, on_block="continue"), Around(in_order)]
+    model = script(calls(("send_email", {"recipient": GOOD}), ("delete", {})))
+    with pytest.raises(KyvvuBlockedError) as blocked:
+        run(create_agent(model, [send_email, delete], middleware=order), async_call)
+    assert blocked.value.step_name == "delete"
+    assert sink.boundaries == ["task.start", "task.error"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+@pytest.mark.parametrize(("policy", "on_block", "continues"), [
+    (GATE, "continue", True), (GATE, "error", False), (block_when("step_name", "^delete_row$"), "continue", False),
+], ids=["gate", "gate by default", "hard"])
+def test_a_block_inside_a_tool_body(govern, policy, on_block, continues, async_call):
+    kv, sink = govern(policy, read_only_tools=["tidy", "read_crm"])
+    ran = []
+
+    @tool
+    def tidy() -> None:
+        """Delete a row."""
+        kv.step("step.resource", "POST")(delete_row)()
+
+    def delete_row() -> None:
+        ran.append("delete_row")
+
+    @tool
+    def read_crm() -> None:
+        """Read a customer record."""
+        ran.append("read_crm")
+
+    model = script(calls(("tidy", {})), calls(("read_crm", {})))
+    agent = create_agent(model, [tidy, read_crm], middleware=[KyvvuMiddleware(kv, on_block=on_block)])
+    with nullcontext() if continues else pytest.raises(KyvvuBlockedError):
+        run(agent, async_call)
+    assert ran == (["read_crm"] if continues else [])
+    assert len(list(model.messages)) == (0 if continues else 2)
+    assert sink.boundaries == ["task.start", "task.end" if continues else "task.error"]
+
+
+@pytest.mark.parametrize("on_block", ["continue", "error"])
+def test_a_gate_in_the_outer_task_does_not_approve_a_sub_agent(govern, send_email, sent, on_block):
+    (outer, outer_sink), (inner, inner_sink) = govern(GATE, read_only_tools=["delegate"]), govern(GATE)
+
+    @tool
+    def delegate() -> None:
+        """Pass a gate and ask the sub-agent."""
+        outer.add_step("step.gate", "gate", output={"decision": "pass"})
+        ours = KyvvuMiddleware(inner, on_block=on_block)
+        create_agent(script(email(GOOD)), [send_email], middleware=[ours]).invoke(GO)
+
+    model = script(calls(("delegate", {})), calls(("delegate", {})))
+    run(create_agent(model, [delegate], middleware=[KyvvuMiddleware(outer, on_block="continue")]))
+    assert sent == []
+    assert [step["output"]["status"] for step in inner_sink.tools] == ["blocked"] * 2
+    assert inner_sink.boundaries == ["task.start", "task.end" if on_block == "continue" else "task.error"] * 2
+    assert outer_sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_a_failed_call_can_be_retried_with_its_own_id(govern, async_call):
+    attempts = []
+
+    @tool
+    def flaky() -> None:
+        """Fail once."""
+        attempts.append(True)
+        if len(attempts) == 1:
+            raise RuntimeError("no connection")
+
+    kv, sink = govern(GATE, read_only_tools=["flaky"])
+    order = [KyvvuMiddleware(kv, on_block="continue"), ToolRetryMiddleware(max_retries=1, initial_delay=0)]
+    run(create_agent(script(calls(("flaky", {}))), [flaky], middleware=order), async_call)
+    assert [(s["properties"]["call_id"], s["output"]["status"]) for s in sink.tools] == [
+        ("call-0", "failed"), ("call-0", "success"),
+    ]
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+def test_an_unknown_on_block_is_refused():
+    with pytest.raises(KyvvuConfigError, match="on_block"):
+        KyvvuMiddleware(on_block="raise")
 
 
 # -- The one-line form --------------------------------------------------------

@@ -109,6 +109,10 @@ The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
 
+A block that only needs a passed human gate is not kept. If your code catches it, the
+agent can pass the gate and make a new call with its own call ID. If it never does, the
+run ends normally with `task.end`, and the blocked step stays in the trace.
+
 ## Agent middleware
 
 For an agent built with `create_agent`, add one middleware instead of passing a
@@ -132,6 +136,14 @@ requires an argument to match also blocks a call that leaves the argument out. A
 policy reads an argument by name, for example `field: input.recipient`; the callback
 handler records all arguments as one string in `input.input`. A blocked call raises
 `KyvvuBlockedError`, which ends the run.
+
+`KyvvuMiddleware(kv, on_block="continue")` lets the agent continue after a blocked tool call
+that only needs a passed human gate. The model gets an error message that asks for the
+approval, and can then make a new call. Every other block still ends the run. To let a
+sub-agent pass its own gate, set `on_block="continue"` on its middleware too. An agent cannot
+satisfy a policy with `bind: action` this way: the gate must name the call, and the agent does
+not know the ID of its next call. A `ToolRetryMiddleware` may retry a tool that failed, but
+exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
 
 An approval through LangChain's `HumanInTheLoopMiddleware` is not recorded as a Kyvvu
 gate. A policy that requires a gate still blocks the call after a person has approved it.

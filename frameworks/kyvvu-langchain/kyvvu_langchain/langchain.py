@@ -35,7 +35,7 @@ from kyvvu import (
     ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError,
     default_template,
 )
-from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior
+from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision
 
 try:
     from langchain_core.agents import AgentFinish
@@ -69,6 +69,11 @@ class _PolicyBlockFilter(logging.Filter):
 
 
 logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilter())
+
+
+def needs_only_approval(exc: KyvvuBlockedError) -> bool:
+    """Whether a passed gate is all that the blocked step was missing."""
+    return harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) == "ask"
 
 
 @dataclass
@@ -226,20 +231,26 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
 
     @property
     def is_blocked(self) -> bool:
-        """Whether a hard block was observed since the last root task started."""
+        """Whether a block that this handler saw has failed the last root task."""
         return self._last_block is not None
 
     @property
     def blocked_exception(self) -> Optional[KyvvuBlockedError]:
-        """The retained hard block, even when the host recovered it."""
+        """The block that :attr:`is_blocked` reports, even when the host recovered it."""
         return self._last_block
 
     def on_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
         """Retain the first hard block until this task's terminal callback."""
+        if not needs_only_approval(exc):
+            self._retain_block(task_id, exc)
+
+    def _retain_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
+        """Fail the task with its first retained block, even if the host recovers it."""
         self._last_block = self._blocks.setdefault(task_id, exc)
 
     def close_after_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
         """Release per-task failure and approval state when a callback closes it."""
+        self._last_block = exc
         self._blocks.pop(task_id, None)
         self._answered_approval.set(None)
         super().close_after_block(task_id, exc)
@@ -575,6 +586,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         exc = self._blocks.pop(root_task_id, None) or (
             error if isinstance(error, Exception) else Exception(str(error))
         )
+        if isinstance(exc, KyvvuBlockedError):
+            self._last_block = exc
         context: Dict[str, Any] = {"event": self._event("on_chain_error"), "name": "chain"}
         self.safe_end_task(root_task_id, lambda: self.emit_task_error(context, exc, task_id=root_task_id))
 
