@@ -18,8 +18,8 @@ from urllib.parse import urlparse
 
 from kyvvu_templates import limits
 from kyvvu_templates.bounded_regex import compile_pattern
-from kyvvu_templates.mcp import sql_verb, tool_verb
 from kyvvu_templates.schema import TemplateError
+from kyvvu_templates.verbs import sql_verb, tool_verb
 
 
 def _search(pattern: str, text: str, group: int | str = 0, flags: int = 0) -> str:
