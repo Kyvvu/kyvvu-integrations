@@ -26,7 +26,7 @@ For the platform commands below, install the CLI separately with
 Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
-uv pip install kyvvu-acs==1.0.2
+uv pip install kyvvu-acs==1.0.3
 ```
 
 ## 2. Connect
