@@ -10,5 +10,8 @@ python -m pip install kyvvu-langchain
 python frameworks/kyvvu-langchain/examples/offline.py
 ```
 
-The example uses the packaged manifest, allows one step and blocks another
+`middleware.py` governs a `create_agent` agent with `KyvvuMiddleware` and blocks an
+email by its recipient. It needs `pip install "kyvvu-langchain[middleware]"`.
+
+`offline.py` uses the packaged manifest, allows one step and blocks another
 before its body runs.

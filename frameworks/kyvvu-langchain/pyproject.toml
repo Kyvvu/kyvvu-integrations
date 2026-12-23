@@ -29,6 +29,7 @@ langchain = "kyvvu_langchain.templates:_langchain_template"
 
 [project.optional-dependencies]
 approval = ["langgraph>=1.1.5,<2"]
+middleware = ["langchain>=1.2.15,<2"]
 test = ["kyvvu-integration-tests>=0.1,<0.2", "pytest-cov>=4.1", "pytest-asyncio>=0.21"]
 dev = [
     # Strict mypy follows the engine's serve types in this package's environment.

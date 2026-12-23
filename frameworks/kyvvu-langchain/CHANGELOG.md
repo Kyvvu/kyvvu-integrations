@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `KyvvuMiddleware` for `create_agent`, in the new `middleware` extra. It checks each
+  tool call before its body runs, with the arguments available to policies by name.
+- Add `KyvvuLangChainHandler.tool_input()` and `final_input()`. A subclass can override them
+  to change how a tool's arguments are recorded; the handler still records them as text.
+- Fix a tool body that calls another tool with callbacks disabled: it no longer fails with
+  an `action_id` that is already used.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.
