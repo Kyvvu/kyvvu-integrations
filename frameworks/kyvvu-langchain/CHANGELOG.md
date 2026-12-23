@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
+  `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
+  what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
+  A policy with `target_verb: POST` no longer covers a tool that now records another verb.
 - Add `KyvvuMiddleware` for `create_agent`, in the new `middleware` extra. It checks each
   tool call before its body runs, with the arguments available to policies by name.
 - Add `KyvvuLangChainHandler.tool_input()` and `final_input()`. A subclass can override them

@@ -229,21 +229,36 @@ order matters):
 | `on_llm_start` | `step.model` | none: leave `verb` out (or `null`) | Completion-style LLM call; model id in `properties.model` |
 | `on_chat_model_start` | `step.model` | none: leave `verb` out (or `null`) | Chat-style LLM call; model id in `properties.model` |
 | `on_retriever_start` | `step.resource` | `GET` | Read-only retrieval; `properties.target.resource_type = retriever` |
-| `on_tool_start` (declared read-only) | `step.resource` | `GET` | Exact name in `Kyvvu(read_only_tools=[...])` |
-| `on_tool_start` (other tools) | `step.resource` | `POST` | Includes undeclared tools and `Kyvvu(write_tools=[...])` |
+| `on_tool_start` | `step.resource` | see [The verb of a tool](#the-verb-of-a-tool) | `properties.target.resource_type = tool` |
 | `on_custom_event` | `step.unknown` | — | Application-defined `adispatch_custom_event` |
 
 Model callbacks set `properties.model` to the invoked model id, add
 `properties.provider` when LangChain supplies `ls_provider`, and place
 generation settings under `properties.model_params`.
 
-Tool callbacks record `POST` unless their exact name is in `read_only_tools` on the client. `write_tools` explicitly classifies writes. Both options are constructor-only; neither has a `KV_` variable. A tool with `data.*` or `target.trust` properties must appear in one of these lists or its callback raises `KyvvuConfigError`. CrewAI declarations use the framework's sanitized tool name. These tool verbs take precedence over a custom template's verb. A custom template **replaces** the built-in (see below), and must also contain the task boundary rules. A callback the handler treats as a step that
+### The verb of a tool
+
+The built-in template derives the verb from the tool's name:
+
+| Word in the tool's name | Verb |
+|---|---|
+| `delete`, `remove` | `DELETE` |
+| `update`, `patch`, `set`, `edit`, `rename`, `move`, `put` | `PATCH` |
+| `create`, `send`, `write`, `run` and other write words | `POST` |
+| The name starts with `fetch`, `find`, `get`, `glob`, `grep`, `list`, `lookup`, `ls`, `read` or `search`, and has no write word | `GET` |
+| Any other name, such as `refund_customer` or `tavily_search`, and a name with `and`, `or` or `then` and no write word, such as `search_and_refund` | `POST` |
+
+The name can be wrong about what a tool does. `Kyvvu(read_only_tools=[...])` records `GET` and `Kyvvu(write_tools=[...])` never does, whatever the template says. Both options are constructor-only and compare the exact name; neither has a `KV_` variable. CrewAI declarations use the framework's sanitized tool name. For other tools the verb in a custom template is recorded. A tool with `data.*` or `target.trust` properties must appear in one of these lists or its callback raises `KyvvuConfigError`.
+
+A policy with `target_verb: POST` does not cover `DELETE` or `PATCH`. Add a policy for each verb that needs an approval.
+
+A custom template **replaces** the built-in (see below), and must also contain the task boundary rules. A callback the handler treats as a step that
 the template has no rule for is recorded as `step.unknown`, named after the
 event, and a warning is logged once per event. It is never dropped.
 
 ### A tool is `step.resource`, not `step.message`
 
-A LangChain tool is recorded as a **`step.resource`**, whatever it does. An undeclared `send_email` tool records `POST`; the action kind is always `step.resource` unless your own template says otherwise. It appears in the trace as:
+A LangChain tool is recorded as a **`step.resource`**, whatever it does. `send_email` records `POST`; the action kind is always `step.resource` unless your own template says otherwise. It appears in the trace as:
 
 <!-- sample: langchain/default-tool-output -->
 ```text
@@ -775,7 +790,7 @@ Kyvvu evaluates the path; it does not serialise the dispatcher. If a policy requ
 | on_llm_start | `llm_start` → step.model | Captured |
 | on_chat_model_start | `chat_model_start` → step.model | Captured |
 | on_retriever_start | `retriever_start` → step.resource GET | Captured |
-| on_tool_start | `tool_default` → step.resource POST | Captured |
+| on_tool_start | `tool_default` → step.resource {{ tool_verb }} | Captured |
 | on_custom_event | `custom_event` → step.unknown | Captured |
 | on_agent_action | Ignored: on_agent_action is not forwarded as an independent action by this callback handler. | on_agent_action is not forwarded as an independent action by this callback handler. |
 | on_agent_finish | Ignored: on_agent_finish is not forwarded as an independent action by this callback handler. | on_agent_finish is not forwarded as an independent action by this callback handler. |
@@ -805,7 +820,7 @@ These are the declared supported ranges. The event catalogue pins the reference 
 
 ### AAG action kinds and verbs never emitted
 
-The default template never emits step.exec, step.credential, step.self or step.gate, nor resource GET/PATCH/DELETE for ordinary tools. Tools default to resource POST; explicit read/write declarations and user templates refine this. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default template never emits step.exec, step.credential, step.self or step.gate for ordinary tools. The verb of a tool comes from its name, and is POST when the name does not say; read/write declarations and user templates refine this. task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 

@@ -161,7 +161,7 @@ def test_real_crewai_blocks_a_tool_before_its_body_executes(
         "params": {
             "condition": {
                 "rule_type": "current_is",
-                "params": {"kind": "step.resource", "verb": "POST"},
+                "params": {"kind": "step.resource", "verb": "DELETE"},
             }
         },
         "severity": "critical",
@@ -238,7 +238,7 @@ def test_listener_kickoff_preserves_native_exception_for_a_blocked_tool(
         "params": {
             "condition": {
                 "rule_type": "current_is",
-                "params": {"kind": "step.resource", "verb": "POST"},
+                "params": {"kind": "step.resource", "verb": "DELETE"},
             }
         },
         "severity": "critical",

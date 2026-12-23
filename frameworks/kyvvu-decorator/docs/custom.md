@@ -19,7 +19,7 @@ A successful empty platform answer reports `none_configured` and enforces none. 
 
 ## Overview
 
-The built-in LangChain, LangGraph and CrewAI adapters classify tool callbacks from `Kyvvu(read_only_tools=[...], write_tools=[...])`, with `POST` as the default. A custom adapter with its own event names uses the verbs its template supplies.
+The built-in LangChain, LangGraph and CrewAI adapters take the verb of a tool from `Kyvvu(read_only_tools=[...], write_tools=[...])`, then from the template, which derives it from the tool's name with `tool_verb`. A custom adapter with its own event names uses the verbs its template supplies.
 
 Integrating a new framework requires two things:
 

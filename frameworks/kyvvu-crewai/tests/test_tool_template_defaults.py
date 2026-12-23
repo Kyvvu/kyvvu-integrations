@@ -1,20 +1,20 @@
-"""The shipped CrewAI template gives every tool a write verb by default."""
+"""The shipped CrewAI template derives a tool's verb from its name, in one rule."""
 
 from kyvvu.templates import load
 
 
-def test_crewai_tool_template_has_one_post_default_and_no_name_rules() -> None:
+def test_crewai_tool_template_has_one_rule_that_derives_the_verb() -> None:
     template = load("crewai")
     tool_rules = [
         rule for rule in template.rules
         if rule.get("match", {}).get("event") == "tool_usage_started"
     ]
     assert [rule["id"] for rule in tool_rules] == ["tool_default"]
-    for name in ("search_kb", "get_and_delete_user", "refund_customer"):
+    for name, verb in (("search_kb", "GET"), ("get_and_delete_user", "DELETE"), ("refund_customer", "POST")):
         behavior = template.match({"event": "tool_usage_started", "name": name})
         assert behavior is not None
         assert behavior["kind"] == "step.resource"
-        assert behavior["verb"] == "POST"
+        assert behavior["verb"] == verb
 
 
 def test_crewai_model_template_uses_string_identity() -> None:

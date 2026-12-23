@@ -159,7 +159,7 @@ match:
 
 ### Why rule order matters
 
-Because of first-match-wins, **specific rules must come before general ones**. Put any custom tool property rules before the LangChain `tool_default` catch-all. Callback tool verbs are `POST` unless the client declares a tool in `read_only_tools`; a template verb cannot override this.
+Because of first-match-wins, **specific rules must come before general ones**. Put any custom tool property rules before the LangChain `tool_default` catch-all. The verb of the matching rule is recorded, unless the client declares the tool in `read_only_tools` or `write_tools`.
 
 ### The fallback/default rule
 
@@ -221,6 +221,37 @@ Traverses `context["kwargs"]["url"]` using dot-path notation.
 ### Leaving a key out: `omit_empty`
 
 `{{ path | omit_empty }}` resolves like a plain lookup, but when it is the **whole value** of a key and the lookup yields nothing (missing, `None` or `""`), the key is left out of the result instead of being emitted as `""`. Use it where "absent" and "empty" mean different things. The case that matters is `target.host`: a rule such as `domain_allowlist` blocks a step whose framework is empty or absent, but only if the step is one the policy applies to, and an empty string would hide from you that the step never said where it was going. `omit_empty` keeps the honest version, no framework at all. It applies only when the expression is the entire value; mixed into a longer string it renders as an ordinary lookup.
+
+### The verb of a tool: `tool_verb`
+
+```yaml
+format_version: 2
+context:
+  tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
+rules:
+  - id: tool
+    match: {event: "on_tool_start"}
+    behavior: {kind: "step.resource", verb: "{{ tool_verb }}", step_name: "{{ name }}"}
+```
+
+The function `tool_verb` derives the verb from the words in a tool's name: `delete_customer` gives `DELETE`, `lookup_customer` gives `GET`, and a name that does not say, such as `refund_customer`, gives `POST`. A read word counts only at the start of the name, so `tavily_search` gives `POST`. The built-in LangChain, LangGraph and CrewAI templates use it.
+
+For a tool that runs SQL, use `sql_verb(str(raw.get('input') or ''))`. It searches the whole text:
+
+| Text | Verb |
+|---|---|
+| Contains `DELETE`, `DROP` or `TRUNCATE` | `DELETE` |
+| Contains `UPDATE`, `ALTER` or `MERGE` | `PATCH` |
+| Contains another known write word, such as `INSERT` or `RENAME`, or a second statement | `POST` |
+| Contains `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN`, and none of the above | `GET` |
+| Contains no known word | `POST` |
+
+The first row that matches decides. A word counts wherever it stands, so `SELECT * FROM log WHERE action = 'delete'` gives `DELETE` and `SELECT replace(a, 'x', 'y') FROM t` gives `POST`.
+
+Two kinds of writes still give `GET`:
+
+- a function that writes, such as `SELECT pg_terminate_backend(1)`
+- a statement that `sql_verb` does not know, such as `ANALYZE`, when a comment or another argument contains a word such as `SELECT`
 
 ### Mapping to Kyvvu's property schema
 

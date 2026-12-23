@@ -35,9 +35,9 @@ from kyvvu_templates import expressions, limits, projection
 from kyvvu_templates.helpers import interpolate_dict
 from kyvvu_templates.loader import load_yaml
 from kyvvu_templates.matcher import _select_rule
-from kyvvu_templates.mcp import derive_mcp_verb
 from kyvvu_templates.merge import deep_merge
 from kyvvu_templates.schema import TemplateError, validate_context_keys, validate_rules
+from kyvvu_templates.verbs import derive_mcp_verb
 
 
 class BehaviorTemplate:

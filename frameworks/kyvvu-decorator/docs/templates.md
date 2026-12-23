@@ -51,7 +51,7 @@ Each rule has:
 
 `name_pattern` is the one regex key, on every surface, tested against the context's `name` (the decorated function's name, or a callback's tool, model or chain name). It is a case-insensitive `re.search`, so it matches anywhere in the name; anchor with `^` and `$`. A context with no `name` never matches it.
 
-For LangChain, LangGraph and CrewAI tool callbacks, `name_pattern` can select a rule's kind and properties, but it does not decide the recorded verb. Tools record `POST` unless their client declares the exact name in `read_only_tools`; tools with `data.*` or `target.trust` also require a `read_only_tools` or `write_tools` declaration.
+For LangChain, LangGraph and CrewAI tool callbacks, the verb of the matching rule is recorded, unless the client declares the exact name in `read_only_tools` or `write_tools`. Tools with `data.*` or `target.trust` also require a `read_only_tools` or `write_tools` declaration.
 
 The template does not invent a fallback. If no rule matches, `match()` returns nothing and the integration decides: a callback handler records the event as `step.unknown` (and logs a warning once per event), and the decorator builds the step from its own arguments. The built-in templates end with a `match: {}` catch-all so that the outcome is visible in the template itself.
 

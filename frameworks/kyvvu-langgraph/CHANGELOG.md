@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
+  `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
+  what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
+  A policy with `target_verb: POST` no longer covers a tool that now records another verb.
 - Fix `KyvvuLangGraphHandler` with LangSmith tracing on: tool, model and retriever calls inside
   an agent's middleware, or inside a `@traceable` function that the graph calls, are recorded in
   the graph's task. This needs the matching `kyvvu-langchain` release.

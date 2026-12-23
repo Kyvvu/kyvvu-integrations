@@ -783,7 +783,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
-            call_id=kwargs.get("tool_call_id"),
+            call_id=kwargs.get("tool_call_id"), input=input_str,
         )
         self.enter_tool(str(tool_name), str(run_id))
         try:

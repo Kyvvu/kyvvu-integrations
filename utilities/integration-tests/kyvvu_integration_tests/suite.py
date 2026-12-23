@@ -21,7 +21,7 @@ import tomllib
 
 import pytest
 import yaml
-from kyvvu_engine import PlatformClient
+from kyvvu_engine import PlatformClient, Verb
 from kyvvu_engine.schemas import TASK_BOUNDARY_KINDS
 from kyvvu_templates import BehaviorTemplate
 
@@ -197,11 +197,14 @@ class IntegrationTests:
                         properties["factory_contract"] = marker
                     if expected["kind"] not in BOUNDARY_VALUES:
                         rule["behavior"]["kind"] = replacement_kind
+                    if expected.get("verb"):
+                        rule["behavior"]["verb"] = "DELETE"
             replacement = tmp_path / f"replacement-{index}.yaml"
             replacement.write_text(yaml.safe_dump(data, sort_keys=False))
             assert any(
                 action.step_name == marker and action.properties.get("factory_contract") == marker
                 and (expected["kind"] in BOUNDARY_VALUES or action.kind.value == replacement_kind)
+                and (not expected.get("verb") or action.verb is Verb.DELETE)
                 for action in self.replay(case, replacement)
             ), case["id"]
 

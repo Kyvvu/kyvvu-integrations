@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-name: LangGraph read-only example
+name: LangGraph example
 version: 1.0.0
 policies:
-  - name: Only read tools may run
-    description: Prevent write tools from executing in this example.
+  - name: Block POST tool calls
+    description: >-
+      Blocks a tool call that is recorded as step.resource with the verb POST. DELETE, PATCH and
+      step.exec are not covered. Add a policy for each of them that you want to block.
     rule_type: not
     params:
       condition:

@@ -27,7 +27,7 @@ For the platform commands below, install the CLI separately with
 Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
-uv pip install kyvvu-langchain==2.0.1
+uv pip install kyvvu-langchain==2.1.0
 ```
 
 ## 2. Connect
@@ -71,7 +71,7 @@ A policy often depends on what a tool does. If a tool reads personal data, say s
         classification: personal
 ```
 
-Declare classified tools in `read_only_tools` or `write_tools` on the client. Those declarations determine tool verbs and take precedence over the template verb.
+Declare classified tools in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the verb from the tool's name.
 
 See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/custom-template.md) for loading a custom template and for template loading and match fields.
 

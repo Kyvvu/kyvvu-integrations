@@ -341,41 +341,16 @@ class TestLangChainTemplate:
         assert result["verb"] == "GET"
         assert result["properties"]["target"]["resource_type"] == "retriever"
 
-    # Tool names do not determine read access.
-    def test_search_tool_maps_to_resource_post_without_declaration(self, template):
-        result = template.match({"event": "on_tool_start", "name": "search_web"})
+    # Tools
+    @pytest.mark.parametrize(("name", "verb"), [
+        ("search_web", "GET"), ("fetch_page", "GET"), ("get_weather", "GET"), ("list_files", "GET"),
+        ("write_file", "POST"), ("send_email", "POST"), ("create_record", "POST"),
+        ("delete_record", "DELETE"),
+    ])
+    def test_tool_name_gives_the_verb(self, template, name, verb):
+        result = template.match({"event": "on_tool_start", "name": name})
         assert result["kind"] == "step.resource"
-        assert result["verb"] == "POST"
-
-    def test_fetch_tool_maps_to_resource_post_without_declaration(self, template):
-        result = template.match({"event": "on_tool_start", "name": "fetch_page"})
-        assert result["verb"] == "POST"
-
-    def test_get_tool_maps_to_resource_post_without_declaration(self, template):
-        result = template.match({"event": "on_tool_start", "name": "get_weather"})
-        assert result["verb"] == "POST"
-
-    def test_list_tool_maps_to_resource_post_without_declaration(self, template):
-        result = template.match({"event": "on_tool_start", "name": "list_files"})
-        assert result["verb"] == "POST"
-
-    # Tool — write pattern
-    def test_write_tool_maps_to_resource_post(self, template):
-        result = template.match({"event": "on_tool_start", "name": "write_file"})
-        assert result["kind"] == "step.resource"
-        assert result["verb"] == "POST"
-
-    def test_send_tool_maps_to_resource_post(self, template):
-        result = template.match({"event": "on_tool_start", "name": "send_email"})
-        assert result["verb"] == "POST"
-
-    def test_create_tool_maps_to_resource_post(self, template):
-        result = template.match({"event": "on_tool_start", "name": "create_record"})
-        assert result["verb"] == "POST"
-
-    def test_delete_tool_maps_to_resource_post(self, template):
-        result = template.match({"event": "on_tool_start", "name": "delete_record"})
-        assert result["verb"] == "POST"
+        assert result["verb"] == verb
 
     # Tool — default fallback
     def test_unknown_tool_defaults_to_resource_post(self, template):

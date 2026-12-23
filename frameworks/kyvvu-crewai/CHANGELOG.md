@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
+  `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
+  what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
+  A policy with `target_verb: POST` no longer covers a tool that now records another verb.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.

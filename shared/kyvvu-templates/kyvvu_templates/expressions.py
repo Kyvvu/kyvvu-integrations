@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 from kyvvu_templates import limits
 from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.schema import TemplateError
+from kyvvu_templates.verbs import sql_verb, tool_verb
 
 
 def _search(pattern: str, text: str, group: int | str = 0, flags: int = 0) -> str:
@@ -235,6 +236,7 @@ _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "first": lambda values, default=None: next(iter(values), default),
     **_REGEX_FUNCTIONS, "host": _host, "shell_words": _words,
     "loopback": _loopback, "truncate": truncate,
+    "tool_verb": lambda name: tool_verb(name).value, "sql_verb": lambda text: sql_verb(text).value,
 }
 _METHODS: dict[type[Any], frozenset[str]] = {
     dict: frozenset({"get", "keys", "values", "items"}),
