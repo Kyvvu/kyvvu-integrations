@@ -109,6 +109,49 @@ The blocked action's body never runs. LangGraph's
 `ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
 `ToolMessage`; the root completion still records `task.error` and raises.
 
+## Agent middleware
+
+For an agent built with `create_agent`, add one middleware instead of passing a
+handler on every call. Install it with `pip install "kyvvu-langchain[middleware]"`.
+
+```python
+from langchain.agents import create_agent
+from kyvvu_langchain.middleware import KyvvuMiddleware
+
+agent = create_agent(model, tools, middleware=[KyvvuMiddleware()])
+```
+
+`KyvvuMiddleware()` runs locally with no account. It reads `KV_POLICY_FILE`, or uses
+the packaged example manifest, and declares the agent's own tools with a warning unless
+`KV_DECLARED_TOOLS` lists them. To use your own client, pass it: `KyvvuMiddleware(kv)`.
+With an API key configured, pass a client on which you called `register_agent()`.
+
+Each tool call is checked with the model's arguments, and again with the validated
+arguments immediately before its body runs. Both checks must pass, so a policy that
+requires an argument to match also blocks a call that leaves the argument out. A
+policy reads an argument by name, for example `field: input.recipient`; the callback
+handler records all arguments as one string in `input.input`. A blocked call raises
+`KyvvuBlockedError`, which ends the run.
+
+List `KyvvuMiddleware` first, so that its task covers the whole run, and use a separate
+instance for each agent. A sub-agent needs an instance with a client of its own. The
+middleware checks the tool runs that LangChain starts for the agent. It does not see a
+tool that another tool calls in its own body, or that another middleware invokes with
+callbacks of its own. A call that another middleware answers without running the tool is
+not recorded. The agent's tools may not override LangChain's own methods, such as
+`invoke()` or `run()`, nor have different defaults in their sync and async functions;
+such a call raises `KyvvuConfigError`. Another middleware must not replace a tool with
+one that does.
+
+The middleware records the user input, tool calls and final answer. It does not
+record model calls, so policies on `step.model` need the callback handler. Use one or
+the other with a client, not both. A trace without payloads still lists argument names.
+The example manifest warns on every final answer. LangChain runs no hook after a run
+that fails, is cancelled or is not read to its end; that task stays open until the
+engine evicts it, by default after an hour. A run paused by an interrupt can resume
+until then, in the process that started it.
+`examples/middleware.py` blocks an email by its recipient, offline.
+
 ## Run the example and tests
 
 The examples are source files and are not included in wheels. With Python and

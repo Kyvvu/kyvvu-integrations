@@ -7,12 +7,13 @@ from langchain_core.tools import BaseTool
 
 # Callback state follows the host's copied execution context, including threads
 # used by async tools. Keep nested calls and concurrent invocations separate.
-_checks: ContextVar[tuple[tuple[Any, str], ...]] = ContextVar('kyvvu_langchain_dispatch', default=())
+# The list marks a finished check, which a tool called inside the body can still see.
+_checks: ContextVar[tuple[tuple[Any, str, list[bool]], ...]] = ContextVar('kyvvu_langchain_dispatch', default=())
 
 
 def watch(handler: Any, run_id: str) -> None:
-    active = tuple((h, r) for h, r in _checks.get() if r == run_id and r in h.pending_steps)
-    _checks.set((*active, (handler, run_id)))
+    active = tuple((h, r, done) for h, r, done in _checks.get() if r == run_id and r in h.pending_steps)
+    _checks.set((*active, (handler, run_id, [])))
 
 
 def install() -> None:
@@ -25,12 +26,10 @@ def install() -> None:
         checks = _checks.get()
         _checks.set(())
         positional, named = original(tool, *args, **kwargs)
-        for handler, run_id in checks:
-            if run_id in handler.pending_steps:
-                final = str(named) if not positional else str(
-                    positional[0] if len(positional) == 1 else positional
-                )
-                handler.authorize_final_input(run_id, {'input': final})
+        for handler, run_id, done in checks:
+            if run_id in handler.pending_steps and not done:
+                done.append(True)
+                handler.authorize_final_input(run_id, handler.final_input(tool, positional, named))
         return positional, named
 
     setattr(convert, '_kyvvu_dispatch', True)

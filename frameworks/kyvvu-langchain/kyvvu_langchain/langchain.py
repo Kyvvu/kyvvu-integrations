@@ -41,6 +41,7 @@ try:
     from langchain_core.agents import AgentFinish
     from langchain_core.callbacks import BaseCallbackHandler
     from langchain_core.outputs import LLMResult
+    from langchain_core.tools import BaseTool
 except ImportError as exc:
     raise ImportError(
         "langchain-core is required for KyvvuLangChainHandler. "
@@ -751,7 +752,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         self.enter_tool(str(tool_name), str(run_id))
         try:
-            self.emit_step(context, input_data={"input": input_str}, step_run_id=str(run_id))
+            self.emit_step(
+                context, input_data=self.tool_input(input_str, kwargs.get("inputs")), step_run_id=str(run_id),
+            )
             from ._dispatch import watch
 
             watch(self, str(run_id))
@@ -759,6 +762,18 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             # The tool will not run, so it is not "current".
             self.exit_tool(str(run_id))
             raise
+
+    def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """Return the step input for a tool callback's arguments, as text by default."""
+        return {"input": input_str}
+
+    def final_input(
+        self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Return the step input for the validated arguments of a tool body, as text by default."""
+        if positional:
+            return {"input": str(positional[0] if len(positional) == 1 else positional)}
+        return {"input": str(named)}
 
     def on_tool_end(
         self,
