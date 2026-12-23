@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- The vendored ACS schemas follow ACS release 0.1.6 (spec v0.1.0, commit `8eae5e3`). Compared with release 0.1.4 only `sessionEnd` changes on the wire: its `summary` may carry `decision_failures`, a count per failure class, which kyvvu-acs accepts.
+- New tests: a `sessionEnd` with `summary.decision_failures` gets a valid decision, and a `toolCallResult` whose `request_id_ref` names no earlier `toolCallRequest` is recorded with the reference kept in the step's input (ACS `hooks.md`, `toolCallResult`).
+
 ## [1.0.3] - 2026-12-23
 
 Changes that make kyvvu-acs pass the ACS-Core conformance suite in the ACS repository (`adapters/tests/conformance/`).
