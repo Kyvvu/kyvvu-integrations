@@ -108,6 +108,12 @@ def test_tool_verb_expression(name: str | None, verb: str) -> None:
         ({"query": "SELECT 1; /*!50000DROP TABLE customers*/"}, "DELETE"),
         # A second statement can start with a word that is not known.
         ({"query": "SELECT 1; RENAME TABLE a TO b"}, "POST"),
+        ({"query": "SELECT 1; ANALYZE customers"}, "POST"),
+        # A SELECT in a comment or in another argument does not hide a known statement.
+        ({"query": "KILL 5 /* select */"}, "POST"),
+        ({"query": "RENAME TABLE a TO b", "note": "select"}, "POST"),
+        # The function replace() only reads, but the word counts, to be safe.
+        ({"query": "SELECT replace(a, 'x', 'y') FROM t"}, "POST"),
         ({}, "POST"),
         # A write word in a string counts, to be safe.
         ({"query": "SELECT * FROM log WHERE action = 'delete'"}, "DELETE"),
