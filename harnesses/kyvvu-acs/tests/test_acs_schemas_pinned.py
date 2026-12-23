@@ -36,8 +36,8 @@ def test_pin_metadata() -> None:
     """pin.json carries the fields the refresh script writes."""
     pin = _pin()
     assert pin["repo"] == "https://github.com/GenAI-Security-Project/agent-control-standard"
-    assert pin["commit"] == "834f3f0d51e7bbbd9a68ff682bec89f97ddd72d8"
-    assert pin["version"] == "0.1.4"
+    assert pin["commit"] == "8eae5e395a30fae5ea106406bab9d16c9306b276"
+    assert pin["version"] == "0.1.6"
     assert isinstance(pin["refresh_command"], str) and pin["refresh_command"]
     assert isinstance(pin["sha256"], dict) and pin["sha256"]
 
