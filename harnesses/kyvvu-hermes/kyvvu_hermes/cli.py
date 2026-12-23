@@ -56,6 +56,8 @@ def setup(
     enforce: Annotated[bool, typer.Option("--enforce", help="Block violations (the default).")] = False,
 ) -> None:
     """Install the Kyvvu plugin into Hermes and save the configuration."""
+    if sys.platform == "win32":  # the plugin would not load, and Hermes would run without Kyvvu
+        raise _fail("kyvvu-hermes runs on macOS and Linux, not on Windows")
     directory = config_mod.config_dir()
     try:
         config = config_mod.load(directory)

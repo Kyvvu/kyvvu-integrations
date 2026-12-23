@@ -163,6 +163,13 @@ def test_repeated_setup_keeps_the_mode_and_applies_an_edited_configuration(home:
     assert json.loads((tmp_path / "kyvvu/plugin/plugin.json").read_text())["fail_mode"] == "closed"
 
 
+def test_setup_refuses_windows(home: Path) -> None:
+    with patch("kyvvu_hermes.cli.sys.platform", "win32"):
+        result = run("setup", "--local", "--hermes-home", str(home))
+    assert result.exit_code == 1 and "not on Windows" in result.output
+    assert not (home / "plugins").exists()
+
+
 def test_external_sidecar_is_saved_and_reported(home: Path, tmp_path: Path) -> None:
     run("setup", "--local", "--hermes-home", str(home), "--external-sidecar")
     settings = json.loads((tmp_path / "kyvvu/plugin/plugin.json").read_text())

@@ -36,7 +36,7 @@ PROBE_TEMPLATE = {
 def pytest_configure(config: pytest.Config) -> None:
     # Unix socket paths are capped at about 104 bytes: keep temporary paths short.
     if config.option.basetemp is None:
-        config.option.basetemp = Path(tempfile.gettempdir()) / "kh"
+        config.option.basetemp = Path("/tmp/kh")  # noqa: S108 - the default of macOS is too long
 
 
 @pytest.fixture(scope="session")

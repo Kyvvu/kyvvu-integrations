@@ -26,7 +26,8 @@ Two commands set it up. Hermes itself is not changed or forked.
 ## Requirements
 
 - Hermes Agent 1.0.7 or 1.0.8. `hermes --version` shows yours.
-- Python 3.11 or newer for `kyvvu-hermes`, and macOS or Linux.
+- macOS or Linux. Windows is not supported.
+- Python 3.11 or newer for `kyvvu-hermes`.
 
 Hermes 0.x is not supported. The `hermes-agent` package on PyPI is still 0.19.0;
 Hermes 1.x comes from the
