@@ -4,7 +4,7 @@ from __future__ import annotations
 from importlib import import_module
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, Callable, ClassVar
 from unittest.mock import patch
 import urllib.error
 
@@ -15,20 +15,32 @@ from kyvvu_engine.io.disk_cache import write_disk_cache
 
 class FrameworkPolicyModes:
     module: ClassVar[str]
-    manifest: ClassVar[str] = "example.yaml"
 
     def client(self, cache: Path, key: str = "") -> Any:
         return import_module("kyvvu").Kyvvu(agent_id="agent_modes", settings=KyvvuSettings(
-            api_key=key, agent_key="modes", policy_file=str(files(self.module) / "manifests" / self.manifest),
+            api_key=key, agent_key="modes", policy_file=str(files(self.module) / "manifests" / "example.yaml"),
             policy_cache_path=str(cache), log_location="none", incident_location="none",
         ))
 
-    def test_local_enforces_own_example(self, tmp_path: Path) -> None:
-        client = self.client(tmp_path / "absent.json")
+    @pytest.fixture
+    def attach(self) -> Callable[[Any], Any]:
+        """Return what builds this integration's handler on a client."""
+        raise NotImplementedError
+
+    def test_local_enforces_own_example(
+        self, attach: Callable[[Any], Any], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        for name in ("KV_API_KEY", "KV_POLICY_FILE"):
+            monkeypatch.delenv(name, raising=False)
+        client = import_module("kyvvu").Kyvvu(log_location="none")
+        attach(client)
         try:
-            status = client.runner.ensure_policies()
-            assert status.policy_count > 0
+            client.end_task(client.start_task())
+            assert client.policy_status().load_state.value == "enforcing"
+            assert client.runner.settings.policy_file == str(files(self.module) / "manifests" / "example.yaml")
             assert client.runner.settings.policy_source_kind().value == "local"
+            [warning] = [r.getMessage() for r in caplog.records if "No manifest is set" in r.getMessage()]
+            assert f"the example of {self.module} is used" in warning
         finally:
             client.runner.stop()
 

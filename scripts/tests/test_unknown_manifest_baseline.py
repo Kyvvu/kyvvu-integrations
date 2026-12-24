@@ -5,7 +5,7 @@ import pytest
 from kyvvu_engine import Behavior, EvalContext, KyvvuRunner, load_manifest_policies
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFESTS = sorted([*ROOT.glob('frameworks/*/*/manifests/*.yaml'), *ROOT.glob('harnesses/*/*/manifests/*.yaml'),
+MANIFESTS = sorted([*ROOT.glob('frameworks/*/kyvvu*/manifests/*.yaml'), *ROOT.glob('harnesses/*/kyvvu*/manifests/*.yaml'),
                     *ROOT.glob('utilities/skeletons/*/*/manifests/*.yaml')])
 
 

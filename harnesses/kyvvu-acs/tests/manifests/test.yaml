@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+# Policies for the tests of kyvvu-acs. Not shipped: users get the manifests in the package.
+name: kyvvu-acs tests
+version: 1.0.0
+policies:
+- name: "No recursive delete of root"
+  description: |
+    AGT destructive_shell: block recursive rm targeting filesystem root
+    (rm -rf /, rm -r /, rm -rf /*). Force flag irrelevant — rm -r / is as
+    catastrophic as rm -rf /.
+  rule_type: not
+  params:
+    condition:
+      rule_type: field_matches_regex
+      params:
+        field: properties.command
+        pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
+  severity: critical
+  enforcement_point: step_execution
+- name: "Egress restricted to approved domains"
+  description: |
+    AGT egress_allowlist: external-network egress may only target
+    anthropic.com (and its subdomains) or docs.example.com. A step is only
+    constrained when it is an external-network call
+    (properties.target.trust: external, set by the ACS template's
+    network.egress and shell-command mappings); file reads, datastore reads
+    and other local resource steps — which carry no host — are not egress and pass. An
+    external-network step with an off-allowlist host, or none, is blocked.
+  rule_type: any_of
+  params:
+    conditions:
+      - rule_type: not
+        params:
+          condition:
+            rule_type: field_matches_regex
+            params:
+              field: properties.target.trust
+              pattern: "^external$"
+      - rule_type: domain_allowlist
+        params:
+          allowed_domains:
+            - anthropic.com
+            - docs.example.com
+          target_kinds: ["step.resource", "step.exec"]
+  severity: critical
+  enforcement_point: step_execution
+- name: "No exec after secret read"
+  description: |
+    AGT ifc sink-clearance: block command execution (step.exec) after a
+    step.resource GET classified data.classification: secret earlier in the
+    task. Taint is permanent within the task; start a new session to reset.
+  rule_type: tainted_path_block
+  params:
+    taint_kind: step.resource
+    taint_verb: GET
+    taint_property_filter:
+      data.classification: secret
+    target_kinds: ["step.exec"]
+  severity: critical
+  enforcement_point: step_execution
+- name: "No external write after secret read"
+  description: |
+    AGT ifc sink-clearance: block an outbound resource write (step.resource
+    POST) after a secret read earlier in the task, closing the
+    read-secret-then-exfiltrate path.
+  rule_type: tainted_path_block
+  params:
+    taint_kind: step.resource
+    taint_verb: GET
+    taint_property_filter:
+      data.classification: secret
+    target_kinds: ["step.resource"]
+    target_verb: POST
+  severity: critical
+  enforcement_point: step_execution
+- name: "Credential access requires a preceding gate"
+  description: |
+    AGT approval_escalate: any credential access (step.credential) must be
+    preceded by a passing human approval gate (step.gate, properties.kind:
+    human) bound to that access by matching properties.approves to its
+    properties.call_id. Another request asks for its own approval.
+  rule_type: step_requires_gate
+  params:
+    target_kinds: ["step.credential"]
+    gate_kind: human
+    bind: action
+  severity: critical
+  enforcement_point: step_execution
+- name: Warn on unclassified steps
+  description: Unclassified events need template review; they remain allowed with a warning.
+  rule_type: not
+  params:
+    condition:
+      rule_type: current_is
+      params:
+        kind: step.unknown
+  severity: high
+  enforcement_point: step_execution

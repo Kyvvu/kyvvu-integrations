@@ -13,6 +13,10 @@
 - A decorated function whose task is evicted while it runs returns its result. Its completion
   is not recorded.
 - Add `Kyvvu.task_ended()`, which tells whether this client ended a task.
+- `Kyvvu()` starts without an `agent_id` when there is no API key, and uses the agent key as its ID.
+- **Changed:** without an API key and without a manifest, the client uses the example manifest of the
+  integration in use, and says so in the log. It always used the example of the decorator. A custom
+  `FrameworkAdapter` names its own example with `example_package`.
 
 ## [2.0.1] - Unreleased
 

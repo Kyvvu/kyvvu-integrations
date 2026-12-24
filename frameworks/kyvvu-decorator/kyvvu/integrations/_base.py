@@ -63,7 +63,8 @@ class FrameworkAdapter:
 
     Subclasses set :attr:`template_name` to the name of their YAML template
     (e.g. ``"langchain"``) and :attr:`template_package` to the importable
-    package containing it.
+    package containing it. :attr:`example_package` is the package whose
+    ``manifests/example.yaml`` applies when there is no API key and no manifest.
 
     Args:
         kyvvu_instance: An already-constructed :class:`~kyvvu.core.Kyvvu`
@@ -94,6 +95,8 @@ class FrameworkAdapter:
     #: Subclasses override these with the name and package of their template.
     template_name: str = "decorator"
     template_package: str = "kyvvu.templates"
+    #: The import package that ships this integration's ``manifests/example.yaml``.
+    example_package: str = "kyvvu"
 
     #: The task-boundary events this adapter opens, per ``kind``: each
     #: value is the event contexts the adapter passes to the template when it
@@ -117,6 +120,8 @@ class FrameworkAdapter:
         _check_boundary_coverage(
             self.template, self.boundary_contexts, type(self).__name__
         )
+
+        kyvvu_instance._use_example(self.example_package)
 
         # Per-run state — all instance-level, no class-level mutable state.
         self.pending_steps: Dict[str, Behavior] = {}

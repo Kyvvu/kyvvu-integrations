@@ -11,8 +11,10 @@ Policy enforcement for Pydantic AI runs, model requests and function tools.
 
 `kyvvu-pydantic-ai` is not yet released on PyPI. Install it from source with
 `pip install "kyvvu-pydantic-ai @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=frameworks/kyvvu-pydantic-ai"`,
-then add `KyvvuCapability(policy_file="manifest.yaml")`
-to `Agent(capabilities=[capability])`. Call `capability.close()` after its runs.
+then add `KyvvuCapability()` to `Agent(capabilities=[capability])`. Without an API key it
+enforces the packaged example manifest and logs a warning that says so. Pass
+`policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own.
+Call `capability.close()` after its runs.
 A supplied `runner=` remains owned by the application.
 
 The examples are source files and are not included in wheels. With Python and

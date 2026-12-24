@@ -10,7 +10,7 @@ import pytest
 
 from kyvvu_engine import PlatformClient
 from kyvvu import Kyvvu
-from tests.example_policies import EXAMPLE_POLICY_COUNT, load_example_policies
+from tests.policies import TEST_POLICY_COUNT, load_test_policies
 from kyvvu_engine.io.settings import KyvvuSettings
 from tests.registration_adapter import registration_reply
 
@@ -31,7 +31,7 @@ def client() -> Kyvvu:
         api_url="http://test",
         api_key="KvKey-test",
         agent_key="order-research",
-        policies=load_example_policies(),
+        policies=load_test_policies(),
         explicit_fields=frozenset({"policies"}),
         log_location="none",
         incident_location="none",
@@ -108,7 +108,7 @@ def _register_and_capture(
     evaluate.assert_called_once()
     agent_data, context = evaluate.call_args.args
     assert context.agent_id == response["agent_id"]
-    assert runner.policy_count() == EXAMPLE_POLICY_COUNT
+    assert runner.policy_count() == TEST_POLICY_COUNT
     return agent_data, response, incidents
 
 

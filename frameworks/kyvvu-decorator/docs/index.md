@@ -52,6 +52,7 @@ The example loads a manifest shipped inside the integration package. It runs off
 Wrap each function with `@kv.step(kind, verb)`. The decorator handles the evaluate-execute-record cycle automatically.
 
 This setup runs offline without `KV_API_KEY`, using the packaged example manifest.
+To use your own manifest, set `KV_POLICY_FILE` or pass `Kyvvu(policy_file="manifest.yaml")`.
 After `kyvvu connect` writes `.env`, the same code registers with the platform.
 The `llm` and `db` objects below stand for your model and database clients.
 
@@ -325,7 +326,7 @@ kv.register_agent(
 ```
 <!-- /sample -->
 
-A custom template **replaces** the built-in `decorator` template, and it also governs `start_task()`, `end_task()`, `error_task()` and `idle_task()`, so it must match all four `task.*` types (by `kind`). Start from `kyvvu template show decorator > my_template.yaml` (the `kyvvu` command, from `kyvvu-cli`). The template changes how steps are built, not where the agent's id comes from: `start_task()` still needs `register_agent()` (or `Kyvvu(agent_id=...)`) first, and raises `KyvvuConfigError: no agent_id` without it. `template=None` means no template: `@kv.step` and `kv.add_step` still work, built from their own arguments, but `start_task()` refuses because there is no rule to build a boundary from. See [Write a template](https://docs.kyvvu.com/how-to/template-authoring/).
+A custom template **replaces** the built-in `decorator` template, and it also governs `start_task()`, `end_task()`, `error_task()` and `idle_task()`, so it must match all four `task.*` types (by `kind`). Start from `kyvvu template show decorator > my_template.yaml` (the `kyvvu` command, from `kyvvu-cli`). The template changes how steps are built, not where the agent's id comes from: with an API key, `start_task()` still needs `register_agent()` (or `Kyvvu(agent_id=...)`) first, and raises `KyvvuConfigError: no agent_id` without it. Without an API key, the agent key is the ID. `template=None` means no template: `@kv.step` and `kv.add_step` still work, built from their own arguments, but `start_task()` refuses because there is no rule to build a boundary from. See [Write a template](https://docs.kyvvu.com/how-to/template-authoring/).
 
 ## What Kyvvu sees
 

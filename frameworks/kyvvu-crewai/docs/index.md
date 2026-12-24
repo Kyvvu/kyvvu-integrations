@@ -107,7 +107,7 @@ except HookAborted as exc:
 <!-- /sample -->
 
 `declared_tools` matters. In local mode the client uses the
-[example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy
+[example manifest](https://docs.kyvvu.com/concepts/manifests) of `kyvvu_crewai`, whose allowlist policy
 blocks every tool call whose name is not on that list, and blocks all of them
 when the list is empty. List the name of each tool your crew uses. A tool
 named with spaces or capitals is recorded under CrewAI's sanitized name
@@ -126,9 +126,9 @@ explains. The value is checked whether or not the platform stores it
 
 ## Offline, with no account
 
-No API key and no network are needed to enforce the example manifest. Give the
-client an `agent_id`, declare the crew's tools, and pass the example manifest as
-`policies=`. This script runs as written: a scripted model stands in for a real
+No API key and no network are needed to enforce the example manifest. Declare
+the crew's tools. The script below also passes an `agent_id` and the example manifest,
+which are optional. It runs as written: a scripted model stands in for a real
 one, so it needs no provider key either.
 
 <!-- sample: crewai/offline -->
@@ -212,7 +212,7 @@ warning is explained [below](#why-every-run-warns-on-crew_output), and
 [a gate recorded from a task guardrail](#recording-a-gate-from-inside-the-crew)
 clears it.
 
-- **`agent_id` is required** offline; `agent_key` is not. Without platform
+- `agent_id` is optional offline. Without it, the agent key is the ID. Without platform
   credentials nothing registers, so the example manifest's registration-time policies
   are inert and its step policies still enforce.
 
@@ -220,8 +220,9 @@ clears it.
   trace location from `KV_LOG_LOCATION` (a file path keeps it).
   Set `log_location="stdout"` or leave it out to see the trace.
 
-- For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` instead of
-  passing `policies=`.
+- Without `policies=`, the client uses the example manifest of `kyvvu_crewai` and logs a
+  warning that says so. For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml`
+  or pass `policy_file=`.
 
 ### When a policy blocks a call
 

@@ -1,4 +1,4 @@
-from importlib.resources import files
+from pathlib import Path
 
 import pytest
 from pydantic_ai import Agent
@@ -10,7 +10,7 @@ from kyvvu_pydantic_ai import KyvvuCapability
 
 def test_block_before_body():
     executed = []
-    capability = KyvvuCapability(policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'))
+    capability = KyvvuCapability(policy_file=str(Path(__file__).parent / 'manifests/test.yaml'))
     agent = Agent(TestModel(), capabilities=[capability])
 
     @agent.tool_plain

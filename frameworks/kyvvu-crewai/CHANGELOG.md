@@ -12,6 +12,8 @@
 - Warn when a direct `crew.kickoff()` delivers its answer although its task was evicted.
 - A governed kickoff whose task was evicted before it finished raises `KyvvuConfigError`
   instead of `TaskClosedError`.
+- **Changed:** without an API key and without a manifest, `KyvvuCrewAIListener` uses the example manifest of this
+  package, and says so in the log. It used the example of the decorator.
 
 ## [2.0.1] - Unreleased
 

@@ -22,7 +22,22 @@ Releases use `CREWAI_VERSION` in the repository's `VERSIONS` file and
 pip install kyvvu-crewai
 ```
 
-Install the CLI separately with `pip install kyvvu-cli`, then run
+Start locally, with no account and no API key:
+
+```python
+from kyvvu import Kyvvu
+from kyvvu_crewai import KyvvuCrewAIListener
+
+kv = Kyvvu(framework="crewai", declared_tools=["search_web"])
+listener = KyvvuCrewAIListener(kv)
+result = listener.kickoff(crew)
+```
+
+This enforces the example manifest in `kyvvu_crewai` and prints the trace. The client
+logs a warning that names the example it uses.
+Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
+
+To use the platform, install the CLI separately with `pip install kyvvu-cli`, then run
 `kyvvu connect` in your project directory. After it writes `.env`, start Python
 from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
 `KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported

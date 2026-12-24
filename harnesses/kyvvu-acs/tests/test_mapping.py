@@ -30,7 +30,7 @@ from kyvvu_acs.mapping import (
     is_message_trigger,
     to_behavior,
 )
-from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks
+from tests._support import TEST_MANIFEST, GuardianHooks
 
 
 def test_declared_tool_names_lists_the_literal_template_tools() -> None:
@@ -112,13 +112,13 @@ def test_non_message_trigger_is_task_start_or_inbound_message(trigger_type: str,
     """A non-message trigger opens the task when none is open; otherwise it is a step.message GET on its channel."""
     assert not is_message_trigger({"trigger_type": trigger_type})
 
-    opening = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "opening", trace_path=tmp_path / "opening.jsonl")
+    opening = GuardianHooks(TEST_MANIFEST, tmp_path / "opening", trace_path=tmp_path / "opening.jsonl")
     with opening.client:
         assert opening.post("steps/agentTrigger", {"trigger_type": trigger_type})["decision"] == "allow"
         opened = [step for step in opening.trace() if "seq" in step]
     assert [step["kind"] for step in opened] == ["task.start", "task.end"], opened
 
-    continuing = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "continuing", trace_path=tmp_path / "continuing.jsonl")
+    continuing = GuardianHooks(TEST_MANIFEST, tmp_path / "continuing", trace_path=tmp_path / "continuing.jsonl")
     request_id = str(uuid.uuid4())
     with continuing.client:
         assert continuing.post("steps/sessionStart", {})["decision"] == "allow"

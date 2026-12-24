@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from tests._support import (
-    ACS_GUARDIAN_MANIFEST,
+    TEST_MANIFEST,
     GuardianHooks,
     read_trace,
     tool_call_request,
@@ -117,7 +117,7 @@ def test_session_start_returns_its_warning_and_policy_references(tmp_path: Path)
 def test_subagent_stop_after_child_session_end_allows_without_reopening_the_child(tmp_path: Path) -> None:
     """The parent's stop notification acknowledges an already-ended child task."""
     trace_path = tmp_path / "trace.jsonl"
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "logs", trace_path=trace_path)
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", trace_path=trace_path)
     parent = hooks.session_id
     child = str(uuid.uuid4())
     with hooks.client:
@@ -159,7 +159,7 @@ def test_hooks_after_session_end_allow_without_changing_the_closed_trace(
 ) -> None:
     """A finished task stays finished when another hook arrives with a fresh request id."""
     trace_path = tmp_path / "trace.jsonl"
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "logs", trace_path=trace_path)
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", trace_path=trace_path)
     with hooks.client:
         assert hooks.post("steps/sessionStart", {})["decision"] == "allow"
         assert hooks.post("steps/userMessage", user_message("complete this task"))["decision"] == "allow"

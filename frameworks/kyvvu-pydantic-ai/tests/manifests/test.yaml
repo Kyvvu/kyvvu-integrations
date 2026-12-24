@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Policies for the tests of kyvvu-pydantic-ai. Not shipped: users get the manifests in the package.
+name: kyvvu-pydantic-ai tests
+version: 1.0.0
+policies:
+- name: Only the safe local tool
+  rule_type: not
+  params:
+    condition:
+      rule_type: field_in_list
+      params:
+        field: step_name
+        values: [forbidden]
+  severity: critical
+  enforcement_point: step_execution

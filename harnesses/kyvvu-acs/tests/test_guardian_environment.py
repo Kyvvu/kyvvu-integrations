@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from kyvvu_acs.cli import app, build_guardian
 from kyvvu_acs.settings import Settings
 
-from tests._support import ACS_GUARDIAN_MANIFEST, assert_valid_response, make_request, post
+from tests._support import TEST_MANIFEST, assert_valid_response, make_request, post
 
 
 @pytest.mark.parametrize("entrypoint", ["builder", "serve"])
@@ -45,12 +45,12 @@ def test_production_environment_reaches_hook_evaluation(
     with patch.object(KyvvuRunner, "evaluate", autospec=True, side_effect=KyvvuRunner.evaluate) as evaluate:
         if entrypoint == "builder":
             drive_http(build_guardian(Settings(
-                policy_file=str(ACS_GUARDIAN_MANIFEST), allow_unsigned=True, log_root=tmp_path,
+                policy_file=str(TEST_MANIFEST), allow_unsigned=True, log_root=tmp_path,
             )))
         else:
             monkeypatch.setattr("uvicorn.run", drive_http)
             invocation = CliRunner().invoke(app, ["serve",
-                "--policy-file", str(ACS_GUARDIAN_MANIFEST), "--allow-unsigned",
+                "--policy-file", str(TEST_MANIFEST), "--allow-unsigned",
             ])
             assert invocation.exit_code == 0, (invocation.output, invocation.exception)
 

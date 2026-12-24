@@ -4,7 +4,7 @@
 """End-to-end tests: the whole pipeline, in-process and as a subprocess.
 
 In-process drives ``create_app`` under a ``TestClient`` with the mock harness's
-event sequence, under the example manifest, signed and unsigned, with and
+event sequence, under the test manifest, signed and unsigned, with and
 without ``--ask`` — asserting every decision and (for the ask scenario) the
 engine's file-sink batch, including the ``step.gate`` intended → pass →
 approved-step sequence. The subprocess variant starts a real
@@ -38,7 +38,7 @@ _HARNESS_DIR = Path(__file__).resolve().parents[1] / "harness"
 sys.path.insert(0, str(_HARNESS_DIR))
 import mock_harness  # noqa: E402
 
-_MANIFEST = Path(__file__).resolve().parents[1] / "kyvvu_acs" / "manifests" / "acs-guardian.yaml"
+_MANIFEST = Path(__file__).parent / "manifests" / "test.yaml"
 _VECTOR_SECRET = bytes(range(0x20))
 
 

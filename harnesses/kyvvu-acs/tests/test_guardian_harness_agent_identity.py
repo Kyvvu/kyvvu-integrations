@@ -30,7 +30,7 @@ from fastapi.testclient import TestClient
 from kyvvu_engine import KyvvuRunner
 
 from tests._support import (
-    ACS_GUARDIAN_MANIFEST,
+    TEST_MANIFEST,
     GuardianHooks,
     assert_valid_response,
     guardian_on_manifest,
@@ -258,7 +258,7 @@ def test_subagent_boundaries_retain_the_declared_identity(tmp_path: Path, outcom
 
 def test_local_guardian_records_the_declared_identity_on_every_step(tmp_path: Path) -> None:
     """Local boundaries, messages, completed tools and denied tools retain the declared identity."""
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "logs", trace_path=tmp_path / "trace.jsonl")
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", trace_path=tmp_path / "trace.jsonl")
     request_id, blocked_id = str(uuid.uuid4()), str(uuid.uuid4())
     with hooks.client:
         assert hooks.post("steps/sessionStart", {})["decision"] == "allow"

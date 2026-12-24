@@ -26,9 +26,9 @@ import pytest
 from kyvvu_claude import cli
 from kyvvu_claude import config as config_mod
 from kyvvu_claude import report as report_mod
+from tests._manifest import TEST_MANIFEST
 
 ROOT = Path(__file__).resolve().parents[3]
-BUNDLED_MANIFEST = ROOT / "harnesses/kyvvu-claude" / "kyvvu_claude" / "manifests" / "claude-code-safety.yaml"
 
 # Fixed roots so the mapper's path classification is deterministic wherever the
 # suite runs (mirrors test_claude_code_safety_acceptance.py).
@@ -122,7 +122,7 @@ def _run_report(projects_dir: Path, **kwargs: Any) -> None:
         cli.report(
             since=kwargs.get("since", "30d"),
             project=kwargs.get("project"),
-            manifest=kwargs.get("manifest", BUNDLED_MANIFEST),
+            manifest=kwargs.get("manifest", TEST_MANIFEST),
             json_output=kwargs.get("json_output", False),
         )
 
@@ -388,7 +388,7 @@ class TestReplayReportsNoIncidents:
             [
                 sys.executable, "-c",
                 "from kyvvu_claude.cli import app; app()",
-                "report", "--manifest", str(BUNDLED_MANIFEST),
+                "report", "--manifest", str(TEST_MANIFEST),
             ],
             capture_output=True,
             text=True,

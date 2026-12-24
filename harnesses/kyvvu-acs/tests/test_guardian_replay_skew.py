@@ -31,7 +31,7 @@ from kyvvu_acs.cli import build_guardian
 from kyvvu_acs.settings import OnDecisionFailure, Settings
 
 from tests._support import (
-    ACS_GUARDIAN_MANIFEST,
+    TEST_MANIFEST,
     assert_valid_response,
     make_request,
     now_iso,
@@ -48,7 +48,7 @@ def _signed_guardian(
 ) -> TestClient:
     """A real-stack Guardian requiring signatures, with the vector secret loaded."""
     settings = Settings(
-        policy_file=str(ACS_GUARDIAN_MANIFEST),
+        policy_file=str(TEST_MANIFEST),
         allow_unsigned=False,
         hmac_secrets={_KEY_ID: _SECRET},
         log_root=tmp_path,

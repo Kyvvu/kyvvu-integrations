@@ -179,6 +179,7 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         KyvvuLangChainHandler.emitted_events | {"on_interrupt"}
     )
     template_package: str = "kyvvu_langgraph.templates"
+    example_package: str = "kyvvu_langgraph"
 
     def __init__(
         self,

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Policies for the tests of kyvvu-langchain. Not shipped: users get the manifests in the package.
+name: kyvvu-langchain tests
+version: 1.0.0
+policies:
+- name: Tool calls must be in the declared allowlist
+  description: 'ASI02 (Tool Misuse), ASI04 (Supply Chain):
+
+    Pairs with registration policy. At runtime, blocks tool calls whose
+
+    step_name is not in the agent''s declared_tools allowlist.
+
+
+    Catches typosquatting, supply-chain swap-ins, and silent capability
+
+    creep as the agent''s prompt evolves.
+
+
+    Applies to: ALL agents.
+
+    '
+  rule_type: step_name_in_allowlist
+  params:
+    agent_field: declared_tools
+    target_kinds:
+    - step.resource
+    - step.exec
+    - step.credential
+  severity: critical
+  enforcement_point: step_execution
+- name: Chatbot disclosure gate required before outbound messages
+  description: 'EU AI Act Article 50(1) requires that natural persons be informed
+
+    they are interacting with an AI system, unless this is obvious from
+
+    the circumstances. A step.gate before outbound messages (step.message
+
+    POST) enforces the disclosure checkpoint.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: step_requires_gate
+  params:
+    target_kinds:
+    - step.message
+    target_verb: POST
+  severity: high
+  enforcement_point: step_execution

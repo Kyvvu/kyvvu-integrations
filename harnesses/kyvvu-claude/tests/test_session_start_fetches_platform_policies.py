@@ -16,13 +16,11 @@ from typing import Any
 import pytest
 import yaml
 
+from tests._manifest import TEST_MANIFEST
 from tests._platform_server import PlatformServer
 
 from kyvvu_claude import config as config_mod
 from kyvvu_claude import session_handlers as hooks, policy_cache
-
-ROOT = Path(__file__).resolve().parents[3]
-BUNDLED_MANIFEST = ROOT / "harnesses/kyvvu-claude" / "kyvvu_claude" / "manifests" / "claude-code-safety.yaml"
 
 AGENT_ID = "agent_3f9c2a7b1d4e6f80"
 AGENT_KEY = "claude-code-session-start-fetch"
@@ -32,7 +30,7 @@ _MARKER_COMMAND = "echo kyvvu-platform-assigned-marker"
 
 
 def _manifest_policies() -> list[dict[str, Any]]:
-    manifest = yaml.safe_load(BUNDLED_MANIFEST.read_text(encoding="utf-8"))
+    manifest = yaml.safe_load(TEST_MANIFEST.read_text(encoding="utf-8"))
     return [
         {**policy, "id": index, "enabled": True, "manifest_name": manifest["name"]}
         for index, policy in enumerate(manifest["policies"], start=1)

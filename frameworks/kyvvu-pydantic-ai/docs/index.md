@@ -24,8 +24,9 @@ pip install "kyvvu-pydantic-ai @ git+https://github.com/Kyvvu/kyvvu-integrations
 ```
 
 It uses `pydantic-ai-slim`; existing full
-`pydantic-ai` installations share that framework. Local mode needs only a policy
-manifest, with no key. For platform use, pass the connected settings explicitly
+`pydantic-ai` installations share that framework. Local mode needs no key and no
+manifest: it uses `policy_file=`, then `KV_POLICY_FILE`, then the packaged example, and
+logs a warning when it uses the example. For platform use, pass the connected settings explicitly
 to `Config`, as shown below. `register(config)` registers through the engine and
 assigns no manifest; assign policies on the platform separately. No configuration
 files or framework globals are modified. Remove the capability to uninstall it;

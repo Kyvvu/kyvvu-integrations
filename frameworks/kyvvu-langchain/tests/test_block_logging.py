@@ -29,7 +29,6 @@ def test_unexpected_callback_error_still_warns(caplog):
 
 def test_async_policy_block_is_not_logged_as_callback_error(caplog):
     import asyncio
-    from importlib.resources import files
 
     from langchain_core.runnables import RunnableConfig, RunnableLambda
     from langchain_core.tools import tool
@@ -45,7 +44,7 @@ def test_async_policy_block_is_not_logged_as_callback_error(caplog):
 
     client = Kyvvu(
         api_key='', agent_id='async-block', log_location='none', declared_tools=['safe'],
-        policy_file=str(files('kyvvu_langchain') / 'manifests/example.yaml'),
+        policy_file=str(Path(__file__).parent / 'manifests/test.yaml'),
     )
 
     async def workflow(value: None, config: RunnableConfig) -> str:

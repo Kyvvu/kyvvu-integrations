@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
+import re
 import threading
 from collections import OrderedDict
 from contextvars import Token
@@ -162,7 +163,9 @@ class Kyvvu:
 
     These paths are mutually exclusive on a single instance.
 
-    The packaged example blocks tool calls unless their names are declared.
+    Without an API key and without a manifest, the client uses the example of the
+    integration in use and says so in the log. The examples of the decorator,
+    LangChain and CrewAI block tool calls unless their names are declared.
     Pass ``declared_tools`` to the constructor (or set ``KV_DECLARED_TOOLS``)
     to declare tools without registering. A declaration passed to
     :meth:`register_agent` takes precedence when registration is used.
@@ -175,13 +178,15 @@ class Kyvvu:
         agent_key: Agent identifier used by the runner to fetch policies.
         agent_id: Pre-provisioned agent identifier. When supplied, no
             :meth:`register_agent` call is needed. Mutually exclusive
-            with :meth:`register_agent`.
+            with :meth:`register_agent`. Without an API key it defaults to
+            *agent_key*, with ``-`` for every character an ID cannot hold.
         declared_tools: Tool names this agent may invoke, including offline.
             Defaults to ``KV_DECLARED_TOOLS`` (comma-separated).
         read_only_tools: Tool names whose callback events are reads.
         write_tools: Tool names explicitly classified as writes.
         policies: Inline policy set in local mode. Ignored with an API key.
-        policy_file: Local manifest path. Ignored with an API key.
+        policy_file: Local manifest path. Ignored with an API key. Without it,
+            ``KV_POLICY_FILE`` and *policies*, the example of the integration in use.
         environment: Deployment environment string. Use :class:`Environment`
             constants. Precedence: this argument, then ``KV_ENVIRONMENT``,
             then the default ``"production"`` (the same default the engine's
@@ -297,11 +302,16 @@ class Kyvvu:
         # first together must not each build a runner, or a task started on
         # the one that loses is unknown to the one that stays.
         self._runner_lock = threading.Lock()
+        # The integration whose example is the local default; None until one attaches.
+        self._example_package: Optional[str] = None
         self._registration_result: Optional[EvalResult] = None
 
         # Identity
         self.agent_id: Optional[str] = agent_id
         self._agent_id_from_constructor: bool = agent_id is not None
+        if agent_id is None and not self._settings.api_key:
+            # Nothing registers a local agent, so its key is also its ID.
+            self.agent_id = re.sub(r"[^A-Za-z0-9._:-]", "-", self._settings.agent_key or "")[:255]
 
         # Declared tools feed EvalContext even when this agent is never registered.
         self._declared_tools: Optional[List[str]] = self._settings.declared_tools
@@ -355,15 +365,39 @@ class Kyvvu:
         if settings.api_key:
             return dataclasses.replace(settings, policies=None, policy_file="",
                                        explicit_fields=frozenset({"api_url", "api_key", "agent_key"}))
-        if settings.policies is not None or settings.policy_file.strip():
+        if not self._needs_example():
             return settings
         from importlib import resources
 
+        package = self._example_package or "kyvvu"
+        logger.warning(
+            "No manifest is set, so the example of %s is used. "
+            "Set policy_file= or KV_POLICY_FILE to use your own.", package,
+        )
         return dataclasses.replace(
             settings,
-            policy_file=str(resources.files("kyvvu") / "manifests" / "example.yaml"),
+            policy_file=str(resources.files(package) / "manifests" / "example.yaml"),
             explicit_fields=frozenset({"policy_file"}),
         )
+
+    def _needs_example(self) -> bool:
+        """Whether there is no API key and the user set no policies."""
+        settings = self._settings
+        return not settings.api_key and settings.policies is None and not settings.policy_file.strip()
+
+    def _use_example(self, package: str) -> None:
+        """Make the example of *package* the local default, unless another one is in use."""
+        if not self._needs_example():
+            return
+        with self._runner_lock:
+            if self._example_package is None and self._runner is None:
+                self._example_package = package
+            current = self._example_package or "kyvvu"
+        if package != current:
+            logger.warning(
+                "This client already uses the example of %s, so the example of %s is not used. "
+                "Set policy_file= or KV_POLICY_FILE to choose a manifest.", current, package,
+            )
 
     @property
     def runner(self) -> KyvvuRunner:

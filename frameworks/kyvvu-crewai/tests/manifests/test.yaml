@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: Apache-2.0
+# Policies for the tests of kyvvu-crewai. Not shipped: users get the manifests in the package.
+name: kyvvu-crewai tests
+version: 1.0.0
+policies:
+- name: Agent must declare a substantive purpose
+  description: 'ASI01 (Agent Goal Hijack), ASI10 (Rogue Agents):
+
+    Without an explicit, written purpose, drift cannot be detected and
+
+    goal hijacking has no baseline to violate. Requires at least 30
+
+    characters to prevent placeholder values like "chat" or "assistant".
+
+
+    Applies to: ALL agents.
+
+    '
+  rule_type: field_matches_regex
+  params:
+    field: purpose
+    pattern: ^.{30,}$
+  severity: high
+  enforcement_point: agent_registration
+- name: Agent purpose must be substantive
+  description: 'EU AI Act Article 11 requires detailed technical documentation.
+
+    A minimum length of 20 characters prevents placeholder text such as
+
+    "test" or "demo" from passing validation.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: field_matches_regex
+  params:
+    field: purpose
+    pattern: ^.{20,}$
+  severity: medium
+  enforcement_point: agent_registration
+- name: Agent must have a designated owner
+  description: 'EU AI Act Article 16 establishes provider obligations including
+
+    maintaining a quality management system and taking responsibility for
+
+    the AI system. Each agent must identify its responsible provider.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: field_not_empty
+  params:
+    field: owner_id
+  severity: medium
+  enforcement_point: agent_registration
+- name: Tool calls must be in the declared allowlist
+  description: 'ASI02 (Tool Misuse), ASI04 (Supply Chain):
+
+    Pairs with registration policy. At runtime, blocks tool calls whose
+
+    step_name is not in the agent''s declared_tools allowlist.
+
+
+    Catches typosquatting, supply-chain swap-ins, and silent capability
+
+    creep as the agent''s prompt evolves.
+
+
+    Applies to: ALL agents.
+
+    '
+  rule_type: step_name_in_allowlist
+  params:
+    agent_field: declared_tools
+    target_kinds:
+    - step.resource
+    - step.exec
+    - step.credential
+  severity: critical
+  enforcement_point: step_execution
+- name: AI-generated content must be marked before delivery
+  description: 'EU AI Act Article 50(2) requires providers of AI systems generating
+
+    synthetic audio, image, video, or text to ensure the outputs are
+
+    marked in a machine-readable format and detectable as artificially
+
+    generated. Marking applies to the model''s output, so the checkpoint
+
+    sits between that output and its delivery: once a task holds a
+
+    completed step.model, every delivery step -- an outbound
+
+    step.message POST, or a step.resource POST to an external target --
+
+    must have a step.gate after the most recent step.model. A model step
+
+    on its own, and a delivery in a task with no model output, do not
+
+    trigger it.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: not
+  params:
+    condition:
+      rule_type: all_of
+      params:
+        conditions:
+        - rule_type: any_of
+          params:
+            conditions:
+            - rule_type: current_is
+              params:
+                kind: step.message
+                verb: POST
+            - rule_type: current_is
+              params:
+                kind: step.resource
+                verb: POST
+                property_filter:
+                  target.trust: external
+        - rule_type: history_contains
+          params:
+            kind: step.model
+            count_attempts: false
+        - rule_type: not
+          params:
+            condition:
+              rule_type: step_preceded_by_without_intervening
+              params:
+                required_kind: step.gate
+                forbidden_intervening:
+                - step.model
+                target_kinds:
+                - step.message
+                - step.resource
+  severity: high
+  enforcement_point: step_execution
+- name: Chatbot disclosure gate required before outbound messages
+  description: 'EU AI Act Article 50(1) requires that natural persons be informed
+
+    they are interacting with an AI system, unless this is obvious from
+
+    the circumstances. A step.gate before outbound messages (step.message
+
+    POST) enforces the disclosure checkpoint.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: step_requires_gate
+  params:
+    target_kinds:
+    - step.message
+    target_verb: POST
+  severity: high
+  enforcement_point: step_execution

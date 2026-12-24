@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Policies for the tests of kyvvu. Not shipped: users get the manifests in the package.
+name: kyvvu tests
+version: 1.0.0
+policies:
+- name: Agent must declare a substantive purpose
+  description: 'ASI01 (Agent Goal Hijack), ASI10 (Rogue Agents):
+
+    Without an explicit, written purpose, drift cannot be detected and
+
+    goal hijacking has no baseline to violate. Requires at least 30
+
+    characters to prevent placeholder values like "chat" or "assistant".
+
+
+    Applies to: ALL agents.
+
+    '
+  rule_type: field_matches_regex
+  params:
+    field: purpose
+    pattern: ^.{30,}$
+  severity: high
+  enforcement_point: agent_registration
+- name: Agent purpose must be substantive
+  description: 'EU AI Act Article 11 requires detailed technical documentation.
+
+    A minimum length of 20 characters prevents placeholder text such as
+
+    "test" or "demo" from passing validation.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: field_matches_regex
+  params:
+    field: purpose
+    pattern: ^.{20,}$
+  severity: medium
+  enforcement_point: agent_registration
+- name: Agent must have a designated owner
+  description: 'EU AI Act Article 16 establishes provider obligations including
+
+    maintaining a quality management system and taking responsibility for
+
+    the AI system. Each agent must identify its responsible provider.
+
+
+    Applies to: ALL risk classifications.
+
+    '
+  rule_type: field_not_empty
+  params:
+    field: owner_id
+  severity: medium
+  enforcement_point: agent_registration
+- name: Tool calls must be in the declared allowlist
+  description: 'ASI02 (Tool Misuse), ASI04 (Supply Chain):
+
+    Pairs with registration policy. At runtime, blocks tool calls whose
+
+    step_name is not in the agent''s declared_tools allowlist.
+
+
+    Catches typosquatting, supply-chain swap-ins, and silent capability
+
+    creep as the agent''s prompt evolves.
+
+
+    Applies to: ALL agents.
+
+    '
+  rule_type: step_name_in_allowlist
+  params:
+    agent_field: declared_tools
+    target_kinds:
+    - step.resource
+    - step.exec
+    - step.credential
+  severity: critical
+  enforcement_point: step_execution
