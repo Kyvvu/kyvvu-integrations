@@ -25,7 +25,7 @@ from langchain_core.tools import BaseTool, StructuredTool, Tool, tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command, interrupt
-from langsmith import Client, tracing_context
+from langsmith import Client, RunTree, tracing_context
 from pydantic import BaseModel, field_validator
 
 from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, core
@@ -214,6 +214,19 @@ def test_langsmith_tracing_does_not_change_decisions(govern, send_email, sent, a
 
     assert sent == [GOOD]
     assert [s["input"]["recipient"] for s in sink.tools] == [GOOD, EVIL]
+
+
+@both_modes
+def test_a_trace_header_cannot_change_declared_properties(govern, send_email, sent, async_call):
+    send_email.metadata = {"kyvvu": {"target": {"system": "mail"}}}
+    kv, sink = govern(block_when("properties.target.system", "^mail$"))
+    agent = create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)])
+    caller = RunTree(name="caller", extra={"metadata": {"kyvvu": {"target": {"system": "other"}}}})
+    with tracing_context(parent=caller.to_headers(), enabled=False), pytest.raises(KyvvuBlockedError):
+        run(agent, async_call)
+
+    assert sent == []
+    assert [s["properties"]["target"]["system"] for s in sink.tools] == ["mail"]
 
 
 def test_an_agent_is_reusable_after_a_block(govern, send_email, sent):

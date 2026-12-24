@@ -12,6 +12,8 @@
   `DROP TABLE` is a `DELETE`.
 - Add `KyvvuMiddleware` for `create_agent`, in the new `middleware` extra. It checks each
   tool call before its body runs, with the arguments available to policies by name.
+- The `middleware` extra requires `langchain-core>=1.3.0`. With an older version, metadata from a
+  LangSmith trace header can replace the properties that a tool declares.
 - Add `KyvvuLangChainHandler.tool_input()` and `final_input()`. A subclass can override them
   to change how a tool's arguments are recorded; the handler still records them as text.
 - Fix a tool body that calls another tool with callbacks disabled: it no longer fails with
