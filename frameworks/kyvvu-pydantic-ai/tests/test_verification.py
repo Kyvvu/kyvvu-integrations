@@ -1,4 +1,5 @@
 """Native policy-source and exported-trace acceptance evidence."""
+from importlib.resources import files
 import inspect
 from pathlib import Path
 import urllib.error
@@ -162,3 +163,41 @@ def test_engine_exports_real_host_trace(monkeypatch, tmp_path, full, denied):
             assert all(batch['agent_id'] == AGENT_ID for batch in platform.batches)
         finally:
             capability.close()
+
+
+@pytest.mark.parametrize('source', ['example', 'environment', 'argument'])
+def test_local_manifest_order(tmp_path, monkeypatch, caplog, source):
+    mine, other = (tmp_path / name for name in ('mine.yaml', 'other.yaml'))
+    for path in (mine, other):
+        path.write_text('name: Mine\npolicies: []\n')
+    monkeypatch.delenv('KV_API_KEY', raising=False)
+    monkeypatch.delenv('KV_POLICY_FILE', raising=False)
+    monkeypatch.setenv('KV_LOG_LOCATION', 'none')
+    if source != 'example':
+        monkeypatch.setenv('KV_POLICY_FILE', str(mine if source == 'environment' else other))
+    capability = KyvvuCapability(policy_file=str(mine) if source == 'argument' else None)
+    try:
+        example = files('kyvvu_pydantic_ai') / 'manifests/example.yaml'
+        assert capability.runner.settings.policy_file == str(example if source == 'example' else mine)
+        warnings = [r.getMessage() for r in caplog.records if 'No manifest is set' in r.getMessage()]
+        assert len(warnings) == (source == 'example')
+    finally:
+        capability.close()
+
+
+def test_the_example_is_enforced_without_any_setting(monkeypatch, caplog):
+    from kyvvu_engine import KyvvuBlockedError
+
+    monkeypatch.delenv('KV_API_KEY', raising=False)
+    monkeypatch.delenv('KV_POLICY_FILE', raising=False)
+    monkeypatch.setenv('KV_LOG_LOCATION', 'none')
+    capability = KyvvuCapability()
+    executed = []
+    try:
+        for _ in range(2):
+            with pytest.raises(KyvvuBlockedError):
+                host(capability, executed).run_sync('go')
+        assert executed == []
+        assert len([r for r in caplog.records if 'No manifest is set' in r.getMessage()]) == 1
+    finally:
+        capability.close()

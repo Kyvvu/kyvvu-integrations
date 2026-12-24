@@ -114,6 +114,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
 
     template_name: str = "langchain"
     template_package: str = "kyvvu_langchain.templates"
+    example_package: str = "kyvvu_langchain"
     raise_error: bool = True
     # Async tool callbacks must share the task context with the tool body.
     run_inline: bool = True

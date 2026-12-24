@@ -3,6 +3,9 @@
 ## [2.0.0] - Unreleased
 
 - Standardize public terminology on behavior and decorator integration; CLI plugin kinds are `framework` and `harness` (replacing `library` and `host`). This is a clean 2.0 break without aliases.
+- `KyvvuCapability()` starts without an API key and without a manifest. It uses `KV_POLICY_FILE`,
+  or else the example manifest of this package, and says so in the log.
+- Rename the example manifest from `offline.yaml` to `example.yaml`.
 
 
 ## 0.1.0

@@ -8,7 +8,6 @@ import logging
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
-from importlib.resources import files
 from inspect import Parameter, signature
 from itertools import takewhile
 from threading import Lock
@@ -46,17 +45,13 @@ class KyvvuState(AgentState[Any]):
 
 
 def _local_client() -> Kyvvu:
-    settings = KyvvuSettings()
-    if settings.api_key:
+    if KyvvuSettings().api_key:
         # With a key the client silently drops local policies.
         raise KyvvuConfigError(
             "KyvvuMiddleware() runs locally, but an API key is configured. Create the client yourself, "
             "call kv.register_agent(...) and pass it: KyvvuMiddleware(kv)."
         )
-    return Kyvvu(
-        agent_id="langchain-agent", framework="langchain",
-        policy_file=settings.policy_file or str(files("kyvvu_langchain") / "manifests" / "example.yaml"),
-    )
+    return Kyvvu(agent_id="langchain-agent", framework="langchain")
 
 
 class _ToolCallHandler(KyvvuLangChainHandler):
@@ -145,7 +140,7 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
 
     Args:
         kyvvu: A configured :class:`~kyvvu.core.Kyvvu` instance. ``None`` runs
-            locally with ``KV_POLICY_FILE`` or the packaged example manifest, and
+            locally with ``KV_POLICY_FILE`` or the example manifest of this package, and
             declares the agent's own tools unless ``KV_DECLARED_TOOLS`` is set.
         template: As for :class:`KyvvuLangChainHandler`.
         on_block: ``"error"`` ends the run on every block. ``"continue"`` returns a

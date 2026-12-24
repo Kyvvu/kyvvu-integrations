@@ -1,8 +1,11 @@
 """The decorator chooses policies by whether an API key is configured."""
+import logging
+from importlib.resources import files
+
 import pytest
 
-from kyvvu import Kyvvu
-from kyvvu_engine import KyvvuSettings, PolicySourceKind
+from kyvvu import FrameworkAdapter, Kyvvu, KyvvuConfigError
+from kyvvu_engine import ActionKind, KyvvuSettings, PolicySourceKind, Verb
 
 
 def test_local_default_enforces_example_manifest():
@@ -105,3 +108,130 @@ def test_platform_success_then_outage_uses_last_good_cache(tmp_path, monkeypatch
         assert second.policy_status().load_state.value == "stale_cache"
     finally:
         second.runner.stop()
+
+
+EXAMPLE = str(files("kyvvu") / "manifests" / "example.yaml")
+POLICY = {"name": "Mine", "rule_type": "field_not_empty", "params": {"field": "step_name"},
+          "severity": "low", "enforcement_point": "step_execution"}
+
+
+class _OtherAdapter(FrameworkAdapter):
+    example_package = "kyvvu_other"
+
+
+@pytest.fixture
+def local(monkeypatch):
+    """Build clients without an API key, and stop their runners."""
+    for name in ("KV_API_KEY", "KV_POLICY_FILE", "KV_AGENT_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    clients = []
+
+    def build(**options):
+        clients.append(Kyvvu(log_location="none", **options))
+        return clients[-1]
+
+    yield build
+    for client in clients:
+        client.runner.stop()
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "kyvvu.core" and r.levelno == logging.WARNING]
+
+
+@pytest.mark.parametrize("source", ["policy_file", "environment", "policies", "no policies"])
+def test_the_users_policies_win_over_the_example(local, tmp_path, monkeypatch, caplog, source):
+    path = tmp_path / "mine.yaml"
+    path.write_text("name: Mine\npolicies: []\n")
+    options = {"policy_file": {"policy_file": str(path)}, "environment": {},
+               "policies": {"policies": [POLICY]}, "no policies": {"policies": []}}[source]
+    if source == "environment":
+        monkeypatch.setenv("KV_POLICY_FILE", str(path))
+    kv = local(**options)
+    _OtherAdapter(kv)
+    settings = kv.runner.settings
+    if "policies" in options:
+        assert settings.policies == options["policies"] and not settings.policy_file
+    else:
+        assert settings.policy_file == str(path)
+    assert _warnings(caplog) == []
+
+
+def test_an_adapter_without_an_example_uses_the_one_of_the_decorator(local, caplog):
+    kv = local()
+    FrameworkAdapter(kv)
+    kv.end_task(kv.start_task())
+    kv.end_task(kv.start_task())
+    assert kv.runner.settings.policy_file == EXAMPLE
+    [warning] = _warnings(caplog)
+    assert "the example of kyvvu is used" in warning
+
+
+@pytest.mark.parametrize("loaded", [False, True], ids=["second integration", "policies already loaded"])
+def test_the_first_example_stays(local, caplog, loaded):
+    kv = local()
+    if loaded:
+        kv.end_task(kv.start_task())
+    else:
+        FrameworkAdapter(kv)
+    caplog.clear()
+    _OtherAdapter(kv)
+    [warning] = _warnings(caplog)
+    assert "the example of kyvvu," in warning and "the example of kyvvu_other is not used" in warning
+    assert kv.runner.settings.policy_file == EXAMPLE
+
+
+def test_an_adapter_never_chooses_an_example_with_an_api_key(tmp_path, caplog):
+    kv = _platform_client(tmp_path)
+    FrameworkAdapter(kv)
+    _OtherAdapter(kv)
+    try:
+        assert not kv.runner.settings.policy_file
+        assert _warnings(caplog) == []
+    finally:
+        kv.runner.stop()
+
+
+@pytest.mark.parametrize(
+    ("agent_key", "agent_id"), [("my-agent", "my-agent"), ("jan de vries/bot", "jan-de-vries-bot")],
+)
+def test_a_local_agent_runs_under_its_key(local, agent_key, agent_id):
+    kv = local(agent_key=agent_key, declared_tools=["read"])
+    steps = []
+
+    class Sink:
+        runs_inline = True
+
+        def export_task(self, exported_id, task_id, exported):
+            steps.extend((exported_id, step["step_name"]) for step in exported)
+            return True
+
+    kv.runner._exporters.append(Sink())
+
+    @kv.step(ActionKind.step_resource, Verb.GET)
+    def read():
+        return "done"
+
+    task = kv.start_task()
+    assert read() == "done"
+    kv.end_task(task)
+    kv.flush()
+    assert (agent_id, "read") in steps
+
+
+def test_a_local_agent_without_a_key_gets_one(local):
+    kv = local(framework="langchain")
+    assert kv.agent_id.startswith("langchain-")
+    kv.end_task(kv.start_task())
+
+
+def test_registration_without_an_api_key_still_asks_for_one(local):
+    with pytest.raises(KyvvuConfigError, match="api_key is required"):
+        local().register_agent(name="Agent")
+
+
+def test_a_platform_agent_still_needs_an_id():
+    kv = Kyvvu(api_key="test", agent_key="agent", log_location="none")
+    assert kv.agent_id is None
+    with pytest.raises(KyvvuConfigError, match="no agent_id"):
+        kv.start_task()

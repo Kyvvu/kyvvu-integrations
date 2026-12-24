@@ -19,6 +19,8 @@
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
   `TaskClosedError`.
+- **Changed:** without an API key and without a manifest, `KyvvuLangGraphHandler` uses the example manifest of this
+  package, and says so in the log. It used the example of the decorator.
 
 ## [2.0.1] - Unreleased
 

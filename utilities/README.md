@@ -56,7 +56,7 @@ identity `claude-code`. Preserve these existing public names.
 | --- | --- |
 | `mapper.py` | Capture every upstream event unchanged. Mapping belongs in the template. |
 | `templates/<name>.template.yaml` | One behavior template, loaded and applied with `kyvvu-templates`. Publish a `kyvvu.templates` entry point. User templates extend or replace it through the same template functions. |
-| `manifests/` | At least one example manifest that blocks a step in the runnable example. Keep it inside the import package. Both manifests and templates must ship in the wheel. |
+| `manifests/` | At least one example manifest that blocks a step in the runnable example. A framework integration names it `manifests/example.yaml`: it applies when there is no API key and the user set no manifest. Keep it inside the import package. Both manifests and templates must ship in the wheel. |
 | `events/` | Event catalogue, captured fixtures, and ignored events with a reason per event. The YAML evidence format is defined below. |
 | `examples/offline.py` | Offline, no account, packaged manifest; an allowed step and a blocked step whose body never runs. |
 | `docs/index.md` | The six sections below; coverage is generated. Coverage markers are checked by the shared suite. |

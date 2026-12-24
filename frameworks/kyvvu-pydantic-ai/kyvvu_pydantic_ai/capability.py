@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 from dataclasses import asdict
+from importlib.resources import files
+import logging
 from pathlib import Path
 from typing import Any, NoReturn
 from uuid import uuid4
@@ -10,7 +12,7 @@ from uuid import uuid4
 from kyvvu_templates.limits import require_policy_payload
 
 from kyvvu_engine import (
-    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, harness_decision,
+    Behavior, EvalContext, KyvvuBlockedError, KyvvuRunner, KyvvuSettings, harness_decision,
 )
 from pydantic_ai import RunContext, ToolDefinition
 from pydantic_ai.capabilities import (
@@ -25,6 +27,20 @@ from pydantic_ai.run import AgentRunResult
 from .config import Config
 from .dispatch import DispatchBoundary
 from .mapper import Mapper
+
+logger = logging.getLogger(__name__)
+
+
+def _local_manifest() -> str:
+    """The manifest in KV_POLICY_FILE, or else the packaged example."""
+    configured = KyvvuSettings().policy_file.strip()
+    if configured:
+        return configured
+    logger.warning(
+        'No manifest is set, so the example of kyvvu_pydantic_ai is used. '
+        'Set policy_file= or KV_POLICY_FILE to use your own.'
+    )
+    return str(files('kyvvu_pydantic_ai') / 'manifests' / 'example.yaml')
 
 
 class KyvvuCapability(AbstractCapability[Any]):
@@ -41,6 +57,8 @@ class KyvvuCapability(AbstractCapability[Any]):
         self.config = config or Config()
         self.mapper = Mapper(template_path)
         self._owns_runner = runner is None
+        if runner is None and not policy_file and not self.config.api_key:
+            policy_file = _local_manifest()
         self.runner = runner or KyvvuRunner(
             policy_file=policy_file or '', api_key=self.config.api_key, api_url=self.config.api_url,
             agent_key=self.config.agent_key,

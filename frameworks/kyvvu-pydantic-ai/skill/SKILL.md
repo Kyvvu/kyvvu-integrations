@@ -37,7 +37,7 @@ from kyvvu_pydantic_ai import Config, KyvvuCapability
 def run() -> list[str]:
     executed: list[str] = []
     capability = KyvvuCapability(
-        policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'),
+        policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/example.yaml'),
         config=Config(api_key=None),
     )
     try:

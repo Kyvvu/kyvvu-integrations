@@ -222,6 +222,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
 
     template_name: str = "crewai"
     template_package: str = "kyvvu_crewai.templates"
+    example_package: str = "kyvvu_crewai"
 
     def tool_is_declared(self, name: str, declarations: frozenset[str]) -> bool:
         """Check whether a declared tool has the normalized name."""

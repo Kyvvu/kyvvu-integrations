@@ -12,7 +12,7 @@ def run() -> list[str]:
     executed: list[str] = []
     runner = KyvvuRunner(
         api_key="", api_url="", log_location="none",
-        policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'),
+        policy_file=str(files('kyvvu_pydantic_ai') / 'manifests/example.yaml'),
     )
     capability = KyvvuCapability(runner=runner, config=Config(api_key=None))
     try:

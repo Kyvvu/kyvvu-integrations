@@ -8,7 +8,7 @@ Choose exactly one mode from the API key:
 
 | Mode | Policy source | Platform unavailable |
 | --- | --- | --- |
-| No API key | This integration's example, or the user's `policy_file=` | No network request |
+| No API key | This integration's example, or the user's `policy_file=`, `policies=` or `KV_POLICY_FILE` | No network request |
 | API key configured | The platform's assigned policies | Last good cache, reported as `stale_cache`; without a cache, refuse startup |
 
 A successful empty platform answer reports `none_configured` and enforces none. Never load an example manifest in platform mode, including during an outage. Registration assigns nothing; the quick start must tell platform users how to assign a manifest.
@@ -122,6 +122,11 @@ Set `template_name` to your YAML filename without `.template.yaml` and
 The default constructor loads that package resource. A template passed to the
 constructor replaces it; `KV_TEMPLATE_LOCATION` replaces it when the default
 is used.
+
+Set `example_package` to the importable package that ships your
+`manifests/example.yaml`. The client uses that manifest when there is no API key
+and the user set no manifest. Without `example_package`, it uses the example of the
+decorator. If two adapters share one client, the first one decides.
 
 **The adapter owns its task.** It opens the task with `emit_task_start` and
 closes it with `emit_task_end` or `emit_task_error`. Never call

@@ -84,7 +84,7 @@ The handler is a pure adapter. Registration assigns no manifest; select the agen
 
 ### Offline, with no account
 
-No API key and no network are needed to enforce the example manifest or your own manifest. Give the client an `agent_id`, declare the names of the tools it may call, and pass the example manifest as `policies=`. This script runs as written: a scripted chat model stands in for a real one, so it needs no provider key either.
+No API key and no network are needed to enforce the example manifest or your own manifest. Declare the names of the tools the agent may call. The script below also passes an `agent_id` and the example manifest, which are optional. It runs as written: a scripted chat model stands in for a real one, so it needs no provider key either.
 
 <!-- sample: langchain/offline -->
 ```python
@@ -161,8 +161,8 @@ For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` (comma-separat
 Other offline settings:
 
 - The trace defaults to `stdout`; set `KV_LOG_LOCATION` to a file path to keep it.
-- `agent_id` is required. `Kyvvu(agent_key="x")` alone fails on the first callback with `KyvvuConfigError: no agent_id`, because the only other way to get an id is `register_agent()`, which needs an API key. `agent_key` is not needed offline.
-- Without platform credentials or an explicit policy source, the client loads its bundled example manifest. Pass `policies=` or set `KV_POLICY_FILE` for your own local policies. An API key selects the platform's assigned policies instead.
+- `agent_id` is optional. Without it, the agent key is the ID: `agent_key=`, `KV_AGENT_KEY`, or a key made from the framework, computer and user name.
+- Without platform credentials or an explicit policy source, the client uses the example manifest of `kyvvu_langchain` and logs a warning that says so. Pass `policy_file=` or `policies=`, or set `KV_POLICY_FILE`, for your own local policies. An API key selects the platform's assigned policies instead.
 - Registration-time policies in the example manifest are inert when nothing registers; step policies still enforce.
 
 ### Why every run warns on `agent_response`

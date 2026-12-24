@@ -22,7 +22,22 @@ Releases use `LANGCHAIN_VERSION` in the repository's `VERSIONS` file and
 pip install kyvvu-langchain
 ```
 
-Install the CLI separately with `pip install kyvvu-cli`, then run
+Start locally, with no account and no API key:
+
+```python
+from kyvvu import Kyvvu
+from kyvvu_langchain import KyvvuLangChainHandler
+
+kv = Kyvvu(framework="langchain", declared_tools=["search"])
+handler = KyvvuLangChainHandler(kv)
+# Pass handler through config={"callbacks": [handler]} when invoking a chain.
+```
+
+This enforces the example manifest in `kyvvu_langchain` and prints the trace. The client
+logs a warning that names the example it uses.
+Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
+
+To use the platform, install the CLI separately with `pip install kyvvu-cli`, then run
 `kyvvu connect` in your project directory. After it writes `.env`, start Python
 from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
 `KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
