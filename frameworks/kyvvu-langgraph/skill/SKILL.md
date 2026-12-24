@@ -26,7 +26,7 @@ For the platform commands below, install the CLI separately with
 Detect the package manager from the lock file and install the PyPI release package in the project environment:
 
 ```sh
-uv pip install kyvvu-langgraph==2.0.1
+uv pip install kyvvu-langgraph==2.1.0
 ```
 
 ## 2. Connect

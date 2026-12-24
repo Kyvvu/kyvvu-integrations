@@ -25,7 +25,7 @@ For the platform commands below, install the CLI separately with
 ## 1. Install
 
 ```sh
-uv pip install kyvvu-crewai==2.0.1
+uv pip install kyvvu-crewai==2.1.0
 ```
 
 ## 2. Connect
