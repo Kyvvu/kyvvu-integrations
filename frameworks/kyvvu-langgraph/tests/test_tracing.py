@@ -1,6 +1,7 @@
 """LangSmith tracing puts its own runs inside a graph node; each call still belongs to the node and its task."""
 from __future__ import annotations
 
+from contextvars import Context
 from typing import Any, TypedDict
 from unittest.mock import MagicMock
 
@@ -8,11 +9,12 @@ import pytest
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.config import get_config
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from langsmith import Client, run_trees, traceable, tracing_context
 
-from kyvvu import Kyvvu, KyvvuBlockedError
+from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError
 from kyvvu_integration_tests.recovery import Sink
 from kyvvu_langgraph import KyvvuLangGraphHandler
 
@@ -73,3 +75,18 @@ def test_interrupt_in_a_traceable_function_is_a_gate_in_the_task(run):
 
     assert [step["kind"] for step in sink.steps].count("step.gate") == 2
     assert sink.steps[-1]["kind"] == "task.end"
+
+
+@tracing_on_and_off
+def test_trace_header_naming_an_open_node_is_refused(run):
+    def work() -> None:
+        node = get_config()["callbacks"]
+        request = tracing_context(parent={"langsmith-trace": f"20260101T000000000000Z{node.parent_run_id}"})
+        handlers = [handler for handler in node.handlers if isinstance(handler, KyvvuLangGraphHandler)]
+        with pytest.raises(KyvvuConfigError, match="Cannot resolve callback run"):
+            Context().run(request(echo.invoke), {"text": "x"}, {"callbacks": handlers})
+
+    sink = Sink()
+    run(work, sink)
+
+    assert [step["kind"] for step in sink.steps] == ["task.start", "step.message", "step.message", "task.end"]

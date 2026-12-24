@@ -554,6 +554,11 @@ LangChain agents often produce deeply nested chain callbacks. The handler resolv
 - Deeply nested internal chains are collapsed unless they represent distinct logical steps.
 - Tool calls within chains are always surfaced.
 
+A call belongs to the task of the LangChain run that started it. A LangSmith trace alone, for
+example one continued from a request header, does not put a call in a task, and the call is
+refused. To call a tool in a new thread, run it in a copy of the agent's context with
+`contextvars.copy_context().run(...)`.
+
 ## Block propagation
 
 When a policy blocks a step during a LangChain callback:

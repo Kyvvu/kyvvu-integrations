@@ -278,25 +278,36 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                     raise
             super().emit_step(context, input_data, step_run_id, evaluate=evaluate)
 
-    def _untraced_parent(self, run_id: str) -> str:
-        """Return the running LangChain run if *run_id* is a LangSmith run inside its task."""
-        from langsmith.run_helpers import get_current_run_tree
+    def _untraced_parent(self, run_id: str) -> Optional[str]:
+        """Return *run_id*, or the running LangChain run if *run_id* is LangSmith's current run inside its task."""
+        from langsmith.run_helpers import get_tracing_context
 
-        tree = get_current_run_tree()
-        if tree is None or str(tree.id) != run_id:
+        trace = get_tracing_context()
+        tree = trace["parent"]
+        # LangSmith drops the run when its trace ends, but keeps the id.
+        if str(tree.id if tree else trace.get("distributed_parent_id")) != run_id:
             return run_id
-        # LangChain's id decides the task; the trace only confirms that this run is part of it.
+        order = tree.dotted_order if tree else run_id
+        # A request header can set the trace, so LangChain's id decides the task and the trace only confirms it.
         config = var_child_runnable_config.get() or {}
         running = str(getattr(config.get("callbacks"), "parent_run_id", None))
         task_runs = self.runs_by_root.get(self.root_run_ids.get(running, ""), set())
-        return running if any(part[-36:] in task_runs for part in tree.dotted_order.split(".")) else run_id
+        return running if any(part[-36:] in task_runs for part in order.split(".")) else None
 
     def resolve_root(
         self, run_id: str, parent_run_id: Optional[str], *, opening_root: bool = False
     ) -> str:
         """Resolve the root task from LangChain's own parent run."""
-        if parent_run_id is not None and parent_run_id not in self.root_run_ids:
-            parent_run_id = self._untraced_parent(parent_run_id)
+        if not opening_root:
+            ancestor = parent_run_id if parent_run_id is not None else run_id
+            running = self._untraced_parent(ancestor)
+            if running is None or (parent_run_id is None and running != run_id):
+                raise KyvvuConfigError(
+                    f"Cannot resolve callback run {run_id!r} to an open task: "
+                    f"only its LangSmith trace names {ancestor!r}. "
+                    f"In a new thread, run the call in a copy of the agent's context"
+                )
+            parent_run_id = running
         return super().resolve_root(run_id, parent_run_id, opening_root=opening_root)
 
     # ------------------------------------------------------------------
