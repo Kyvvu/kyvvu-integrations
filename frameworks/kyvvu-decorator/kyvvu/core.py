@@ -35,6 +35,7 @@ import os
 import threading
 from collections import OrderedDict
 from contextvars import Token
+from itertools import islice
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Sequence, Union
 from uuid import uuid4
 
@@ -93,8 +94,11 @@ _DEFAULT_API_URL = "https://platform.kyvvu.com"
 # after this import and so takes the X-Kyvvu-Client name.
 register_client()
 
-#: How many ended task ids a client remembers, to refuse reopening them.
+#: How many ended or expired task ids a client remembers, to refuse reopening them.
 _CLOSED_TASK_LIMIT = 100_000
+
+#: How many older tasks each new task checks for an eviction by the engine.
+_CHECKS_PER_START = 4
 
 
 def _marker_props(
@@ -304,15 +308,18 @@ class Kyvvu:
 
         # Instance-level task tracking — survives across async contexts.
         # Multiple concurrent tasks are allowed (one per user/session).
-        # The ContextVar is a per-context cache; this set is authoritative.
+        # The ContextVar is a per-context cache; _is_open() decides, not this set.
         self._active_tasks: set[str] = set()
+        # Tasks whose start the engine has recorded, next to be checked first.
+        self._started_tasks: OrderedDict[str, None] = OrderedDict()
+        self._task_lock = threading.RLock()
         self._hard_blocks: Dict[str, KyvvuBlockedError] = {}
         self._call_ids: Dict[str, set[str]] = {}
-        self._call_id_lock = threading.Lock()
         self._pending_gate_intents: Dict[str, Dict[str, Behavior]] = {}
-        # Ended task ids (bounded, oldest forgotten first). A task_id is never
-        # reused: start_task refuses one this client has ended.
-        self._closed_tasks: OrderedDict[str, None] = OrderedDict()
+        # Ended or expired task ids (bounded, oldest forgotten first). A task_id is never
+        # reused: start_task refuses these.
+        # Value: whether this client ended the task.
+        self._closed_tasks: OrderedDict[str, bool] = OrderedDict()
 
         # Template resolution: a template replaces the built-in; the default
         # sentinel means KV_TEMPLATE_LOCATION if set, else the built-in; None
@@ -758,7 +765,18 @@ class Kyvvu:
     @property
     def active_task_ids(self) -> frozenset[str]:
         """Identifiers of tasks this client still has open."""
-        return frozenset(self._active_tasks)
+        return frozenset(filter(self._is_open, frozenset(self._active_tasks)))
+
+    def task_ended(self, task_id: str) -> bool:
+        """Whether this client closed *task_id*; false if it does not remember."""
+        return self._closed_tasks.get(task_id, False)
+
+    def _is_open(self, task_id: str) -> bool:
+        """Whether *task_id* is open here; forgets it if the engine has evicted it."""
+        with self._task_lock:
+            if task_id in self._started_tasks and not self.runner.is_task_open(task_id):
+                self._forget_task(task_id, ended=False)
+            return task_id in self._active_tasks
 
     @property
     def declared_tools(self) -> Optional[List[str]]:
@@ -831,8 +849,7 @@ class Kyvvu:
 
     def push_task_context(self, task_id: str) -> Token[Optional[str]]:
         """Select an open task for a callback and return its restore token."""
-        if task_id not in self._active_tasks:
-            raise KyvvuConfigError(f"task {task_id!r} is not active")
+        self.require_open_task(task_id)
         return _current_task_id.set(task_id)
 
     def pop_task_context(self, token: Token[Optional[str]]) -> None:
@@ -850,7 +867,7 @@ class Kyvvu:
         ended, or from another process that never opened it. Neither is
         supported in 1.0; how a task may be continued elsewhere is left to a
         later version to define, which is why it is refused rather than
-        tolerated.
+        tolerated. A task the engine has evicted is no longer open either.
 
         This refuses; it never guesses. It does not pick another open task,
         and the caller still names the task (by context or ``task_id=``).
@@ -858,12 +875,12 @@ class Kyvvu:
         Raises:
             KyvvuConfigError: If *task_id* is not open in this client.
         """
-        if task_id not in self._active_tasks:
+        if not self._is_open(task_id):
             raise KyvvuConfigError(
                 f"task {task_id!r} is not open in this client. A task accepts "
                 f"steps only from the client that started it, between "
                 f"start_task() and end_task()/error_task(); it cannot be "
-                f"continued after it has ended, or from another process. "
+                f"continued after it has ended or expired, or from another process. "
                 f"Start a new task instead."
             )
 
@@ -952,7 +969,7 @@ class Kyvvu:
 
         Raises:
             KyvvuConfigError: If agent_id is missing, *task_id* is already open
-                in this client or was already ended by it, or this client was
+                in this client or has already ended or expired, or this client was
                 built with ``template=None`` and no integration template is
                 passed.
             KyvvuValidationError: If *task_id* is not letters, digits and
@@ -965,7 +982,7 @@ class Kyvvu:
             raise KyvvuConfigError("no agent_id \u2014 either pass agent_id to Kyvvu() or call register_agent()")
 
         tid: str = str(uuid4()) if task_id is None else self._check_task_id(task_id)
-        if tid in self._active_tasks:
+        if self._is_open(tid):
             # A second task.start into an open task would restart its record.
             raise KyvvuConfigError(
                 f"task {tid!r} is already open in this client; a task is "
@@ -1046,8 +1063,7 @@ class Kyvvu:
                     "Failed to flush audit trail for blocked task.start %s", tid,
                     exc_info=True,
                 )
-            self._active_tasks.discard(tid)
-            self._remember_closed(tid)
+            self._forget_task(tid)
             on_failure()
             raise
         except Exception:
@@ -1062,25 +1078,40 @@ class Kyvvu:
             self._active_tasks.discard(tid)
             on_failure()
             raise
+        self._task_started(tid)
 
-    def _remember_closed(self, task_id: str) -> None:
-        """Record *task_id* as ended in this client's bounded memory."""
-        self._closed_tasks[task_id] = None
-        self._closed_tasks.move_to_end(task_id)
-        if len(self._closed_tasks) > _CLOSED_TASK_LIMIT:
-            self._closed_tasks.popitem(last=False)
+    def _task_started(self, task_id: str) -> None:
+        """Note a recorded ``task.start``, then check a few older tasks for eviction."""
+        with self._task_lock:
+            if task_id in self._active_tasks:
+                self._started_tasks[task_id] = None
+            for checked in list(islice(self._started_tasks, _CHECKS_PER_START)):
+                self._started_tasks.move_to_end(checked)
+                self._is_open(checked)
+
+    def _forget_task(self, task_id: str, *, ended: bool = True) -> None:
+        """Drop all state of a closed or evicted task and refuse its id from now on."""
+        with self._task_lock:
+            self._active_tasks.discard(task_id)
+            self._started_tasks.pop(task_id, None)
+            self._hard_blocks.pop(task_id, None)
+            self._call_ids.pop(task_id, None)
+            self._pending_gate_intents.pop(task_id, None)
+            self._closed_tasks[task_id] = ended
+            if len(self._closed_tasks) > _CLOSED_TASK_LIMIT:
+                self._closed_tasks.popitem(last=False)
 
     def _refuse_closed_task(self, task_id: str) -> None:
-        """Raise if this client has already ended *task_id*.
+        """Raise if *task_id* has already ended or expired in this client.
 
-        The memory of ended ids is bounded, so a very old id may no longer be
+        The memory of these ids is bounded, so a very old id may no longer be
         recognised; a task_id must still never be reused. The runner keeps
         the same refusal for every write, which also covers a task its
         sweeper evicted.
         """
         if task_id in self._closed_tasks:
             raise KyvvuConfigError(
-                f"task {task_id!r} has already ended in this client; a task_id "
+                f"task {task_id!r} has already ended or expired in this client; a task_id "
                 f"is never reused. Start a task with a new task_id."
             )
 
@@ -1117,8 +1148,10 @@ class Kyvvu:
             KyvvuConfigError: If task_id is not open on this client.
         """
         self._check_task_id(task_id)
-        if task_id not in self._active_tasks:
-            raise KyvvuConfigError(f"task {task_id!r} is not active")
+        if not self._is_open(task_id):
+            raise KyvvuConfigError(
+                f"task {task_id!r} is not active: it has ended or expired, or was never started here"
+            )
         _current_task_id.set(task_id)
 
     def _release_task(self, task_id: str) -> None:
@@ -1127,11 +1160,7 @@ class Kyvvu:
         The context is only cleared when *task_id* is the one current here, so
         closing task B from a context that is working on task A leaves A alone.
         """
-        self._active_tasks.discard(task_id)
-        self._hard_blocks.pop(task_id, None)
-        self._call_ids.pop(task_id, None)
-        self._pending_gate_intents.pop(task_id, None)
-        self._remember_closed(task_id)
+        self._forget_task(task_id)
         if _current_task_id.get() == task_id:
             _current_task_id.set(None)
 
@@ -1294,6 +1323,12 @@ class Kyvvu:
             recorded_properties=_marker_props(behavior.properties, error=error),
         )
 
+    def _retain_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
+        """Keep the first hard denial of a task that is still open."""
+        with self._task_lock:
+            if self._is_open(task_id):
+                self._hard_blocks.setdefault(task_id, exc)
+
     def deny_unverifiable_input(self, behavior: Behavior, reason: str) -> NoReturn:
         """Record and retain a hard denial when full-input evaluation is impossible."""
         from kyvvu_engine import Action, PolicyResult
@@ -1304,7 +1339,7 @@ class Kyvvu:
             violation_details={"reason": reason},
         )])
         exc = KyvvuBlockedError(result, step_name=behavior.step_name)
-        self._hard_blocks.setdefault(behavior.task_id, exc)
+        self._retain_block(behavior.task_id, exc)
         recorded = self.runner.record(behavior.model_copy(update={
             "action_id": result.action_id, "output": {"status": "blocked", "error": reason},
         }))
@@ -1349,7 +1384,8 @@ class Kyvvu:
         behavior.properties = properties
         self.require_full_input(behavior)
         call_id = str(properties["call_id"])
-        with self._call_id_lock:
+        with self._task_lock:
+            self.require_open_task(behavior.task_id)
             used = self._call_ids.setdefault(behavior.task_id, set())
             reused = call_id in used
             used.add(call_id)
@@ -1360,7 +1396,7 @@ class Kyvvu:
                 violation_details={"reason": f"call_id {call_id!r} cannot be reused within a task"},
             )])
             exc = KyvvuBlockedError(result, step_name=behavior.step_name)
-            self._hard_blocks.setdefault(behavior.task_id, exc)
+            self._retain_block(behavior.task_id, exc)
             recorded = self.runner.record(behavior.model_copy(update={
                 "action_id": action_id, "output": {"status": "blocked", "error": str(exc)},
             }))
@@ -1370,13 +1406,14 @@ class Kyvvu:
             return self.runner.evaluate(behavior, context)
         except KyvvuBlockedError as exc:
             if harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) != "ask":
-                self._hard_blocks.setdefault(behavior.task_id, exc)
+                self._retain_block(behavior.task_id, exc)
             raise
 
     def refuse_call_id(self, behavior: Behavior) -> None:
         """Refuse any later call in this task that repeats the call id of *behavior*."""
-        with self._call_id_lock:
-            self._call_ids.setdefault(behavior.task_id, set()).add(str(behavior.properties["call_id"]))
+        with self._task_lock:
+            if self._is_open(behavior.task_id):
+                self._call_ids.setdefault(behavior.task_id, set()).add(str(behavior.properties["call_id"]))
 
     def _close_task(
         self,
@@ -1403,8 +1440,16 @@ class Kyvvu:
         if recorded_properties is not None:
             behavior = behavior.model_copy(update={"properties": recorded_properties})
         self.runner.record(behavior)
-        self.runner.end_task(tid)
-        self._release_task(tid)
+        try:
+            self._end_in_engine(tid)
+        finally:
+            self._release_task(tid)
+
+    def _end_in_engine(self, task_id: str) -> None:
+        """End the task in the engine; it stays open here until the caller releases it."""
+        with self._task_lock:
+            self._started_tasks.pop(task_id, None)
+        self.runner.end_task(task_id)
 
     def flush_task_error(self, task_id: str, exc: BaseException) -> None:
         """Close a task as errored without re-evaluating, exactly once.
@@ -1431,7 +1476,7 @@ class Kyvvu:
             task_id: The task to flush. No-op if falsy or not active.
             exc: The exception that caused the flush.
         """
-        if not task_id or task_id not in self._active_tasks:
+        if not task_id or not self._is_open(task_id):
             return
         agent_id = self.agent_id or ""
         try:
@@ -1454,7 +1499,7 @@ class Kyvvu:
                 )
             self.abandon_pending_gates(task_id)
             self.runner.record(error_behavior)
-            self.runner.end_task(task_id)
+            self._end_in_engine(task_id)
         except Exception:
             logger.warning("Failed to flush task after block: %s", task_id, exc_info=True)
         finally:
@@ -1487,9 +1532,11 @@ class Kyvvu:
         """Check a question without putting an unanswered intent in rule history."""
         result = self.preview_step(intended, context)
         action_id = result.action_id or str(uuid4())
-        self._pending_gate_intents.setdefault(intended.task_id, {})[action_id] = intended.model_copy(
-            update={"action_id": action_id},
-        )
+        with self._task_lock:
+            self.require_open_task(intended.task_id)
+            self._pending_gate_intents.setdefault(intended.task_id, {})[action_id] = intended.model_copy(
+                update={"action_id": action_id},
+            )
         return result.model_copy(update={"action_id": action_id})
 
     def abandon_pending_gates(self, task_id: str) -> None:
@@ -1628,7 +1675,7 @@ class Kyvvu:
             _verb = verb
 
         if _kind is ActionKind.task_start:
-            if tid in self._active_tasks:
+            if self._is_open(tid):
                 raise KyvvuConfigError(
                     f"task {tid!r} is already open in this client; a task is "
                     f"started once. Start a task with a new task_id."

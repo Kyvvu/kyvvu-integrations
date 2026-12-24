@@ -6,6 +6,13 @@
   argument validation, or used by a decorated step or `add_step()`. A passed gate does not change this.
 - Add `Kyvvu.refuse_call_id()`, which framework integrations call for a block after validation.
 - **Changed:** the verb of a tool callback now comes from the matching template rule. It was always `GET` or `POST`. `read_only_tools` and `write_tools` still take precedence.
+- `Kyvvu` forgets a task that the engine has evicted. `active_task_ids` no longer lists it and
+  `require_open_task()` refuses it.
+- Calls into an evicted task raise `KyvvuConfigError`, where most raised `TaskClosedError`. Code
+  that catches `TaskClosedError` for this must catch both.
+- A decorated function whose task is evicted while it runs returns its result. Its completion
+  is not recorded.
+- Add `Kyvvu.task_ended()`, which tells whether this client ended a task.
 
 ## [2.0.1] - Unreleased
 

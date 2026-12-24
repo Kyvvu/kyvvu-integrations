@@ -141,7 +141,7 @@ def test_blocked_helper_inside_a_tool_keeps_the_task_open() -> None:
     for c in kv._runner.method_calls:
         if c[0] in ("evaluate", "record"):
             sequence.append((c[0], c.args[0].step_name, (c.args[0].output or {}).get("status")))
-        else:
+        elif c[0] != "is_task_open":
             sequence.append((c[0],))
     assert sequence == [
         ("evaluate", "helper", None),

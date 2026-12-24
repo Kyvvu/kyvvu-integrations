@@ -201,7 +201,7 @@ class FrameworkAdapter:
         """
         logger.debug("kyvvu: emit task.start context=%s task_id=%s", context, task_id)
         current = self.kv.current_task_id
-        if current is not None and current in self.kv.active_task_ids:
+        if current is not None and self._client_has_open(current):
             raise KyvvuConfigError(
                 f"{type(self).__name__} manages its own task, but task "
                 f"{current!r} is already active in this context. Drop the "
@@ -576,7 +576,7 @@ class FrameworkAdapter:
         Re-checked at every recording boundary: a task can close between the
         check in :meth:`emit_step` and the record that follows.
         """
-        if task_id in self.kv.active_task_ids:
+        if self._client_has_open(task_id):
             return True
         logger.warning(
             "kyvvu: dropping %s of run_id=%s: task %s is no longer open",
@@ -692,7 +692,19 @@ class FrameworkAdapter:
 
     def task_is_open(self, task_id: str) -> bool:
         """True while *task_id* is a task this adapter opened and is still active."""
-        return task_id in self.owned_tasks and task_id in self.kv.active_task_ids
+        return task_id in self.owned_tasks and self._client_has_open(task_id)
+
+    def _client_has_open(self, task_id: str) -> bool:
+        """True while *task_id* is open in the client, whoever opened it."""
+        try:
+            self.kv.require_open_task(task_id)
+        except KyvvuConfigError:
+            return False
+        return True
+
+    def _was_evicted(self, task_id: str) -> bool:
+        """Whether the engine evicted *task_id*, or the client no longer remembers closing it."""
+        return not self._client_has_open(task_id) and not self.kv.task_ended(task_id)
 
     def close_after_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
         """Close *task_id* as an error after a block the framework cannot see.
@@ -731,9 +743,11 @@ class FrameworkAdapter:
         """
         try:
             self.end_task_once(task_id, emit_fn)
-        except (KyvvuBlockedError, KyvvuConfigError):
+        except KyvvuBlockedError:
             raise
         except Exception as exc:
+            if isinstance(exc, KyvvuConfigError) and self._client_has_open(task_id):
+                raise
             logger.warning(
                 "kyvvu: task-lifecycle flush failed for task_id=%s: %s",
                 task_id, exc,
