@@ -36,11 +36,12 @@ from kyvvu_acs.acs.envelope import AcsErrorCode
 from kyvvu_acs.cli import build_guardian
 from kyvvu_acs.settings import Settings
 
-from tests._support import ACS_GUARDIAN_MANIFEST, guardian_on_manifest, make_request, post
+from tests._support import guardian_on_manifest, make_request, post
 
 _SECRET = bytes(range(0x20))
 _KEY_ID = "k1"
-_EXAMPLE_GUARDIAN_MANIFEST = ACS_GUARDIAN_MANIFEST.with_name("acs-example-guardian.yaml")
+_SHIPPED = Path(__file__).resolve().parents[1] / "kyvvu_acs" / "manifests"
+_GUARDIANS = ",".join(str(_SHIPPED / name) for name in ("acs-guardian.yaml", "acs-example-guardian.yaml"))
 
 
 def _sign(envelope: dict[str, Any], *, secret: bytes = _SECRET) -> dict[str, Any]:
@@ -173,7 +174,7 @@ def test_first_chain_entry_is_recomputable_from_the_request_alone(tmp_path: Path
 @pytest.fixture
 def example_guardian(tmp_path: Path) -> TestClient:
     settings = Settings(
-        policy_file=f"{ACS_GUARDIAN_MANIFEST},{_EXAMPLE_GUARDIAN_MANIFEST}", allow_unsigned=True, log_root=tmp_path,
+        policy_file=_GUARDIANS, allow_unsigned=True, log_root=tmp_path,
     )
     return TestClient(build_guardian(settings))
 

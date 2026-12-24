@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from kyvvu_engine import KyvvuRunner
 
 from kyvvu_claude import config, serve_events, serve_hooks, session_handlers
+from tests._manifest import TEST_MANIFEST
 
 
 @pytest.mark.parametrize("event_name", ["PreToolUse", "SessionStart"])
@@ -57,7 +58,7 @@ def test_mismatched_agent_cannot_start_or_execute(tmp_path, monkeypatch, event_n
 @pytest.mark.parametrize("durable", [False, True])
 def test_ending_serve_cannot_open_an_empty_replacement_task(tmp_path, monkeypatch, late_event, durable):
     import os
-    from kyvvu_claude import bundled_manifest_path, session, serve_lifecycle, serve_process
+    from kyvvu_claude import session, serve_lifecycle, serve_process
 
     config.save(
         config.Config(
@@ -66,7 +67,7 @@ def test_ending_serve_cannot_open_an_empty_replacement_task(tmp_path, monkeypatc
             fail_mode="open",
             api_url="",
             log_location="none",
-            policy_file=str(bundled_manifest_path()),
+            policy_file=str(TEST_MANIFEST),
         ),
         tmp_path,
     )
@@ -87,7 +88,7 @@ def test_ending_serve_cannot_open_an_empty_replacement_task(tmp_path, monkeypatc
                 process=serve_lifecycle.process_identity(os.getpid()),
             ),
         )
-    app = KyvvuRunner.create_app(policy_file=str(bundled_manifest_path()), api_url="", api_key="", log_location="none")
+    app = KyvvuRunner.create_app(policy_file=str(TEST_MANIFEST), api_url="", api_key="", log_location="none")
     # Hold the real app in its shutdown window so the race is deterministic.
     app.state.kyvvu_request_shutdown = lambda: None
     serve_events.install(app)
@@ -114,10 +115,10 @@ def test_ending_serve_cannot_open_an_empty_replacement_task(tmp_path, monkeypatc
 def test_engine_expiry_loses_live_session(tmp_path, monkeypatch, mode, event_name, enforce, probe_health):
     import os
     import time
-    from kyvvu_claude import bundled_manifest_path, session, serve_lifecycle, serve_process, diagnostics
+    from kyvvu_claude import session, serve_lifecycle, serve_process, diagnostics
 
     config.save(config.Config(agent_id="agent", enforce=enforce, fail_mode=mode, api_url="",
-                              log_location="none", policy_file=str(bundled_manifest_path())), tmp_path)
+                              log_location="none", policy_file=str(TEST_MANIFEST)), tmp_path)
     monkeypatch.setenv("KYVVU_CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setattr(serve_hooks, "resident_client", None)
     monkeypatch.setattr(session_handlers, "resident_runner", None)
@@ -159,10 +160,10 @@ def test_engine_expiry_loses_live_session(tmp_path, monkeypatch, mode, event_nam
 def test_shutdown_decides_with_engine_sweeper_excluded(tmp_path, monkeypatch):
     import os
     import threading
-    from kyvvu_claude import bundled_manifest_path, serve_lifecycle, serve_process
+    from kyvvu_claude import serve_lifecycle, serve_process
 
     config.save(config.Config(agent_id="agent", enforce=True, api_url="", log_location="none",
-                              policy_file=str(bundled_manifest_path())), tmp_path)
+                              policy_file=str(TEST_MANIFEST)), tmp_path)
     monkeypatch.setenv("KYVVU_CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("KYVVU_CLAUDE_SESSION_ID", "atomic")
     monkeypatch.setenv("KYVVU_CLAUDE_GENERATION", "generation")
@@ -242,11 +243,11 @@ def test_session_end_completion_requires_the_entire_handler(tmp_path, monkeypatc
 
     from typer.testing import CliRunner
     from kyvvu_claude import (
-        bundled_manifest_path, cli, diagnostics, hooks, plugin, session, serve_lifecycle, serve_process,
+        cli, diagnostics, hooks, plugin, session, serve_lifecycle, serve_process,
     )
 
     config.save(config.Config(agent_id="agent", enforce=True, fail_mode="closed", api_url="",
-                              log_location="none", policy_file=str(bundled_manifest_path())), tmp_path)
+                              log_location="none", policy_file=str(TEST_MANIFEST)), tmp_path)
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "_uninstalled_hook_events", lambda: [])
@@ -259,7 +260,7 @@ def test_session_end_completion_requires_the_entire_handler(tmp_path, monkeypatc
     paths = serve_process._paths(tmp_path, "completion")
     serve_lifecycle.write(paths.lifecycle, dict(session_id="completion", state="running", generation="generation",
                                               process=serve_lifecycle.process_identity(os.getpid())))
-    app = KyvvuRunner.create_app(policy_file=str(bundled_manifest_path()), api_url="", api_key="", log_location="none")
+    app = KyvvuRunner.create_app(policy_file=str(TEST_MANIFEST), api_url="", api_key="", log_location="none")
     app.state.kyvvu_request_shutdown = lambda: None
     serve_events.install(app)
 

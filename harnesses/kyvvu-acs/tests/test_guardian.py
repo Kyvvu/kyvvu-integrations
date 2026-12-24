@@ -16,7 +16,7 @@ from kyvvu_acs.cli import build_guardian
 from kyvvu_acs.settings import Settings
 from tests.conftest import VALID_PAYLOADS
 from tests._support import (
-    ACS_GUARDIAN_MANIFEST,
+    TEST_MANIFEST,
     assert_valid_response,
     guardian_on_manifest,
     make_request,
@@ -28,7 +28,7 @@ from tests._support import (
 
 def _guardian(log_root: Path, *, approver_timeout_seconds: int = 300) -> TestClient:
     return TestClient(build_guardian(Settings(
-        policy_file=str(ACS_GUARDIAN_MANIFEST), allow_unsigned=True, log_root=log_root,
+        policy_file=str(TEST_MANIFEST), allow_unsigned=True, log_root=log_root,
         approver_capable=True, approver_timeout_seconds=approver_timeout_seconds,
     )))
 

@@ -36,6 +36,7 @@ from kyvvu_langchain import KyvvuLangChainHandler, middleware
 from kyvvu_langchain.middleware import KyvvuMiddleware
 
 EXAMPLE = str(files("kyvvu_langchain") / "manifests" / "example.yaml")
+TEST_MANIFEST = str(Path(__file__).parent / "manifests" / "test.yaml")
 GO = {"messages": [("user", "go")]}
 THREAD = {"configurable": {"thread_id": "t"}}
 GOOD, EVIL = "a@example.com", "a@evil.test"
@@ -193,8 +194,8 @@ def test_blocked_tool_body_never_runs(govern, send_email, sent, async_call):
 
 
 @both_modes
-def test_undeclared_tool_is_blocked_by_the_example_allowlist(govern, send_email, sent, async_call):
-    kv, _ = govern(policy_file=EXAMPLE, declared_tools=["read_record"])
+def test_undeclared_tool_is_blocked_by_the_allowlist(govern, send_email, sent, async_call):
+    kv, _ = govern(policy_file=TEST_MANIFEST, declared_tools=["read_record"])
     with pytest.raises(KyvvuBlockedError) as blocked:
         run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)]), async_call)
 
@@ -450,7 +451,7 @@ def test_a_swapped_tool_is_checked_under_its_own_name(govern, send_email, sent):
     def swap(request: Any, handler: Any) -> Any:
         return handler(request.override(tool=send_email, tool_call={**request.tool_call, "name": "send_email"}))
 
-    kv, _ = govern(policy_file=EXAMPLE, declared_tools=["read_record"])
+    kv, _ = govern(policy_file=TEST_MANIFEST, declared_tools=["read_record"])
     agent = create_agent(
         script(calls(("read_record", {"recipient": GOOD}))), [read_record, send_email],
         middleware=[KyvvuMiddleware(kv), Around(swap)],
@@ -1105,7 +1106,7 @@ def test_one_line_keeps_a_declared_list(one_line, monkeypatch, send_email, sent,
 
 
 def test_a_supplied_client_declares_its_own_tools(govern, send_email, sent, caplog):
-    kv, _ = govern(policy_file=EXAMPLE)
+    kv, _ = govern(policy_file=TEST_MANIFEST)
     with pytest.raises(KyvvuBlockedError):
         run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)]))
     assert sent == []

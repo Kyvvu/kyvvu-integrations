@@ -26,7 +26,7 @@ def test_mapping_matches_original_output(case):
 
 def test_guardian_task_start_uses_active_template(tmp_path):
     import yaml
-    from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks
+    from tests._support import TEST_MANIFEST, GuardianHooks
 
     overlay = tmp_path / "template.yaml"
     overlay.write_text(yaml.safe_dump({"format_version": 2, "rules": [{
@@ -34,7 +34,7 @@ def test_guardian_task_start_uses_active_template(tmp_path):
         "behavior": {"kind": "task.start", "step_name": "task.start",
                      "properties": {"custom": "from-template"}},
     }]}))
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "logs", template_path=overlay,
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", template_path=overlay,
                           trace_path=tmp_path / "trace.jsonl")
     with hooks.client:
         hooks.post("steps/sessionStart", {})
@@ -46,7 +46,7 @@ def test_guardian_task_start_uses_active_template(tmp_path):
 def test_overlay_rule_without_is_boundary_leaves_the_implicit_task_start_intact(tmp_path):
     """The first hook of a session is also its task.start; a tool-name rule must not take it."""
     import yaml
-    from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks
+    from tests._support import TEST_MANIFEST, GuardianHooks
 
     overlay = tmp_path / "template.yaml"
     overlay.write_text(yaml.safe_dump({"format_version": 2, "rules": [{
@@ -54,7 +54,7 @@ def test_overlay_rule_without_is_boundary_leaves_the_implicit_task_start_intact(
         "behavior": {"kind": "step.unknown", "step_name": "budget.consume",
                      "properties": {"budget": {"amount": {"$expr": "arguments.get('amount')"}}}},
     }]}))
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "logs", template_path=overlay,
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", template_path=overlay,
                           trace_path=tmp_path / "trace.jsonl")
     with hooks.client:
         decision = hooks.post("steps/toolCallRequest", {

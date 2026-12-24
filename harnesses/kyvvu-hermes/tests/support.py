@@ -20,6 +20,9 @@ GATE_POLICY: dict[str, Any] = {
 OVERSIZE = 300_000
 
 
+TEST_POLICIES = list(load_manifest_policies(str(Path(__file__).parent / "manifests" / "test.yaml")))
+
+
 def bundled_policies() -> list[dict[str, Any]]:
     return list(load_manifest_policies(str(bundled_manifest_path())))
 
@@ -35,7 +38,7 @@ class Recording:
     """The service on a real local runner, keeping every action the engine received."""
 
     def __init__(self, policies: list[dict[str, Any]] | None = None, **config: Any) -> None:
-        self.runner = local_runner(bundled_policies() if policies is None else policies)
+        self.runner = local_runner(TEST_POLICIES if policies is None else policies)
         self.evaluated: list[Behavior] = []
         self.recorded: list[Behavior] = []
         evaluate, record = self.runner.evaluate, self.runner.record

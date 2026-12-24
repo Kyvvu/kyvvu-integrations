@@ -1,6 +1,6 @@
 """Native policy-source and exported-trace acceptance evidence."""
 import inspect
-from importlib.resources import files
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -37,7 +37,7 @@ def test_policy_sources_enforce_in_real_host(tmp_path, monkeypatch, outcome):
     from kyvvu_engine import KyvvuBlockedError
 
     cache = tmp_path / 'cache.json'
-    manifest = files('kyvvu_pydantic_ai') / 'manifests/offline.yaml'
+    manifest = Path(__file__).parent / 'manifests/test.yaml'
     if outcome in {'cached', 'cached_empty'}:
         write_disk_cache(str(cache), [] if outcome == 'cached_empty' else [forbidden_value_policy()])
 

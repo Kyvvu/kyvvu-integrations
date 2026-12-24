@@ -39,7 +39,8 @@ from typing import Any
 
 import pytest
 
-from kyvvu_claude import bundled_manifest_path, config as config_mod
+from kyvvu_claude import config as config_mod
+from tests._manifest import TEST_MANIFEST
 
 pytestmark = [
     pytest.mark.skipif(
@@ -130,7 +131,7 @@ class Install:
                 fail_mode="closed",
                 environment="development",
                 log_location="none",
-                policy_file=str(bundled_manifest_path()),
+                policy_file=str(TEST_MANIFEST),
             ),
             self.config_dir,
         )

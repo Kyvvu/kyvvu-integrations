@@ -19,8 +19,9 @@ from typing import Any
 import pytest
 import yaml
 
-from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks, tool_call_request
+from tests._support import GuardianHooks, tool_call_request
 
+ACS_GUARDIAN_MANIFEST = Path(__file__).resolve().parents[1] / "kyvvu_acs" / "manifests" / "acs-guardian.yaml"
 MANIFEST_PATH = str(ACS_GUARDIAN_MANIFEST)
 
 

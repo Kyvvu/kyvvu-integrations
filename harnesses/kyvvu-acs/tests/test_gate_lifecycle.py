@@ -10,7 +10,7 @@ withdraw an earlier pass, so a pass must never reach the path unless the
 approved step really ran and was itself allowed. Each test posts JSON-RPC hooks
 to a real Guardian and reads the trace its runner recorded.
 
-The leak tests run on the example manifest with the credential gate's window
+The leak tests run on the test manifest with the credential gate's window
 removed: a stray pass would then reach every later credential read, so the
 read's decision shows the leak as well as the trace does.
 """
@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks, tool_call_request, tool_call_result, user_message
+from tests._support import TEST_MANIFEST, GuardianHooks, tool_call_request, tool_call_result, user_message
 
 CREDENTIAL_GATE = "Credential access requires a preceding gate"
 
@@ -54,8 +54,8 @@ def _gate_decisions(trace: list[dict[str, Any]]) -> list[Any]:
 
 
 def _manifest(tmp_path: Path, *, extra: list[dict[str, Any]] | None = None) -> Path:
-    """The example manifest, credential gate unbounded, plus *extra* policies."""
-    data = yaml.safe_load(ACS_GUARDIAN_MANIFEST.read_text())
+    """The test manifest, credential gate unbounded, plus *extra* policies."""
+    data = yaml.safe_load(TEST_MANIFEST.read_text())
     for policy in data["policies"]:
         if policy["name"] == CREDENTIAL_GATE:
             policy["params"].pop("max_steps_since_gate", None)
@@ -111,7 +111,7 @@ def test_without_ask_a_gate_only_block_is_a_plain_deny(tmp_path: Path, unbounded
 
 def test_approval_records_the_pass_and_the_approved_step(tmp_path: Path) -> None:
     """--ask on: ask → success → pass → approved step; the next read asks again."""
-    hooks = _hooks(ACS_GUARDIAN_MANIFEST, tmp_path, ask=True)
+    hooks = _hooks(TEST_MANIFEST, tmp_path, ask=True)
     with hooks.client:
         request_id = _ask_credential(hooks)
         assert hooks.post("steps/toolCallResult", _result(request_id))["decision"] == "allow"
@@ -225,7 +225,7 @@ def test_incompatible_gate_policies_deny(tmp_path, requirements):
 
 
 def test_bound_gate_approves_only_its_request(tmp_path):
-    data = yaml.safe_load(ACS_GUARDIAN_MANIFEST.read_text())
+    data = yaml.safe_load(TEST_MANIFEST.read_text())
     for policy in data['policies']:
         if policy['name'] == CREDENTIAL_GATE:
             policy['params'].pop('max_steps_since_gate', None)

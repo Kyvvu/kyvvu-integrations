@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from kyvvu import Action, ActionKind, Kyvvu
-from tests.example_policies import load_example_policies
+from tests.policies import load_test_policies
 from kyvvu_engine import AgentProfile, KyvvuSettings, PlatformClient
 from kyvvu_engine.io.platform import Registration
 
@@ -34,7 +34,7 @@ class _Platform:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
-                body = json.dumps(load_example_policies()).encode()
+                body = json.dumps(load_test_policies()).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -95,7 +95,7 @@ def client_for() -> Iterator[Callable[[str], Kyvvu]]:
             api_url=url,
             api_key="KvKey-registration-test",
             agent_key="order-research",
-            policies=load_example_policies(),
+            policies=load_test_policies(),
             explicit_fields=frozenset({"policies"}),
             log_location="none",
             incident_location="none",

@@ -13,7 +13,7 @@ never registered, so its ``start_task()`` raised ``no agent_id``.
 
 These tests execute the snippets as published, offline: ``register_agent``
 is answered with what it sent (as the platform does), and the runner enforces
-``load_example_policies()`` instead of fetching. A second test reads every
+``load_test_policies()`` instead of fetching. A second test reads every
 ``register_agent(...)`` call in the docs and the READMEs, including ones that
 cannot be executed here (they need a LangChain agent or a crew), and requires
 a tool allowlist and a purpose the baseline accepts. The CrewAI page is
@@ -37,7 +37,7 @@ from kyvvu_engine.io.platform import Registration
 from kyvvu_engine.io.settings import KyvvuSettings
 
 import kyvvu
-from tests.example_policies import load_example_policies
+from tests.policies import load_test_policies
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -49,7 +49,7 @@ _TOLERATED_REGISTRATION_WARNINGS = {"Agent must have a designated owner"}
 
 def _baseline_param(name: str, key: str) -> Any:
     """Return ``params[key]`` of the baseline policy called *name*."""
-    for policy in load_example_policies():
+    for policy in load_test_policies():
         if policy["name"] == name:
             return policy["params"][key]
     raise AssertionError(f"no baseline policy named {name!r}")
@@ -76,7 +76,7 @@ class _OfflineKyvvu(kyvvu.Kyvvu):
             self._settings,
             api_url="",
             api_key=None,
-            policies=load_example_policies(),
+            policies=load_test_policies(),
             log_location="none",
             incident_location="none",
             sweep_enabled=False,

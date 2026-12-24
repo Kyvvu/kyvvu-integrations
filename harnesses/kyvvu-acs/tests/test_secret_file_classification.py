@@ -23,7 +23,7 @@ import pytest
 
 from kyvvu_acs.acs.decider import Hook
 from kyvvu_acs.mapping import to_behavior
-from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks, tool_call_request
+from tests._support import TEST_MANIFEST, GuardianHooks, tool_call_request
 
 SECRET_PATHS = [
     "/p/.env",
@@ -78,7 +78,7 @@ def test_reading_a_non_secret_file_is_not_classified(path: str) -> None:
 
 @pytest.fixture
 def guardian(tmp_path: Path) -> Iterator[GuardianHooks]:
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path, approver_capable=True)
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path, approver_capable=True)
     with hooks.client:
         yield hooks
 

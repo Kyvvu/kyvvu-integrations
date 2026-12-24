@@ -33,7 +33,7 @@ from conformance.aag import check_batches
 
 from kyvvu_acs.acs import schemas
 from kyvvu_acs.mapping import TEMPLATE_PATH
-from tests._support import ACS_GUARDIAN_MANIFEST, GuardianHooks
+from tests._support import TEST_MANIFEST, GuardianHooks
 
 _RULE_FIXTURES = Path(__file__).resolve().parent / "events" / "rules"
 
@@ -124,7 +124,7 @@ def test_rule_fixture_is_a_schema_valid_acs_envelope(rule_id: str) -> None:
 def test_rule_fixture_reaches_the_template_rule_it_is_named_for(rule_id: str, tmp_path: Path) -> None:
     """Posted to the Guardian, the fixture is mapped by its own rule, not an earlier or later one."""
     hooks = GuardianHooks(
-        ACS_GUARDIAN_MANIFEST, tmp_path / "logs",
+        TEST_MANIFEST, tmp_path / "logs",
         template_path=_identity_overlay(tmp_path / "identity.yaml"),
         trace_path=tmp_path / "trace.jsonl",
     )
@@ -141,7 +141,7 @@ def test_rule_fixture_maps_to_actions_conforming_to_the_aag_action_schema(
     rule_id: str, tmp_path: Path,
 ) -> None:
     """Every action the Guardian records for the fixture validates against action.schema.json."""
-    hooks = GuardianHooks(ACS_GUARDIAN_MANIFEST, tmp_path / "logs", trace_path=tmp_path / "trace.jsonl")
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", trace_path=tmp_path / "trace.jsonl")
     trace = _actions(_record(hooks, _fixture(rule_id)))
     if rule_id == "task_boundary":
         assert len([step for step in trace if step.get("kind") == "task.start"]) == 1, trace

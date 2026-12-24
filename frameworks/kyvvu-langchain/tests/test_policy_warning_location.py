@@ -9,11 +9,11 @@ so the warning named ``kyvvu_langchain/langchain.py`` instead of the
 from __future__ import annotations
 
 import warnings
+from pathlib import Path
 
 from langchain_core.runnables import RunnableLambda
 
 from kyvvu import Kyvvu
-from importlib.resources import files
 from kyvvu_engine import load_manifest_policies
 from kyvvu_langchain import KyvvuLangChainHandler
 
@@ -21,7 +21,7 @@ from kyvvu_langchain import KyvvuLangChainHandler
 def test_the_baseline_warning_on_agent_response_names_the_invoke_line() -> None:
     kv = Kyvvu(
         agent_id="warning-location-agent",
-        policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
+        policies=load_manifest_policies(str(Path(__file__).parent / "manifests" / "test.yaml")),
         log_location="none",
     )
     handler = KyvvuLangChainHandler(kv)

@@ -57,13 +57,13 @@ import pytest
 import yaml
 
 from kyvvu_claude import (
-    bundled_manifest_path,
     config as config_mod,
     session_handlers as hooks,
     serve_process,
     session as session_mod,
 )
 from kyvvu_claude.serve_client import ServeRejected
+from tests._manifest import TEST_MANIFEST
 from tests._platform_server import PlatformServer
 
 pytestmark = pytest.mark.skipif(
@@ -252,7 +252,7 @@ def session_state(tmp_path: Path) -> Iterator[dict[str, Any]]:
         fail_mode="closed",
         environment="development",
         log_location="none",
-        policy_file=str(bundled_manifest_path()),
+        policy_file=str(TEST_MANIFEST),
     )
     config_mod.save(config, config_dir)
     token_file = config_dir / "sidecar.token"
@@ -508,7 +508,7 @@ class TestTheApiKeyNeverReachesTheChildArgv:
         platform = PlatformServer()
         try:
             manifest = yaml.safe_load(
-                bundled_manifest_path().read_text(encoding="utf-8")
+                TEST_MANIFEST.read_text(encoding="utf-8")
             )
             platform.policy_replies = [
                 (

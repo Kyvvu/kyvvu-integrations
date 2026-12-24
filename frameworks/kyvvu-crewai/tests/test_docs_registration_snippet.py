@@ -21,7 +21,6 @@ from crewai import Agent, Crew, Task
 from crewai.events.event_bus import crewai_event_bus
 from crewai.tools import tool
 from kyvvu import Kyvvu
-from importlib.resources import files
 from kyvvu_engine import load_manifest_policies
 from kyvvu_engine import AgentProfile, KyvvuSettings, PlatformClient
 from kyvvu_engine.io.platform import Registration
@@ -69,7 +68,7 @@ class _OfflineKyvvu(Kyvvu):
             self._settings,
             api_url="",
             api_key=None,
-            policies=load_manifest_policies(str(files("kyvvu_crewai") / "manifests" / "example.yaml")),
+            policies=load_manifest_policies(str(Path(__file__).parent / "manifests" / "test.yaml")),
             log_location="none",
             incident_location="none",
             sweep_enabled=False,

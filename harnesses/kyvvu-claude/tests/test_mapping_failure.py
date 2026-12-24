@@ -5,6 +5,7 @@ import pytest
 from kyvvu_templates import limits
 
 from kyvvu_claude import config, session_handlers
+from tests._manifest import TEST_MANIFEST
 
 
 @pytest.mark.parametrize('failure', ['budget', 'value'])
@@ -32,12 +33,10 @@ def test_mapping_failure_denies_at_hook_boundary(tmp_path, mode, bind_scripted_s
 @pytest.mark.parametrize('failure', ['budget', 'value'])
 @pytest.mark.parametrize('enforce', [False, True])
 def test_headless_mapping_failure_denies_even_in_monitor_mode(tmp_path, monkeypatch, enforce, failure):
-    from pathlib import Path
     import yaml
     from kyvvu_claude import policy_cache
 
-    manifest = Path(__file__).resolve().parents[1] / 'kyvvu_claude/manifests/claude-code-safety.yaml'
-    policies = yaml.safe_load(manifest.read_text())['policies']
+    policies = yaml.safe_load(TEST_MANIFEST.read_text())['policies']
     policy_cache.write([{**p, 'id': i + 1, 'enabled': True} for i, p in enumerate(policies)], tmp_path)
     config.save(config.Config(agent_id='agent', enforce=enforce, fail_mode='open',
                               api_key='KvKey-test', log_location='none'), tmp_path)

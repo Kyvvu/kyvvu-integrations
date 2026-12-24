@@ -6,7 +6,7 @@ import pytest
 from kyvvu_hermes import bundled_manifest_path, serve_process
 from kyvvu_hermes.config import Config
 
-from tests.support import BLOCK_POLICY, GATE_POLICY, WARN_POLICY, Recording, regex_policy, tool_call
+from tests.support import BLOCK_POLICY, GATE_POLICY, WARN_POLICY, Recording, bundled_policies, regex_policy, tool_call
 
 
 @pytest.fixture
@@ -197,7 +197,7 @@ def test_a_session_works_again_after_its_task_expired(service: Recording, caplog
 
 def test_sessions_are_separate_tasks() -> None:
     """History-based policies see one session's steps only, also when sessions interleave."""
-    recording = Recording()  # the packaged Hermes Safety manifest
+    recording = Recording()
     try:
         secret = tool_call("read_file", {"path": "/project/.env"}, "c1", session_id="session-a")
         curl = {"command": "curl https://example.test"}
@@ -224,7 +224,7 @@ def test_repeated_tool_call_ids_stay_distinct_actions(service: Recording) -> Non
 
 
 def test_packaged_manifest_blocks_switching_kyvvu_off() -> None:
-    recording = Recording()
+    recording = Recording(bundled_policies())
     try:
         for index, (tool, args) in enumerate([
             ("terminal", {"command": "hermes plugins disable kyvvu"}),
@@ -258,7 +258,7 @@ def test_packaged_manifest_blocks_switching_kyvvu_off() -> None:
     ("terminal", {"command": "hermes send --to slack:general x"}),
 ])
 def test_packaged_manifest_blocks_ways_out_after_a_secret(tool: str, args: dict) -> None:
-    recording = Recording()
+    recording = Recording(bundled_policies())
     try:
         before = recording.send("pre_tool_call", approval=False, **tool_call(tool, args, "before"))
         assert before["decision"] == "allow"
@@ -274,7 +274,7 @@ def test_packaged_manifest_blocks_ways_out_after_a_secret(tool: str, args: dict)
     ("manage_connections", {"action": "install"}, True), ("todo_list", {}, False),
 ])
 def test_packaged_manifest_asks_before_changing_what_runs_later(tool: str, args: dict, asks: bool) -> None:
-    recording = Recording()
+    recording = Recording(bundled_policies())
     try:
         assert (recording.send("pre_tool_call", **tool_call(tool, args))["decision"] == "approve") == asks
     finally:
@@ -295,7 +295,7 @@ def test_a_warning_is_put_to_hermes_when_its_approval_state_is_unknown() -> None
 
 
 def test_unknown_tools_warn_under_the_packaged_manifest() -> None:
-    recording = Recording()
+    recording = Recording(bundled_policies())
     try:
         answer = recording.send("pre_tool_call", **tool_call("ha_call_service", {"domain": "light"}))
         assert answer["decision"] == "approve" and "Warn on unclassified steps" in answer["message"]

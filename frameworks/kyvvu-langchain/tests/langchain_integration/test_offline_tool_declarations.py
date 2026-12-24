@@ -1,6 +1,7 @@
 """Offline tool declarations govern LangChain callbacks with the bundled baseline."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -8,12 +9,13 @@ from uuid import uuid4
 import pytest
 
 from kyvvu import Kyvvu, KyvvuBlockedError
-from importlib.resources import files
 from kyvvu_engine import load_manifest_policies
 from kyvvu_langchain import KyvvuLangChainHandler
 from kyvvu_engine import AgentProfile, KyvvuSettings, PlatformClient
 from kyvvu_engine.io.platform import Registration
 from kyvvu_engine.schemas import Action, EvalResult, PolicySourceKind
+
+TEST_MANIFEST = str(Path(__file__).resolve().parents[1] / "manifests" / "test.yaml")
 
 
 @pytest.fixture(autouse=True)
@@ -68,7 +70,7 @@ def test_constructor_policies_and_tools_govern_a_handler_without_an_api_key(
     clients: list[Kyvvu],
 ) -> None:
     """The bundled baseline allows a declared tool and blocks an undeclared one offline."""
-    policies = load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml"))
+    policies = load_manifest_policies(TEST_MANIFEST)
     client = Kyvvu(
         agent_id="offline-agent",
         policies=policies,
@@ -107,7 +109,7 @@ def test_settings_tools_govern_a_handler_without_registration(
 ) -> None:
     """A prebuilt settings object can declare tools for a local policy source."""
     settings = KyvvuSettings(
-        policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
+        policies=load_manifest_policies(TEST_MANIFEST),
         declared_tools=["read_crm"],
         log_location=None,
         incident_location=None,
@@ -125,7 +127,7 @@ def test_environment_tools_are_split_and_govern_a_handler(
     """KV_DECLARED_TOOLS accepts comma-separated names with surrounding spaces."""
     monkeypatch.setenv("KV_DECLARED_TOOLS", " read_crm, search_orders ")
     settings = KyvvuSettings(
-        policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
+        policies=load_manifest_policies(TEST_MANIFEST),
         log_location=None,
         incident_location=None,
         sweep_enabled=False,
@@ -160,7 +162,7 @@ def test_environment_tools_govern_a_constructor_created_client(
     monkeypatch.setenv("KV_DECLARED_TOOLS", " read_crm ")
     client = Kyvvu(
         agent_id="offline-agent",
-        policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
+        policies=load_manifest_policies(TEST_MANIFEST),
         log_location="none",
     )
     clients.append(client)
@@ -175,7 +177,7 @@ def test_constructor_tools_take_precedence_over_environment_tools(
     monkeypatch.setenv("KV_DECLARED_TOOLS", "read_payroll")
     client = Kyvvu(
         agent_id="offline-agent",
-        policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
+        policies=load_manifest_policies(TEST_MANIFEST),
         declared_tools=["read_crm"],
         log_location="none",
     )

@@ -29,9 +29,7 @@ from kyvvu_acs.cli import _build_template_overlay, build_guardian, guardian_meth
 from kyvvu_acs.guardian import KyvvuGuardian
 from kyvvu_acs.settings import Settings
 
-# The example ACS Guardian manifest, resolved from this file's location.
-_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-ACS_GUARDIAN_MANIFEST = _PACKAGE_ROOT / "kyvvu_acs" / "manifests" / "acs-guardian.yaml"
+TEST_MANIFEST = Path(__file__).parent / "manifests" / "test.yaml"
 
 
 def now_iso() -> str:
@@ -49,7 +47,7 @@ def guardian_on_manifest(
 ) -> TestClient:
     """A real-stack Guardian enforcing the example ``acs-guardian.yaml``."""
     settings = Settings(
-        policy_file=str(ACS_GUARDIAN_MANIFEST),
+        policy_file=str(TEST_MANIFEST),
         allow_unsigned=allow_unsigned,
         hmac_secrets=hmac_secrets or {},
         log_root=log_root,
@@ -59,7 +57,7 @@ def guardian_on_manifest(
 
 
 def guardian_on_baseline(log_root: Path, *, allow_unsigned: bool = True) -> TestClient:
-    """A real-stack Guardian enforcing the packaged example manifest."""
+    """A real-stack Guardian enforcing the test manifest."""
     settings = Settings(allow_unsigned=allow_unsigned, log_root=log_root)
     return TestClient(build_guardian(settings))
 
@@ -185,11 +183,11 @@ def platform_guardian(
 
     ``build_guardian`` with an API key self-registers the Guardian's agent and
     pins the :class:`KyvvuGuardian` to the id the platform returns. This builds
-    the same Guardian and wire app with that pin, on the example manifest and a
+    the same Guardian and wire app with that pin, on the test manifest and a
     JSONL file sink in place of the platform, so no network is involved.
     """
     settings = Settings(
-        policy_file=str(ACS_GUARDIAN_MANIFEST), allow_unsigned=True, log_root=log_root,
+        policy_file=str(TEST_MANIFEST), allow_unsigned=True, log_root=log_root,
     )
     runner = KyvvuRunner(
         policies=load_manifest_policies(settings.policy_file),

@@ -106,7 +106,7 @@ def _kv(sink: _Sink) -> Kyvvu:
         agent_id="research-crew",
         declared_tools=["search_web"],
         read_only_tools=["search_web"],
-        policies=load_manifest_policies(str(files("kyvvu_crewai") / "manifests" / "example.yaml")),
+        policies=load_manifest_policies(str(Path(__file__).parent / "manifests" / "test.yaml")),
         log_location="none",
     )
     kv.runner._exporters.append(sink)

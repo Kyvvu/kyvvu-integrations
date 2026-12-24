@@ -10,8 +10,9 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from kyvvu_claude import bundled_manifest_path, cli, config, hooks, plugin, serve_process
+from kyvvu_claude import cli, config, hooks, plugin, serve_process
 from kyvvu_claude.serve_client import ServeError
+from tests._manifest import TEST_MANIFEST
 
 
 @pytest.mark.parametrize('source', [None, 'startup', 'resume', 'compact', 'duplicate', 'clear'])
@@ -23,7 +24,7 @@ def test_dead_serve_is_visible_and_never_restarted(tmp_path, monkeypatch, mode, 
     monkeypatch.setattr(config, 'CONFIG_FILE', tmp_path / 'config.json')
     monkeypatch.setattr(cli, '_uninstalled_hook_events', lambda: [])
     monkeypatch.setattr(plugin, '_uninstalled_hook_events', lambda: [])
-    cfg = config.Config(agent_id='agent', api_url='', policy_file=str(bundled_manifest_path()),
+    cfg = config.Config(agent_id='agent', api_url='', policy_file=str(TEST_MANIFEST),
                         fail_mode=mode, enforce=True, log_location='none')
     config.save(cfg, tmp_path)
 

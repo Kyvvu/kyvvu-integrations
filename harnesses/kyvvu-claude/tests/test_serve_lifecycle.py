@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 import pytest
 
-from kyvvu_claude import bundled_manifest_path, config, hooks, serve_process, session_handlers
+from kyvvu_claude import config, hooks, serve_process, session_handlers
+from tests._manifest import TEST_MANIFEST
 
 
 @pytest.fixture
@@ -19,7 +20,7 @@ def installed(tmp_path, monkeypatch):
         config.Config(
             agent_id="agent",
             api_url="",
-            policy_file=str(bundled_manifest_path()),
+            policy_file=str(TEST_MANIFEST),
             enforce=True,
             fail_mode="closed",
             log_location="none",
