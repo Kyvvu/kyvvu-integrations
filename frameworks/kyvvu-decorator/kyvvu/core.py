@@ -385,7 +385,7 @@ class Kyvvu:
         settings = self._settings
         return not settings.api_key and settings.policies is None and not settings.policy_file.strip()
 
-    def use_example(self, package: str) -> None:
+    def _use_example(self, package: str) -> None:
         """Make the example of *package* the local default, unless another one is in use."""
         if not self._needs_example():
             return

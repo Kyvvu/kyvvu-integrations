@@ -17,7 +17,6 @@
 - **Changed:** without an API key and without a manifest, the client uses the example manifest of the
   integration in use, and says so in the log. It always used the example of the decorator. A custom
   `FrameworkAdapter` names its own example with `example_package`.
-- Add `Kyvvu.use_example()`, which framework integrations call to name their example.
 
 ## [2.0.1] - Unreleased
 

@@ -27,13 +27,14 @@ Start locally, with no account and no API key:
 from kyvvu import Kyvvu
 from kyvvu_langgraph import KyvvuLangGraphHandler
 
-kv = Kyvvu(framework="langgraph", declared_tools=["read_record", "write_record"])
+kv = Kyvvu(framework="langgraph")
 handler = KyvvuLangGraphHandler(kv)
 # app.invoke(input_data, config={"callbacks": [handler]})
 ```
 
-This enforces the example manifest in `kyvvu_langgraph` and prints the trace. The client
-logs a warning that names the example it uses.
+This enforces the example manifest in `kyvvu_langgraph` and prints the trace. The example
+blocks tool calls recorded with the verb `POST` and warns on unclassified steps. It allows
+everything else. The client logs a warning that names the example it uses.
 Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
 
 To use the platform, install the CLI separately with `pip install kyvvu-cli`, then run

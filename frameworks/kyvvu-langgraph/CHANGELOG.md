@@ -20,7 +20,10 @@
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
   `TaskClosedError`.
 - **Changed:** without an API key and without a manifest, `KyvvuLangGraphHandler` uses the example manifest of this
-  package, and says so in the log. It used the example of the decorator.
+  package, and says so in the log. It used the example of the decorator, which has 16 policies. The example of this
+  package has 2: it blocks tool calls recorded with the verb `POST` and warns on unclassified steps. Undeclared tools,
+  `DELETE` calls and code execution are no longer blocked by default. Set `policy_file=` or
+  `KV_POLICY_FILE` to enforce your own manifest.
 
 ## [2.0.1] - Unreleased
 

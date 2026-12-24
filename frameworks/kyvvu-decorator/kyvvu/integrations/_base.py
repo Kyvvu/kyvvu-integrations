@@ -121,7 +121,7 @@ class FrameworkAdapter:
             self.template, self.boundary_contexts, type(self).__name__
         )
 
-        self.kv.use_example(self.example_package)
+        kyvvu_instance._use_example(self.example_package)
 
         # Per-run state — all instance-level, no class-level mutable state.
         self.pending_steps: Dict[str, Behavior] = {}
