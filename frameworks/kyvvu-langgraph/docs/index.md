@@ -141,7 +141,7 @@ Catalogue sources:
 ## Version support
 
 Requires Python 3.11 or newer and LangGraph `>=1.1.5,<2`. The package depends on
-`kyvvu-langchain>=2.0.0,<3.0.0` and `kyvvu-engine>=2.0.0,<3.0.0`.
+`kyvvu-langchain>=2.1.0,<3.0.0` and `kyvvu-engine>=2.0.0,<3.0.0`.
 
 ## Known limitations
 
