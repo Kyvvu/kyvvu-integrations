@@ -1,10 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-- A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
-  `TaskClosedError`.
-
 ## [2.1.0] - 2026-12-24
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
@@ -20,6 +15,8 @@
   the graph's task. This needs the matching `kyvvu-langchain` release.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
+- A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
+  `TaskClosedError`.
 
 ## [2.0.1] - Unreleased
 

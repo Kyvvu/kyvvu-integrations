@@ -1,10 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-- A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
-  `TaskClosedError`.
-
 ## [2.1.0] - 2026-12-24
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
@@ -30,6 +25,8 @@
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - Add `KyvvuMiddleware(on_block="continue")`, which returns such a block to the model as an
   error message. By default a block still ends the run.
+- A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
+  `TaskClosedError`.
 
 ## [2.0.1] - Unreleased
 

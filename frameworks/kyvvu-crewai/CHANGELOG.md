@@ -1,11 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-- Warn when a direct `crew.kickoff()` delivers its answer although its task was evicted.
-- A governed kickoff whose task was evicted before it finished raises `KyvvuConfigError`
-  instead of `TaskClosedError`.
-
 ## [2.1.0] - 2026-12-24
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
@@ -15,6 +9,9 @@
 - **Fixed:** a tool could run with arguments that no policy had checked, when CrewAI filled in a default or
   changed an argument. The final arguments are now checked with function calling too, and a refused call stays
   refused when CrewAI tries it again.
+- Warn when a direct `crew.kickoff()` delivers its answer although its task was evicted.
+- A governed kickoff whose task was evicted before it finished raises `KyvvuConfigError`
+  instead of `TaskClosedError`.
 
 ## [2.0.1] - Unreleased
 
