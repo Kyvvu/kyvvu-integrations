@@ -6,6 +6,9 @@
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
   A policy with `target_verb: POST` no longer covers a tool that now records another verb.
+- **Fixed:** a tool could run with arguments that no policy had checked, when CrewAI filled in a default or
+  changed an argument. The final arguments are now checked with function calling too, and a refused call stays
+  refused when CrewAI tries it again.
 
 ## [2.0.1] - Unreleased
 

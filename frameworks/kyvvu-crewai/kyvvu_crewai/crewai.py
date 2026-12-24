@@ -963,6 +963,9 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             run_id, token = runs[-1]
             self._tool_hook_runs.set(runs[:-1])
             self.exit_tool(run_id)
+            from ._dispatch import release
+
+            release(run_id)
             try:
                 error = getattr(call, "error", None)
                 if error is None and str(getattr(call, "tool_result", "")).startswith("Error executing tool: "):
