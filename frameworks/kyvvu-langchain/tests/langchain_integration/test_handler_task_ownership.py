@@ -5,14 +5,17 @@ notices when user code ended it mid-chain.
 """
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from langchain_core.runnables import RunnableLambda
 
-from kyvvu import Kyvvu
+from kyvvu import Kyvvu, core
 from kyvvu._task_context import _current_task_id
-from kyvvu.exceptions import KyvvuConfigError
+from kyvvu.exceptions import KyvvuBlockedError, KyvvuConfigError
+from kyvvu_integration_tests.recovery import setup
 from kyvvu_langchain import KyvvuLangChainHandler
 
 
@@ -125,3 +128,55 @@ def test_decorator_and_add_step_inside_a_handler_run_share_its_task() -> None:
     }
     assert tasks == {str(run)}
     handler.on_chain_end({}, run_id=run)
+
+
+@pytest.mark.parametrize("remembered", [100, 0])
+def test_a_run_whose_task_was_evicted_withholds_its_answer(monkeypatch: pytest.MonkeyPatch, remembered: int) -> None:
+    monkeypatch.setattr(core, "_CLOSED_TASK_LIMIT", remembered)
+    kv, handler, sink = setup(graph=False)
+    chain = RunnableLambda(lambda value: kv.runner.sweep_stale_tasks(-1))
+    with pytest.raises(KyvvuConfigError, match="its answer is withheld"):
+        chain.invoke("go", {"callbacks": [handler]})
+    assert [step["kind"] for step in sink.steps] == ["task.start", "step.message", "task.idle"]
+    assert not handler.owned_tasks and not handler.root_run_ids
+
+
+def test_a_swallowed_block_is_not_lost_when_the_task_is_evicted_as_it_closes(monkeypatch: pytest.MonkeyPatch) -> None:
+    kv, handler, sink = setup(graph=False)
+    close = handler.safe_end_task
+
+    def evicted_first(task_id: str, emit: Any) -> None:
+        kv.runner.sweep_stale_tasks(-1)
+        close(task_id, emit)
+
+    def body(value: str) -> str:
+        with pytest.raises(KyvvuBlockedError):
+            kv.add_step("step.resource", verb="GET")
+        return "answer"
+
+    monkeypatch.setattr(handler, "safe_end_task", evicted_first)
+    with pytest.raises(KyvvuConfigError, match="its answer is withheld"):
+        RunnableLambda(body).invoke("go", {"callbacks": [handler]})
+    assert "task.end" not in [step["kind"] for step in sink.steps]
+
+
+def test_a_close_that_fails_while_the_task_is_open_keeps_the_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    kv, handler, _ = setup(graph=False)
+    monkeypatch.setattr(handler, "emit_task_end", MagicMock(side_effect=OSError))
+    assert RunnableLambda(str).invoke("answer", {"callbacks": [handler]}) == "answer"
+    assert len(kv.active_task_ids) == 1
+
+
+def test_an_end_by_another_thread_is_not_an_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
+    kv, handler, _ = setup(graph=False)
+    ended = kv.task_ended
+
+    def ended_after_the_look(task_id: str) -> bool:
+        known = ended(task_id)
+        if task_id in kv.active_task_ids:
+            kv.end_task(task_id)
+        return known
+
+    monkeypatch.setattr(kv, "task_ended", ended_after_the_look)
+    monkeypatch.setattr(handler, "safe_end_task", lambda task_id, emit: None)
+    assert RunnableLambda(str).invoke("answer", {"callbacks": [handler]}) == "answer"

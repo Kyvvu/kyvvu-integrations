@@ -398,7 +398,7 @@ def _task_still_open(kyvvu_instance: Any, behavior: Behavior, what: str) -> bool
     :meth:`kyvvu.integrations.FrameworkAdapter.record_step`. Never raises, so a
     dropped record never turns the host's successful return into an error.
     """
-    if behavior.task_id in kyvvu_instance.active_task_ids:
+    if kyvvu_instance._is_open(behavior.task_id):
         return True
     logger.warning(
         "kyvvu: dropping %s of step %r: task %s is no longer open",

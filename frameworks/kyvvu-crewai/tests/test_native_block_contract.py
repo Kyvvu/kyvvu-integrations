@@ -1,11 +1,12 @@
 """A veto reaches CrewAI's caller and leaves a complete engine audit trail."""
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from crewai.events.event_bus import crewai_event_bus
 from crewai.hooks import HookAborted
 from crewai.tools import tool
-from kyvvu import Kyvvu, KyvvuBlockedError
+from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError
 from kyvvu_engine import KyvvuSettings
 from kyvvu_integration_tests.catalogue import read_yaml
 from kyvvu_integration_tests.engine_source import engine_source
@@ -143,5 +144,99 @@ def test_blocked_final_message_raises_native_exception(listener_factory):
             listener.kickoff(_crew(llm))
         assert isinstance(caught.value.__cause__, KyvvuBlockedError)
         assert kv.active_task_ids == frozenset()
+    finally:
+        kv.runner.stop()
+
+
+@pytest.mark.parametrize("governed", [True, False])
+@pytest.mark.parametrize("evicted", [True, False])
+def test_an_answer_is_withheld_or_flagged_when_the_task_closed_early(
+    listener_factory, monkeypatch, caplog, governed, evicted,
+):
+    kv = Kyvvu(agent_id="agent", settings=KyvvuSettings(
+        policies=[_BLOCK_RESOURCE_WRITES], log_location="none", incident_location="none",
+    ))
+    answer = ScriptedLLM.call
+
+    def close_then_answer(self, messages, **kwargs):
+        kv.runner.sweep_stale_tasks(-1) if evicted else kv.end_task(*kv.active_task_ids)
+        return answer(self, messages, **kwargs)
+
+    monkeypatch.setattr(ScriptedLLM, "call", close_then_answer)
+    crew = _crew(ScriptedLLM(model="scripted", responses=["Final Answer: private answer"]))
+    try:
+        listener = listener_factory(kv)
+        if governed:
+            with pytest.raises(KyvvuConfigError, match="not open in this client"):
+                listener.kickoff(crew)
+        else:
+            crew.kickoff()
+            assert crewai_event_bus.flush(timeout=10)
+            assert ("was not checked" in caplog.text) is evicted
+        assert not listener.owned_tasks and not listener._runs
+    finally:
+        kv.runner.stop()
+
+
+@pytest.mark.parametrize("governed", [True, False])
+def test_a_swallowed_block_is_not_lost_when_the_task_is_evicted_as_it_closes(
+    listener_factory, monkeypatch, caplog, governed,
+):
+    kv = Kyvvu(agent_id="agent", settings=KyvvuSettings(
+        policies=[_BLOCK_RESOURCE_WRITES], log_location="none", incident_location="none",
+    ))
+    answer = ScriptedLLM.call
+
+    def swallow_then_answer(self, messages, **kwargs):
+        with pytest.raises(KyvvuBlockedError):
+            kv.add_step("step.resource", verb="DELETE", task_id=next(iter(kv.active_task_ids)))
+        return answer(self, messages, **kwargs)
+
+    monkeypatch.setattr(ScriptedLLM, "call", swallow_then_answer)
+    try:
+        listener = listener_factory(kv)
+        close = listener.safe_end_task
+
+        def evicted_first(task_id, emit):
+            kv.runner.sweep_stale_tasks(-1)
+            close(task_id, emit)
+
+        monkeypatch.setattr(listener, "safe_end_task", evicted_first)
+        crew = _crew(ScriptedLLM(model="scripted", responses=["Final Answer: private answer"]))
+        if governed:
+            with pytest.raises(KyvvuConfigError, match="its answer is withheld"):
+                listener.kickoff(crew)
+        else:
+            crew.kickoff()
+            assert crewai_event_bus.flush(timeout=10)
+            assert "expired before the crew finished" in caplog.text
+    finally:
+        kv.runner.stop()
+
+
+def test_a_close_that_fails_while_the_task_is_open_keeps_the_answer(listener_factory, monkeypatch):
+    kv = Kyvvu(agent_id="agent", settings=KyvvuSettings(
+        policies=[_BLOCK_RESOURCE_WRITES], log_location="none", incident_location="none",
+    ))
+    try:
+        listener = listener_factory(kv)
+        monkeypatch.setattr(listener, "emit_task_end", MagicMock(side_effect=OSError))
+        result = listener.kickoff(_crew(ScriptedLLM(model="scripted", responses=["Final Answer: answer"])))
+        assert str(result) == "answer"
+        assert len(kv.active_task_ids) == 1
+    finally:
+        kv.runner.stop()
+
+
+def test_a_normal_direct_kickoff_does_not_warn_about_an_expired_task(listener_factory, caplog):
+    kv = Kyvvu(agent_id="agent", settings=KyvvuSettings(
+        policies=[_BLOCK_RESOURCE_WRITES], log_location="none", incident_location="none",
+    ))
+    try:
+        listener_factory(kv)
+        _crew(ScriptedLLM(model="scripted", responses=["Final Answer: answer"])).kickoff()
+        assert crewai_event_bus.flush(timeout=10)
+        assert "expired" not in caplog.text
+        assert not kv.active_task_ids
     finally:
         kv.runner.stop()

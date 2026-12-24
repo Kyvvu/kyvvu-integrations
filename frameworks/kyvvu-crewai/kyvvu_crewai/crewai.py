@@ -365,6 +365,10 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                     task_id,
                     lambda: self.emit_task_end(context, task_id=task_id),
                 )
+                if self._was_evicted(task_id):
+                    raise KyvvuConfigError(
+                        f"task {task_id!r} expired before the crew finished, so its answer is withheld"
+                    )
                 return result
             finally:
                 self._finish_run(run)
@@ -718,17 +722,19 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 )
                 self._finish_run(run)
                 return
-            if not self.task_is_open(task_id):
-                # User code already ended the task this listener opened.
-                self._finish_run(run)
-                return
-
             self._record_unfinished(task_id, "call did not complete before crew finished")
 
             if run.scope is not None and run.scope.governed:
                 run.scope.completed_run = run
                 run.scope.crew_name = str(crew_name)
                 run.scope.finished.set()
+                return
+
+            if not self.task_is_open(task_id):
+                if self._was_evicted(task_id):
+                    logger.warning("kyvvu: the crew's output was not checked: task %s has expired", task_id)
+                self.owned_tasks.discard(task_id)
+                self._finish_run(run)
                 return
 
             # Emit crew output message (step.message POST)
@@ -773,6 +779,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 task_id,
                 lambda: self.emit_task_end(context, task_id=task_id),
             )
+            if self._was_evicted(task_id):
+                logger.warning("kyvvu: task %s expired before the crew finished; its output was delivered", task_id)
             self._finish_run(run)
 
         @crewai_event_bus.on(CrewKickoffFailedEvent)  # type: ignore[untyped-decorator]  # untyped crewai

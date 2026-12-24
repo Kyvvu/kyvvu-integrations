@@ -306,7 +306,6 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
                     handler.owned_tasks.discard(task_id)
                     handler._chain_depth.pop(task_id, None)
                     handler.forget_root(task_id)
-                    self.kv._release_task(task_id)
             self._release_at = max(_RELEASE_THRESHOLD, 2 * len(handler.owned_tasks))
 
     def _raise_if_blocked(self, task_id: str) -> None:
