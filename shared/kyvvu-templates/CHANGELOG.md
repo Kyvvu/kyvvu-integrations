@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.0] - Unreleased
+## [1.4.0] - 2026-12-24
 
 - Add the expression function `tool_verb(name)`: the verb of a tool from its name, and `POST` when the name does not say.
 - Add the expression function `sql_verb(text)`: the verb of a SQL statement, from the words in the whole text, and `POST` when it knows none of them.
