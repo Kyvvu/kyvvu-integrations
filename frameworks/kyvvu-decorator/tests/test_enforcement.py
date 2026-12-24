@@ -1,6 +1,8 @@
 """Decorator enforcement at the actual function boundary and task terminal."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from functools import wraps
+from unittest.mock import patch
 import pytest
 from kyvvu import Kyvvu, KyvvuBlockedError, ActionKind
 from kyvvu_engine import Behavior
@@ -210,6 +212,66 @@ def test_preview_refuses_a_blocked_call_id_after_the_gate(call_id, blocked_in):
             kv.end_task()
         assert ended.value is refused.value
         assert not kv._call_ids
+    finally:
+        kv.runner.stop()
+
+
+@pytest.mark.parametrize(('history', 'loses'), [
+    ('alice', False),
+    ('human alice alice', False),
+    ('human bob alice', True),
+    ('human DELETE alice', True),
+    ('human bob human alice', False),
+    ('human bob human alice bob', False),
+    ('human human bob alice', True),
+    ('human bob guardrail alice', True),
+    ('human alice guardrail alice', False),
+    *((f'human bob {gate} alice', True) for gate in ('denied', 'failed', 'blocked', 'abandoned', 'other', 'action')),
+    ('other bob alice', False),
+])
+def test_an_approval_belongs_to_the_first_call_that_claims_it(history, loses):
+    kv, _ = client()
+    gates = {
+        'human': {}, 'guardrail': {'kind': 'guardrail'}, 'other': {'approves': 'twice'}, 'action': {},
+        'denied': {'decision': 'deny'}, **{status: {'status': status} for status in ('failed', 'blocked', 'abandoned')},
+    }
+    try:
+        task_id = kv.start_task()
+        for index, item in enumerate(history.split()):
+            if item in gates:
+                kv.runner.record(Behavior(
+                    agent_id=kv.agent_id, task_id=task_id, action_id=str(index),
+                    kind='step.exec' if item == 'action' else 'step.gate', step_name=item,
+                    properties={'kind': 'human', 'approves': 'once', **gates[item]},
+                    output={'decision': 'pass', **gates[item]},
+                ))
+                continue
+            call = Behavior(
+                agent_id=kv.agent_id, task_id=task_id, action_id='run', kind='step.resource', step_name='pay',
+                verb='DELETE' if item == 'DELETE' else 'POST', properties={'call_id': 'once'},
+            )
+            kv.claim_approval(call, 'alice' if item == 'DELETE' else item)
+        assert call.properties == ({'call_id': 'run', 'original_call_id': 'once'} if loses else {'call_id': 'once'})
+    finally:
+        kv.runner.stop()
+
+
+def test_approvals_are_claimed_under_the_task_lock():
+    kv, _ = client()
+    engine = kv.runner._engine
+    history = engine.get_history
+
+    def read_while_locked(task_id):
+        with ThreadPoolExecutor() as other:
+            assert not other.submit(kv._task_lock.acquire, blocking=False).result()
+        return history(task_id)
+
+    try:
+        call = Behavior(agent_id=kv.agent_id, task_id=kv.start_task(), kind='step.exec', step_name='pay',
+                        properties={'call_id': 'once'})
+        with patch.object(engine, 'get_history', side_effect=read_while_locked) as read:
+            kv.claim_approval(call, 'alice')
+        read.assert_called_once()
     finally:
         kv.runner.stop()
 

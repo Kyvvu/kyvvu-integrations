@@ -5,6 +5,8 @@
 - `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after
   argument validation, or used by a decorated step or `add_step()`. A passed gate does not change this.
 - Add `Kyvvu.refuse_call_id()`, which framework integrations call for a block after validation.
+- Add `Kyvvu.claim_approval()`, which framework integrations call before the final check of a tool call.
+  An approval then belongs to one call and its retries.
 - **Changed:** the verb of a tool callback now comes from the matching template rule. It was always `GET` or `POST`. `read_only_tools` and `write_tools` still take precedence.
 - `Kyvvu` forgets a task that the engine has evicted. `active_task_ids` no longer lists it and
   `require_open_task()` refuses it.

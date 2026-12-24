@@ -5,12 +5,16 @@ from kyvvu import KyvvuBlockedError
 from kyvvu_integration_tests.recovery import check_fallback_block, check_scoped_approval, check_toolnode_block
 import pytest
 from kyvvu_integration_tests.recovery import (
-    ANSWER, GATE_SITUATIONS, USER_INPUT, State, check_changed_approval, check_gate_example,
+    ANSWER, GATE_SITUATIONS, REPEATED_CALL_IDS, USER_INPUT, State, check_changed_approval, check_gate_example,
+    check_repeated_call_id, setup,
 )
 from kyvvu_langgraph import KyvvuLangGraphHandler
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from langgraph.graph import START, StateGraph
+from langgraph.graph import START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, ToolRuntime
+from langgraph.types import RetryPolicy
 
 
 def test_scoped_approval():
@@ -78,3 +82,39 @@ def test_an_agent_continues_after_a_gate_block(situation):
     hard = situation == "other policy"
     assert handlers[0].is_blocked == hard
     assert (steps[0]["step_name"], steps[-1]["step_name"]) == ("chain", "task.error" if hard else "chain")
+
+
+@pytest.mark.parametrize(("plan", "paid"), REPEATED_CALL_IDS.values(), ids=REPEATED_CALL_IDS)
+def test_an_approval_does_not_cover_other_arguments_with_the_same_call_id(plan, paid):
+    assert check_repeated_call_id(True, plan)[0] == paid.split()
+
+
+def test_an_approval_covers_a_retry_of_the_node():
+    """LangGraph injects another runtime object in each attempt."""
+    kv, handler, _ = setup(True, approval=True, approval_window=None)
+    paid = []
+
+    @tool
+    def pay(to: str, runtime: ToolRuntime) -> None:
+        """Fail once."""
+        paid.append(to)
+        if len(paid) == 1:
+            raise RuntimeError("no connection")
+
+    def approve(state: MessagesState) -> None:
+        kv.add_step("step.gate", "gate", output={"decision": "pass"}, properties={
+            "kind": "human", "approves": "call-1",
+        })
+
+    graph = StateGraph(MessagesState).add_node("approve", approve).add_edge(START, "approve")
+    graph.add_node(ToolNode([pay], handle_tool_errors=False), retry_policy=RetryPolicy(
+        initial_interval=0, jitter=False, retry_on=RuntimeError,
+    ))
+    call = {"type": "tool_call", "id": "call-1", "name": "pay", "args": {"to": "alice"}}
+    try:
+        graph.add_edge("approve", "tools").compile().invoke(
+            {"messages": [AIMessage("", tool_calls=[call])]}, {"callbacks": [handler]},
+        )
+        assert paid == ["alice", "alice"]
+    finally:
+        kv.runner.stop()

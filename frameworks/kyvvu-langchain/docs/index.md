@@ -622,7 +622,11 @@ LangChain run ID. Child runnables share approval occurrence counters within
 their node execution, including when a parent invokes the same child again.
 Every governed call has a non-empty `properties.call_id`; its passed human gate
 records the same value in `properties.approves`. The engine checks that equality,
-so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
+so another branch's approval cannot authorize this call. An approval belongs to the
+first call with its ID that follows it, and to a retry that sends the same arguments to the
+same tool. Another call that repeats the ID needs its own approval if the policy asks for
+one. If the approval belongs to another call, this call is recorded with the LangChain run ID
+as `properties.call_id` and the repeated ID as `properties.original_call_id`. Parallel nodes, `Send`,
 subgraphs and asynchronous tasks may interleave without borrowing approval.
 Request a fresh approval for each call. LangGraph checkpoints a unique request
 occurrence, so identical questions in different branches accept different answers.

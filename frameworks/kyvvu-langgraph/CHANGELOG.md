@@ -13,6 +13,9 @@
 - Fix `KyvvuLangGraphHandler` with LangSmith tracing on: tool, model and retriever calls inside
   an agent's middleware, or inside a `@traceable` function that the graph calls, are recorded in
   the graph's task. This needs the matching `kyvvu-langchain` release.
+- **Fixed:** with `bind: action`, an approval no longer covers a second tool call that has the same call id and
+  another tool or other arguments. The second call is blocked if the policy asks for an approval, and runs if
+  it does not. A retry with the same arguments still uses the approval.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of

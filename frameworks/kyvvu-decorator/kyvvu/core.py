@@ -315,6 +315,8 @@ class Kyvvu:
         self._task_lock = threading.RLock()
         self._hard_blocks: Dict[str, KyvvuBlockedError] = {}
         self._call_ids: Dict[str, set[str]] = {}
+        # Per task: the call that each approval belongs to, by the gate's seq.
+        self._approval_owners: Dict[str, Dict[Optional[int], tuple[Optional[Verb], str]]] = {}
         self._pending_gate_intents: Dict[str, Dict[str, Behavior]] = {}
         # Ended or expired task ids (bounded, oldest forgotten first). A task_id is never
         # reused: start_task refuses these.
@@ -1096,6 +1098,7 @@ class Kyvvu:
             self._started_tasks.pop(task_id, None)
             self._hard_blocks.pop(task_id, None)
             self._call_ids.pop(task_id, None)
+            self._approval_owners.pop(task_id, None)
             self._pending_gate_intents.pop(task_id, None)
             self._closed_tasks[task_id] = ended
             if len(self._closed_tasks) > _CLOSED_TASK_LIMIT:
@@ -1414,6 +1417,31 @@ class Kyvvu:
         with self._task_lock:
             if self._is_open(behavior.task_id):
                 self._call_ids.setdefault(behavior.task_id, set()).add(str(behavior.properties["call_id"]))
+
+    def claim_approval(self, intended: Behavior, request: str) -> None:
+        """Take the unclaimed approvals of a tool call's id, or give the call another id.
+
+        An approval belongs to the first call that claims it, and to repeats of that call:
+        the same verb and *request*, which identifies the tool and the arguments it was sent.
+        A call that finds an approval of another call gets its ``action_id`` as its call id.
+        """
+        call_id = intended.properties["call_id"]
+        with self._task_lock:
+            self.require_open_task(intended.task_id)
+            owners = self._approval_owners.setdefault(intended.task_id, {})
+            # By kind of gate: a passed guardrail does not replace a person's approval.
+            given, own = set(), set()
+            for gate in self.runner._engine.get_history(intended.task_id):
+                output = gate.output or {}
+                if (gate.kind is ActionKind.step_gate and gate.properties.get("approves") == call_id
+                        and output.get("decision") == "pass"
+                        and output.get("status") not in ("blocked", "failed", "abandoned")):
+                    kind = gate.properties.get("kind")
+                    given.add(kind)
+                    if owners.setdefault(gate.seq, (intended.verb, request)) == (intended.verb, request):
+                        own.add(kind)
+        if own != given:
+            intended.properties.update(call_id=intended.action_id, original_call_id=call_id)
 
     def _close_task(
         self,

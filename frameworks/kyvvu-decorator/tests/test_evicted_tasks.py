@@ -21,7 +21,7 @@ NO_DELETE = {
         "rule_type": "field_matches_regex", "params": {"field": "step_name", "pattern": "^delete$"},
     }},
 }
-NOTHING = [0] * 5
+NOTHING = [0] * 6
 
 
 @pytest.fixture
@@ -52,7 +52,10 @@ def evict_and_look(kv: Kyvvu) -> None:
 
 
 def states(kv: Kyvvu) -> tuple[Any, ...]:
-    return kv._active_tasks, kv._started_tasks, kv._hard_blocks, kv._call_ids, kv._pending_gate_intents
+    return (
+        kv._active_tasks, kv._started_tasks, kv._hard_blocks, kv._call_ids, kv._pending_gate_intents,
+        kv._approval_owners,
+    )
 
 
 def held(kv: Kyvvu) -> list[int]:
@@ -64,12 +67,13 @@ def read(kv: Kyvvu, task_id: str | None = None, **fields: Any) -> None:
 
 
 def crash(kv: Kyvvu) -> str:
-    """Leave a task open with a used call id, a retained block and an unanswered question."""
+    """Leave a task open with a used call id, a retained block, an unanswered question and a tool call."""
     task_id = kv.start_task()
     read(kv, properties={"call_id": "used"})
     with pytest.raises(KyvvuBlockedError):
         read(kv, step_name="delete")
     kv.start_gate("ok?")
+    kv.claim_approval(a_step(task_id), "request")
     return task_id
 
 
@@ -205,7 +209,7 @@ def test_later_starts_drop_crashed_tasks_without_anyone_asking(client, monkeypat
         kv.end_task(last)
     assert kv.task_ended(last)
     assert kv._active_tasks == alive
-    assert held(kv) == [len(alive), len(alive), 0, len(alive), 0]
+    assert held(kv) == [len(alive), len(alive), 0, len(alive), 0, 0]
     assert len(kv._closed_tasks) == 20
 
 
@@ -266,11 +270,12 @@ def let_run(other: threading.Thread) -> None:
 @pytest.mark.parametrize("check, meanwhile, write", [
     ("require_open_task", evict_and_look, lambda kv, step: kv.evaluate_step(step, kv.make_eval_context("a"))),
     ("require_open_task", evict_and_look, lambda kv, step: kv.evaluate_pending_gate(step, kv.make_eval_context("a"))),
+    ("require_open_task", evict_and_look, lambda kv, step: kv.claim_approval(step, "request")),
     ("_is_open", lambda kv: kv._release_task("t"), lambda kv, step: kv._retain_block(step.task_id, "block")),
     ("_is_open", evict_and_look, lambda kv, step: kv.refuse_call_id(step)),
     ("_is_open", evict_and_look, lambda kv, step: kv._task_started(step.task_id)),
     ("_is_open", lambda kv: kv._end_in_engine("t") or kv._release_task("t"), lambda kv, step: kv._task_started("t")),
-], ids=["call-id", "question", "block-while-closing", "refused-id", "rotation", "rotation-while-closing"])
+], ids=["call-id", "question", "approval", "block-while-closing", "refused-id", "rotation", "rotation-while-closing"])
 def test_a_check_and_the_write_after_it_are_one_step(client, check, meanwhile, write) -> None:
     kv, _ = client()
     for task_id in ("one", "two", "t"):

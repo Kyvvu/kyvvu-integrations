@@ -493,8 +493,13 @@ class FrameworkAdapter:
         )
         self.start_times[step_run_id] = time.monotonic()
 
-    def authorize_final_input(self, step_run_id: str, input_data: Dict[str, Any]) -> None:
-        """Authorize the final input as the same action after host validation."""
+    def authorize_final_input(
+        self, step_run_id: str, input_data: Dict[str, Any], request: Optional[str] = None,
+    ) -> None:
+        """Authorize the final input as the same action after host validation.
+
+        *request* identifies the call for :meth:`Kyvvu.claim_approval`; without it, the call has no retries.
+        """
         intended = self.pending_steps.get(step_run_id)
         if intended is None:
             return
@@ -509,12 +514,13 @@ class FrameworkAdapter:
         })
         try:
             self.kv.require_full_input(final)
+            self.kv.claim_approval(final, request or step_run_id)
             result = self.kv.runner.evaluate(final, self.kv.make_eval_context(final.agent_id, final.task_id))
         except KyvvuBlockedError as exc:
             # This call was only previewed, so its refusal settles the one action.
             self.pending_steps.pop(step_run_id, None)
             self.start_times.pop(step_run_id, None)
-            self.kv.refuse_call_id(intended)
+            self.kv.refuse_call_id(final)
             self.on_block(final.task_id, exc)
             raise
         self.pending_steps[step_run_id] = final.model_copy(update={"action_id": result.action_id})

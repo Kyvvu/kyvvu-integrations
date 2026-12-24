@@ -1,6 +1,7 @@
 """Real host regressions for scoped approvals and recovered hard blocks."""
 # ruff: noqa: S101 - shared real-host test assertions
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from importlib import import_module
 from typing import Any, TypedDict
 from uuid import uuid4
@@ -172,6 +173,48 @@ def check_replayed_approval(graph: bool, *, fresh_handler: bool) -> None:
         if not fresh_handler:
             assert actions[0]["properties"]["call_id"] == actions[1]["properties"]["call_id"] == "first-call"
         assert sink.steps[-1]["kind"] == "task.end"
+    finally:
+        kv.runner.stop()
+
+
+REPEATED_CALL_IDS = {
+    "other arguments": ("gate alice mallory", "alice"),
+    "same arguments": ("gate alice alice", "alice alice"),
+    "back to the first": ("gate alice mallory alice", "alice alice"),
+    "own approval": ("gate alice gate mallory alice", "alice mallory alice"),
+    "two approvals for one call": ("gate gate alice mallory", "alice"),
+    "approval after the block": ("gate alice mallory gate mallory", "alice mallory"),
+}
+
+
+def check_repeated_call_id(graph: bool, plan: str, *, tool_name: str = "pay") -> tuple[list[str], list[dict[str, Any]]]:
+    """Run a plan of approvals and payments that all name ``call-1``; return the paid names and the steps."""
+    runnables = import_module("langchain_core.runnables")
+    kv, handler, sink = setup(graph, approval=True, approval_window=None)
+    paid = []
+
+    def pay(to: str) -> None:
+        """Pay someone."""
+        paid.append(to)
+
+    pay_tool = import_module("langchain_core.tools").tool(tool_name)(pay)
+
+    def agent(_: None, config: Any) -> None:
+        for step in plan.split():
+            if step == "gate":
+                kv.add_step("step.gate", "gate", output={"decision": "pass"}, properties={
+                    "kind": "human", "approves": "call-1",
+                })
+                continue
+            with suppress(KyvvuBlockedError):
+                pay_tool.invoke({"type": "tool_call", "id": "call-1", "name": tool_name, "args": {"to": step}}, config)
+
+    agent.__annotations__["config"] = runnables.RunnableConfig
+    try:
+        with suppress(KyvvuBlockedError):
+            runnables.RunnableLambda(agent).invoke(None, {"callbacks": [handler]})
+        kv.runner.flush()
+        return paid, sink.steps
     finally:
         kv.runner.stop()
 
