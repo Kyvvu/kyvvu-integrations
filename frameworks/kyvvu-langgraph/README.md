@@ -47,6 +47,16 @@ handler = KyvvuLangGraphHandler(kv)
 # app.invoke(input_data, config={"callbacks": [handler]})
 ```
 
+Use this handler for a graph that you build with `StateGraph`.
+[`KyvvuMiddleware`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/README.md#agent-middleware)
+works only for an agent built with `create_agent`. A policy reads a tool's arguments from
+a different field in each. For a tool with the argument `command`:
+
+| Integration | Field | Example value |
+|---|---|---|
+| `KyvvuLangGraphHandler` | `input.input`, all arguments as one text | `{'command': 'ls'}` |
+| `KyvvuMiddleware` | `input.command` | `ls` |
+
 From a checkout, run the offline example without an account or model key:
 
 ```sh
