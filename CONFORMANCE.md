@@ -192,6 +192,8 @@ completion-listener exceptions and may return a blocked answer, but Kyvvu still
 records `task.error`; `listener.kickoff()` withholds that answer and raises
 `HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
 and raises the original denial.
+A block that only needs a passed human gate is not a hard block: the decorator, LangChain
+and LangGraph do not retain it. For a tool call, Pydantic AI turns it into a native approval request.
 
 Named binding fixtures use the public split-phase gate API (`start_gate` with
 `properties.approves`, then `finish_gate`) around actual LangGraph interrupts
