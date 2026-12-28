@@ -1,20 +1,44 @@
-"""The shipped CrewAI template derives a tool's verb from its name, in one rule."""
+"""How the shipped CrewAI template records tools and model calls."""
+
+import pytest
 
 from kyvvu.templates import load
 
 
-def test_crewai_tool_template_has_one_rule_that_derives_the_verb() -> None:
+def test_the_name_of_a_tool_decides_its_verb() -> None:
     template = load("crewai")
     tool_rules = [
         rule for rule in template.rules
         if rule.get("match", {}).get("event") == "tool_usage_started"
     ]
-    assert [rule["id"] for rule in tool_rules] == ["tool_default"]
+    assert [rule["id"] for rule in tool_rules] == ["tool_code", "tool_sql", "tool_default"]
     for name, verb in (("search_kb", "GET"), ("get_and_delete_user", "DELETE"), ("refund_customer", "POST")):
         behavior = template.match({"event": "tool_usage_started", "name": name})
         assert behavior is not None
         assert behavior["kind"] == "step.resource"
         assert behavior["verb"] == verb
+
+
+@pytest.mark.parametrize(("name", "arguments", "command"), [
+    ("code_interpreter", {"code": "print(1)"}, "print(1)"),
+    ("terminal", {"commands": ["cd app", "rm -rf /"]}, "cd app; rm -rf /"),
+    ("bash", {"command": "ls", "timeout": 5}, "ls"),
+    ("bash", {"command": "ls", "folder": "/work"}, "{'command': 'ls', 'folder': '/work'}"),
+])
+def test_a_code_tool_is_an_execution_with_its_command(name: str, arguments: dict[str, object], command: str) -> None:
+    behavior = load("crewai").match({"event": "tool_usage_started", "name": name, "input": arguments})
+    assert behavior is not None
+    assert behavior["kind"] == "step.exec"
+    assert behavior["properties"] == {"command": command}
+
+
+@pytest.mark.parametrize(("statement", "verb"), [("SELECT 1", "GET"), ("DROP TABLE customers", "DELETE")])
+def test_the_statement_decides_the_verb_of_a_sql_tool(statement: str, verb: str) -> None:
+    behavior = load("crewai").match(
+        {"event": "tool_usage_started", "name": "nl2sql_tool", "input": {"sql_query": statement}})
+    assert behavior is not None
+    assert (behavior["kind"], behavior["verb"]) == ("step.resource", verb)
+    assert behavior["properties"]["target"]["resource_type"] == "database"
 
 
 def test_crewai_model_template_uses_string_identity() -> None:

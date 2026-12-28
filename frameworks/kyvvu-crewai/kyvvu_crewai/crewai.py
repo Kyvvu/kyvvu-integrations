@@ -41,6 +41,7 @@ from kyvvu import (
     ActionKind, Behavior, FrameworkAdapter, GateDenied, Kyvvu, KyvvuBlockedError,
     KyvvuConfigError, default_template,
 )
+from kyvvu_engine import to_ijson_capture
 
 try:
     from crewai.events import (
@@ -950,6 +951,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         input_data = {
             "tool_args": tool_input if isinstance(tool_input, dict) else str(tool_input)
         } if tool_input else {}
+        context["input"] = to_ijson_capture(tool_input)
         self.enter_tool(name, run_id)
         try:
             with self._run_lock:

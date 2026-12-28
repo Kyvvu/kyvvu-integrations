@@ -251,6 +251,7 @@ cases:
     tags: null
     serialized:
       name: operation
+    input: local
   expected:
     kind: step.resource
     verb: POST

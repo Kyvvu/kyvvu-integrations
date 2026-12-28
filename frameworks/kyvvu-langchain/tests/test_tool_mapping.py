@@ -33,6 +33,20 @@ def test_a_code_tool_is_an_execution(name):
     assert behavior["properties"] == {"command": "ls"}
 
 
+@pytest.mark.parametrize(("arguments", "command"), [
+    ({"command": "rm -rf /"}, "rm -rf /"),
+    ({"commands": ["cd app", "git reset --hard"]}, "cd app; git reset --hard"),
+    ({"query": "print('a')"}, "print('a')"),
+    ({"command": "rm -rf /", "timeout": 5, "background": False}, "rm -rf /"),
+    ({"timeout": 5, "command": "rm -rf /"}, "rm -rf /"),
+    # A second argument that is text stays in the command, so nothing is hidden from a policy.
+    ({"command": "ls", "folder": "/work"}, "ls; folder': '/work"),
+    ({"command": "ls', 'x': 1; rm -rf /"}, "ls; x': 1; rm -rf /"),
+])
+def test_the_command_is_recorded_without_the_text_around_it(arguments, command):
+    assert mapped("terminal", arguments)["properties"]["command"] == command
+
+
 @pytest.mark.parametrize("name", [
     "search_python_docs", "run_query", "execute_trade", "get_terminal_status", "delete_repl_session",
     "delete_code_interpreter",
@@ -75,10 +89,10 @@ def test_the_todo_list_is_the_agents_own_state():
 @pytest.mark.parametrize(("name", "arguments", "policy"), [
     ("lookup_customer", {"id": "1"}, None),
     ("sql_db_query", {"query": "SELECT 1"}, None),
-    ("delete_customer", {"id": "1"}, "Destructive resource operations"),
-    ("sql_db_query", {"query": "DROP TABLE customers"}, "Destructive resource operations"),
-    ("python_repl", {"code": "1"}, "Code execution"),
-    ("terminal", {"commands": "ls"}, "Code execution"),
+    ("delete_customer", {"id": "1"}, "Deleting needs an approval"),
+    ("sql_db_query", {"query": "DROP TABLE customers"}, "Deleting needs an approval"),
+    ("python_repl", {"code": "1"}, "Running code needs an approval"),
+    ("terminal", {"commands": "ls"}, "Running code needs an approval"),
 ])
 def test_the_example_manifest_blocks_before_the_body_runs(name, arguments, policy):
     ran: list[dict[str, str]] = []

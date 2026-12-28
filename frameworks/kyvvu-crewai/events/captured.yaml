@@ -72,6 +72,38 @@ cases:
     step_name: local-model
     properties:
       model: local-model
+- id: tool_code
+  event: ToolUsageStartedEvent
+  rule: tool_code
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: code_interpreter
+    input:
+      code: print(1)
+  expected:
+    kind: step.exec
+    step_name: code_interpreter
+    properties:
+      command: print(1)
+- id: tool_sql
+  event: ToolUsageStartedEvent
+  rule: tool_sql
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: nl2sql_tool
+    input:
+      sql_query: SELECT 1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: nl2sql_tool
+    properties:
+      target:
+        resource_type: database
 - id: tool_default
   event: ToolUsageStartedEvent
   rule: tool_default
@@ -80,6 +112,8 @@ cases:
   context:
     event: tool_usage_started
     name: operation
+    input:
+      query: local
   expected:
     kind: step.resource
     verb: POST

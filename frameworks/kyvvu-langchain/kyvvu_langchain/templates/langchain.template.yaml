@@ -139,7 +139,11 @@ rules:
       kind: "step.exec"
       step_name: "{{ name }}"
       properties:
-        command: "{{ input | omit_empty }}"
+        # The command itself, not the text of the arguments around it: rm -rf / and not
+        # {'command': 'rm -rf /', 'timeout': 5}. A list of commands is joined with "; ".
+        # If a tool has two arguments that are text, command holds both of them.
+        command:
+          $expr: 'sub(r"[''\"],\s*[''\"]", ''; '', search(r"^\{(?:[''\"]\w+[''\"]:\s*(?:[\d.]+|True|False|None),\s*)*[''\"]\w+[''\"]:\s*\[?[''\"](.*)[''\"]\]?(?:,\s*[''\"]\w+[''\"]:\s*(?:[\d.]+|True|False|None))*\}$", input, 1) or input)'
 
   - id: tool_sql_schema
     description: Tools of LangChain's SQL toolkit that do not run the agent's query

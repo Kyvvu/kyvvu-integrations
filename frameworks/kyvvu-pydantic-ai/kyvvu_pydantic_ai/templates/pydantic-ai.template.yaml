@@ -14,6 +14,15 @@ context_keys:
 - tool_def
 version: '1.0'
 format_version: 2
+context:
+  name: {$expr: "str(raw['call']['tool_name']) if 'call' in raw else ''"}
+  tool_verb: {$expr: "tool_verb(name)"}
+  sql_verb: {$expr: "sql_verb(str(raw.get('args') or ''))"}
+  # The arguments that are text or a list. A tool such as bash(command, timeout) has one.
+  only_argument:
+    $expr: >-
+      first([texts[0] for texts in [[value for value in raw['args'].values() if isinstance(value, str) or isinstance(value, list)]]
+      if len(texts) == 1], raw['args']) if isinstance(raw.get('args'), dict) else raw.get('args') or ''
 rules:
   - id: run-start
     match: {event: wrap_run}
@@ -44,13 +53,47 @@ rules:
       properties:
         model: {$expr: "raw['model_name']"}
       output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
-  - id: tool-execute
-    match: {event: wrap_tool_execute}
+  - id: tool-code
+    description: Code and shell tools
+    match:
+      event: wrap_tool_execute
+      name_pattern: >-
+        ^(bash|shell|terminal)(_tool)?$|^python_repl(_ast)?$|^(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
     behavior:
       kind: step.exec
-      step_name: "{{ call.tool_name }}"
+      step_name: "{{ name }}"
       input: {$expr: "raw['args']"}
       properties:
+        # The command or code itself, when it is the only argument that is text.
+        command: {$expr: "'; '.join([str(part) for part in only_argument]) if isinstance(only_argument, list) else str(only_argument)"}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+  - id: tool-sql
+    description: SQL query; the statement decides the verb
+    match:
+      event: wrap_tool_execute
+      name_pattern: "^(sql_db_query|query_sql_db|(execute|run|query)_(sql|database|db)(_query)?)$"
+    behavior:
+      kind: step.resource
+      verb: "{{ sql_verb }}"
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        target: {resource_type: database}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+  - id: tool-execute
+    description: Any other tool; the verb comes from the name, and a name that does not say is a write
+    match: {event: wrap_tool_execute}
+    behavior:
+      kind: step.resource
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        target: {resource_type: tool}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
         call_id: {$expr: "raw['call']['tool_call_id']"}
       output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}

@@ -20,6 +20,12 @@ context:
         'on_message_out': 'step.message',
       }.get(raw.get('event'), raw.get('kind'))
   tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
+  sql_verb: {$expr: "sql_verb(str(raw.get('input') or ''))"}
+  # The arguments that are text or a list. A tool such as bash(command, timeout) has one.
+  only_argument:
+    $expr: >-
+      first([texts[0] for texts in [[value for value in raw['input'].values() if isinstance(value, str) or isinstance(value, list)]]
+      if len(texts) == 1], raw['input']) if isinstance(raw.get('input'), dict) else raw.get('input') or ''
 version: "1.0"
 description: |
   Maps CrewAI event bus events to Kyvvu atomic behaviors.
@@ -27,6 +33,7 @@ description: |
   Context keys passed by the integration layer:
     event     — event type name (crew_kickoff_started, llm_call_started, ...)
     name      — descriptive name (crew name, tool name, model name)
+    input     — tool arguments by name (tool_usage_started)
   Rules are first-match-wins; order matters.
 
   Coverage: the listener subscribes to the complete set of behaviorally
@@ -123,6 +130,32 @@ rules:
         model: "{{ name | default('unknown') }}"
 
   # -- Tool calls -----------------------------------------------------------
+
+  - id: tool_code
+    description: Code and shell tools
+    match:
+      event: "tool_usage_started"
+      name_pattern: >-
+        ^(bash|shell|terminal)(_tool)?$|^python_repl(_ast)?$|^(code|python)_interpreter(_tool)?$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+      properties:
+        # The command or code itself, when it is the only argument that is text.
+        command: {$expr: "'; '.join([str(part) for part in only_argument]) if isinstance(only_argument, list) else str(only_argument)"}
+
+  - id: tool_sql
+    description: SQL query — the statement decides the verb
+    match:
+      event: "tool_usage_started"
+      name_pattern: "^(sql_db_query|query_sql_db|nl2sql(_tool)?|(execute|run|query)_(sql|database|db)(_query)?)$"
+    behavior:
+      kind: "step.resource"
+      verb: "{{ sql_verb }}"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "database"
 
   - id: tool_default
     description: Tool call — the verb comes from the name; a name that does not say is a write

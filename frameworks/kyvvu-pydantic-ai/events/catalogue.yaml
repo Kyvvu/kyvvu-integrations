@@ -262,6 +262,8 @@ events:
     dispatch are the selected contexts.
 - name: wrap_tool_execute
   rules:
+  - tool-code
+  - tool-sql
   - tool-execute
   source:
     url: https://github.com/pydantic/pydantic-ai/blob/v2.77.0/docs/hooks.md

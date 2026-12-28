@@ -93,7 +93,8 @@ def crewai(case: dict[str, Any], path: Path) -> list[Any]:
     handlers["CrewKickoffStartedEvent"](None, start)
     event = case["input"]["callback"]
     call = SimpleNamespace(
-        tool_name="operation", tool_input={"query": "local"}, llm="local-model", messages=[], crew=SimpleNamespace(),
+        tool_name=case["context"]["name"], tool_input=case["context"].get("input", {"query": "local"}),
+        llm="local-model", messages=[], crew=SimpleNamespace(),
     )
     try:
         if event == "native_gate":
