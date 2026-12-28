@@ -392,3 +392,78 @@ def test_nothing_is_kept_after_a_task(observe, async_call):
     for kept in (handler.root_run_ids, handler.runs_by_root, handler.pending_steps, handler.start_times,
                  handler._chain_depth, handler.owned_tasks, handler.kv.active_task_ids):
         assert not kept
+
+
+# -- An agent that starts inside a traced function ------------------------------
+
+
+@both_modes
+@tracing_on_and_off
+def test_agent_started_in_a_traceable_function_has_its_own_task(observe, traced, async_call):
+    handler, sink = observe()
+    plain = run(agent(), handler, async_call)
+    inside = traceable(run)(agent(), handler, async_call)
+    nested = traceable(traceable(run))(agent(), handler, async_call)
+
+    assert sink.kinds == {task_id: START + TOOL + END for task_id in (plain, inside, nested)}
+    assert not handler.root_run_ids and not handler.kv.active_task_ids
+
+
+@tracing_on_and_off
+def test_the_script_of_the_issue_finishes_with_the_same_steps(observe, traced):
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+
+    handler, sink = observe()
+    target = create_agent(GenericFakeChatModel(messages=iter([AIMessage("done"), AIMessage("done")])), [])
+
+    @traceable
+    def answer(question: str) -> str:
+        result = target.invoke({"messages": [("user", question)]}, {"callbacks": [handler]})
+        return str(result["messages"][-1].content)
+
+    assert answer("hi") == "done"
+    with tracing_context(enabled=False):
+        target.invoke({"messages": [("user", "hi")]}, {"callbacks": [handler]})
+
+    first, second = sink.kinds.values()
+    assert first == second == ["task.start", "step.message", "step.model", "step.message", "task.end"]
+
+
+@tracing_on_and_off
+def test_agent_in_a_tool_of_another_agent_joins_that_agents_task(observe, traced):
+    @tool("echo")
+    def body(text: str) -> str:
+        """Ask another agent, from a traced function."""
+        traceable(lambda: agent().invoke(ask()))()
+        return text
+
+    handler, sink = observe()
+    task_id = run(agent(body=body), handler)
+
+    assert sink.kinds == {task_id: START + NESTED_AGENT + TOOL + END}
+
+
+@pytest.mark.parametrize("enabled", [False, True], ids=["untraced", "traced"])
+@pytest.mark.parametrize("call", [
+    lambda config: echo.invoke({"text": "x"}, config),
+    lambda config: agent().invoke(ask(), config),
+    lambda config: traceable(lambda: echo.invoke({"text": "x"}, config))(),
+], ids=["tool", "agent", "tool-in-traceable"])
+def test_trace_header_alone_cannot_open_a_task(observe, enabled, call):
+    handler, sink = observe()
+    with tracing_context(parent=trace_header(str(uuid4())), enabled=enabled):
+        refuse(call, {"callbacks": [handler]})
+
+    assert sink.kinds == {} and not handler.kv.active_task_ids and not handler.root_run_ids
+
+
+def test_agent_in_a_traceable_function_under_a_trace_header_does_not_join_the_named_task(observe):
+    handler, sink = observe()
+
+    def request(run_id: str) -> None:
+        with tracing_context(parent=trace_header(run_id), enabled=True):
+            refuse(traceable(lambda: agent().invoke(ask(), {"callbacks": [handler]})))
+
+    task_id = run(agent(Outer(lambda: Context().run(request, next(iter(handler.root_run_ids))))), handler)
+
+    assert sink.kinds == {task_id: START + TOOL + END}

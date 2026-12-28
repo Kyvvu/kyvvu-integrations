@@ -295,6 +295,28 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         task_runs = self.runs_by_root.get(self.root_run_ids.get(running, ""), set())
         return running if any(part[-36:] in task_runs for part in order.split(".")) else None
 
+    def opens_task(self, parent_run_id: Optional[UUID]) -> bool:
+        """Whether a chain with this parent is the first run of a new task.
+
+        With LangSmith tracing on, LangChain passes the run of a ``@traceable`` function as the
+        parent of a chain that has no LangChain parent. That chain opens a task, as it does with
+        tracing off. A run that a trace header set does not count, nor a trace that names a run
+        of an open task.
+        """
+        if parent_run_id is None:
+            return True
+        from langsmith.run_helpers import get_tracing_context
+
+        trace = get_tracing_context()
+        tree = trace["parent"]
+        if tree is None or tree.id != parent_run_id or tree.id == trace.get("distributed_parent_id"):
+            return False
+        # LangChain's own run decides; the trace only explains where the parent came from.
+        config = var_child_runnable_config.get() or {}
+        if getattr(config.get("callbacks"), "parent_run_id", None) is not None:
+            return False
+        return not any(part[-36:] in self.root_run_ids for part in tree.dotted_order.split("."))
+
     def resolve_root(
         self, run_id: str, parent_run_id: Optional[str], *, opening_root: bool = False
     ) -> str:
@@ -481,12 +503,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         Raises:
             KyvvuBlockedError: If the task.start is blocked by policy.
         """
-        is_top = parent_run_id is None
+        is_top = self.opens_task(parent_run_id)
         depth = 0 if is_top else (self._chain_depth.get(str(parent_run_id), 0) + 1)
         # Register root for nested callback resolution
         self.resolve_root(
             str(run_id),
-            str(parent_run_id) if parent_run_id else None,
+            None if is_top else str(parent_run_id),
             opening_root=is_top,
         )
         self._chain_depth[str(run_id)] = depth

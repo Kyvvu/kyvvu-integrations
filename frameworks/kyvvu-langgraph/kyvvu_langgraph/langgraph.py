@@ -242,7 +242,7 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             KyvvuBlockedError: If the task.start is blocked by policy.
         """
         root = str(run_id)
-        if parent_run_id is None:
+        if self.opens_task(parent_run_id):
             thread = _extract_thread(metadata, kwargs)
             if thread:
                 self._thread_for_root[root] = thread

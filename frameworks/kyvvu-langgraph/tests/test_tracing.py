@@ -90,3 +90,72 @@ def test_trace_header_naming_an_open_node_is_refused(run):
     run(work, sink)
 
     assert [step["kind"] for step in sink.steps] == ["task.start", "step.message", "step.message", "task.end"]
+
+
+# -- A graph that starts inside a traced function -------------------------------
+
+
+class TaskSink(Sink):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tasks: list[list[dict[str, Any]]] = []
+
+    def export_task(self, agent_id: str, task_id: str, steps: list[dict[str, Any]]) -> bool:
+        self.tasks.append(steps)
+        return True
+
+
+@tracing_on_and_off
+def test_graph_started_in_a_traceable_function_has_its_own_task(run):
+    sink = TaskSink()
+    run(lambda: echo.invoke({"text": "x"}), sink)
+    traceable(run)(lambda: echo.invoke({"text": "x"}), sink)
+    traceable(traceable(run))(lambda: echo.invoke({"text": "x"}), sink)
+
+    plain, inside, nested = ([step["kind"] for step in task] for task in sink.tasks)
+    assert plain == inside == nested == ["task.start", "step.message", "step.resource", "step.message", "task.end"]
+    assert [task[0]["properties"]["langgraph"]["thread_id"] for task in sink.tasks] == ["one"] * 3
+
+
+@tracing_on_and_off
+def test_graph_in_a_tool_of_another_graph_joins_that_graphs_task(run):
+    def inner() -> str:
+        builder = StateGraph(State)
+        builder.add_node("inner", lambda state: {"value": echo.invoke({"text": "inner"})})
+        builder.add_edge(START, "inner")
+        builder.add_edge("inner", END)
+        return str(builder.compile().invoke({"value": ""})["value"])
+
+    @tool
+    def ask(text: str) -> str:
+        """Ask another graph, from a traced function."""
+        return str(traceable(inner)())
+
+    sink = TaskSink()
+    run(lambda: ask.invoke({"text": "x"}), sink)
+
+    [task] = sink.tasks
+    assert [step["step_name"] for step in task if step["kind"] == "step.resource"] == ["echo", "ask"]
+
+
+@tracing_on_and_off
+def test_tool_call_outside_a_graph_is_refused(run):
+    sink = TaskSink()
+    kv = Kyvvu(api_key="", agent_id="tracing", log_location="none", policies=[])
+    kv.runner._exporters.append(sink)
+    try:
+        with pytest.raises(KyvvuConfigError, match="Cannot resolve callback run"):
+            traceable(lambda: echo.invoke({"text": "x"}, {"callbacks": [KyvvuLangGraphHandler(kv)]}))()
+    finally:
+        kv.runner.stop()
+    assert sink.tasks == [] and not kv.active_task_ids
+
+
+@tracing_on_and_off
+def test_trace_header_alone_cannot_open_a_task(run):
+    sink = TaskSink()
+    with tracing_context(parent={"langsmith-trace": "20260101T000000000000Z11111111-1111-4111-8111-111111111111"}):
+        with pytest.raises(KyvvuConfigError, match="Cannot resolve callback run"):
+            run(lambda: echo.invoke({"text": "x"}), sink)
+
+    assert sink.tasks == []
