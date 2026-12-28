@@ -27,6 +27,9 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- The README, the docs page and the skill show both ways to add Kyvvu, the middleware and the callback handler, with
+  a table for choosing one and a quickstart for each. Approval, recovery after a block and the limits of the
+  middleware moved from the README to the docs page.
 - **Changed:** `KyvvuMiddleware` checks each call that reaches the model before it runs and records it as
   `step.model`, with the same fields as the callback handler. A call that another middleware repeats, or makes with
   a fallback model, is a step of its own. A blocked model call ends the run, with every value of `on_block`. A

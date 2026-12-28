@@ -64,7 +64,7 @@ handler = KyvvuLangGraphHandler(kv)
 ```
 
 Use this handler for a graph that you build with `StateGraph`.
-[`KyvvuMiddleware`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/README.md#agent-middleware)
+[`KyvvuMiddleware`](https://docs.kyvvu.com/integrations/langchain/#agent-middleware)
 works only for an agent built with `create_agent`. A policy reads a tool's arguments from
 a different field in each. For a tool with the argument `command`:
 

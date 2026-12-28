@@ -165,7 +165,7 @@ Requires Python 3.11 or newer and LangGraph `>=1.1.5,<2`. The package depends on
 
 ### AAG action kinds and verbs never emitted
 
-The default template never emits step.credential. Tools are mapped as in the [LangChain integration](https://docs.kyvvu.com/integrations/langchain/#tools). task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default template emits step.credential only for a tool that states that kind in its own metadata. Tools are mapped as in the [LangChain integration](https://docs.kyvvu.com/integrations/langchain/#tools). task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 

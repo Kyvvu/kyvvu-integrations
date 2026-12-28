@@ -4,190 +4,163 @@
 Status: **verified** ([suite results](https://github.com/Kyvvu/kyvvu-integrations/blob/main/STATUS.md)).
 <!-- END GENERATED STATUS -->
 
-Examples are source files in this repository. Run `git clone https://github.com/Kyvvu/kyvvu-integrations.git`
-and use the cloned workspace for the example commands below.
+Kyvvu checks each tool call and model call of a LangChain agent against your policies before
+the call runs. A blocked call does not run.
 
-The offline example in `examples/` runs with the packaged manifest and
-shows an allowed step and a blocked step. `integration.yaml` declares supported
-versions. `docs/index.md` documents the integration and its generated event
-coverage; `events/` holds the test evidence. `skill/` reserves the coding-agent skill.
+There are two ways to add Kyvvu. An agent uses one of the two with the same client, not both.
 
+| Option | Use it for | How to add it |
+|---|---|---|
+| Middleware | An agent built with `create_agent` | `middleware=[KyvvuMiddleware()]`, once, where the agent is built |
+| Callback handler | Any other LangChain code, such as chains and runnables. It also works with `create_agent` | `config={"callbacks": [KyvvuLangChainHandler(kv)]}`, on every call |
 
-LangChain callback handler for Kyvvu.
+## Install
 
-Releases use `LANGCHAIN_VERSION` in the repository's `VERSIONS` file and
-`langchain-v*` tags. Changes are recorded in [CHANGELOG.md](https://docs.kyvvu.com/reference/changelog).
+For the middleware:
+
+```sh
+pip install "kyvvu-langchain[middleware]"
+```
+
+For the callback handler:
 
 ```sh
 pip install kyvvu-langchain
 ```
 
-Start locally, with no account and no API key:
+## Middleware
+
+This script runs without an account. A scripted model stands in for a real chat model and
+asks for `delete_customer`.
 
 ```python
-from kyvvu import Kyvvu
-from kyvvu_langchain import KyvvuLangChainHandler
+from langchain.agents import create_agent
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.tools import tool
 
-kv = Kyvvu(framework="langchain", declared_tools=["search"])
-handler = KyvvuLangChainHandler(kv)
-# Pass handler through config={"callbacks": [handler]} when invoking a chain.
+from kyvvu import KyvvuBlockedError
+from kyvvu_langchain.middleware import KyvvuMiddleware
+
+
+@tool
+def delete_customer(customer_id: str) -> str:
+    """Delete a customer."""
+    return f"{customer_id} is deleted"
+
+
+class ScriptedModel(GenericFakeChatModel):
+    """Replays scripted messages; create_agent binds the tools to its model."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+model = ScriptedModel(messages=iter([
+    AIMessage("", tool_calls=[{"name": "delete_customer", "args": {"customer_id": "c-1"}, "id": "call-1"}]),
+]))
+
+agent = create_agent(model, [delete_customer], middleware=[KyvvuMiddleware()])
+
+try:
+    agent.invoke({"messages": [("user", "Delete customer c-1.")]})
+except KyvvuBlockedError as exc:
+    print(f"Blocked: {exc}")
 ```
 
-This enforces the example manifest in `kyvvu_langchain` and prints the trace. The client
-logs a warning that names the example it uses.
-Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
+## Callback handler
 
-To use the platform, install the CLI separately with `pip install kyvvu-cli`, then run
-`kyvvu connect` in your project directory. After it writes `.env`, start Python
-from that directory. `KyvvuSettings()` reads `KV_API_KEY`, `KV_API_URL`,
-`KV_AGENT_KEY` and `KV_ENVIRONMENT` from the project's `.env`; exported
-environment variables override the file. Keep the connected agent key: the API
-key is restricted to that agent.
+This script also runs without an account. It calls the same scripted model and tool from a
+plain runnable, and passes the handler when the runnable is invoked.
+
+```python
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig, RunnableLambda
+from langchain_core.tools import tool
+
+from kyvvu import Kyvvu, KyvvuBlockedError
+from kyvvu_langchain import KyvvuLangChainHandler
+
+
+@tool
+def delete_customer(customer_id: str) -> str:
+    """Delete a customer."""
+    return f"{customer_id} is deleted"
+
+
+model = GenericFakeChatModel(messages=iter([
+    AIMessage("", tool_calls=[{"name": "delete_customer", "args": {"customer_id": "c-1"}, "id": "call-1"}]),
+]))
+
+
+def answer(question: str, config: RunnableConfig) -> str:
+    call = model.invoke(question, config).tool_calls[0]
+    return delete_customer.invoke(call, config).content
+
+
+kv = Kyvvu(framework="langchain", declared_tools=["delete_customer"])
+
+try:
+    RunnableLambda(answer).invoke("Delete customer c-1.", config={"callbacks": [KyvvuLangChainHandler(kv)]})
+except KyvvuBlockedError as exc:
+    print(f"Blocked: {exc}")
+```
+
+## What the scripts print
+
+Without a manifest of your own, Kyvvu uses the example manifest of this package and says so
+in the log. That manifest requires an approval before a destructive call, so both scripts
+print these two lines about `delete_customer`, next to the trace of the task:
+
+```text
+kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='delete_customer' action=block risk=1.00 (1 violations)
+Blocked: Step 'delete_customer' blocked (risk_score=1.00): Destructive resource operations require a preceding gate (manifest LangChain example)
+```
+
+The tool's body did not run. Set `KV_LOG_LOCATION=trace.jsonl` to write the trace to a file
+instead of the screen, and `KV_POLICY_FILE=my-manifest.yaml` to use your own manifest.
+
+## Connect to the platform
+
+Install the CLI with `pip install kyvvu-cli` and run `kyvvu connect` in the project directory.
+It writes `KV_API_KEY`, `KV_API_URL` and `KV_AGENT_KEY` to `.env`. Kyvvu reads that file when
+Python starts in the same directory, so the code does not read these variables itself.
+
+With the middleware, the code stays the same. `KyvvuMiddleware()` registers the agent when it
+is created and uses the policies that the platform has for the agent.
+
+With the callback handler, create the client from the settings and register the agent:
 
 ```python
 from kyvvu import Kyvvu
 from kyvvu_engine import KyvvuSettings
-from kyvvu_langchain import KyvvuLangChainHandler
 
-kv = Kyvvu(settings=KyvvuSettings())
+kv = Kyvvu(settings=KyvvuSettings(), framework="langchain")
 kv.register_agent(
-    name="Finance Agent",
-    purpose="Stock ticker lookup and portfolio analysis for internal use",
-    owner_id="ai-governance@example.com",
-    declared_tools=["search"],
+    name="Customer agent",
+    purpose="Looks up and deletes customer records for the support team",
+    # The email of a verified member of your workspace; any other value is refused.
+    owner_id="you@example.com",
+    declared_tools=["delete_customer"],
 )
-# Declare the actual tool names your chain uses above.
-handler = KyvvuLangChainHandler(kv)
-# Pass handler through config={"callbacks": [handler]} when invoking a chain.
 ```
 
-For LangGraph, install [kyvvu-langgraph](https://docs.kyvvu.com/integrations/langgraph/)
-and use `from kyvvu_langgraph import KyvvuLangGraphHandler`.
+Registration assigns no manifest. Assign one to the agent on the platform and run the agent
+again.
 
+## More
 
-For checkpointed human approval, call `handler.approval("Perform this operation?")`
-inside an agent node before its protected operation. The framework interrupts first.
-Import `approval_answer` from `kyvvu_langchain` (also exported by
-`kyvvu_langgraph`), then resume with
-`Command(resume=approval_answer(paused["__interrupt__"][0].value, True))`
-from `langgraph.types`; pass `False` to deny. For multiple pending interrupts,
-resume by ID: `Command(resume={item.id: approval_answer(item.value, True)})`.
-The helper returns `{"kyvvu_approval": <request token>, "approved": bool}`.
-Only an answer echoing the current request token records a completed human gate.
-Bare booleans, mismatched tokens and non-boolean decisions raise `ValueError`
-before authorisation. An answer to an unrelated native interrupt is refused.
-
-The interrupt value contains `kind: kyvvu.approval`, `kyvvu_approval` (a stable
-SHA-256 token), the gate name, human-readable question, and optional call
-fingerprint. The token binds the name, question and fingerprint. Changing any
-of these during resumption refuses the old answer. After a mismatch, start a
-new task and obtain a new approval for the changed request. Old checkpoints
-with boolean answers must also start a new task. Approval uses only public
-`interrupt()` values and answers, with no checkpoint reads; async execution,
-`durability="exit"` and delayed checkpoint savers are supported.
-
-A denied gate cannot satisfy a policy that requires
-approval, so the protected tool raises before its body runs.
-Install `kyvvu-langchain[approval]` to include the LangGraph approval runtime.
-Plain LangChain callbacks have no interrupt/resume approval path; `handler.approval()`
-requires a LangGraph node and uses the same token-answer contract in both packages.
-
-For per-call approval, set `bind: action` in the `step_requires_gate`
-policy parameters with `gate_kind: human` and the protected `target_kinds`.
-A governed call uses the model's tool-call ID when present, otherwise the
-LangChain run ID. Child runnables share approval occurrence counters within
-their node execution, including when a parent invokes the same child again.
-Every governed call has a non-empty `properties.call_id`; its passed human gate
-records the same value in `properties.approves`. The engine checks that equality,
-so another branch's approval cannot authorize this call. Parallel nodes, `Send`,
-subgraphs and asynchronous tasks may interleave without borrowing approval.
-Request a fresh approval for each call. LangGraph checkpoints a unique request
-occurrence, so identical questions in different branches accept different answers.
-
-LangGraph checkpoints approval answers, so resumption also works with a fresh
-handler. Resuming a node replays its code from the beginning, including calls
-before later interrupts. Each re-executed call runs and records a new step with
-one completed gate immediately before it; the handler does not deduplicate
-side effects or trace records across invocations. Keep approval and call order
-stable during resumption because LangGraph matches answers by interrupt order.
-Put each approval and its protected operation together in a separate
-checkpointed node or LangGraph task to avoid replaying that pair.
-
-If a framework recovery path such as `with_fallbacks` catches a hard block, the
-handler retains it. When the root run completes, the handler records `task.error`
-and raises the original `KyvvuBlockedError` from the root completion callback,
-so a normal `invoke()` raises even if an inner fallback produced a result.
-`handler.is_blocked` and `handler.blocked_exception` expose the retained block;
-they reset when a new root task starts. Recovery outside the root invocation can
-still catch that exception; callers must treat the retained block as failure.
-The blocked action's body never runs. LangGraph's
-`ToolNode(handle_tool_errors=True)` can turn the inner denial into an error
-`ToolMessage`; the root completion still records `task.error` and raises.
-
-A block that only needs a passed human gate is not kept. If your code catches it, the
-agent can pass the gate and make a new call with its own call ID. If it never does, the
-run ends normally with `task.end`, and the blocked step stays in the trace.
-
-## Agent middleware
-
-For an agent built with `create_agent`, add one middleware instead of passing a
-handler on every call. Install it with `pip install "kyvvu-langchain[middleware]"`.
-
-```python
-from langchain.agents import create_agent
-from kyvvu_langchain.middleware import KyvvuMiddleware
-
-agent = create_agent(model, tools, middleware=[KyvvuMiddleware()])
-```
-
-Without an account, `KyvvuMiddleware()` runs locally. It reads `KV_POLICY_FILE`, or uses
-the packaged example manifest. After `kyvvu connect` the same line registers the agent when
-the middleware is created and uses the policies of the platform. In both cases it declares
-the agent's own tools with a warning unless `KV_DECLARED_TOOLS` lists them. To use your own
-client, pass it: `KyvvuMiddleware(kv)`. The middleware never registers a client that you pass.
-
-Each tool call is checked with the model's arguments, and again with the validated
-arguments immediately before its body runs. Both checks must pass, so a policy that
-requires an argument to match also blocks a call that leaves the argument out. A
-policy reads an argument by name, for example `field: input.recipient`; the callback
-handler records all arguments as one string in `input.input`. A blocked call raises
-`KyvvuBlockedError`, which ends the run.
-
-`KyvvuMiddleware(kv, on_block="continue")` lets the agent continue after a blocked tool call
-that only needs a passed human gate. The model gets an error message that asks for the
-approval, and can then make a new call. Every other block still ends the run. To let a
-sub-agent pass its own gate, set `on_block="continue"` on its middleware too. An agent cannot
-satisfy a policy with `bind: action` this way: the gate must name the call, and the agent does
-not know the ID of its next call. A `ToolRetryMiddleware` may retry a tool that failed, but
-exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
-
-An approval through LangChain's `HumanInTheLoopMiddleware` is not recorded as a Kyvvu
-gate. A policy that requires a gate still blocks the call after a person has approved it.
-
-List `KyvvuMiddleware` first, so that its task covers the whole run, and use a separate
-instance for each agent. A sub-agent needs an instance with a client of its own. The
-middleware checks the tool runs that LangChain starts for the agent. It does not see a
-tool that another tool calls in its own body, or that another middleware invokes with
-callbacks of its own. A call that another middleware answers without running the tool is
-not recorded. The agent's tools may not override LangChain's own methods, such as
-`invoke()` or `run()`, nor have different defaults in their sync and async functions;
-such a call raises `KyvvuConfigError`. Another middleware must not replace a tool with
-one that does.
-
-The middleware records the user input, model calls, tool calls and final answer. Each call
-that reaches the model is checked before it runs and recorded as `step.model`, also a call that
-another middleware repeats or makes with a fallback model. A blocked model call ends the run.
-Use the middleware or the callback handler with a client, not both. A trace without payloads still lists argument names.
-The example manifest warns on every final answer. LangChain runs no hook after a run
-that fails, is cancelled or is not read to its end; that task stays open until the
-engine evicts it, by default after an hour. A run paused by an interrupt can resume
-until then, in the process that started it.
-`examples/middleware.py` blocks an email by its recipient, offline.
+The [LangChain page of the docs](https://docs.kyvvu.com/integrations/langchain/) covers
+approval by a person, recovery after a block, a tool that states its own verb, and the limits
+of each option. For a LangGraph graph, install
+[kyvvu-langgraph](https://docs.kyvvu.com/integrations/langgraph/) and use its
+`KyvvuLangGraphHandler`.
 
 ## Run the example and tests
 
-The examples are source files and are not included in wheels. With Python and
-pip, clone the repository and run the offline example (no uv or test extras needed):
+The examples are source files and are not included in wheels. With Python and pip, clone the
+repository and run the offline example:
 
 ```sh
 git clone https://github.com/Kyvvu/kyvvu-integrations.git
@@ -196,17 +169,17 @@ python -m pip install kyvvu-langchain
 python frameworks/kyvvu-langchain/examples/offline.py
 ```
 
-From a checkout of `kyvvu-integrations` with the workspace test extras installed, run:
+It prints `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`: only
+`read_record` is declared, and the example manifest blocks an undeclared tool.
+`examples/middleware.py` does the same for a `create_agent` agent with the middleware, and
+blocks an email by its recipient.
+
+From a checkout with the workspace test extras installed, run:
 
 ```sh
 uv run --no-sync --directory frameworks/kyvvu-langchain python examples/offline.py
 uv run --no-sync --directory frameworks/kyvvu-langchain pytest tests/ -q
 ```
 
-Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
-`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
-that only the allowed body ran.
-
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.
-
-Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.
+Releases use `LANGCHAIN_VERSION` in the repository's `VERSIONS` file and `langchain-v*` tags.
+Changes are recorded in the [changelog](https://docs.kyvvu.com/reference/changelog).
