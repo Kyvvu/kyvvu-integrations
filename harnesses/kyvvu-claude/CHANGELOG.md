@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- Add `read-only.yaml` and `no-network.yaml`.
+- Explain in `claude-code-safety.yaml` what it does, what it does not see and how to use it. Its policies did not change.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.

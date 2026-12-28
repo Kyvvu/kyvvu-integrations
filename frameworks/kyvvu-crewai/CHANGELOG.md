@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- **Changed:** code tools are recorded as `step.exec` with their `command`, and a tool that runs a SQL query records the
+  verb of its statement. A policy on `step.resource` no longer covers code tools.
+- Policies on `input.tool_args` see the arguments of a tool under their own names.
+
 ## [2.1.0] - 2026-12-24
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for

@@ -37,7 +37,7 @@ def test_oversized_event_keeps_kind():
             with pytest.raises(BudgetError, match='Full policy payload'):
                 asyncio.run(agent.run('go'))
         [small] = [c.args[0] for c in recorded.call_args_list if c.args[0].step_name == 'local_tool']
-        assert small.kind.value == 'step.exec'
+        assert small.kind.value == 'step.resource'
         assert small.properties['call_id'] == 'call'
         assert bodies == ['small']
         assert recorded.call_args_list[-1].args[0].kind.value == 'task.error'

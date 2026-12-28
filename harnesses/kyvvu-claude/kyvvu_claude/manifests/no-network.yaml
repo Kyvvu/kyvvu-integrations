@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# No network
+#
+# WHAT IT DOES
+#   Lets Claude Code work on local files and run local commands, and blocks what
+#   uses the network.
+#
+# WHY
+#   For code or data that must not leave the machine.
+#
+# WHAT YOU SET UP
+#   Nothing. A command of your own that uses the network, such as a deploy
+#   script, goes into the pattern of the last blocking policy.
+#
+# WHAT IT DOES NOT SEE
+#   - A network connection from inside a program: a script, a test, a package
+#     manager that is not in the list, or python -c.
+#   - A command that is built from a variable or an alias.
+#   Turn off the network of the machine or container as well, if it matters.
+#   This file also has no policy on deleting files or on the settings of Kyvvu;
+#   claude-code-safety.yaml has those.
+#
+# THIS IS AN EXAMPLE
+#   It gives no guarantee that an agent is secure. Switch to it with
+#     kyvvu-claude setup --local --manifest <path of this file>
+#   and go back with kyvvu-claude setup --local.
+#
+# RESULTS
+#   critical = block: the step does not run.
+#   high     = warn: Claude Code cannot show a warning, so it asks the user first.
+
+name: "No network example (Claude Code)"
+description: |
+  Lets Claude Code work on local files and blocks what uses the network. This is
+  an example and gives no guarantee that an agent is secure.
+version: "1.0.0"
+
+policies:
+  # --- Blocked ------------------------------------------------------------------
+
+  - name: "No web pages or searches"
+    description: |
+      Blocks WebFetch and WebSearch.
+    rule_type: not
+    params:
+      condition:
+        rule_type: field_in_list
+        params: {field: properties.target.resource_type, values: ["url", "search"]}
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No MCP tools"
+    description: |
+      Blocks every MCP tool, also one that only reads.
+      An MCP server is often on another machine.
+    rule_type: not
+    params:
+      condition:
+        rule_type: field_matches_regex
+        params: {field: step_name, pattern: '^(?:mcp__|ListMcpResourcesTool$|ReadMcpResourceTool$)'}
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No shell command that uses the network"
+    description: |
+      Blocks commands such as curl, ssh, git push, git clone, pip install and
+      npm install.
+      If it blocks: run the command yourself, for example to install a package.
+    #   1. Programs that only exist to use the network, anywhere in the command.
+    #   2. git with a subcommand that talks to a server.
+    #   3. Package managers, container and cloud tools.
+    # 2 and 3 only match at the start of the command or after ; & | or (, so
+    # `echo git push` does not match.
+    rule_type: not
+    params:
+      condition:
+        rule_type: any_of
+        params:
+          conditions:
+            - rule_type: field_matches_regex
+              params:
+                field: properties.command
+                pattern: '(?:^|[\s;&|(`$/])(?:curl|wget|nc|ncat|netcat|socat|scp|sftp|rsync|ssh|ftp|telnet)(?:\s|$)'
+            - rule_type: field_matches_regex
+              params:
+                field: properties.command
+                pattern: '(?:^|[;&|(`]\s*)(?:(?:sudo|doas|env|xargs|time|nice)\s+)?(?:\S*/)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*(?:push|pull|fetch|clone|ls-remote|submodule\s+update)(?:\s|$)'
+            - rule_type: field_matches_regex
+              params:
+                field: properties.command
+                pattern: '(?:^|[;&|(`]\s*)(?:(?:sudo|doas|env|xargs|time|nice)\s+)?(?:\S*/)?(?:gh|aws|gcloud|az|(?:pip3?|uv|uvx|npm|npx|yarn|pnpm|cargo|gem|go|brew|apt|apt-get|dnf|yum|apk|poetry|twine)\s+(?:\S+\s+)*?(?:install|add|sync|download|publish|upload|update|upgrade|push|get|ci|i)|uvx|npx|docker\s+(?:pull|push|login|run|build))(?:\s|$)'
+    severity: critical
+    enforcement_point: step_execution
+
+  # --- Steps that Kyvvu does not recognise --------------------------------------
+
+  - name: "Warn on unclassified steps"
+    description: |
+      Warns when Kyvvu does not recognise what a step does, so no other policy
+      could judge it.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
+    enforcement_point: step_execution

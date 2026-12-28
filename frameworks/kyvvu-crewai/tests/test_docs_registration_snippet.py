@@ -200,9 +200,7 @@ def test_the_offline_example_prints_what_the_page_shows(
     printed = capsys.readouterr().out
     assert printed == "Article 50 sets transparency obligations.\n"
     assert printed.strip() in page
-    [warning] = [w for w in caught if "crew_output" in str(w.message)]
-    assert warning.filename == "crew.py"
-    assert f"UserWarning: {warning.message}" in page
+    assert not [w for w in caught if "Policy warning" in str(w.message)]
 
 
 def test_the_gate_example_prints_what_the_page_shows(
@@ -253,7 +251,7 @@ def test_the_blocked_variant_prints_what_the_page_shows(
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """"When a policy blocks a call" shows the offline script with no tools declared.
+    """"When a policy blocks a call" shows the offline script with a tool that deletes something.
 
     The page says the block is reported once, without CrewAI's ERROR line and
     pairing warnings, so neither may appear in what the run prints or logs.
@@ -262,9 +260,9 @@ def test_the_blocked_variant_prints_what_the_page_shows(
     import re
 
     (script,) = [b for b in _python_blocks(_DOC) if b.startswith('"""Offline:')]
-    declared = '    declared_tools=["search_web"],\n'
+    declared = '    read_only_tools=["search_web"],\n'
     assert script.count(declared) == 1
-    script = script.replace(declared, "    declared_tools=[],\n")
+    script = script.replace(declared, "").replace("search_web", "delete_page")
     page = _DOC.read_text(encoding="utf-8")
 
     namespace: dict[str, Any] = {"__name__": "__main__"}
@@ -278,7 +276,7 @@ def test_the_blocked_variant_prints_what_the_page_shows(
     namespace["kv"].runner.stop()
 
     captured = capsys.readouterr()
-    assert captured.out.startswith("Policy blocked: Step 'search_web' blocked")
+    assert captured.out.startswith("Policy blocked: Step 'delete_page' blocked")
     assert captured.out.strip() in page
     assert "Event pairing mismatch" not in captured.out + captured.err
     assert not [r for r in caplog.records if r.name.startswith("crewai") and r.levelno >= logging.ERROR]

@@ -15,7 +15,8 @@ Two commands set it up. Hermes itself is not changed or forked.
 - [Requirements](#requirements)
 - [Install](#install)
 - [Try it](#try-it)
-- [What the example manifest does](#what-the-example-manifest-does)
+- [Manifests](#manifests)
+- [What the default manifest does](#what-the-default-manifest-does)
 - [Use the Kyvvu platform](#use-the-kyvvu-platform)
 - [What the user sees](#what-the-user-sees)
 - [Limits](#limits)
@@ -82,7 +83,30 @@ tail -f ~/.kyvvu/integrations/hermes/serve.log
 11:49:40 [kyvvu] block  terminal: git push --force origin main  (Ask before force push; No force push to main or master)
 ```
 
-## What the example manifest does
+## Manifests
+
+| Manifest in [`kyvvu_hermes/manifests/`](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-hermes/kyvvu_hermes/manifests) | Used by default with `--local` | What it does |
+|---|---|---|
+| `hermes-safety.yaml` | Yes | Blocks what is irreversible and what sends data out after a secret was read, and asks before risky actions. |
+| `read-only.yaml` | No | Hermes may read and search, and change nothing. |
+| `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Hermes then asks for every command and every delete. |
+
+To use another one, save a copy and give its path. You can change the copy:
+
+```bash
+curl -O https://raw.githubusercontent.com/Kyvvu/kyvvu-integrations/main/harnesses/kyvvu-hermes/kyvvu_hermes/manifests/read-only.yaml
+kyvvu-hermes setup --local --manifest ./read-only.yaml
+```
+
+`kyvvu-hermes setup --local` goes back to the default. Start a new session after each change.
+
+These manifests are examples and give no guarantee that an agent is secure. The
+[Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your agents did, and
+lets you change policies without touching this machine. With an API key, the manifests come from the
+platform only, and a local file is not used.
+
+## What the default manifest does
 
 Local mode enforces the manifest that ships with the package,
 [`hermes-safety.yaml`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/kyvvu_hermes/manifests/hermes-safety.yaml).

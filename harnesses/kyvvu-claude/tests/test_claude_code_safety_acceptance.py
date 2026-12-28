@@ -312,7 +312,7 @@ def test_bundled_manifest_parses_without_errors() -> None:
     result = parse_manifest(bundled_manifest_path().read_text(encoding="utf-8"))
     assert result.errors == []
     assert result.valid
-    assert result.version == "2.0.0"
+    assert result.version == "2.0.1"
     assert result.policy_count == len(_load_manifest_policies())
 
 

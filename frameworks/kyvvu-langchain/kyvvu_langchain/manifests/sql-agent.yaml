@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# SQL agent
+#
+# WHAT IT DOES
+#   For a LangChain agent that answers questions from a database. Reading is
+#   free, other changes need an approval, and statements that destroy a table
+#   or all its rows are blocked.
+#
+# WHY
+#   A model writes the SQL. The name of the tool is the same for a SELECT and
+#   for a DROP TABLE, so these policies read the statement itself.
+#
+# WHERE IT WORKS
+#   With the SQL toolkit of LangChain (sql_db_query), and with tools named
+#   query_sql_db, execute_sql, run_sql_query and similar. With KyvvuMiddleware,
+#   the argument with the statement has to be called query.
+#
+# WHAT YOU SET UP
+#   Approvals: ask for one with handler.approval() in a LangGraph node, right
+#   before the change. The README of kyvvu-langchain shows how.
+#
+# WHAT IT DOES NOT SEE
+#   - SQL inside a tool with another name, such as save_customer.
+#   - Two statements in one query, where only the second has no WHERE. Give the
+#     agent a database user that may only read, if it has nothing to change.
+#
+# THIS IS AN EXAMPLE
+#   It gives no guarantee that an agent is secure. Use it with
+#   policy_file="<path of this file>" or KV_POLICY_FILE.
+#
+# RESULTS
+#   critical = block: the query does not run.
+#   high     = warn: the query runs, and the warning is logged.
+
+name: "SQL agent example"
+description: |
+  For a LangChain agent that answers questions from a database. It reads the
+  SQL statement, not only the name of the tool. This is an example and gives no
+  guarantee that an agent is secure.
+version: "1.0.0"
+
+# The patterns read the statement from two places. The callback handler records
+# all arguments as one text in input.input. KyvvuMiddleware records them by name,
+# and the SQL toolkit calls the statement query. In the text, a line break is
+# written as \n, so "white space" in a pattern is (?:\s|\\[nrt])+.
+# The behavior template takes the verb from the statement: DROP, TRUNCATE and
+# DELETE are a DELETE, ALTER and UPDATE are a PATCH, and INSERT is a POST.
+
+policies:
+  # --- Blocked ------------------------------------------------------------------
+
+  - name: "No DROP, TRUNCATE or ALTER"
+    description: |
+      Blocks SQL that removes or changes a table, a column or a whole database.
+      If it blocks: make the change yourself, for example in a migration.
+    # Violated when the step changes a database and the statement matches.
+    rule_type: not
+    params:
+      condition:
+        rule_type: all_of
+        params:
+          conditions:
+            - rule_type: field_in_list
+              params: {field: properties.target.resource_type, values: ["database"]}
+            - rule_type: field_in_list
+              params: {field: verb, values: ["POST", "PATCH", "DELETE"]}
+            - rule_type: any_of
+              params:
+                conditions:
+                  - rule_type: field_matches_regex
+                    params:
+                      field: input.input
+                      pattern: '(?i)(?:^|[^a-z0-9_]|\\[nrt])(?:drop|truncate|alter)(?:\s|\\[nrt])+[a-z"`\[]'
+                  - rule_type: field_matches_regex
+                    params:
+                      field: input.query
+                      pattern: '(?i)(?:^|[^a-z0-9_]|\\[nrt])(?:drop|truncate|alter)(?:\s|\\[nrt])+[a-z"`\[]'
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No DELETE or UPDATE without WHERE"
+    description: |
+      Blocks a DELETE or UPDATE without a WHERE, because it changes every row of
+      the table.
+      If it blocks: the agent can try again with a WHERE.
+    # Violated when the statement is a DELETE or UPDATE and has no WHERE.
+    rule_type: not
+    params:
+      condition:
+        rule_type: all_of
+        params:
+          conditions:
+            - rule_type: field_in_list
+              params: {field: properties.target.resource_type, values: ["database"]}
+            - rule_type: any_of
+              params:
+                conditions:
+                  - rule_type: field_matches_regex
+                    params:
+                      field: input.input
+                      pattern: '(?i)(?:^|[^a-z0-9_]|\\[nrt])(?:delete(?:\s|\\[nrt])+from|update(?:\s|\\[nrt])+[^\s;]+(?:\s|\\[nrt])+set)(?:\s|\\[nrt])'
+                  - rule_type: field_matches_regex
+                    params:
+                      field: input.query
+                      pattern: '(?i)(?:^|[^a-z0-9_]|\\[nrt])(?:delete(?:\s|\\[nrt])+from|update(?:\s|\\[nrt])+[^\s;]+(?:\s|\\[nrt])+set)(?:\s|\\[nrt])'
+            - rule_type: not
+              params:
+                condition:
+                  rule_type: any_of
+                  params:
+                    conditions:
+                      - rule_type: field_matches_regex
+                        params:
+                          field: input.input
+                          pattern: '(?i)(?:[^a-z0-9_]|\\[nrt])where(?:\s|\\[nrt]|\()'
+                      - rule_type: field_matches_regex
+                        params:
+                          field: input.query
+                          pattern: '(?i)(?:[^a-z0-9_]|\\[nrt])where(?:\s|\\[nrt]|\()'
+    severity: critical
+    enforcement_point: step_execution
+
+  # --- Needs an approval ---------------------------------------------------------
+  # One policy for each verb. They also cover other tools of the agent that
+  # change something.
+
+  - name: "Inserting needs an approval"
+    description: |
+      Blocks INSERT, CREATE and other new data, until a person has approved in
+      the same task.
+    rule_type: step_requires_gate
+    params:
+      target_kinds: ["step.resource"]
+      target_verb: POST
+      gate_kind: human
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "Updating needs an approval"
+    description: |
+      Blocks UPDATE and MERGE, until a person has approved in the same task.
+    rule_type: step_requires_gate
+    params:
+      target_kinds: ["step.resource"]
+      target_verb: PATCH
+      gate_kind: human
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "Deleting needs an approval"
+    description: |
+      Blocks DELETE, until a person has approved in the same task.
+    rule_type: step_requires_gate
+    params:
+      target_kinds: ["step.resource"]
+      target_verb: DELETE
+      gate_kind: human
+    severity: critical
+    enforcement_point: step_execution
+
+  # --- Warnings -------------------------------------------------------------------
+
+  - name: "At most 20 queries per task"
+    description: |
+      Warns when the agent runs more than 20 queries with sql_db_query in one
+      task, for example because it keeps correcting its own SQL. Change
+      step_name if your tool has another name.
+    rule_type: execution_max_steps
+    params:
+      kind: step.resource
+      step_name: sql_db_query
+      max_steps: 20
+    severity: high
+    enforcement_point: step_execution
+
+  - name: "Warn on unclassified steps"
+    description: |
+      Warns when Kyvvu does not recognise what a step does, so no other policy
+      could judge it.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
+    enforcement_point: step_execution

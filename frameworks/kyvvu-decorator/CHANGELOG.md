@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+
 ## [2.1.0] - 2026-12-24
 
 - `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after

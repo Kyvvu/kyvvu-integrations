@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- **Changed:** code tools are recorded as `step.exec` with their `command`, a tool that runs a SQL query records the
+  verb of its statement, and every other tool is recorded as `step.resource` with the verb of its name.
+
 ## [2.0.0] - Unreleased
 
 - Standardize public terminology on behavior and decorator integration; CLI plugin kinds are `framework` and `harness` (replacing `library` and `host`). This is a clean 2.0 break without aliases.

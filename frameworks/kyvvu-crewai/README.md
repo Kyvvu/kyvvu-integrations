@@ -28,14 +28,87 @@ Start locally, with no account and no API key:
 from kyvvu import Kyvvu
 from kyvvu_crewai import KyvvuCrewAIListener
 
-kv = Kyvvu(framework="crewai", declared_tools=["search_web"])
+kv = Kyvvu(framework="crewai", read_only_tools=["search_web"])
 listener = KyvvuCrewAIListener(kv)
 result = listener.kickoff(crew)
 ```
 
 This enforces the example manifest in `kyvvu_crewai` and prints the trace. The client
 logs a warning that names the example it uses.
-Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
+Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest, as described in
+[Manifests](#manifests).
+
+## Manifests
+
+A manifest is a file with policies. Without an API key, the integration uses a manifest from its own
+package, in `kyvvu_crewai/manifests/`:
+
+| Manifest | Used by default without an API key | What it does |
+|---|---|---|
+| `example.yaml` | Yes | The same file in every integration, with six policies: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. |
+
+To use another manifest, give the path of the file. This works in two ways:
+
+```python
+kv = Kyvvu(framework="crewai", policy_file="path/to/manifest.yaml")
+```
+
+```sh
+export KV_POLICY_FILE=path/to/manifest.yaml
+```
+
+With an API key, the agent uses the manifests that you assign to it on the platform, and none of these
+files.
+
+These manifests are examples. They show what Kyvvu can check, and give no guarantee that an agent is
+secure. The [Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your
+agents did, and lets you change the policies of an agent without changing its code. More examples are in
+[Kyvvu/manifests](https://github.com/Kyvvu/manifests).
+
+### Label a tool that reads personal data
+
+The policy on personal data only applies to tools that you label. A rule in the behavior template sets the label:
+
+```python
+from kyvvu.templates import load
+
+template = load("crewai").overlay({
+    "format_version": 2,
+    "rules": [{
+        "id": "customer_data",
+        "match": {"event": "tool_usage_started", "name_pattern": "^read_customer$"},
+        "behavior": {
+            "kind": "step.resource", "verb": "GET", "step_name": "{{ name }}",
+            "properties": {"data": {"classification": "pii"}},
+        },
+    }],
+}, extend=True)
+kv = Kyvvu(framework="crewai", read_only_tools=["read_customer"])
+listener = KyvvuCrewAIListener(kv, template=template)
+```
+
+`read_only_tools` is needed too: a tool with a label must be in `read_only_tools` or `write_tools`.
+After `read_customer`, a tool that sends or creates something is blocked for the rest of the task.
+
+### Give an approval
+
+A policy that needs an approval blocks the step until a person has approved in the same task. Ask for the
+approval in a CrewAI hook, before the listener checks the call:
+
+```python
+from crewai.hooks import register_before_tool_call_hook
+
+def approve_deletion(context):
+    if context.tool_name == "delete_customer":
+        listener.approval(context, "Delete this customer?", name="approve_deletion")
+
+register_before_tool_call_hook(approve_deletion)  # register it before you create the listener
+listener = KyvvuCrewAIListener(kv)
+```
+
+CrewAI asks the question on the console. Only the answer `approve` counts.
+
+## Use the platform
 
 To use the platform, install the CLI separately with `pip install kyvvu-cli`, then run
 `kyvvu connect` in your project directory. After it writes `.env`, start Python
@@ -62,9 +135,9 @@ result = listener.kickoff(crew)
 ```
 
 Code CrewAI runs during a kickoff (a task guardrail, a task callback, a tool) can
-record a gate in that kickoff's task with `listener.gate()`. A passing gate
-after the model call is what clears the example manifest's EU AI Act Article 50
-warning on the crew's answer:
+record a gate in that kickoff's task with `listener.gate()`. Some manifests ask for one, such as
+`eu-ai-act-minimal.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests): it warns when an
+answer goes out before the crew marked it as made by AI:
 
 ```python
 def disclose(output):
@@ -117,8 +190,8 @@ uv run --no-sync --directory frameworks/kyvvu-crewai python examples/offline.py
 uv run --no-sync --directory frameworks/kyvvu-crewai pytest tests/ -q
 ```
 
-Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
-`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
-that only the allowed body ran.
+Expect `ALLOWED: read_record` and `BLOCKED: delete_record (body did not run)`. The manifest
+asks for an approval before a tool deletes something, and nobody gives one. The example
+asserts that only the allowed body ran.
 
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `delete_record` before its body runs. Only the allowed operation appears in the returned execution list.

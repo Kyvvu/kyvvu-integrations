@@ -28,14 +28,92 @@ Start locally, with no account and no API key:
 from kyvvu import Kyvvu
 from kyvvu_langchain import KyvvuLangChainHandler
 
-kv = Kyvvu(framework="langchain", declared_tools=["search"])
+kv = Kyvvu(framework="langchain", read_only_tools=["search"])
 handler = KyvvuLangChainHandler(kv)
 # Pass handler through config={"callbacks": [handler]} when invoking a chain.
 ```
 
 This enforces the example manifest in `kyvvu_langchain` and prints the trace. The client
 logs a warning that names the example it uses.
-Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
+Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest, as described in
+[Manifests](#manifests).
+
+## Manifests
+
+A manifest is a file with policies. Without an API key, the integration uses a manifest from its own
+package, in `kyvvu_langchain/manifests/`:
+
+| Manifest | Used by default without an API key | What it does |
+|---|---|---|
+| `example.yaml` | Yes | The same file in every integration, with six policies: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. |
+| `sql-agent.yaml` | No | For an agent that answers questions from a database. It reads the SQL statement: no `DROP`, no `DELETE` without `WHERE`, and other changes need an approval. |
+
+To use another manifest, give the path of the file. This works in two ways:
+
+```python
+kv = Kyvvu(framework="langchain", policy_file="path/to/manifest.yaml")
+```
+
+```sh
+export KV_POLICY_FILE=path/to/manifest.yaml
+```
+
+For a manifest from this package, let Python find the path:
+
+```python
+from importlib.resources import files
+
+kv = Kyvvu(framework="langchain", policy_file=str(files("kyvvu_langchain") / "manifests" / "sql-agent.yaml"))
+```
+
+With an API key, the agent uses the manifests that you assign to it on the platform, and none of these
+files.
+
+These manifests are examples. They show what Kyvvu can check, and give no guarantee that an agent is
+secure. The [Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your
+agents did, and lets you change the policies of an agent without changing its code. More examples are in
+[Kyvvu/manifests](https://github.com/Kyvvu/manifests).
+
+### Label a tool that reads personal data
+
+The policy on personal data only applies to tools that you label. A rule in the behavior template sets the label:
+
+```python
+from kyvvu.templates import load
+
+template = load("langchain").overlay({
+    "format_version": 2,
+    "rules": [{
+        "id": "customer_data",
+        "match": {"event": "on_tool_start", "name_pattern": "^read_customer$"},
+        "behavior": {
+            "kind": "step.resource", "verb": "GET", "step_name": "{{ name }}",
+            "properties": {"data": {"classification": "pii"}},
+        },
+    }],
+}, extend=True)
+kv = Kyvvu(framework="langchain", read_only_tools=["read_customer"])
+handler = KyvvuLangChainHandler(kv, template=template)
+```
+
+`read_only_tools` is needed too: a tool with a label must be in `read_only_tools` or `write_tools`.
+After `read_customer`, a tool that sends or creates something is blocked for the rest of the task.
+
+### Give an approval
+
+A policy that needs an approval blocks the step until a person has approved in the same task. Ask for the
+approval with `handler.approval()` in a LangGraph node, right before the step:
+
+```python
+def delete(state, config):
+    handler.approval("Delete this customer?")
+    return {"value": delete_customer.invoke({"id": state["id"]}, config=config)}
+```
+
+The graph stops at the question, and continues when you resume it with the answer. [Below](#checkpointed-human-approval) is how
+to resume it.
+
+## Use the platform
 
 To use the platform, install the CLI separately with `pip install kyvvu-cli`, then run
 `kyvvu connect` in your project directory. After it writes `.env`, start Python
@@ -64,6 +142,8 @@ handler = KyvvuLangChainHandler(kv)
 For LangGraph, install [kyvvu-langgraph](https://docs.kyvvu.com/integrations/langgraph/)
 and use `from kyvvu_langgraph import KyvvuLangGraphHandler`.
 
+
+## Checkpointed human approval
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
 inside an agent node before its protected operation. The framework interrupts first.
@@ -176,7 +256,7 @@ one that does.
 The middleware records the user input, tool calls and final answer. It does not
 record model calls, so policies on `step.model` need the callback handler. Use one or
 the other with a client, not both. A trace without payloads still lists argument names.
-The example manifest warns on every final answer. LangChain runs no hook after a run
+LangChain runs no hook after a run
 that fails, is cancelled or is not read to its end; that task stays open until the
 engine evicts it, by default after an hour. A run paused by an interrupt can resume
 until then, in the process that started it.
@@ -201,10 +281,10 @@ uv run --no-sync --directory frameworks/kyvvu-langchain python examples/offline.
 uv run --no-sync --directory frameworks/kyvvu-langchain pytest tests/ -q
 ```
 
-Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
-`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
-that only the allowed body ran.
+Expect `ALLOWED: read_record` and `BLOCKED: delete_record (body did not run)`. The manifest
+asks for an approval before a tool deletes something, and nobody gives one. The example
+asserts that only the allowed body ran.
 
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `delete_record` before its body runs. Only the allowed operation appears in the returned execution list.
 
 Then run the agent once and read the output. It is working when the output shows the policies were loaded (a count greater than zero) and shows one step that the engine blocked, with the policy that blocked it.

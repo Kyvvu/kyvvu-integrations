@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- Add `read-only.yaml` and `no-network.yaml`.
+- Explain in `hermes-safety.yaml` what it does, what it does not see and how to use it. Its policies did not change.
+
 ## [0.1.0] - Unreleased
 
 - First version, for Hermes Agent 1.0.7 and 1.0.8: a Hermes plugin and a

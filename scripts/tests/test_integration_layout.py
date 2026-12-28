@@ -58,7 +58,7 @@ def _example_package(directory: Path, kind: str) -> Path:
     replacements = {
         "__module__": "kyvvu_example", "__name__": "example",
         "__distribution__": "kyvvu-example", "__harness__": "host",
-        "__version_range__": ">=1", "__manifest__": "example", "__test__": "example",
+        "__version_range__": ">=1", "__manifest__": "default", "__test__": "example",
     }
     for source in (SKELETONS / kind).rglob("*"):
         if source.is_file():
@@ -120,6 +120,14 @@ def test_wheels_contain_standard_resources(name: str, tmp_path: Path) -> None:
     assert manifests
     for manifest in manifests:
         assert manifest.relative_to(package).as_posix() in entries
+
+
+def test_every_integration_ships_the_same_example() -> None:
+    """Users learn one example: it is one file, copied to every package and skeleton."""
+    standard = (ROOT / "utilities/skeletons/framework/__module__/manifests/example.yaml").read_bytes()
+    copies = [*ROOT.glob("*/*/kyvvu*/manifests/example.yaml"), *SKELETONS.glob("*/*/manifests/example.yaml")]
+    assert len(copies) == len(PACKAGES) + 2
+    assert [str(copy.relative_to(ROOT)) for copy in copies if copy.read_bytes() != standard] == []
 
 
 def test_guard_rejects_a_second_behavior_template(tmp_path: Path) -> None:

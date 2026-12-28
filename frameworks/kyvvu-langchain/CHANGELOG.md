@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- Add `sql-agent.yaml`, for an agent with the SQL toolkit or the requests tools of LangChain.
+- **Changed:** `properties.command` of a code or shell tool holds the command itself, also when the tool has more
+  arguments. A policy on `properties.command` no longer has to match the text of all arguments.
+
 ## [2.1.0] - 2026-12-24
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for

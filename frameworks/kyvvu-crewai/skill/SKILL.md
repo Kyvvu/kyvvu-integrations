@@ -80,7 +80,7 @@ class LocalModel(BaseLLM):
             self._emit_call_started_event(
                 messages, from_task=kwargs.get("from_task"), from_agent=kwargs.get("from_agent"),
             )
-            name = "read_record" if self.calls == 0 else "read_payroll"
+            name = "read_record" if self.calls == 0 else "delete_record"
             self.calls += 1
             response = f'Thought: read a record\nAction: {name}\nAction Input: {{"query": "local"}}'
             self._emit_call_completed_event(
@@ -98,21 +98,20 @@ def _run() -> list[str]:
         executed.append("read_record")
         return "local record"
 
-    @tool("read_payroll")
-    def read_payroll(query: str) -> str:
-        """Read payroll."""
-        executed.append("read_payroll")
-        return "payroll"
+    @tool("delete_record")
+    def delete_record(query: str) -> str:
+        """Delete a local record."""
+        executed.append("delete_record")
+        return "deleted"
 
     client = Kyvvu(
         framework="crewai",
         api_key="", agent_id="offline-crewai", log_location="none",
         policy_file=str(files("kyvvu_crewai") / "manifests/example.yaml"),
-        declared_tools=["read_record"], read_only_tools=["read_record", "read_payroll"],
     )
     agent = Agent(
         role="Reader", goal="Read local records", backstory="An offline example",
-        llm=LocalModel(model="local"), tools=[read_record, read_payroll],
+        llm=LocalModel(model="local"), tools=[read_record, delete_record],
         max_iter=3, verbose=False,
     )
     crew = Crew(
@@ -124,9 +123,9 @@ def _run() -> list[str]:
         listener.kickoff(crew)
     except HookAborted:
         print("ALLOWED: read_record")
-        print("BLOCKED: read_payroll (body did not run)")
+        print("BLOCKED: delete_record (body did not run)")
     else:
-        raise AssertionError("the example manifest must block the undeclared tool")
+        raise AssertionError("the example manifest must block deleting without an approval")
     finally:
         client.runner.stop()
     if executed != ["read_record"]:

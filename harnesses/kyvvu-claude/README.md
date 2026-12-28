@@ -178,6 +178,29 @@ The behavior template (`kyvvu_claude/templates/claude-code.template.yaml`) is th
 
 The file **replaces** the built-in template; it does not extend it, so start from a copy and keep the rules you still need. Existing user templates retain the bundled template's derived context and capture defaults. Format 2 templates can override `context` and `finalize` as well as replacing rules. A template that cannot be loaded fails `setup` and `set` with the load error rather than on the first governed tool call. See [Writing a Custom Template](https://docs.kyvvu.com/how-to/custom-template/) for the rule grammar.
 
+## Manifests
+
+| Manifest in [`kyvvu_claude/manifests/`](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-claude/kyvvu_claude/manifests) | Used by default with `--local` | What it does |
+|---|---|---|
+| `claude-code-safety.yaml` | Yes | Blocks what is irreversible and what sends data out after a secret was read, and asks before risky commands. |
+| `read-only.yaml` | No | Claude Code may read and search, and change nothing. |
+| `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Claude Code then asks for every shell command and every delete, and after 25 tool calls for each next one, because it cannot show a warning. |
+
+To use another one, save a copy and give its path. You can change the copy:
+
+```bash
+curl -O https://raw.githubusercontent.com/Kyvvu/kyvvu-integrations/main/harnesses/kyvvu-claude/kyvvu_claude/manifests/read-only.yaml
+kyvvu-claude setup --local --manifest ./read-only.yaml
+```
+
+`kyvvu-claude setup --local` goes back to the default. Start a new session after each change.
+
+These manifests are examples and give no guarantee that an agent is secure. The
+[Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your agents did, and
+lets you change policies without touching this machine. With an API key, the manifests come from the
+platform only, and a local file is not used.
+
 ## Default policies
 
 A registered agent enforces the manifests assigned to it on the platform. With `--local`, kyvvu-claude enforces the Claude Code Safety manifest bundled with the package. Registration assigns no manifests. Open Manifests in the dashboard and assign Claude Code Safety, or another manifest from the catalogue, to the agent.

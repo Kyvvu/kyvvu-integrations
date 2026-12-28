@@ -183,7 +183,7 @@ def test_oversized_tool_arguments_fail_closed():
         return ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'x' * 1_050_000}, tool_call_id='call')])
 
     policy = forbidden_value_policy('kind')
-    policy['params']['condition']['params']['values'] = ['step.exec']
+    policy['params']['condition']['params']['values'] = ['step.resource']
     runner = make_runner([policy])
     agent = Agent(FunctionModel(model_fn), capabilities=[KyvvuCapability(runner=runner)])
 

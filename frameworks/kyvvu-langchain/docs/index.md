@@ -80,11 +80,11 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
-The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. The snippet uses the environment written by `kyvvu connect` through `KyvvuSettings()`. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
+The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters** for a manifest that only allows declared tools, such as `owasp-agentic-default.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests): it blocks every tool call that is not on that list. **So does `owner_id`** for a manifest that asks who is accountable, such as `eu-ai-act-minimal.yaml`: its policy "Agent must have a designated owner" warns at registration, and the platform opens an incident for it. The snippet uses the environment written by `kyvvu connect` through `KyvvuSettings()`. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
 
 ### Offline, with no account
 
-No API key and no network are needed to enforce the example manifest or your own manifest. Declare the names of the tools the agent may call. The script below also passes an `agent_id` and the example manifest, which are optional. It runs as written: a scripted chat model stands in for a real one, so it needs no provider key either.
+No API key and no network are needed to enforce the example manifest or your own manifest. The script below passes an `agent_id` and the example manifest, which are optional. It runs as written: a scripted chat model stands in for a real one, so it needs no provider key either.
 
 <!-- sample: langchain/offline -->
 ```python
@@ -121,7 +121,6 @@ model = ScriptedModel(messages=iter([
 kv = Kyvvu(
     agent_id="orders-agent",
     risk_classification=RiskClassification.LIMITED,
-    declared_tools=["search_orders"],
     read_only_tools=["search_orders"],
     policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
     log_location="none",  # "stdout" (the offline default) prints the trace
@@ -144,17 +143,15 @@ Saved as `agent.py` and run with `python agent.py`, it prints (timestamps and wa
 
 <!-- sample: langchain/offline-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
-kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='agent_response' action=warn risk=0.75 (2 violations)
-UserWarning: Policy warning on 'agent_response': risk_score=0.75
+kyvvu_engine.io.runner INFO Loaded 6 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
 Customer c-1 has 2 open orders.
 ```
 <!-- /sample -->
 
-The declared tool ran and the agent answered. The warning is explained [below](#org-wide-behavior-template-base-layer).
+The tool ran and the agent answered. The example manifest allows a read. It blocks a tool that deletes something or runs code, until a person has approved.
 
-You can set `KV_DECLARED_TOOLS=search_orders` instead of passing `declared_tools=` to `Kyvvu()`. The constructor argument wins over the environment variable; `register_agent(declared_tools=...)` wins over either when registration is used. Undeclared tool calls are blocked by the example manifest. Separately, `read_only_tools=["search_orders"]` classifies the tool's callback steps as `GET`; this option is constructor-only and has no environment variable.
+For a manifest that only allows declared tools, pass `declared_tools=["search_orders"]`. You can set `KV_DECLARED_TOOLS=search_orders` instead. The constructor argument wins over the environment variable; `register_agent(declared_tools=...)` wins over either when registration is used. Separately, `read_only_tools=["search_orders"]` classifies the tool's callback steps as `GET`; this option is constructor-only and has no environment variable.
 
 For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` (comma-separated for several files) instead of passing `policies=`, or pass `Kyvvu(settings=KyvvuSettings(policy_file="my-manifest.yaml"), agent_id=...)` with `KyvvuSettings` imported from `kyvvu_engine`.
 
@@ -163,11 +160,11 @@ Other offline settings:
 - The trace defaults to `stdout`; set `KV_LOG_LOCATION` to a file path to keep it.
 - `agent_id` is optional. Without it, the agent key is the ID: `agent_key=`, `KV_AGENT_KEY`, or a key made from the framework, computer and user name.
 - Without platform credentials or an explicit policy source, the client uses the example manifest of `kyvvu_langchain` and logs a warning that says so. Pass `policy_file=` or `policies=`, or set `KV_POLICY_FILE`, for your own local policies. An API key selects the platform's assigned policies instead.
-- Registration-time policies in the example manifest are inert when nothing registers; step policies still enforce.
+- The example manifest has no policies that run at registration. In another manifest, those are inert when nothing registers; step policies still enforce.
 
-### Why every run warns on `agent_response`
+### Mark an answer as made by AI
 
-At the end of the top-level chain the handler records the agent's final answer as a `step.message POST` named `agent_response`. Under the example manifest that step is a **compliance finding** on every run: two EU AI Act Article 50 policies warn (`high`, risk 0.75), because the model's answer reaches a person with no gate recorded after the model call. The content is not marked as AI-generated (Art. 50(2)), and the person was not told they are dealing with an AI (Art. 50(1)). It is a warning, not a block: the answer is returned, the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`), and with the platform each violated policy opens an incident. The same warning on a decorator agent is explained in [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings).
+At the end of the top-level chain the handler records the agent's final answer as a `step.message POST` named `agent_response`. A manifest can ask for a check before that step. `eu-ai-act-minimal.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests) does: two policies on Article 50 of the EU AI Act warn (`high`, risk 0.75) when the model's answer reaches a person with no gate recorded after the model call. The content is then not marked as AI-generated (Art. 50(2)), and the person was not told they are dealing with an AI (Art. 50(1)). It is a warning, not a block: the answer is returned, the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`), and with the platform each violated policy opens an incident. The packaged example manifest does not have these policies.
 
 The remedy is a passing `step.gate` after the last model call: the point where your application marks the content and discloses that it comes from an AI. With `create_agent`, an `after_model` middleware is that point. Add it to the script above:
 
@@ -196,7 +193,7 @@ agent = create_agent(model, tools=[search_orders], middleware=[mark_and_disclose
 ```
 <!-- /sample -->
 
-The run then prints no `policy violation` line and no `UserWarning`, and the task records the gate: `task ... ended — 8 steps (task.start×1, step.message×2, step.model×2, step.resource×1, step.gate×1, task.end×1)`. `kv.add_step()` needs no `task_id` here, because the middleware runs inside the task the handler opened.
+With `eu-ai-act-minimal.yaml`, the run then has no warning on the answer. The task records the gate: `task ... ended — 8 steps (task.start×1, step.message×2, step.model×2, step.resource×1, step.gate×1, task.end×1)`. `kv.add_step()` needs no `task_id` here, because the middleware runs inside the task the handler opened.
 
 ## Example
 
@@ -242,7 +239,7 @@ The built-in template picks the first row that matches the tool's name:
 
 | Tool | Kind | Verb | Properties |
 |---|---|---|---|
-| Code and shell | `step.exec` | none | `command` |
+| Code and shell | `step.exec` | none | `command`, the command itself without the text of the arguments around it |
 | `sql_db_list_tables`, `sql_db_schema`, `sql_db_query_checker` | `step.resource` | `GET` | `target.resource_type: database` |
 | SQL queries | `step.resource` | from the statement | `target.resource_type: database` |
 | `write_todos` | `step.self` | `POST` | |

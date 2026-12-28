@@ -1,22 +1,108 @@
 # SPDX-License-Identifier: Apache-2.0
-name: LangGraph example
-version: 1.0.0
+#
+# Kyvvu example
+#
+# WHAT IT DOES
+#   Six policies that show what Kyvvu can check: approvals, what an agent did
+#   earlier in the task, limits, and steps that Kyvvu does not recognise.
+#   Every Kyvvu integration ships this same file.
+#
+# THIS IS AN EXAMPLE
+#   It gives no guarantee that an agent is secure. Copy it, change it, and give
+#   the path of your own file, with policy_file= or KV_POLICY_FILE in a
+#   framework and --manifest or --policy-file in a harness. On the Kyvvu
+#   platform you assign maintained manifests to an agent without a change in its
+#   code. More examples: https://github.com/Kyvvu/manifests
+#
+# WHAT YOU SET UP
+#   - Approvals: the first two policies block until a person has approved in the
+#     same task. The README of your integration shows how to ask for one.
+#   - Labels: the third policy only applies to tools that you label with
+#     data.classification: pii. The README shows how to label a tool.
+#
+# RESULTS
+#   critical = block: the step does not run.
+#   high     = warn: the step runs, and the warning is logged. A harness that
+#              cannot show a warning asks the user first.
+
+name: "Kyvvu example"
+description: |
+  Six policies that show what Kyvvu can check. This is an example and gives no
+  guarantee that an agent is secure.
+version: "2.0.0"
+
 policies:
-  - name: Block POST tool calls
-    description: >-
-      Blocks a tool call that is recorded as step.resource with the verb POST. DELETE, PATCH and
-      step.exec are not covered. Add a policy for each of them that you want to block.
-    rule_type: not
+  # --- Approvals ---------------------------------------------------------------
+
+  - name: "Deleting needs an approval"
+    description: |
+      Blocks a tool call that deletes something, until a person has approved
+      in the same task.
+    rule_type: step_requires_gate
     params:
-      condition:
-        rule_type: current_is
-        params:
-          kind: step.resource
-          verb: POST
+      target_kinds: ["step.resource"]
+      target_verb: DELETE
+      gate_kind: human
     severity: critical
     enforcement_point: step_execution
-  - name: Warn on unclassified steps
-    description: Unclassified events need template review; they remain allowed with a warning.
+
+  - name: "Running code needs an approval"
+    description: |
+      Blocks a tool call that runs code or a shell command, until a person has
+      approved in the same task.
+    rule_type: step_requires_gate
+    params:
+      target_kinds: ["step.exec"]
+      gate_kind: human
+    severity: critical
+    enforcement_point: step_execution
+
+  # --- What the agent did earlier ----------------------------------------------
+
+  - name: "No sending or creating after reading personal data"
+    description: |
+      Blocks tool calls that send or create something (verb POST) for the rest
+      of the task, after a tool read personal data. It applies to tools that
+      you label with data.classification: pii.
+    rule_type: tainted_path_block
+    params:
+      taint_kind: step.resource
+      taint_verb: GET
+      taint_property_filter:
+        data.classification: pii
+      target_kinds: ["step.resource"]
+      target_verb: POST
+    severity: critical
+    enforcement_point: step_execution
+
+  # --- Limits ------------------------------------------------------------------
+
+  - name: "At most 25 tool calls per task"
+    description: |
+      Warns when an agent keeps calling tools, for example in a loop.
+    rule_type: execution_max_steps
+    params:
+      kind: step.resource
+      max_steps: 25
+    severity: high
+    enforcement_point: step_execution
+
+  - name: "At most 25 model calls per task"
+    description: |
+      Warns when an agent keeps calling the model, for example in a loop.
+    rule_type: execution_max_steps
+    params:
+      kind: step.model
+      max_steps: 25
+    severity: high
+    enforcement_point: step_execution
+
+  # --- Steps that Kyvvu does not recognise --------------------------------------
+
+  - name: "Warn on unclassified steps"
+    description: |
+      Warns when Kyvvu does not recognise what a step does, so no other policy
+      could judge it. Add a rule for the step to the behavior template.
     rule_type: not
     params:
       condition:
