@@ -106,6 +106,8 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
 
     def prepare_model(call: Any) -> None:
         nonlocal position
+        if stopped:
+            raise aborted('The replay ends at the first block')
         # A leading gate precedes this model; gates followed by a tool are
         # answered in the tool's synchronous before hook instead.
         end = position
@@ -125,12 +127,12 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
     def stop_after_gate_block(call: Any) -> None:
         # The crew can continue after a tool call that only needs an approval, but
         # its extra model calls would change the later decisions of the case.
+        # The next model hook ends the run: CrewAI 1.15.21 swallows an abort raised here.
         nonlocal stopped
         policy = replay.case['policy']
         if (replay.observations[-1].decision == 'block' and policy['rule_type'] == 'step_requires_gate'
                 and policy['params'].get('gate_kind') in (None, 'human')):
             stopped = True
-            raise aborted('The replay ends at the first block')
 
     import_module('crewai.hooks').register_before_llm_call_hook(prepare_model)
     import_module('crewai.hooks').register_before_tool_call_hook(approve_before_tool)
