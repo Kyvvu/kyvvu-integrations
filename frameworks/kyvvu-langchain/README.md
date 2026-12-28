@@ -140,10 +140,11 @@ from kyvvu_langchain.middleware import KyvvuMiddleware
 agent = create_agent(model, tools, middleware=[KyvvuMiddleware()])
 ```
 
-`KyvvuMiddleware()` runs locally with no account. It reads `KV_POLICY_FILE`, or uses
-the packaged example manifest, and declares the agent's own tools with a warning unless
-`KV_DECLARED_TOOLS` lists them. To use your own client, pass it: `KyvvuMiddleware(kv)`.
-With an API key configured, pass a client on which you called `register_agent()`.
+Without an account, `KyvvuMiddleware()` runs locally. It reads `KV_POLICY_FILE`, or uses
+the packaged example manifest. After `kyvvu connect` the same line registers the agent when
+the middleware is created and uses the policies of the platform. In both cases it declares
+the agent's own tools with a warning unless `KV_DECLARED_TOOLS` lists them. To use your own
+client, pass it: `KyvvuMiddleware(kv)`. The middleware never registers a client that you pass.
 
 Each tool call is checked with the model's arguments, and again with the validated
 arguments immediately before its body runs. Both checks must pass, so a policy that

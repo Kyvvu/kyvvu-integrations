@@ -1120,10 +1120,12 @@ def test_one_line_policy_source(monkeypatch):
     assert KyvvuMiddleware().kv.runner.policy_file == "mine.yaml"
 
 
-def test_an_api_key_needs_a_registered_client(monkeypatch):
+def test_an_api_key_registers_the_agent(monkeypatch):
+    # The platform cases are in test_middleware_platform.py.
+    registered: list[Kyvvu] = []
     monkeypatch.setenv("KV_API_KEY", "KvKey-test")
-    with pytest.raises(KyvvuConfigError, match="register_agent"):
-        KyvvuMiddleware()
+    monkeypatch.setattr(Kyvvu, "register_agent", lambda kv: registered.append(kv))
+    assert registered == [KyvvuMiddleware().kv]
 
 
 def test_the_example_runs_as_written(caplog):

@@ -44,14 +44,14 @@ class KyvvuState(AgentState[Any]):
     kyvvu_task_id: NotRequired[Annotated[Optional[str], PrivateStateAttr]]
 
 
-def _local_client() -> Kyvvu:
-    if KyvvuSettings().api_key:
-        # With a key the client silently drops local policies.
-        raise KyvvuConfigError(
-            "KyvvuMiddleware() runs locally, but an API key is configured. Create the client yourself, "
-            "call kv.register_agent(...) and pass it: KyvvuMiddleware(kv)."
-        )
-    return Kyvvu(agent_id="langchain-agent", framework="langchain")
+def _client() -> Kyvvu:
+    """Build the client of ``KyvvuMiddleware()``: registered with an API key, local without one."""
+    if not KyvvuSettings().api_key:
+        return Kyvvu(agent_id="langchain-agent", framework="langchain")
+    # With a key the client uses the platform's policies; the agent key comes from the settings.
+    kv = Kyvvu(framework="langchain")
+    kv.register_agent()
+    return kv
 
 
 class _ToolCallHandler(KyvvuLangChainHandler):
@@ -139,17 +139,22 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
     *on_block* says otherwise. List this middleware first, and use one instance per agent.
 
     Args:
-        kyvvu: A configured :class:`~kyvvu.core.Kyvvu` instance. ``None`` runs
-            locally with ``KV_POLICY_FILE`` or the example manifest of this package, and
-            declares the agent's own tools unless ``KV_DECLARED_TOOLS`` is set.
+        kyvvu: A configured :class:`~kyvvu.core.Kyvvu` instance, which the middleware
+            never registers. ``None`` builds one. With an API key (``KV_API_KEY``, as
+            ``kyvvu connect`` writes it) the agent is registered here and uses the policies
+            of the platform. Without a key it runs locally with ``KV_POLICY_FILE`` or the
+            example manifest of this package. In both cases the agent's own tools are
+            declared unless ``KV_DECLARED_TOOLS`` is set.
         template: As for :class:`KyvvuLangChainHandler`.
         on_block: ``"error"`` ends the run on every block. ``"continue"`` returns a
             blocked tool call to the model as an error message if it only needs an
             approval, so the agent can pass the gate and make a new call.
 
     Raises:
-        KyvvuConfigError: If *on_block* is unknown, or *kyvvu* is ``None`` and an
-            API key is configured.
+        KyvvuConfigError: If *on_block* is unknown.
+        KyvvuAPIError: If *kyvvu* is ``None``, an API key is configured, and the platform
+            refuses the key or cannot be reached without a cached registration.
+        KyvvuBlockedError: If a registration policy of the platform blocks the agent.
     """
 
     state_schema = KyvvuState
@@ -161,7 +166,7 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         super().__init__()
         if on_block not in ("error", "continue"):
             raise KyvvuConfigError(f'KyvvuMiddleware on_block must be "error" or "continue", not {on_block!r}')
-        self.kv: Kyvvu = kyvvu if kyvvu is not None else _local_client()
+        self.kv: Kyvvu = kyvvu if kyvvu is not None else _client()
         self._declares_tools = kyvvu is None and self.kv.declared_tools is None
         self._handler = _ToolCallHandler(self.kv, template, can_continue=on_block == "continue")
         self._lock = Lock()

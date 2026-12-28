@@ -26,6 +26,9 @@
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
+- `KyvvuMiddleware()` also works with an API key, for example after `kyvvu connect`. It registers the
+  agent when it is created and uses the policies of the platform. A wrong key or an unreachable platform
+  without a cached registration raises there. It raised `KyvvuConfigError` before.
 - Add `KyvvuMiddleware(on_block="continue")`, which returns such a block to the model as an
   error message. By default a block still ends the run.
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of
