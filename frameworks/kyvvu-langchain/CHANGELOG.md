@@ -27,6 +27,13 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- Add `KyvvuMiddleware(on_block="ask")`. When a passed gate is all that a tool call is missing, the middleware
+  pauses the run with LangGraph's `interrupt()` before the call is recorded as blocked. Resume with
+  `Command(resume=approval_answer(item.value, approved))`. The answer is recorded as the human gate of this call,
+  also for a policy with `bind: action`. After an approval the tool runs once. After a rejection it does not run and
+  the model gets an error message. Without a checkpointer the call is blocked, and the message says that one is
+  needed. Every other block still ends the run, and the default stays `"error"`.
+- Add `KyvvuLangChainHandler.intended_tool_call()`, which builds the step of a tool call without evaluating it.
 - A tool can state its own verb and kind: `metadata={"kyvvu": {"verb": "DELETE"}}` on the tool, and optionally
   `"kind": "step.message"`. They win over the rules that look at the tool's name, in the new template rules
   `tool_declared` and `tool_declared_exec`, and they are not also recorded as properties. A verb alone is a

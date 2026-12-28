@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import takewhile
 from threading import Lock
@@ -53,17 +54,25 @@ def _client() -> Kyvvu:
     return kv
 
 
+# The person's answer for the tool call of this context: None when nobody was asked.
+_answer: ContextVar[Optional[bool]] = ContextVar("kyvvu_langchain_answer", default=None)
+
+
 class _ToolCallHandler(KyvvuLangChainHandler):
     """Records a tool's arguments by name instead of as one string."""
 
-    def __init__(self, kyvvu: Kyvvu, template: object, *, can_continue: bool) -> None:
+    def __init__(self, kyvvu: Kyvvu, template: object, *, on_block: str) -> None:
         super().__init__(kyvvu, template)
-        self.can_continue = can_continue
+        self.on_block_mode = on_block
+
+    def returns_to_model(self, exc: KyvvuBlockedError) -> bool:
+        """Whether the model gets this block as an error message, so that the run goes on."""
+        if not needs_only_approval(exc):
+            return False
+        return self.on_block_mode == "continue" or (self.on_block_mode == "ask" and _answer.get() is False)
 
     def on_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
-        if self.can_continue:
-            super().on_block(task_id, exc)
-        else:
+        if not self.returns_to_model(exc):
             self._retain_block(task_id, exc)
 
     def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -103,6 +112,13 @@ class _TaskCallback(BaseCallbackHandler):
         self.handler.on_tool_error(error, run_id=run_id)
 
 
+def _can_pause(request: ToolCallRequest) -> bool:
+    """Whether the run of this tool call has a checkpointer, which a pause needs."""
+    from langgraph.constants import CONFIG_KEY_CHECKPOINTER
+
+    return bool(request.runtime.config.get("configurable", {}).get(CONFIG_KEY_CHECKPOINTER))
+
+
 def _refuse_unobservable(tool: Optional[BaseTool]) -> None:
     for name in ("invoke", "ainvoke", "run", "arun", "_to_args_and_kwargs"):
         owner = next((cls for cls in type(tool).__mro__ if name in vars(cls)), None)
@@ -129,7 +145,11 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         template: As for :class:`KyvvuLangChainHandler`.
         on_block: ``"error"`` ends the run on every block. ``"continue"`` returns a
             blocked tool call to the model as an error message if it only needs an
-            approval, so the agent can pass the gate and make a new call.
+            approval, so the agent can pass the gate and make a new call. ``"ask"``
+            pauses such a call with LangGraph's ``interrupt()`` before it is recorded
+            as blocked, and records the person's answer as the gate of this call. Resume
+            with ``Command(resume=approval_answer(item.value, approved))``. This needs a
+            checkpointer. Every other block ends the run.
 
     Raises:
         KyvvuConfigError: If *on_block* is unknown.
@@ -142,14 +162,16 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
 
     def __init__(
         self, kyvvu: Optional[Kyvvu] = None, template: object = default_template,
-        *, on_block: Literal["error", "continue"] = "error",
+        *, on_block: Literal["error", "continue", "ask"] = "error",
     ) -> None:
         super().__init__()
-        if on_block not in ("error", "continue"):
-            raise KyvvuConfigError(f'KyvvuMiddleware on_block must be "error" or "continue", not {on_block!r}')
+        if on_block not in ("error", "continue", "ask"):
+            raise KyvvuConfigError(
+                f'KyvvuMiddleware on_block must be "error", "continue" or "ask", not {on_block!r}'
+            )
         self.kv: Kyvvu = kyvvu if kyvvu is not None else _client()
         self._declares_tools = kyvvu is None and self.kv.declared_tools is None
-        self._handler = _ToolCallHandler(self.kv, template, can_continue=on_block == "continue")
+        self._handler = _ToolCallHandler(self.kv, template, on_block=on_block)
         self._lock = Lock()
         self._running: Counter[str] = Counter()
         self._release_at = _RELEASE_THRESHOLD
@@ -182,7 +204,8 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
     def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Any]) -> Any:
         """Run the tool only if policy allows the call."""
         try:
-            with self._governed(request):
+            with self._governed(request) as task_id:
+                self._ask_first(request, task_id)
                 return handler(request)
         except KyvvuBlockedError as exc:
             return self._blocked_message(request, exc)
@@ -191,23 +214,51 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Awaitable[Any]],
     ) -> Any:
         try:
-            with self._governed(request):
+            with self._governed(request) as task_id:
+                self._ask_first(request, task_id)
                 return await handler(request)
         except KyvvuBlockedError as exc:
             return self._blocked_message(request, exc)
 
-    def _blocked_message(self, request: ToolCallRequest, exc: KyvvuBlockedError) -> ToolMessage:
-        """Tell the model that its call needs an approval, or raise the block."""
-        if not (self._handler.can_continue and needs_only_approval(exc)):
-            raise exc
-        name = request.tool_call["name"]
-        return ToolMessage(
-            f"{name} was blocked because it needs an approval first. After the approval, make a new tool call.",
-            tool_call_id=request.tool_call["id"], name=name, status="error",
+    def _ask_first(self, request: ToolCallRequest, task_id: str) -> None:
+        """Pause for a person's answer when a passed gate is all that the call is missing."""
+        _answer.set(None)
+        tool = request.tool
+        if self._handler.on_block_mode != "ask" or tool is None:
+            return
+        call = request.tool_call
+        intended = self._handler.intended_tool_call(
+            tool, call["args"], task_id=task_id, call_id=str(call["id"]),
+            metadata=request.runtime.config.get("metadata"),
         )
+        # The answer permits nothing by itself: the call is checked again when the tool starts.
+        if not needs_only_approval(self.kv.peek_step(intended, self.kv.make_eval_context(intended.agent_id, task_id))):
+            return
+        if not _can_pause(request):
+            return
+        _answer.set(self._handler.approval(
+            f"Approve the call {tool.name}({call['args']})?",
+            name=tool.name, requested_call={"name": tool.name, "args": call["args"]},
+        ))
+
+    def _blocked_message(self, request: ToolCallRequest, exc: KyvvuBlockedError) -> ToolMessage:
+        """Tell the model why its call did not run, or raise the block."""
+        name = request.tool_call["name"]
+        if not self._handler.returns_to_model(exc):
+            if self._handler.on_block_mode == "ask" and needs_only_approval(exc) and not _can_pause(request):
+                exc.args = (f"{exc}. KyvvuMiddleware(on_block=\"ask\") needs a checkpointer to ask a person: "
+                            f"pass one to create_agent(), and a thread_id when you invoke the agent.",)
+            raise exc
+        if _answer.get() is False:
+            content = f"{name} was not approved by a person, so it did not run."
+        else:
+            content = (
+                f"{name} was blocked because it needs an approval first. After the approval, make a new tool call."
+            )
+        return ToolMessage(content, tool_call_id=request.tool_call["id"], name=name, status="error")
 
     @contextmanager
-    def _governed(self, request: ToolCallRequest) -> Iterator[None]:
+    def _governed(self, request: ToolCallRequest) -> Iterator[str]:
         task_id = request.state.get("kyvvu_task_id")
         if task_id is None:
             raise KyvvuConfigError("KyvvuMiddleware has no open task for this tool call")
@@ -221,7 +272,7 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
             self._attach(request, task_id)
             token = self.kv.push_task_context(task_id)
             try:
-                yield
+                yield task_id
             except KyvvuBlockedError as exc:
                 # A decorated step inside the tool body does not report its block.
                 self._handler.on_block(task_id, exc)

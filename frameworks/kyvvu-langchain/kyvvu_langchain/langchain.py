@@ -36,7 +36,7 @@ from kyvvu import (
     ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError, KyvvuConfigError,
     default_template,
 )
-from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision
+from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, EvalResult, harness_decision
 from pydantic import ValidationError
 
 try:
@@ -73,9 +73,10 @@ class _PolicyBlockFilter(logging.Filter):
 logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilter())
 
 
-def needs_only_approval(exc: KyvvuBlockedError) -> bool:
-    """Whether a passed gate is all that the blocked step was missing."""
-    return harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) == "ask"
+def needs_only_approval(blocked: KyvvuBlockedError | EvalResult) -> bool:
+    """Whether a passed gate is all that the blocked step is missing."""
+    result = blocked.result if isinstance(blocked, KyvvuBlockedError) else blocked
+    return harness_decision(result.action, result.policies, can_show_warning=True) == "ask"
 
 
 #: The kinds a tool can state in its own ``metadata["kyvvu"]``, with the verbs that each takes.
@@ -88,30 +89,13 @@ TOOL_KINDS: Mapping[str, Sequence[str]] = {
 }
 
 
-def own_declaration(name: str, metadata: Any) -> Dict[str, str]:
-    """Return the verb and kind that the starting tool states in its own ``metadata["kyvvu"]``.
-
-    Args:
-        name: The tool's name, as LangChain reports it.
-        metadata: The metadata of the tool's run. It also holds metadata of the run config and
-            of a trace header, which do not count.
+def stated_by(tool: BaseTool) -> Dict[str, str]:
+    """Return the verb and kind that *tool* states in its own ``metadata["kyvvu"]``.
 
     Raises:
-        KyvvuConfigError: If a stated verb or kind is unknown, if the two do not go together, or
-            if the run's metadata states one and the tool cannot be found to check whose it is.
+        KyvvuConfigError: If a stated verb or kind is unknown, or if the two do not go together.
     """
-    from ._dispatch import running_tool
-
-    tool = running_tool(name)
-    if tool is None:
-        merged = metadata.get("kyvvu") if isinstance(metadata, dict) else None
-        if isinstance(merged, dict) and any(merged.get(key) is not None for key in ("verb", "kind")):
-            raise KyvvuConfigError(
-                f"The run of tool {name!r} has a verb or kind in metadata['kyvvu'], and Kyvvu cannot tell whether "
-                f"the tool states it. Only the tool's own metadata counts: implement _run() or _arun() instead of "
-                f"run(), and remove 'verb' and 'kind' from the metadata of the run config."
-            )
-        return {}
+    name = tool.name
     own = (tool.metadata or {}).get("kyvvu")
     stated = {key: own[key] for key in ("verb", "kind") if own.get(key) is not None} if isinstance(own, dict) else {}
     kind, verb = stated.get("kind"), stated.get("verb")
@@ -127,6 +111,33 @@ def own_declaration(name: str, metadata: Any) -> Dict[str, str]:
             f"{kind or 'a tool call'} does not take. {allowed}"
         )
     return stated
+
+
+def own_declaration(name: str, metadata: Any) -> Dict[str, str]:
+    """Return what the tool that LangChain is starting states in its own ``metadata["kyvvu"]``.
+
+    Args:
+        name: The tool's name, as LangChain reports it.
+        metadata: The metadata of the tool's run. It also holds metadata of the run config and
+            of a trace header, which do not count.
+
+    Raises:
+        KyvvuConfigError: As for :func:`stated_by`, or if the run's metadata states a verb or
+            kind and the tool cannot be found to check whose it is.
+    """
+    from ._dispatch import running_tool
+
+    tool = running_tool(name)
+    if tool is not None:
+        return stated_by(tool)
+    merged = metadata.get("kyvvu") if isinstance(metadata, dict) else None
+    if isinstance(merged, dict) and any(merged.get(key) is not None for key in ("verb", "kind")):
+        raise KyvvuConfigError(
+            f"The run of tool {name!r} has a verb or kind in metadata['kyvvu'], and Kyvvu cannot tell whether "
+            f"the tool states it. Only the tool's own metadata counts: implement _run() or _arun() instead of "
+            f"run(), and remove 'verb' and 'kind' from the metadata of the run config."
+        )
+    return {}
 
 
 def body_defaults(tool: BaseTool, positional: tuple[Any, ...], named: Mapping[str, Any]) -> Dict[str, Any]:
@@ -951,6 +962,28 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             # The tool will not run, so it is not "current".
             self.exit_tool(str(run_id))
             raise
+
+    def intended_tool_call(
+        self, tool: BaseTool, arguments: Dict[str, Any], *, task_id: str, call_id: str,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Behavior:
+        """Return the step that a call of *tool* would be, without evaluating or recording it.
+
+        The step is built as :meth:`on_tool_start` builds it, from the arguments as given and
+        before the tool validates them. Use it with :meth:`kyvvu.Kyvvu.peek_step`.
+        """
+        visible = without_injected(tool, arguments)
+        context = self._context(
+            "on_tool_start", tool.name, task_id,
+            serialized={"name": tool.name, "description": tool.description},
+            metadata={**(metadata or {}), **(tool.metadata or {})}, tags=tool.tags,
+            call_id=call_id, input=str(visible), declared=stated_by(tool),
+        )
+        probe = f"{call_id}__intended_{uuid4().hex}"
+        # Built without evaluation, and taken back before anything can record it.
+        FrameworkAdapter.emit_step(self, context, self.tool_input(str(visible), visible), probe, evaluate=False)
+        self.start_times.pop(probe, None)
+        return self.pending_steps.pop(probe)
 
     def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Return the step input for a tool callback's arguments, as text by default."""

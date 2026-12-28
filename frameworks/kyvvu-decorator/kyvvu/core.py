@@ -1407,6 +1407,16 @@ class Kyvvu:
             return self.evaluate_step(intended, context)
         return result.model_copy(update={"action_id": intended.action_id or str(uuid4())})
 
+    def peek_step(self, intended: Behavior, context: EvalContext) -> EvalResult:
+        """Return what the policies decide about *intended*, and record nothing.
+
+        A host uses the answer to choose what to do first, such as asking a person for an
+        approval. It permits nothing: the step still has to pass :meth:`preview_step` or
+        :meth:`evaluate_step` before it runs.
+        """
+        self.runner.ensure_policies()
+        return self.runner._engine.evaluate(intended, context)
+
     def evaluate_step(self, behavior: Behavior, context: EvalContext) -> EvalResult:
         """Keep a hard denial until the task closes, even if its caller catches it."""
         from kyvvu_engine.harness_decision import harness_decision

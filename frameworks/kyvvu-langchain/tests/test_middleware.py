@@ -32,7 +32,7 @@ from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, core
 from kyvvu_integration_tests.recovery import (
     ANSWER, GATE_SITUATIONS, PASS_GATE, USER_INPUT, XYZ_GATE, Sink, check_gate_example,
 )
-from kyvvu_langchain import KyvvuLangChainHandler, middleware
+from kyvvu_langchain import KyvvuLangChainHandler, approval_answer, middleware
 from kyvvu_langchain.middleware import KyvvuMiddleware
 
 EXAMPLE = str(files("kyvvu_langchain") / "manifests" / "example.yaml")
@@ -1224,3 +1224,159 @@ def test_a_verb_in_a_trace_header_does_not_change_a_tools_verb(govern, async_cal
     caller = RunTree(name="caller", extra={"metadata": {"kyvvu": {"verb": "GET"}}})
     with tracing_context(parent=caller.to_headers(), enabled=False):
         assert _step_of(govern, "delete_customer", None, async_call) == ("step.resource", "DELETE")
+
+
+# -- Asking a person for approval ----------------------------------------------
+
+BOUND_GATE = {**GATE, "name": "bound gate", "params": {**GATE["params"], "gate_kind": "human", "bind": "action"}}
+ask_modes = pytest.mark.parametrize("policy", [GATE, BOUND_GATE], ids=["gate", "bind-action"])
+
+
+def _asking(kv: Kyvvu, model: Any, tools: list[BaseTool], *more: Any, checkpointer: bool = True) -> Any:
+    return create_agent(
+        model, tools, middleware=[KyvvuMiddleware(kv, on_block="ask"), *more],
+        checkpointer=InMemorySaver() if checkpointer else None,
+    )
+
+
+def _trace(sink: TaskSink, name: str = "send_email") -> list[tuple[Any, ...]]:
+    return [
+        (s["kind"], s.get("verb"), s["output"].get("decision") or s["output"]["status"])
+        for s in sink.steps if s["step_name"] == name
+    ]
+
+
+@both_modes
+@ask_modes
+def test_an_approved_call_runs_exactly_once(govern, send_email, sent, policy, async_call):
+    kv, sink = govern(policy)
+    agent = _asking(kv, script(email(GOOD)), [send_email])
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert sent == [] and sink.steps == []
+    assert (paused.value["kind"], paused.value["name"]) == ("kyvvu.approval", "send_email")
+    assert GOOD in paused.value["question"]
+
+    result = run(agent, async_call, Command(resume=approval_answer(paused.value, True)), THREAD)
+    assert result["messages"][-1].content == "done" and "__interrupt__" not in result
+    assert sent == [GOOD]
+    assert _trace(sink) == [("step.gate", None, "pass"), ("step.resource", "POST", "success")]
+    gate, call = (s for s in sink.steps if s["step_name"] == "send_email")
+    assert gate["properties"]["approves"] == call["properties"]["call_id"] == "call-0"
+    assert sink.boundaries == ["task.start", "task.end"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+@ask_modes
+def test_a_rejected_call_does_not_run(govern, send_email, sent, policy, async_call):
+    kv, sink = govern(policy)
+    agent = _asking(kv, script(email(GOOD)), [send_email])
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    result = run(agent, async_call, Command(resume=approval_answer(paused.value, False)), THREAD)
+
+    answer = result["messages"][-2]
+    assert (answer.status, answer.tool_call_id, answer.name) == ("error", "call-0", "send_email")
+    assert answer.content == "send_email was not approved by a person, so it did not run."
+    assert sent == []
+    assert _trace(sink) == [("step.gate", None, "deny"), ("step.resource", "POST", "blocked")]
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_two_calls_in_one_turn_each_get_their_own_answer(govern, send_email, sent, async_call):
+    kv, sink = govern(BOUND_GATE)
+    model = script(calls(("send_email", {"recipient": GOOD}), ("send_email", {"recipient": "b@example.com"})))
+    agent = _asking(kv, model, [send_email])
+
+    paused = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert len(paused) == 2 and sent == []
+    answers = {item.id: approval_answer(item.value, GOOD in item.value["question"]) for item in paused}
+    run(agent, async_call, Command(resume=answers), THREAD)
+
+    assert sent == [GOOD]
+    gates = {s["properties"]["approves"]: s["output"]["decision"] for s in sink.of("step.gate")}
+    assert gates == {"call-0": "pass", "call-1": "deny"}
+    assert sorted((s["properties"]["call_id"], s["output"]["status"]) for s in sink.tools) == [
+        ("call-0", "success"), ("call-1", "blocked"),
+    ]
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_an_answer_for_one_call_cannot_approve_a_call_with_other_arguments(govern, send_email, sent, async_call):
+    kv, sink = govern(GATE)
+    one = _asking(kv, script(email(GOOD)), [send_email])
+    other = _asking(kv, script(email("other@example.com")), [send_email])
+
+    [approved] = run(one, async_call, config=THREAD)["__interrupt__"]
+    [asked] = run(other, async_call, config=THREAD)["__interrupt__"]
+    assert approved.value["kyvvu_approval"] != asked.value["kyvvu_approval"]
+    with pytest.raises(ValueError, match="must echo the current approval request token"):
+        run(other, async_call, Command(resume=approval_answer(approved.value, True)), THREAD)
+    with pytest.raises(ValueError, match="must echo the current approval request token"):
+        run(one, async_call, Command(resume=True), THREAD)
+
+    assert sent == [] and sink.tools == []
+
+
+@both_modes
+@pytest.mark.parametrize("config", [None, THREAD], ids=["no-thread", "thread"])
+def test_without_a_checkpointer_the_call_is_blocked(govern, send_email, sent, config, async_call):
+    kv, sink = govern(GATE)
+    agent = _asking(kv, script(email(GOOD)), [send_email], checkpointer=False)
+    with pytest.raises(KyvvuBlockedError, match="needs a checkpointer") as blocked:
+        run(agent, async_call, config=config)
+
+    assert blocked.value.step_name == "send_email"
+    assert sent == [] and sink.of("step.gate") == []
+    assert _trace(sink) == [("step.resource", "POST", "blocked")]
+    assert sink.boundaries == ["task.start", "task.error"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+def test_asking_does_not_pause_a_call_that_needs_no_approval(govern, send_email, sent, async_call):
+    kv, sink = govern()
+    result = run(_asking(kv, script(email(GOOD)), [send_email]), async_call, config=THREAD)
+    assert "__interrupt__" not in result and sent == [GOOD]
+    assert sink.of("step.gate") == []
+
+
+@both_modes
+def test_asking_does_not_recover_another_block(govern, send_email, sent, async_call):
+    kv, sink = govern(GATE, block_when("input.recipient", "@evil\\.test$"))
+    with pytest.raises(KyvvuBlockedError) as blocked:
+        run(_asking(kv, script(email(EVIL)), [send_email]), async_call, config=THREAD)
+    assert sorted(p.name for p in blocked.value.result.policies if p.violated) == ["gate", "input.recipient refused"]
+    assert sent == [] and sink.of("step.gate") == []
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+def test_a_block_inside_a_tool_body_still_ends_the_run_when_asking(govern):
+    kv, sink = govern(GATE, read_only_tools=["outer"])
+
+    @tool
+    def outer() -> None:
+        """Call a governed function."""
+        kv.step(kind="step.resource", verb="POST")(lambda: None)()
+
+    with pytest.raises(KyvvuBlockedError):
+        run(_asking(kv, script(calls(("outer", {}))), [outer]), config=THREAD)
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+def test_an_approval_is_asked_again_for_the_next_call(govern, send_email, sent):
+    # Without bind: action, the first passed gate also covers the later calls of the task.
+    kv, sink = govern(BOUND_GATE)
+    later = AIMessage("", tool_calls=[{"name": "send_email", "args": {"recipient": "next@example.com"}, "id": "c-2"}])
+    agent = _asking(kv, script(email(GOOD), later), [send_email])
+
+    [first] = run(agent, config=THREAD)["__interrupt__"]
+    [second] = run(agent, value=Command(resume=approval_answer(first.value, True)), config=THREAD)["__interrupt__"]
+    assert sent == [GOOD] and "next@example.com" in second.value["question"]
+    run(agent, value=Command(resume=approval_answer(second.value, True)), config=THREAD)
+
+    assert sent == [GOOD, "next@example.com"]
+    assert [kind for kind, _, _ in _trace(sink)] == ["step.gate", "step.resource"] * 2
