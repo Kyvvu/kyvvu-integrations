@@ -27,6 +27,13 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- A tool can state its own verb and kind: `metadata={"kyvvu": {"verb": "DELETE"}}` on the tool, and optionally
+  `"kind": "step.message"`. They win over the rules that look at the tool's name, in the new template rules
+  `tool_declared` and `tool_declared_exec`, and they are not also recorded as properties. A verb alone is a
+  `step.resource` call. A tool in the client's `write_tools` is still never recorded as `GET`. An unknown verb
+  or kind raises `KyvvuConfigError` with the allowed values. Only the tool's own metadata counts: `verb` and
+  `kind` in the metadata of a run config or a trace header are ignored, with a warning. A custom template reads
+  them from the new context key `declared`.
 - **Fixed:** `KyvvuLangChainHandler` checks a default value that only a tool's `_run` or `_arun` has. The value was not in the
   arguments that policies see, so the tool could run with it unchecked. A tool whose sync and async functions
   have different defaults is refused with `KyvvuConfigError`.

@@ -831,7 +831,7 @@ Kyvvu evaluates the path; it does not serialise the dispatcher. If a policy requ
 | on_llm_start | `llm_start` → step.model | Captured |
 | on_chat_model_start | `chat_model_start` → step.model | Captured |
 | on_retriever_start | `retriever_start` → step.resource GET | Captured |
-| on_tool_start | `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_default` → step.resource {{ tool_verb }} | Captured |
+| on_tool_start | `tool_declared_exec` → step.exec; `tool_declared` → {{ declared_kind }} {{ tool_verb }}; `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_default` → step.resource {{ tool_verb }} | Captured |
 | on_custom_event | `custom_event` → step.unknown | Captured |
 | on_agent_action | Ignored: on_agent_action is not forwarded as an independent action by this callback handler. | on_agent_action is not forwarded as an independent action by this callback handler. |
 | on_agent_finish | Ignored: on_agent_finish is not forwarded as an independent action by this callback handler. | on_agent_finish is not forwarded as an independent action by this callback handler. |

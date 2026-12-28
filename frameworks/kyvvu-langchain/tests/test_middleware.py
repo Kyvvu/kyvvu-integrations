@@ -1133,3 +1133,94 @@ def test_the_example_runs_as_written(caplog):
     with caplog.at_level(logging.WARNING):
         assert runpy.run_path(str(example))["run"]() == ["orders@example.com"]
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+# -- A tool states its own verb and kind ---------------------------------------
+
+
+def _declared(name: str, declared: dict[str, Any] | None, ran: list[str]) -> BaseTool:
+    def body(text: str = "x") -> str:
+        ran.append(name)
+        return "done"
+
+    schema = {"type": "object", "properties": {"text": {"type": "string"}}}
+    metadata = None if declared is None else {"kyvvu": declared}
+    return StructuredTool(name=name, description="Local.", args_schema=schema, func=body, metadata=metadata)
+
+
+def _step_of(govern: Any, name: str, declared: Any, async_call: bool, config: Any = None, **client: Any) -> Any:
+    kv, sink = govern(block_when("input.text", "never"), **client)
+    ran: list[str] = []
+    agent = create_agent(script(calls((name, {}))), [_declared(name, declared, ran)], middleware=[KyvvuMiddleware(kv)])
+    run(agent, async_call, config=config)
+    assert ran == [name]
+    [step] = [step for step in sink.steps if step["step_name"] == name]
+    assert "verb" not in step["properties"] and "kind" not in step["properties"]
+    return step["kind"], step.get("verb")
+
+
+@both_modes
+@pytest.mark.parametrize(("name", "declared", "expected"), [
+    ("customer_tool", None, ("step.resource", "POST")),
+    ("customer_tool", {"verb": "DELETE"}, ("step.resource", "DELETE")),
+    ("customer_tool", {"kind": "step.message", "verb": "POST"}, ("step.message", "POST")),
+    ("customer_tool", {"kind": "step.exec"}, ("step.exec", None)),
+    ("delete_customer", {"verb": "GET"}, ("step.resource", "GET")),
+    ("lookup_customer", {"verb": "DELETE"}, ("step.resource", "DELETE")),
+    ("terminal", {"kind": "step.resource", "verb": "GET"}, ("step.resource", "GET")),
+], ids=["nothing", "delete", "message", "exec", "write-name-get", "read-name-delete", "exec-name-resource"])
+def test_a_tool_states_its_verb_and_kind(govern, name, declared, expected, async_call):
+    assert _step_of(govern, name, declared, async_call) == expected
+
+
+@both_modes
+def test_a_stated_get_does_not_make_a_write_tool_a_read(govern, async_call):
+    step = _step_of(govern, "customer_tool", {"verb": "GET"}, async_call, write_tools=["customer_tool"])
+    assert step == ("step.resource", "POST")
+
+
+@both_modes
+def test_a_stated_delete_meets_the_gate_of_the_example_manifest(async_call):
+    ran: list[str] = []
+    tools = [_declared("customer_tool", {"verb": "DELETE"}, ran)]
+    kv = Kyvvu(agent_id="middleware", policy_file=EXAMPLE, declared_tools=["customer_tool"])
+    try:
+        agent = create_agent(script(calls(("customer_tool", {}))), tools, middleware=[KyvvuMiddleware(kv)])
+        with pytest.raises(KyvvuBlockedError, match="Destructive resource operations require a preceding gate"):
+            run(agent, async_call)
+    finally:
+        kv.runner.stop()
+    assert ran == []
+
+
+@both_modes
+@pytest.mark.parametrize(("declared", "allowed"), [
+    ({"verb": "REMOVE"}, "GET, POST, PATCH, DELETE"),
+    ({"kind": "step.gate"}, "step.resource, step.message, step.self, step.credential, step.exec"),
+    ({"kind": "step.exec", "verb": "DELETE"}, "step.exec takes no verb"),
+], ids=["verb", "kind", "exec-with-verb"])
+def test_an_unknown_stated_verb_or_kind_is_refused(govern, declared, allowed, async_call):
+    kv, sink = govern()
+    ran: list[str] = []
+    tools = [_declared("customer_tool", declared, ran)]
+    agent = create_agent(script(calls(("customer_tool", {}))), tools, middleware=[KyvvuMiddleware(kv)])
+    with pytest.raises(KyvvuConfigError) as refused:
+        run(agent, async_call)
+    assert ran == [] and sink.tools == []
+    assert "'customer_tool'" in str(refused.value) and allowed in str(refused.value)
+
+
+@both_modes
+@pytest.mark.parametrize(("declared", "expected"), [
+    (None, ("step.resource", "POST")), ({"verb": "DELETE"}, ("step.resource", "DELETE")),
+], ids=["no-metadata", "own-verb"])
+def test_a_verb_in_the_run_config_does_not_change_a_tools_verb(govern, declared, expected, async_call):
+    config = {"metadata": {"kyvvu": {"verb": "GET", "kind": "step.self"}}}
+    assert _step_of(govern, "customer_tool", declared, async_call, config=config) == expected
+
+
+@both_modes
+def test_a_verb_in_a_trace_header_does_not_change_a_tools_verb(govern, async_call):
+    caller = RunTree(name="caller", extra={"metadata": {"kyvvu": {"verb": "GET"}}})
+    with tracing_context(parent=caller.to_headers(), enabled=False):
+        assert _step_of(govern, "delete_customer", None, async_call) == ("step.resource", "DELETE")

@@ -18,6 +18,10 @@
 - Fix `KyvvuLangGraphHandler` with LangSmith tracing on: a graph that starts inside a `@traceable`
   function is no longer refused. It opens its own task, as it does with tracing off, and records its
   thread on `task.start`. This needs the matching `kyvvu-langchain` release.
+- A tool can state its own verb and kind: `metadata={"kyvvu": {"verb": "DELETE"}}` on the tool, and optionally
+  `"kind": "step.message"`. They win over the rules that look at the tool's name, in the new template rules
+  `tool_declared` and `tool_declared_exec`. Only the tool's own metadata counts. This needs the matching
+  `kyvvu-langchain` release, which describes the details.
 - **Fixed:** `KyvvuLangGraphHandler` checks a default value that only a tool's `_run` or `_arun` has. The value was not in the
   arguments that policies see, so the tool could run with it unchecked. A tool whose sync and async functions
   have different defaults is refused with `KyvvuConfigError`. This comes with `kyvvu-langchain`.

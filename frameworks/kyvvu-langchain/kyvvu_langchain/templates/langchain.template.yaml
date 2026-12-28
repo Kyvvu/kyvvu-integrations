@@ -1,6 +1,9 @@
 name: langchain
 context_keys:
 - data
+- declared
+- declared_kind
+- declared_kind_stated
 - documents_retrieved
 - error
 - error_type
@@ -28,7 +31,13 @@ context:
         'on_message_in': 'step.message',
         'on_message_out': 'step.message',
       }.get(raw.get('event'), raw.get('kind'))
-  tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
+  # A tool's own metadata["kyvvu"] states its kind and verb; a stated verb alone is a resource call.
+  declared_kind:
+    $expr: >-
+      str((raw.get('declared') or {}).get('kind')
+          or ('step.resource' if (raw.get('declared') or {}).get('verb') else ''))
+  declared_kind_stated: {$expr: "declared_kind != ''"}
+  tool_verb: {$expr: "(raw.get('declared') or {}).get('verb') or tool_verb(str(raw.get('name') or ''))"}
   sql_verb: {$expr: "sql_verb(str(raw.get('input') or ''))"}
 version: "1.0"
 description: |
@@ -41,6 +50,7 @@ description: |
     inputs       — chain inputs dict (on_chain_start)
     outputs      — chain outputs dict (on_chain_end)
     input        — tool arguments as text (on_tool_start)
+    declared     — the verb and kind in the tool's own metadata["kyvvu"] (on_tool_start)
   Rules are first-match-wins; order matters.
 
 rules:
@@ -128,6 +138,30 @@ rules:
           resource_type: "retriever"
 
   # ── Tool calls ────────────────────────────────────────────────────────────
+
+  - id: tool_declared_exec
+    description: A tool that states kind step.exec in its own metadata
+    match:
+      event: "on_tool_start"
+      declared_kind: "step.exec"
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+      properties:
+        command: "{{ input | omit_empty }}"
+
+  - id: tool_declared
+    description: A tool that states its verb or kind in its own metadata — this wins over the tool's name
+    match:
+      event: "on_tool_start"
+      declared_kind_stated: true
+    behavior:
+      kind: "{{ declared_kind }}"
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "tool"
 
   - id: tool_code
     description: Code and shell tools

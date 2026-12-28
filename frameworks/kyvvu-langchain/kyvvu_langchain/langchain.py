@@ -37,6 +37,7 @@ from kyvvu import (
     default_template,
 )
 from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision
+from pydantic import ValidationError
 
 try:
     from langchain_core.agents import AgentFinish
@@ -75,6 +76,57 @@ logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilt
 def needs_only_approval(exc: KyvvuBlockedError) -> bool:
     """Whether a passed gate is all that the blocked step was missing."""
     return harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) == "ask"
+
+
+#: The kinds a tool can state in its own ``metadata["kyvvu"]``, with the verbs that each takes.
+TOOL_KINDS: Mapping[str, Sequence[str]] = {
+    "step.resource": ("GET", "POST", "PATCH", "DELETE"),
+    "step.message": ("GET", "POST"),
+    "step.self": ("GET", "POST", "PATCH", "DELETE"),
+    "step.credential": ("GET", "POST", "PATCH", "DELETE"),
+    "step.exec": (),
+}
+
+
+def own_declaration(name: str, metadata: Any) -> Dict[str, str]:
+    """Return the verb and kind that the starting tool states in its own ``metadata["kyvvu"]``.
+
+    Args:
+        name: The tool's name, as LangChain reports it.
+        metadata: The metadata of the tool's run. It also holds metadata of the run config and
+            of a trace header, which do not count.
+
+    Raises:
+        KyvvuConfigError: If a stated verb or kind is unknown, if the two do not go together, or
+            if the run's metadata states one and the tool cannot be found to check whose it is.
+    """
+    from ._dispatch import running_tool
+
+    tool = running_tool(name)
+    if tool is None:
+        merged = metadata.get("kyvvu") if isinstance(metadata, dict) else None
+        if isinstance(merged, dict) and any(merged.get(key) is not None for key in ("verb", "kind")):
+            raise KyvvuConfigError(
+                f"The run of tool {name!r} has a verb or kind in metadata['kyvvu'], and Kyvvu cannot tell whether "
+                f"the tool states it. Only the tool's own metadata counts: implement _run() or _arun() instead of "
+                f"run(), and remove 'verb' and 'kind' from the metadata of the run config."
+            )
+        return {}
+    own = (tool.metadata or {}).get("kyvvu")
+    stated = {key: own[key] for key in ("verb", "kind") if own.get(key) is not None} if isinstance(own, dict) else {}
+    kind, verb = stated.get("kind"), stated.get("verb")
+    if kind is not None and (not isinstance(kind, str) or kind not in TOOL_KINDS):
+        raise KyvvuConfigError(
+            f"Tool {name!r} states the unknown kind {kind!r} in metadata['kyvvu']. Allowed: {', '.join(TOOL_KINDS)}."
+        )
+    verbs = TOOL_KINDS[kind or "step.resource"]
+    if verb is not None and (not isinstance(verb, str) or verb not in verbs):
+        allowed = f"Allowed: {', '.join(verbs)}." if verbs else f"{kind} takes no verb."
+        raise KyvvuConfigError(
+            f"Tool {name!r} states the verb {verb!r} in metadata['kyvvu'], which "
+            f"{kind or 'a tool call'} does not take. {allowed}"
+        )
+    return stated
 
 
 def body_defaults(tool: BaseTool, positional: tuple[Any, ...], named: Mapping[str, Any]) -> Dict[str, Any]:
@@ -463,6 +515,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         meta = context.get("metadata")
         if isinstance(meta, dict) and isinstance(meta.get("kyvvu"), dict):
             declared = dict(meta["kyvvu"])
+            if context.get("event") == "on_tool_start":
+                # A tool's verb and kind are fields of the step; the template reads the tool's own.
+                stated = context.get("declared") or {}
+                for key in ("verb", "kind"):
+                    if key in declared and declared.pop(key) != stated.get(key):
+                        self._warn_ignored_declaration(context.get("name"), key)
             # Model identity comes from the invocation and the framework.
             if matched.get("kind") == "step.model":
                 protected = {
@@ -476,6 +534,16 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             props = self.kv.merge_properties(props, declared)
 
         return props
+
+    def _warn_ignored_declaration(self, tool_name: Optional[str], key: str) -> None:
+        """Log once per tool that a verb or kind from the run config or a trace header is not used."""
+        if (tool_name, f"run.{key}") in self._warned_conflicts:
+            return
+        self._warned_conflicts.add((tool_name, f"run.{key}"))
+        logger.warning(
+            "kyvvu: the run of tool %r has %r in metadata['kyvvu'], which the tool does not state itself; "
+            "ignored. Only the tool's own metadata sets its verb and kind.", tool_name, key,
+        )
 
     def _warn_property_conflicts(
         self,
@@ -855,16 +923,27 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         serialized = serialized or {}
         tool_name = serialized.get("name") or "tool"
+        declared = own_declaration(str(tool_name), kwargs.get("metadata"))
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
-            call_id=kwargs.get("tool_call_id"), input=input_str,
+            call_id=kwargs.get("tool_call_id"), input=input_str, declared=declared,
         )
         self.enter_tool(str(tool_name), str(run_id))
         try:
-            self.emit_step(
-                context, input_data=self.tool_input(input_str, kwargs.get("inputs")), step_run_id=str(run_id),
-            )
+            try:
+                self.emit_step(
+                    context, input_data=self.tool_input(input_str, kwargs.get("inputs")), step_run_id=str(run_id),
+                )
+            except ValidationError as exc:
+                if not declared:
+                    raise
+                # A stated kind with the verb of the tool's name, such as step.message for delete_note.
+                verbs = ", ".join(TOOL_KINDS[declared.get("kind", "step.resource")])
+                raise KyvvuConfigError(
+                    f"Tool {tool_name!r} states {declared} in metadata['kyvvu'], and the verb of its name does not "
+                    f"go with that kind. State a verb too: {verbs}."
+                ) from exc
             from ._dispatch import watch
 
             watch(self, str(run_id))

@@ -11,6 +11,17 @@ from langchain_core.tools import BaseTool
 _checks: ContextVar[tuple[tuple[Any, str, list[bool]], ...]] = ContextVar('kyvvu_langchain_dispatch', default=())
 
 
+# The tool whose run() is starting. A callback gets only the merged metadata of a run, and
+# the tool's own metadata is what states its verb and kind.
+_running: ContextVar[BaseTool | None] = ContextVar('kyvvu_langchain_tool', default=None)
+
+
+def running_tool(name: str) -> BaseTool | None:
+    """Return the tool that LangChain is starting under *name*, if its ``run()`` is LangChain's own."""
+    tool = _running.get()
+    return tool if tool is not None and tool.name == name else None
+
+
 def watch(handler: Any, run_id: str) -> None:
     active = tuple((h, r, done) for h, r, done in _checks.get() if r == run_id and r in h.pending_steps)
     _checks.set((*active, (handler, run_id, [])))
@@ -34,3 +45,26 @@ def install() -> None:
 
     setattr(convert, '_kyvvu_dispatch', True)
     setattr(BaseTool, '_to_args_and_kwargs', convert)
+    run: Callable[..., Any] = BaseTool.run
+    arun: Callable[..., Any] = BaseTool.arun
+
+    @wraps(run)
+    def tracked_run(tool: BaseTool, *args: Any, **kwargs: Any) -> Any:
+        outer = _running.get()
+        _running.set(tool)
+        try:
+            return run(tool, *args, **kwargs)
+        finally:
+            _running.set(outer)
+
+    @wraps(arun)
+    async def tracked_arun(tool: BaseTool, *args: Any, **kwargs: Any) -> Any:
+        outer = _running.get()
+        _running.set(tool)
+        try:
+            return await arun(tool, *args, **kwargs)
+        finally:
+            _running.set(outer)
+
+    setattr(BaseTool, 'run', tracked_run)
+    setattr(BaseTool, 'arun', tracked_arun)

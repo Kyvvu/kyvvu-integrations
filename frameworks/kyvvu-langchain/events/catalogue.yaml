@@ -29,6 +29,8 @@ events:
   - retriever_start
 - name: on_tool_start
   rules:
+  - tool_declared_exec
+  - tool_declared
   - tool_code
   - tool_sql_schema
   - tool_sql
