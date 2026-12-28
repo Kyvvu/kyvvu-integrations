@@ -96,7 +96,10 @@ propagates `HookAborted`; the real governed kickoff must surface it with the
 engine block as its cause. Kickoff boundaries, inbound messages and model calls
 needed to select tools can therefore block before a fixture action. Such an
 unexpected block fails conformance even when governance is preserved. Only an
-expected block grants a passing prefix with an unreachable suffix. CrewAI's
+expected block grants a passing prefix with an unreachable suffix. A tool call
+that only needs an approval does not end the crew. The driver ends the replay
+there itself, because CrewAI's extra model calls would change the later
+decisions of the fixture. CrewAI's
 [execution flow](https://docs.crewai.com/en/learn/execution-hooks) and
 [event listener contract](https://docs.crewai.com/en/concepts/event-listener)
 describe these native surfaces. The explicit gate helper uses CrewAI's console
@@ -186,7 +189,8 @@ records `task.error`; `listener.kickoff()` withholds that answer and raises
 `HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
 and raises the original denial.
 A block that only needs a passed human gate is not a hard block: the decorator, LangChain
-and LangGraph do not retain it. For a tool call, Pydantic AI turns it into a native approval request.
+and LangGraph do not retain it. For a tool call, CrewAI does not retain it either, and
+Pydantic AI turns it into a native approval request.
 
 Named binding fixtures use the public split-phase gate API (`start_gate` with
 `properties.approves`, then `finish_gate`) around actual LangGraph interrupts

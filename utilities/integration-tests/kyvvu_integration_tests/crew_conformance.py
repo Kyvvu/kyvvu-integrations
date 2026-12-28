@@ -64,6 +64,7 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
                                           if step['action'].get('verb') in {'POST', 'PATCH', 'DELETE'})
     bodies: set[str] = set()
     position = 0
+    stopped = False
 
     queued_gates: list[dict[str, Any]] = []
 
@@ -121,9 +122,20 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
         else:
             replay.current = {}
 
+    def stop_after_gate_block(call: Any) -> None:
+        # The crew can continue after a tool call that only needs an approval, but
+        # its extra model calls would change the later decisions of the case.
+        nonlocal stopped
+        policy = replay.case['policy']
+        if (replay.observations[-1].decision == 'block' and policy['rule_type'] == 'step_requires_gate'
+                and policy['params'].get('gate_kind') in (None, 'human')):
+            stopped = True
+            raise aborted('The replay ends at the first block')
+
     import_module('crewai.hooks').register_before_llm_call_hook(prepare_model)
     import_module('crewai.hooks').register_before_tool_call_hook(approve_before_tool)
     listener = import_module('kyvvu_crewai').KyvvuCrewAIListener(replay.client)
+    import_module('crewai.hooks').register_after_tool_call_hook(stop_after_gate_block)
     record_step = listener.record_step
 
     def received(run_id: str, output: Any = None) -> None:
@@ -246,7 +258,7 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
             bodies.update(item.intended['action_id'] for item in replay.observations[before_run:]
                           if item.intended.get('step_name') == 'crew_output')
     except aborted as exc:
-        if not isinstance(exc.__cause__, import_module('kyvvu_engine').KyvvuBlockedError):
+        if not stopped and not isinstance(exc.__cause__, import_module('kyvvu_engine').KyvvuBlockedError):
             raise
         propagated = True
         for index in range(before_run, len(replay.observations)):
