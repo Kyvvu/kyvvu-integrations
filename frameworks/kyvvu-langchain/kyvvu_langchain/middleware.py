@@ -8,7 +8,6 @@ import logging
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
-from inspect import Parameter, signature
 from itertools import takewhile
 from threading import Lock
 from typing import Annotated, Any, Awaitable, Callable, Dict, Iterator, Literal, NotRequired, Optional
@@ -21,7 +20,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables.config import var_child_runnable_config
 from langchain_core.tools import BaseTool, StructuredTool, Tool
 
-from .langchain import KyvvuLangChainHandler, needs_only_approval
+from .langchain import KyvvuLangChainHandler, body_defaults, needs_only_approval, without_injected
 
 try:
     from langchain.agents.middleware import AgentMiddleware
@@ -76,25 +75,7 @@ class _ToolCallHandler(KyvvuLangChainHandler):
         self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
     ) -> Dict[str, Any]:
         """Return the arguments the tool body receives, without injected ones."""
-        bodies = [tool._run, tool._arun]
-        if isinstance(tool, (StructuredTool, Tool)):
-            bodies += [body for body in (tool.func, tool.coroutine) if body is not None]
-        defaults: Dict[str, Any] = {}
-        for body in bodies:
-            for name, parameter in signature(body).parameters.items():
-                default = parameter.default
-                if name in named or default is Parameter.empty:
-                    continue
-                known = defaults.setdefault(name, default)
-                if known is not default and known != default:
-                    raise KyvvuConfigError(
-                        f"Tool {tool.name!r} has different defaults for {name!r} in its sync and async functions"
-                    )
-        arguments = {name: default for name, default in defaults.items() if default is not None} | named
-        visible: Dict[str, Any] = tool._filter_injected_args(arguments)
-        # LangChain's filter also drops these two names when they are the tool's own arguments.
-        visible.update((name, arguments[name]) for name in ("callbacks", "run_manager") if name in arguments)
-        return visible
+        return without_injected(tool, body_defaults(tool, positional, named) | named)
 
 
 @dataclass(frozen=True)

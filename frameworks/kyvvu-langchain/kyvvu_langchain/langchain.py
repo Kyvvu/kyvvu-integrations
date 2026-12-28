@@ -27,6 +27,7 @@ import logging
 import sys
 from contextvars import ContextVar
 from dataclasses import dataclass
+from inspect import Parameter, signature
 from threading import RLock
 from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence
 from uuid import UUID, uuid4
@@ -42,7 +43,7 @@ try:
     from langchain_core.callbacks import BaseCallbackHandler
     from langchain_core.outputs import LLMResult
     from langchain_core.runnables.config import var_child_runnable_config
-    from langchain_core.tools import BaseTool
+    from langchain_core.tools import BaseTool, StructuredTool, Tool
 except ImportError as exc:
     raise ImportError(
         "langchain-core is required for KyvvuLangChainHandler. "
@@ -74,6 +75,43 @@ logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilt
 def needs_only_approval(exc: KyvvuBlockedError) -> bool:
     """Whether a passed gate is all that the blocked step was missing."""
     return harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) == "ask"
+
+
+def body_defaults(tool: BaseTool, positional: tuple[Any, ...], named: Mapping[str, Any]) -> Dict[str, Any]:
+    """Return the default values of a tool's body for the arguments that the call leaves out.
+
+    A default of ``_run`` or ``_arun`` that the ``args_schema`` does not have is not in the
+    validated arguments, yet the body runs with it. ``None`` defaults are left out.
+
+    Raises:
+        KyvvuConfigError: If the tool's sync and async functions have different defaults.
+    """
+    bodies = [tool._run, tool._arun]
+    if isinstance(tool, (StructuredTool, Tool)):
+        bodies += [body for body in (tool.func, tool.coroutine) if body is not None]
+    defaults: Dict[str, Any] = {}
+    for body in bodies:
+        by_position = (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+        parameters = list(signature(body).parameters.items())
+        passed = [name for name, parameter in parameters if parameter.kind in by_position][:len(positional)]
+        for name, parameter in parameters:
+            default = parameter.default
+            if name in named or name in passed or default is Parameter.empty:
+                continue
+            known = defaults.setdefault(name, default)
+            if known is not default and known != default:
+                raise KyvvuConfigError(
+                    f"Tool {tool.name!r} has different defaults for {name!r} in its sync and async functions"
+                )
+    return {name: default for name, default in defaults.items() if default is not None}
+
+
+def without_injected(tool: BaseTool, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """Return *arguments* without the ones that LangChain injects."""
+    visible: Dict[str, Any] = tool._filter_injected_args(arguments)
+    # LangChain's filter also drops these two names when they are the tool's own arguments.
+    visible.update((name, arguments[name]) for name in ("callbacks", "run_manager") if name in arguments)
+    return visible
 
 
 @dataclass
@@ -842,10 +880,16 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     def final_input(
         self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Return the step input for the validated arguments of a tool body, as text by default."""
-        if positional:
-            return {"input": str(positional[0] if len(positional) == 1 else positional)}
-        return {"input": str(named)}
+        """Return the step input for the arguments of a tool body, as text by default.
+
+        The text includes the default values that only the body has.
+        """
+        defaults = without_injected(tool, body_defaults(tool, positional, named))
+        if not positional:
+            return {"input": str(defaults | named)}
+        if defaults:
+            return {"input": str((*positional, defaults))}
+        return {"input": str(positional[0] if len(positional) == 1 else positional)}
 
     def on_tool_end(
         self,

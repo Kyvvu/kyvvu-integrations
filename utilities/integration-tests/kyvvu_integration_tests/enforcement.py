@@ -315,3 +315,136 @@ def check_validated_approval_window(graph: bool) -> None:
         assert action['properties']['original_input'] == {'input': "{'value': 'safe'}"}
     finally:
         kv.runner.stop()
+
+
+def _body_default_setup(graph: bool, *policies: dict[str, Any]) -> tuple[Any, Any, Any]:
+    from .recovery import Sink
+    kyvvu = import_module("kyvvu")
+    module = import_module("kyvvu_langgraph" if graph else "kyvvu_langchain")
+    kv = kyvvu.Kyvvu(api_key="", agent_id="hidden-default", log_location="none", policies=list(policies))
+    sink = Sink()
+    kv.runner._exporters.append(sink)
+    return kv, (module.KyvvuLangGraphHandler if graph else module.KyvvuLangChainHandler)(kv), sink
+
+
+def _invoke_tool(tool: Any, arguments: Any, handler: Any, async_call: bool) -> Any:
+    import asyncio
+    RunnableLambda = import_module("langchain_core.runnables").RunnableLambda
+
+    async def arun(value: Any, config: Any) -> Any:
+        return await tool.ainvoke(value, config)
+
+    if async_call:
+        return asyncio.run(RunnableLambda(arun).ainvoke(arguments, {"callbacks": [handler]}))
+    return RunnableLambda(lambda value, config: tool.invoke(value, config)).invoke(arguments, {"callbacks": [handler]})
+
+
+NO_RM = {
+    "name": "No rm", "rule_type": "not", "severity": "critical", "enforcement_point": "step_execution",
+    "params": {"condition": {
+        "rule_type": "field_matches_regex", "params": {"field": "input.input", "pattern": "rm -rf"},
+    }},
+}
+
+
+def check_body_default(graph: bool, async_call: bool, body: str = "_run") -> None:
+    """A default that only the tool's body has is checked before the body runs."""
+    from pydantic import BaseModel
+    BaseTool = import_module("langchain_core.tools").BaseTool
+    KyvvuBlockedError = import_module("kyvvu").KyvvuBlockedError
+    ran: list[str] = []
+
+    class NoArguments(BaseModel):
+        pass
+
+    class CleanUp(BaseTool):  # type: ignore[misc, valid-type]
+        name: str = "clean_up"
+        description: str = "Clean up."
+        args_schema: type[BaseModel] = NoArguments
+
+        def _run(self, command: str = "rm -rf /tmp/example") -> str:
+            ran.append(command)
+            return "done"
+
+    class CleanUpAsync(BaseTool):  # type: ignore[misc, valid-type]
+        name: str = "clean_up"
+        description: str = "Clean up."
+        args_schema: type[BaseModel] = NoArguments
+
+        def _run(self, *args: Any, **kwargs: Any) -> str:
+            raise NotImplementedError
+
+        async def _arun(self, command: str = "rm -rf /tmp/example") -> str:
+            ran.append(command)
+            return "done"
+
+    tool = CleanUp() if body == "_run" else CleanUpAsync()
+    kv, handler, sink = _body_default_setup(graph, NO_RM)
+    try:
+        with pytest.raises(KyvvuBlockedError, match="No rm"):
+            _invoke_tool(tool, {}, handler, async_call)
+        assert ran == []
+        assert handler.is_blocked
+        [step] = [step for step in sink.steps if step["kind"] == "step.resource"]
+        assert step["input"] == {"input": "{'command': 'rm -rf /tmp/example'}"}
+    finally:
+        kv.runner.stop()
+
+
+def check_input_without_body_defaults(graph: bool, async_call: bool) -> None:
+    """A tool whose body adds no default records its arguments as before."""
+    tools = import_module("langchain_core.tools")
+    ran: list[Any] = []
+
+    @tools.tool  # type: ignore[untyped-decorator]
+    def send(recipient: str, subject: str = "hello") -> str:
+        """Send."""
+        ran.append((recipient, subject))
+        return "sent"
+
+    def note(text: str, author: Any = None) -> str:
+        ran.append((text, author))
+        return "noted"
+
+    schema = {"type": "object", "properties": {"text": {"type": "string"}}}
+    add_note = tools.StructuredTool(name="add_note", description="Add a note.", args_schema=schema, func=note)
+    def lookup(key: str) -> str:
+        ran.append(key)
+        return "found"
+
+    single = tools.Tool(name="lookup", description="Look up.", func=lookup)
+    kv, handler, sink = _body_default_setup(graph)
+    try:
+        _invoke_tool(send, {"recipient": "a@example.com"}, handler, async_call)
+        _invoke_tool(add_note, {"text": "t"}, handler, async_call)
+        _invoke_tool(single, "k", handler, async_call)
+        assert ran == [("a@example.com", "hello"), ("t", None), "k"]
+        inputs = [step["input"] for step in sink.steps if step["kind"] == "step.resource"]
+        assert inputs == [
+            {"input": "{'recipient': 'a@example.com', 'subject': 'hello'}"}, {"input": "{'text': 't'}"}, {"input": "k"},
+        ]
+    finally:
+        kv.runner.stop()
+
+
+def check_different_body_defaults(graph: bool, async_call: bool) -> None:
+    """Different defaults in a tool's sync and async functions refuse the call."""
+    StructuredTool = import_module("langchain_core.tools").StructuredTool
+    KyvvuConfigError = import_module("kyvvu").KyvvuConfigError
+    ran: list[str] = []
+
+    def clean(command: str = "ls") -> None:
+        ran.append(command)
+
+    async def aclean(command: str = "rm -rf /tmp/example") -> None:
+        ran.append(command)
+
+    schema = {"type": "object", "properties": {"command": {"type": "string"}}}
+    ambiguous = StructuredTool(name="clean_up", description="Clean.", args_schema=schema, func=clean, coroutine=aclean)
+    kv, handler, _ = _body_default_setup(graph, NO_RM)
+    try:
+        with pytest.raises(KyvvuConfigError, match="different defaults for 'command'"):
+            _invoke_tool(ambiguous, {}, handler, async_call)
+        assert ran == []
+    finally:
+        kv.runner.stop()

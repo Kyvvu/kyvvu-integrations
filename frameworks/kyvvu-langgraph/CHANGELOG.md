@@ -18,6 +18,9 @@
 - Fix `KyvvuLangGraphHandler` with LangSmith tracing on: a graph that starts inside a `@traceable`
   function is no longer refused. It opens its own task, as it does with tracing off, and records its
   thread on `task.start`. This needs the matching `kyvvu-langchain` release.
+- **Fixed:** `KyvvuLangGraphHandler` checks a default value that only a tool's `_run` or `_arun` has. The value was not in the
+  arguments that policies see, so the tool could run with it unchecked. A tool whose sync and async functions
+  have different defaults is refused with `KyvvuConfigError`. This comes with `kyvvu-langchain`.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of

@@ -27,6 +27,9 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- **Fixed:** `KyvvuLangChainHandler` checks a default value that only a tool's `_run` or `_arun` has. The value was not in the
+  arguments that policies see, so the tool could run with it unchecked. A tool whose sync and async functions
+  have different defaults is refused with `KyvvuConfigError`.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - `KyvvuMiddleware()` also works with an API key, for example after `kyvvu connect`. It registers the
