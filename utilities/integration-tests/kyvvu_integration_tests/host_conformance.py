@@ -330,6 +330,59 @@ def callbacks(path: Path, *, graph: bool = False) -> ConformanceEvidence:
         import_module("kyvvu._task_context")._current_task_id.set(None)
 
 
+MIDDLEWARE_BLOCK_REFERENCE = (
+    "https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/docs/index.md#agent-middleware"
+)
+
+
+def middleware(path: Path) -> ConformanceEvidence:
+    """Replay a case through ``KyvvuMiddleware``: its hooks wrap real tool and model calls in a graph node.
+
+    By default a block ends the run of the middleware and closes its task, so a case is
+    replayed up to its first block.
+    """
+    replay = Replay(path)
+    try:
+        steps = replay.case["action_sequence"]
+        if any("registration" in step for step in steps):
+            return registration(path, "langchain")
+        reason = middleware_applicability(steps)
+        if reason:
+            return ConformanceEvidence([], [], [], not_applicable=reason)
+        module = import_module("kyvvu_langchain.middleware")
+        ours = module.KyvvuMiddleware(replay.client)
+        # The middleware names a task with a UUID of its own. A case names its tasks, and the
+        # handler reads a run id as text, so the fixture's names pass through unchanged.
+        replay.stack.enter_context(patch.object(module, "UUID", str))
+        replay.entropy("kyvvu.integrations._base")
+        replay.entropy("kyvvu.core")
+        releases: list[Event] = []
+        with ThreadPoolExecutor(max_workers=max(1, sum(bool(step.get("pending")) for step in steps))) as pool:
+            try:
+                _callback_sequence(replay, ours._handler, ours._handler.template, steps, True, pool, releases, ours)
+                evidence = replay.finish()
+                return replace(evidence, observations=list(evidence.observations), exported=list(evidence.exported),
+                               stops_on_block=True, block_reference=MIDDLEWARE_BLOCK_REFERENCE)
+            finally:
+                for release in releases:
+                    release.set()
+    finally:
+        replay.stack.close()
+        import_module("kyvvu._task_context")._current_task_id.set(None)
+
+
+def middleware_applicability(steps: list[dict[str, Any]]) -> str | None:
+    for step in steps:
+        action = step.get("action", {})
+        if action.get("kind", "").startswith("task."):
+            return ("KyvvuMiddleware opens and closes a task around a create_agent run, with the agent's messages "
+                    "as input and each model call as a step; a recorded task boundary cannot be replayed "
+                    "without that run.")
+        if action.get("kind") == "step.model" and set(action.get("input", {})) - {"prompts"}:
+            return "Case input keys cannot be emitted by this host callback's ['prompts'] envelope."
+    return None
+
+
 def host_run(operation: Any, config: dict[str, Any], graph: bool, argument: Any = None,
              node_name: str = "operation") -> Any:
     """Dispatch through the host; graph operations always run inside compiled nodes."""
@@ -349,11 +402,15 @@ def host_run(operation: Any, config: dict[str, Any], graph: bool, argument: Any 
 
 
 def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: list[dict[str, Any]],
-                       graph: bool, pool: ThreadPoolExecutor, releases: list[Event]) -> None:
+                       graph: bool, pool: ThreadPoolExecutor, releases: list[Event], ours: Any = None) -> None:
+    """Replay *steps* through the handler's callbacks, or through the hooks of the middleware *ours*."""
     consumed = -1
     for index, step in enumerate(steps):
         if index <= consumed:
             continue
+        if ours is not None and any(item.decision == "block" for item in replay.observations):
+            # The block ended the run of the middleware.
+            return
         if "end_task" in step:
             replay.client.abandon_pending_gates(step["end_task"])
             replay.runner.end_task(step["end_task"], "agent")
@@ -378,12 +435,12 @@ def _callback_sequence(replay: Replay, handler: Any, base_template: Any, steps: 
             # the same resumed node's execution context.
             def remaining() -> None:
                 # This continuation already runs inside the real resumed graph.
-                _callback_sequence(replay, handler, base_template, steps[index + 1:], False, pool, releases)
+                _callback_sequence(replay, handler, base_template, steps[index + 1:], False, pool, releases, ours)
 
             _callback_operation(replay, handler, base_template, step, graph, pool, releases,
-                                continuation=remaining)
+                                continuation=remaining, ours=ours)
             return
-        _callback_operation(replay, handler, base_template, step, graph, pool, releases)
+        _callback_operation(replay, handler, base_template, step, graph, pool, releases, ours=ours)
 
 
 def _callback_lifecycle(replay: Replay, handler: Any, base_template: Any, steps: list[dict[str, Any]],
@@ -430,7 +487,7 @@ def _callback_lifecycle(replay: Replay, handler: Any, base_template: Any, steps:
 
 def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: dict[str, Any],
                         graph: bool, pool: ThreadPoolExecutor, releases: list[Event], *,
-                        continuation: Callable[[], None] | None = None) -> None:
+                        continuation: Callable[[], None] | None = None, ours: Any = None) -> None:
     engine = import_module("kyvvu_engine")
     action = step["action"]
     kind = action["kind"]
@@ -447,7 +504,8 @@ def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: 
     prompts = action.get("input", {}).get("prompts", ["local"])
     event = "on_tool_start"
     if kind == "step.model":
-        event = "on_chat_model_start" if len(prompts) > 1 else "on_llm_start"
+        # The model of an agent is a chat model, so the middleware wraps only those.
+        event = "on_chat_model_start" if len(prompts) > 1 or ours is not None else "on_llm_start"
     handler.template = base_template.overlay({"rules": [{
         "id": "case_action", "match": {"event": event},
         "behavior": {key: action[key] for key in ("kind", "verb", "step_name", "properties") if key in action},
@@ -456,7 +514,9 @@ def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: 
     manager_type = import_module("langchain_core.callbacks").CallbackManager
     manager = manager_type([handler], parent_run_id=task_id)
     host_id = uuid5(NAMESPACE_URL, f"{task_id}:{action_id}")
-    config = {"callbacks": manager, "run_id": host_id, "run_name": action["step_name"]}
+    # The middleware attaches its own callback to the node, so its runs get no handler here.
+    config = {"callbacks": manager, "run_id": host_id, "run_name": action["step_name"]} if ours is None else {}
+    state = {"messages": [], "kyvvu_task_id": task_id}
 
     started, release = Event(), Event()
     pending_body = bool(step.get("pending"))
@@ -485,19 +545,40 @@ def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: 
                 "__str__": lambda message: message.content,
             })
             model = scripted(name=action["step_name"], responses=["local"])
-            model.invoke([captured_message(content=prompt) for prompt in prompts], config=config)
+            messages = [captured_message(content=prompt) for prompt in prompts]
+            if ours is None:
+                model.invoke(messages, config=config)
+            else:
+                request = import_module("langchain.agents.middleware").ModelRequest(
+                    model=model, messages=messages, state=state, runtime=None,
+                )
+                ours.wrap_model_call(request, lambda wrapped: wrapped.model.invoke(wrapped.messages))
         elif kind == "step.model":
             model_type = import_module("langchain_core.language_models.fake").FakeListLLM
             scripted = type("ConformanceModel", (model_type,), {"_call": body})
             model = scripted(name=action["step_name"], responses=["local"])
             model.generate(action.get("input", {}).get("prompts", ["local"]),
                            callbacks=manager, run_id=host_id, run_name=action["step_name"])
+        elif ours is not None:
+            # LangGraph's own tool node, as create_agent uses it; the arguments are the case's input by name.
+            arguments = action.get("input", {})
+            schema = {"type": "object", "properties": {name: {} for name in arguments}}
+            tool = import_module("langchain_core.tools").StructuredTool(
+                name=host_tool_name(action), func=body, description="Local conformance operation", args_schema=schema,
+            )
+            call = {"name": tool.name, "args": arguments, "id": str(host_id), "type": "tool_call"}
+            message = import_module("langchain_core.messages").AIMessage("", tool_calls=[call])
+            node = import_module("langgraph.prebuilt").ToolNode([tool], wrap_tool_call=ours.wrap_tool_call)
+            node.invoke({**state, "messages": [message]})
         else:
             tool = import_module("langchain_core.tools").Tool(
                 name=host_tool_name(action), func=body, description="Local conformance operation",
             )
             tool.invoke(action.get("input", {}).get("input", "local"), config=config)
     node_name = action.get("properties", {}).get("langgraph", {}).get("node_name", "operation")
+    # The middleware attaches its callback to the node of a call, so each call gets a node of its own.
+    graph = graph or ours is not None
+    native: str | None = None
     try:
         if step.get("pending"):
             context = copy_context()
@@ -511,11 +592,22 @@ def _callback_operation(replay: Replay, handler: Any, base_template: Any, step: 
                 future.result()
         else:
             host_run(perform, config, graph, node_name=node_name)
-    except engine.KyvvuBlockedError:
-        pass
+    except engine.KyvvuBlockedError as blocked:
+        native = f"{type(blocked).__module__}.{type(blocked).__qualname__}"
+    if ours is not None and native is not None:
+        # The block ended the run, and the middleware closed the task with task.error.
+        # That boundary is the middleware's own and no action of the case.
+        closing = replay.observations[before + 1:]
+        if not all(item.intended.get("kind") == "task.error" and item.intended.get("task_id") == task_id
+                   for item in closing):
+            raise AssertionError("the middleware evaluated another action after its block")
+        del replay.observations[before + 1:]
     if len(replay.observations) != before + 1:
         raise AssertionError("host callback did not evaluate exactly one action")
-    replay.observations[-1] = replace(replay.observations[-1], body_executed=started.is_set())
+    replay.observations[-1] = replace(
+        replay.observations[-1], body_executed=started.is_set(),
+        native_exception=native if ours is not None else None,
+    )
 
 
 def langgraph(path: Path) -> ConformanceEvidence:

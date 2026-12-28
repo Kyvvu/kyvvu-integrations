@@ -11,7 +11,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import takewhile
 from threading import Lock
-from typing import Annotated, Any, Awaitable, Callable, Dict, Iterator, Literal, NotRequired, Optional
+from typing import Annotated, Any, Awaitable, Callable, Dict, Iterator, List, Literal, NotRequired, Optional
 from uuid import UUID, uuid4
 
 from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, default_template
@@ -25,7 +25,7 @@ from .langchain import KyvvuLangChainHandler, body_defaults, needs_only_approval
 
 try:
     from langchain.agents.middleware import AgentMiddleware
-    from langchain.agents.middleware.types import AgentState, PrivateStateAttr, ToolCallRequest
+    from langchain.agents.middleware.types import AgentState, ModelRequest, PrivateStateAttr, ToolCallRequest
 except ImportError as exc:
     raise ImportError(
         "langchain is required for KyvvuMiddleware. "
@@ -89,20 +89,23 @@ class _ToolCallHandler(KyvvuLangChainHandler):
 
 @dataclass(frozen=True)
 class _TaskCallback(BaseCallbackHandler):
-    """Sends tool runs to a fixed task; tracing can hide the run that opened it."""
+    """Sends the tool and model runs of a node to a fixed task; tracing can hide the run that opened it."""
 
     handler: _ToolCallHandler
     task_id: str
     raise_error = True
     run_inline = True
 
+    def _refuse_after_block(self) -> None:
+        block = self.handler._blocks.get(self.task_id)
+        if block is not None:
+            raise KyvvuBlockedError(block.result, step_name=block.step_name)
+
     def on_tool_start(
         self, serialized: Dict[str, Any], input_str: str, *, run_id: UUID,
         parent_run_id: Optional[UUID] = None, **kwargs: Any,
     ) -> None:
-        block = self.handler._blocks.get(self.task_id)
-        if block is not None:
-            raise KyvvuBlockedError(block.result, step_name=block.step_name)
+        self._refuse_after_block()
         self.handler.on_tool_start(serialized, input_str, run_id=run_id, parent_run_id=UUID(self.task_id), **kwargs)
 
     def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
@@ -110,6 +113,33 @@ class _TaskCallback(BaseCallbackHandler):
 
     def on_tool_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
         self.handler.on_tool_error(error, run_id=run_id)
+
+    def _model_start(self, start: Callable[..., None], *args: Any, run_id: UUID, **kwargs: Any) -> None:
+        self._refuse_after_block()
+        try:
+            start(*args, run_id=run_id, parent_run_id=UUID(self.task_id), **kwargs)
+        except KyvvuBlockedError as exc:
+            # No model call continues after a block, also when a passed gate is all it needs.
+            self.handler._retain_block(self.task_id, exc)
+            raise
+
+    def on_chat_model_start(
+        self, serialized: Dict[str, Any], messages: List[List[Any]], *, run_id: UUID,
+        parent_run_id: Optional[UUID] = None, **kwargs: Any,
+    ) -> None:
+        self._model_start(self.handler.on_chat_model_start, serialized, messages, run_id=run_id, **kwargs)
+
+    def on_llm_start(
+        self, serialized: Dict[str, Any], prompts: List[str], *, run_id: UUID,
+        parent_run_id: Optional[UUID] = None, **kwargs: Any,
+    ) -> None:
+        self._model_start(self.handler.on_llm_start, serialized, prompts, run_id=run_id, **kwargs)
+
+    def on_llm_end(self, response: Any, *, run_id: UUID, **kwargs: Any) -> None:
+        self.handler.on_llm_end(response, run_id=run_id)
+
+    def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
+        self.handler.on_llm_error(error, run_id=run_id)
 
 
 def _can_pause(request: ToolCallRequest) -> bool:
@@ -130,10 +160,11 @@ def _refuse_unobservable(tool: Optional[BaseTool]) -> None:
 
 
 class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
-    """Check every tool call of a ``create_agent`` agent before its body runs.
+    """Check every tool call and model call of a ``create_agent`` agent before it runs.
 
     A blocked call raises :class:`KyvvuBlockedError` and ends the run, unless
-    *on_block* says otherwise. List this middleware first, and use one instance per agent.
+    *on_block* says otherwise for a tool call. List this middleware first, and use
+    one instance per agent.
 
     Args:
         kyvvu: A configured :class:`~kyvvu.core.Kyvvu` instance, which the middleware
@@ -220,6 +251,31 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         except KyvvuBlockedError as exc:
             return self._blocked_message(request, exc)
 
+    def wrap_model_call(self, request: ModelRequest[Any], handler: Callable[[ModelRequest[Any]], Any]) -> Any:
+        """Check each call that reaches the model before it runs, and record it as ``step.model``.
+
+        The check is a callback on the model's run, so a call that another middleware
+        repeats, or makes with another model, is a step of its own. A blocked call ends the run.
+        """
+        with self._model_calls(request):
+            return handler(request)
+
+    async def awrap_model_call(
+        self, request: ModelRequest[Any], handler: Callable[[ModelRequest[Any]], Awaitable[Any]],
+    ) -> Any:
+        with self._model_calls(request):
+            return await handler(request)
+
+    @contextmanager
+    def _model_calls(self, request: ModelRequest[Any]) -> Iterator[None]:
+        # The model runs with the config of its node, which is the current one.
+        with self._in_task(request.state, var_child_runnable_config.get()) as task_id:
+            try:
+                yield
+            except KyvvuBlockedError as exc:
+                self._handler._retain_block(task_id, exc)
+                raise
+
     def _ask_first(self, request: ToolCallRequest, task_id: str) -> None:
         """Pause for a person's answer when a passed gate is all that the call is missing."""
         _answer.set(None)
@@ -259,38 +315,44 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
 
     @contextmanager
     def _governed(self, request: ToolCallRequest) -> Iterator[str]:
-        task_id = request.state.get("kyvvu_task_id")
-        if task_id is None:
-            raise KyvvuConfigError("KyvvuMiddleware has no open task for this tool call")
-        with self._lock:
-            self._running[task_id] += 1
-        try:
-            self._raise_if_blocked(task_id)
-            self.kv.require_open_task(task_id)
+        """Check the tool calls that LangChain starts while the caller runs this request."""
+        with self._in_task(request.state, request.runtime.config, var_child_runnable_config.get()) as task_id:
             _refuse_unobservable(request.tool)
             self._declare_tools(request)
-            self._attach(request, task_id)
-            token = self.kv.push_task_context(task_id)
             try:
                 yield task_id
             except KyvvuBlockedError as exc:
                 # A decorated step inside the tool body does not report its block.
                 self._handler.on_block(task_id, exc)
                 raise
+
+    @contextmanager
+    def _in_task(self, state: Any, *configs: Any) -> Iterator[str]:
+        """Send the tool and model runs of the given node configs to the task of this run."""
+        task_id = state.get("kyvvu_task_id")
+        if task_id is None:
+            raise KyvvuConfigError("KyvvuMiddleware has no open task for this call")
+        with self._lock:
+            self._running[task_id] += 1
+        try:
+            self._raise_if_blocked(task_id)
+            self.kv.require_open_task(task_id)
+            self._attach(task_id, *configs)
+            token = self.kv.push_task_context(task_id)
+            try:
+                yield task_id
             finally:
                 self.kv.pop_task_context(token)
         finally:
             self._leave(task_id)
 
-    def _attach(self, request: ToolCallRequest, task_id: str) -> None:
+    def _attach(self, task_id: str, *configs: Any) -> None:
         callback = _TaskCallback(self._handler, task_id)
-        # The second config covers a tool that another middleware invokes itself.
-        for config in (request.runtime.config, var_child_runnable_config.get()):
-            if config is None:
-                continue
-            manager = config.get("callbacks")
-            if not isinstance(manager, BaseCallbackManager):
-                raise KyvvuConfigError("KyvvuMiddleware needs the callback manager of a LangGraph node")
+        managers = [config.get("callbacks") for config in configs if config is not None]
+        if not managers or not all(isinstance(manager, BaseCallbackManager) for manager in managers):
+            raise KyvvuConfigError("KyvvuMiddleware needs the callback manager of a LangGraph node")
+        for manager in managers:
+            # Not inherited: a tool or model that a tool calls in its own body is not a step.
             manager.add_handler(callback, inherit=False)
 
     def _declare_tools(self, request: ToolCallRequest) -> None:

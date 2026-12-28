@@ -27,6 +27,11 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- **Changed:** `KyvvuMiddleware` checks each call that reaches the model before it runs and records it as
+  `step.model`, with the same fields as the callback handler. A call that another middleware repeats, or makes with
+  a fallback model, is a step of its own. A blocked model call ends the run, with every value of `on_block`. A
+  policy on `step.model`, or one that counts steps, now applies to an agent with the middleware. The middleware also
+  records a model that another middleware calls with the callbacks of the model or tool node.
 - Add `KyvvuMiddleware(on_block="ask")`. When a passed gate is all that a tool call is missing, the middleware
   pauses the run with LangGraph's `interrupt()` before the call is recorded as blocked. Resume with
   `Command(resume=approval_answer(item.value, approved))`. The answer is recorded as the human gate of this call,
