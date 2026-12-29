@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# The delete policy of the example manifest, with bind: action added. Not shipped.
+# Each approval counts for one call: the gate has to name the call that it approves.
+name: kyvvu-langchain approval per call
+version: 1.0.0
+policies:
+- name: Deleting needs an approval for that call
+  description: |
+    Blocks a tool call that deletes something, until a person has approved that call.
+  rule_type: step_requires_gate
+  params:
+    target_kinds: ["step.resource"]
+    target_verb: DELETE
+    gate_kind: human
+    bind: action
+  severity: critical
+  enforcement_point: step_execution

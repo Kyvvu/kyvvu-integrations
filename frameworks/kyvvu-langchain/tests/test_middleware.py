@@ -1241,7 +1241,7 @@ def test_a_stated_delete_meets_the_gate_of_the_example_manifest(async_call):
     kv = Kyvvu(agent_id="middleware", policy_file=EXAMPLE, declared_tools=["customer_tool"])
     try:
         agent = create_agent(script(calls(("customer_tool", {}))), tools, middleware=[KyvvuMiddleware(kv)])
-        with pytest.raises(KyvvuBlockedError, match="Destructive resource operations require a preceding gate"):
+        with pytest.raises(KyvvuBlockedError, match="Deleting needs an approval"):
             run(agent, async_call)
     finally:
         kv.runner.stop()
@@ -1679,12 +1679,14 @@ def test_without_bind_action_one_approval_can_cover_a_rejected_call(govern, send
     assert sink.boundaries == ["task.start", "task.end"]
 
 
-# -- The packaged example manifest ---------------------------------------------
+# -- An approval per call: the delete policy of the example manifest with bind: action ---------
+
+APPROVAL_PER_CALL = str(Path(__file__).parent / "manifests" / "approval-per-call.yaml")
 
 
 @both_modes
 @pytest.mark.parametrize("approved", ["a", "b", "neither"])
-def test_with_the_example_manifest_only_an_approved_delete_runs(govern, approved, async_call):
+def test_with_bind_action_only_an_approved_delete_runs(govern, approved, async_call):
     deleted = []
 
     @tool
@@ -1693,7 +1695,7 @@ def test_with_the_example_manifest_only_an_approved_delete_runs(govern, approved
         deleted.append(customer)
         return "deleted"
 
-    kv, sink = govern(policy_file=EXAMPLE, declared_tools=["delete_customer"])
+    kv, sink = govern(policy_file=APPROVAL_PER_CALL)
     model = script(calls(("delete_customer", {"customer": "a"}), ("delete_customer", {"customer": "b"})))
     agent = _asking(kv, model, [delete_customer])
 
