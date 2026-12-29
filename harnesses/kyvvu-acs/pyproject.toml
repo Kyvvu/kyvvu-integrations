@@ -20,7 +20,7 @@ dependencies = [
     # The 1.0 release is where the rule contract is frozen.
     "kyvvu-engine>=2.0.0,<3.0.0",
     # The mapper loads and matches the acs template.
-    "kyvvu-templates>=1.3.0,<2.0.0",
+    "kyvvu-templates>=1.4.0,<2.0.0",
     # Starlette 0.37.2 removes TestClient's obsolete HTTPX app argument.
     "fastapi>=0.110.1",
     "uvicorn>=0.27",

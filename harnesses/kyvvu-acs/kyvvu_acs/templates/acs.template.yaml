@@ -15,38 +15,49 @@ context_keys:
 - capability
 - capability_action
 - capability_domain
+- capability_parts
 - capability_resource_type
 - capability_verb
 - capability_verbs
 - capture_agent_id
 - classification
 - command
+- command_argument
 - command_host
 - command_trust
-- command_words
+- data_properties
 - decision
-- directory_listing_pattern
+- directory_listing
+- end_kind
+- end_kinds
 - event
 - exec_kind
 - exec_verb
+- exit_status
 - first_string_argument
 - has_capability_action
 - has_command_argument
 - has_path_argument
 - has_url_argument
+- intent_derivation
 - is_boundary
 - is_credential_capability
 - is_mcp
+- is_native_gate
+- is_opened
+- is_step
 - lifecycle
 - mcp_method
 - mcp_server
 - mcp_tool
 - mcp_verb
-- mcp_words
 - mcp_write_words
 - message_trigger
 - method
 - name
+- name_properties
+- opened_by
+- opens_task
 - operation
 - outcome
 - outputs
@@ -62,15 +73,18 @@ context_keys:
 - resource_host
 - result_output
 - result_raw
-- secret_path_pattern
+- result_text
+- secret_files
 - session_id
 - skill
 - skill_id
 - skill_name
+- subagent_start
 - timestamp
 - tool
 - tool_id
 - tool_name
+- tool_server
 - trigger_type
 - url
 - url_host
@@ -89,7 +103,7 @@ rules:
       kind: step.gate
       step_name: approval
       output:
-        $expr: "{'decision': raw['decision']} if raw.get('decision') else None"
+        $expr: optional('decision', raw.get('decision')) or None
       properties:
         $expr: "{'kind': 'human', 'approves': raw['request_id'], 'acs': {'agent_id': raw['agent_id']}}"
 
@@ -101,16 +115,11 @@ rules:
       step_name:
         $expr: boundary_kind
       aag_version:
-        $expr: '''0.7.0'' if boundary_kind == ''task.start'' else None'
+        $expr: "{'task.start': '0.7.0'}.get(boundary_kind)"
       properties:
-        $expr: '{''subagent'': {''intent_derivation'': payload[''intent_derivation'']}}
-          if method == ''subagentStart'' and isinstance(payload.get(''intent_derivation''), str) and payload[''intent_derivation'']
-          else {}'
+        $expr: optional('subagent', optional('intent_derivation', intent_derivation))
       meta:
-        $expr: '({''parent_task_id'': raw[''parent_task_id'']} if raw.get(''parent_task_id'') else None)
-          if raw.get(''lifecycle'') == ''open'' else {''parent_task_id'': payload[''parent_session_id'']}
-          if method == ''subagentStart'' and isinstance(payload.get(''parent_session_id''), str) and payload[''parent_session_id'']
-          else None'
+        $expr: optional('parent_task_id', opened_by) or None
 
 
   # ── MCP wrapper (protocols/MCP/*); preserve identity before tool names ───────
@@ -501,19 +510,22 @@ context:
   event:
     $expr: raw.get('event') or method
   payload:
-    $expr: raw.get('payload', {}) if isinstance(raw.get('payload', {}), dict) else {}
+    $expr: mapping(raw.get('payload'))
   tool:
-    $expr: payload.get('tool') if isinstance(payload.get('tool'), dict) else {}
+    $expr: mapping(payload.get('tool'))
   tool_name:
     $expr: str(tool.get('name', '') or '').lower()
   tool_id:
     $expr: str(tool.get('id', '') or '')
   capability:
     $expr: str(payload.get('capability', '') or '')
+  # filesystem.read is the action read on the domain filesystem. Without a dot there is neither.
+  capability_parts:
+    $expr: capability.rpartition('.')
   capability_domain:
-    $expr: capability.rpartition('.')[0] if '.' in capability else ''
+    $expr: capability_parts[0]
   capability_action:
-    $expr: capability.rpartition('.')[2] if '.' in capability else ''
+    $expr: only_if(capability_parts[1], capability_parts[2]) or ''
   capability_verbs:
     read: GET
     create: POST
@@ -529,15 +541,15 @@ context:
   is_credential_capability:
     $expr: capability_domain in ['secret', 'secrets', 'credential', 'vault']
   capability_resource_type:
-    $expr: '''file'' if capability_domain == ''filesystem'' else capability_domain'
+    $expr: "{'filesystem': 'file'}.get(capability_domain, capability_domain)"
   raw_arguments:
-    $expr: payload.get('arguments') if isinstance(payload.get('arguments'), dict) else {}
+    $expr: mapping(payload.get('arguments'))
   arguments:
-    $expr: '{k: (v[''value''] if isinstance(v, dict) and ''value'' in v else v) for k, v in raw_arguments.items()}'
+    $expr: wrapped_values(raw_arguments)
   argument_names:
     $expr: sorted(arguments.keys())
   first_string_argument:
-    $expr: first([v for v in arguments.values() if isinstance(v, str) and v], '')
+    $expr: first_argument(arguments)
   operation:
     $expr: str(payload.get('operation', '') or '')
   raw_command:
@@ -548,35 +560,30 @@ context:
     $expr: str(payload.get('reason', '') or '')
   outcome:
     $expr: str(payload.get('outcome', '') or '')
+  command_argument:
+    $expr: first_argument(arguments, ['command'])
   command:
-    $expr: raw_command or (arguments.get('command') if isinstance(arguments.get('command'), str) and arguments.get('command')
-      else first_string_argument)
-  command_words:
-    $expr: shell_words(command)
+    $expr: raw_command or command_argument or first_string_argument
   command_host:
-    $expr: first([host(w) for w in command_words if host(w)], '') or first([host('http://' + arg) for
-      i, w in enumerate(command_words) if w.rsplit('/', 1)[-1] in ['curl', 'wget'] for arg in command_words[i
-      + 1:] if not arg.startswith('-') and host('http://' + arg)], '')
+    $expr: shell_web_host(command)
   command_trust:
-    $expr: ('internal' if command_host.rstrip('.') == 'localhost' or loopback(command_host) else 'external')
-      if command_host else ''
-  directory_listing_pattern: '[ \t]*ls(?:[ \t]+[-A-Za-z0-9_./]+)*[ \t]*'
+    $expr: web_trust(command_host)
+  directory_listing:
+    $expr: is_directory_listing(command)
   exec_kind:
-    $expr: '''step.resource'' if fullmatch(directory_listing_pattern, command) else ''step.exec'''
+    $expr: only_if(directory_listing, 'step.resource') or 'step.exec'
   exec_verb:
-    $expr: '''GET'' if exec_kind == ''step.resource'' else '''''
+    $expr: only_if(directory_listing, 'GET') or ''
   path:
-    $expr: first([arguments[k] for k in ['path', 'file', 'file_path', 'filepath'] if isinstance(arguments.get(k),
-      str) and arguments[k]], '')
+    $expr: first_argument(arguments, ['path', 'file', 'file_path', 'filepath'])
   url:
-    $expr: first([arguments[k] for k in ['url', 'uri', 'endpoint'] if isinstance(arguments.get(k), str)
-      and arguments[k]], '')
+    $expr: first_argument(arguments, ['url', 'uri', 'endpoint'])
   url_host:
     $expr: host(url) or host(first_string_argument)
   resource_host:
     $expr: url_host or path
   has_command_argument:
-    $expr: isinstance(arguments.get('command'), str) and bool(arguments['command'])
+    $expr: bool(command_argument)
   has_path_argument:
     $expr: bool(path)
   has_url_argument:
@@ -584,14 +591,16 @@ context:
   is_mcp:
     $expr: raw.get('method', '').startswith('protocols/MCP/')
   mcp_method:
-    $expr: raw.get('method', '').removeprefix('protocols/MCP/') if is_mcp else ''
+    $expr: only_if(is_mcp, raw.get('method', '').removeprefix('protocols/MCP/')) or ''
+  tool_server:
+    $expr: str(tool.get('server') or '')
   mcp_server:
-    $expr: str(payload.get('server') if isinstance(payload.get('server'), str) else tool.get('server',
-      '') or '') if is_mcp else ''
+    $expr: only_if(is_mcp, text(payload.get('server')) or tool_server) or ''
   params:
-    $expr: payload.get('params') if isinstance(payload.get('params'), dict) else {}
+    $expr: mapping(payload.get('params'))
   mcp_tool:
-    $expr: (str(params.get('name', '') or '') or tool_name or mcp_method) if is_mcp else ''
+    $expr: only_if(is_mcp, str(params.get('name') or '') or tool_name or mcp_method) or ''
+  # The first of these words in the name of an MCP tool decides its verb. Without one it is GET.
   mcp_write_words:
     delete: DELETE
     remove: DELETE
@@ -630,63 +639,86 @@ context:
     execute: POST
     run: POST
     trigger: POST
-  mcp_words:
-    $expr: split('[^a-z0-9]+', sub('(?<=[a-z0-9])(?=[A-Z])', '_', mcp_tool or mcp_method).lower())
   mcp_verb:
-    $expr: first([mcp_write_words[w] for w in mcp_words if w in mcp_write_words], 'GET') if is_mcp else
-      ''
+    $expr: mcp_verb(mcp_tool, mcp_write_words)
   skill:
-    $expr: payload.get('skill') if isinstance(payload.get('skill'), dict) else {}
+    $expr: mapping(payload.get('skill'))
   skill_id:
     $expr: str(skill.get('id', payload.get('skill_id', '')) or '')
   skill_name:
     $expr: str(skill.get('name', payload.get('skill_name', '')) or '')
   provenance_origins:
-    $expr: sorted(set([v['provenance']['origin'] for v in raw_arguments.values() if isinstance(v, dict)
-      and isinstance(v.get('provenance'), dict) and isinstance(v['provenance'].get('origin'), str) and
-      v['provenance']['origin']]))
+    $expr: wrapped_origins(raw_arguments)
   name:
-    $expr: tool_name or (mcp_tool if is_mcp else method)
-  secret_path_pattern: (?:(?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))|(?!(?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$))(?i:\.env(?:\.[A-Za-z0-9_-]+)+))$
+    $expr: tool_name or mcp_tool or method
+  # Which files are a secret: regular expressions for their names, for .env.<name>, and for
+  # the templates of .env that are not; and the shell commands that read a file.
+  secret_files:
+    names: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+    env: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+    env_templates: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+    readers: [cat, less, more, head, tail, cp, mv, xxd, base64, od, strings, grep, egrep, fgrep, rg, ag, source, sed, awk, jq,
+      yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
   classification:
-    $expr: '''secret'' if path and search(secret_path_pattern, path) else '''''
+    $expr: secret_class([path], '', secret_files)
+  # A task starts with one of these methods, or with the first hook of a session (lifecycle: open).
+  is_opened:
+    $expr: raw.get('lifecycle') == 'open'
+  opens_task:
+    $expr: is_opened or method in ['sessionStart', 'subagentStart']
+  # It ends as an error when the reason or the outcome says so.
+  end_kinds: {error: task.error, timeout: task.error, failed: task.error}
+  end_kind:
+    $expr: end_kinds.get(reason.lower()) or end_kinds.get(outcome.lower()) or 'task.end'
   is_boundary:
-    $expr: method in ['sessionStart', 'sessionEnd', 'subagentStart', 'subagentStop'] or raw.get('lifecycle')
-      == 'open'
+    $expr: opens_task or method in ['sessionEnd', 'subagentStop']
   boundary_kind:
-    $expr: '''task.start'' if raw.get(''lifecycle'') == ''open'' or method in [''sessionStart'', ''subagentStart'']
-      else ''task.error'' if reason.lower() in [''error'', ''timeout'', ''failed''] or outcome.lower()
-      in [''error'', ''timeout'', ''failed''] else ''task.end'''
+    $expr: only_if(opens_task, 'task.start') or end_kind
+  subagent_start:
+    $expr: mapping(only_if(method == 'subagentStart', payload))
+  intent_derivation:
+    $expr: text(subagent_start.get('intent_derivation'))
+  opened_by:
+    $expr: only_if(is_opened, raw.get('parent_task_id')) or only_if(not is_opened, text(subagent_start.get('parent_session_id')))
   outputs:
-    $expr: payload.get('outputs') if isinstance(payload.get('outputs'), list) else []
+    $expr: items(payload.get('outputs'))
   result_raw:
-    $expr: '''\n''.join([str(v[''value'']) if isinstance(v, dict) and ''value'' in v else v for v in outputs
-      if (isinstance(v, dict) and ''value'' in v) or isinstance(v, str)])'
+    $expr: wrapped_text(outputs)
+  exit_status:
+    $expr: text(payload.get('exit_status'))
+  result_text:
+    $expr: truncate(result_raw, 2000)
   result_output:
-    $expr: 'dict({''raw'': truncate(result_raw, 2000)}, exit_status=payload[''exit_status'']) if isinstance(payload.get(''exit_status''),
-      str) and payload[''exit_status''] else {''raw'': truncate(result_raw, 2000)}'
+    $expr: "{'raw': result_text, **optional('exit_status', exit_status)}"
   message_trigger:
-    $expr: str(payload.get('trigger_type', '') or '') in ['user_message']
+    $expr: trigger_type == 'user_message'
   acs_props:
     $expr: '{''agent_id'': raw.get(''agent_id'', '''')}'
   capture_agent_id:
     $expr: raw.get('agent_id', '')
+  is_native_gate:
+    $expr: raw.get('event') == 'native_gate'
+  is_step:
+    $expr: not is_boundary and not is_native_gate
+  # The properties of every step. A hook that opens a task is recorded as the start of the task, without them.
+  data_properties:
+    $expr: optional('data', optional('classification', classification))
+  name_properties:
+    $expr: optional('tool_name', tool_name)
 finalize:
   input:
-    $expr: None if is_boundary or raw.get('event') == 'native_gate' else payload
+    $expr: only_if(is_step, payload)
   output:
-    $expr: matched.get('output') if raw.get('event') == 'native_gate' else result_output if method == 'toolCallResult' and not is_boundary else None
+    $expr: only_if(is_native_gate, matched.get('output')) or only_if(is_step and method == 'toolCallResult', result_output)
   step_name:
     $expr: matched.get('step_name') or method or matched.get('kind', 'step.unknown')
   properties:
-    $expr: '{**matched.get(''properties'', {}), **({''data'': {''classification'': classification, **matched.get(''properties'',
-      {}).get(''data'', {})}} if classification and not is_boundary else {}), **({''tool_name'': tool_name}
-      if tool_name and not is_boundary else {}), ''acs'': dict(matched.get(''properties'', {}).get(''acs'',
-      {}), agent_id=capture_agent_id)}'
+    $expr: "merged(only_if(is_step, data_properties), matched.get('properties'), only_if(is_step, name_properties),
+      {'acs': {'agent_id': capture_agent_id}})"
   trusted_step_name:
-    $expr: None if is_boundary else matched.get('step_name') or method
+    $expr: only_if(not is_boundary, matched.get('step_name') or method)
   aag_version:
-    $expr: '''0.7.0'' if matched.get(''kind'') == ''task.start'' else None'
+    $expr: "{'task.start': '0.7.0'}.get(matched.get('kind'))"
 legacy_context_keys:
 - event
 - name
