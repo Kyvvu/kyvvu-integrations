@@ -47,6 +47,7 @@ def test_repository_tests_run_once_per_dependency_set():
     for job in ('repository', 'lowest-direct'):
         steps = JOBS[job]['steps']
         scripts, = [step for step in steps if 'pytest scripts/tests/' in step.get('run', '')]
+        assert '-n auto --dist worksteal' in scripts['run']
         if job == 'lowest-direct':
             assert JOBS[job]['strategy']['matrix']['include'] == [{'package': '@scripts'}]
             assert scripts['if'] == "matrix.package == '@scripts'"
