@@ -2,7 +2,77 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize('parallel', [False, True])
+def test_status_has_one_writer_and_keeps_missing_and_skipped_evidence(tmp_path, parallel):
+    from kyvvu_integration_tests.status import evaluate
+
+    package = tmp_path / 'frameworks/host'
+    tests = package / 'tests'
+    tests.mkdir(parents=True)
+    (package / 'integration.yaml').write_text('name: host\nkind: framework\ncertified: false\n')
+    (tests / 'conftest.py').write_text('''
+import os
+
+def pytest_configure(config):
+    if hasattr(config, "workerinput"):
+        # A partial report from any worker would overwrite the shared report.
+        os.environ["KYVVU_STATUS_REPORT"] = config.workerinput["workerid"] + ".json"
+
+def pytest_collection_modifyitems(items):
+    items[:] = [item for item in items if item.name.startswith(("test_step_1_", "test_step_2_", "test_step_6_"))]
+''')
+    (tests / 'test_factory_contract.py').write_text(f'''
+import os
+from pathlib import Path
+
+import pytest
+
+class TestIntegration:
+    def test_step_1_kind_and_layout(self, worker_id):
+        assert (worker_id != "master") is {parallel}
+
+    def test_step_2_events_captured_or_explained(self):
+        Path(os.environ["KYVVU_CONFORMANCE_REPORT"]).write_text('{{"policy": "passed"}}')
+
+    def test_step_6_example_runs_offline(self):
+        pytest.skip("missing host")
+''')
+    result = evaluate(package, '2.0.0', parallel=True) if parallel else evaluate(package, '2.0.0')
+    assert result.steps[1] == result.steps[2] == []
+    assert result.conformance == {'policy': 'passed'}
+    assert any('skipped' in message for message in result.steps[6])
+    assert any('missing' in message for message in result.steps[4])
+    assert not list(package.glob('gw*.json'))
+    assert not (tests / '_status_verification.py').exists()
+
+
+def test_large_native_batch_distributes_cases_and_rejects_deselection(tmp_path, monkeypatch):
+    from kyvvu_integration_tests.verification import native_tests
+
+    tests = tmp_path / 'tests'
+    tests.mkdir()
+    targets = [f'tests/test_native.py::test_case_{i}' for i in range(9)]
+    (tests / 'verification.yaml').write_text(f'steps: {{15: {targets}}}\n')
+    (tests / 'test_native.py').write_text(
+        'from pathlib import Path\n' + ''.join(
+            f'def test_case_{i}(worker_id): Path("case-{i}").write_text(worker_id)\n' for i in range(9)
+        )
+    )
+    monkeypatch.setenv('PYTEST_XDIST_WORKER', 'gw0')
+    native_tests(tmp_path, 15)
+    workers = {(tmp_path / f'case-{i}').read_text() for i in range(9)}
+    assert len(workers) > 1 and 'master' not in workers
+    (tests / 'conftest.py').write_text(
+        'def pytest_collection_modifyitems(items):\n'
+        '    items[:] = [item for item in items if item.name != "test_case_7"]\n'
+    )
+    with pytest.raises(AssertionError, match='failed or deselected.*test_case_7'):
+        native_tests(tmp_path, 15)
 
 
 def load_script():

@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 */6 * * *'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 env:
@@ -11,6 +14,7 @@ env:
 jobs:
   status:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       artifact-id: ${{ steps.status-artifact.outputs.artifact-id }}
     permissions:
@@ -22,6 +26,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
+          save-cache: false
       - run: |
           python3 scripts/prepare-workspace.py
           uv sync --all-packages --all-extras --group lint --locked
@@ -47,7 +52,7 @@ jobs:
           then
             args+=(--allow-certification-loss)
           fi
-          uv run --no-sync python -m kyvvu_integration_tests.status "${args[@]}" \
+          uv run --no-sync python -m kyvvu_integration_tests.status --parallel "${args[@]}" \
             --previous "$RUNNER_TEMP/previous-status.md" --regressions status-regressions.json \
             --evidence status-evidence.json
       - name: Current release baseline for prerelease
@@ -66,7 +71,7 @@ jobs:
       - name: Compute prerelease status
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.engine_candidate.outputs.available == 'true'
         run: |
-          uv run --no-sync python -m kyvvu_integration_tests.status --candidate --allow-certification-loss --no-update-pages --output STATUS-PRERELEASE.md --conformance-output CONFORMANCE-PRERELEASE.md --previous "$RUNNER_TEMP/current-status.md" --regressions prerelease-regressions.json --evidence status-prerelease-evidence.json
+          uv run --no-sync python -m kyvvu_integration_tests.status --parallel --candidate --allow-certification-loss --no-update-pages --output STATUS-PRERELEASE.md --conformance-output CONFORMANCE-PRERELEASE.md --previous "$RUNNER_TEMP/current-status.md" --regressions prerelease-regressions.json --evidence status-prerelease-evidence.json
       - id: status-artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

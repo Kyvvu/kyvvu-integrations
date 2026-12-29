@@ -44,8 +44,12 @@ def native_tests(package: Path, step: int) -> None:
     with tempfile.TemporaryDirectory(prefix="kv", dir="/tmp") as temporary:
         report = Path(temporary) / "report.xml"
         inventory = Path(temporary) / "inventory.json"
+        # The largest batches span both pinned hosts (28 cases for Hermes step 15).
+        # Share those cases across two processes within the existing step timeout.
+        split = len(targets) >= 8 and "PYTEST_XDIST_WORKER" in os.environ
+        workers = ["-n", "2", "--dist", "worksteal"] if split else []
         completed = subprocess.run(  # noqa: S603 - fixed pytest argv; reviewed local test targets
-            [sys.executable, "-m", "pytest", *targets, "-q", "-o", "addopts=", "-p",
+            [sys.executable, "-m", "pytest", *targets, *workers, "-q", "-o", "addopts=", "-p",
              "kyvvu_integration_tests.reporting", "--junitxml=" + str(report),
              "--basetemp=" + str(Path(temporary) / "tests")], cwd=package,
             env={**clean_environment(), "KYVVU_NATIVE_REPORT": str(inventory)}, check=False,

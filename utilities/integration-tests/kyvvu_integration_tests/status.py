@@ -75,7 +75,7 @@ def discover(root: Path) -> list[Path]:
     return sorted(packages)
 
 
-def evaluate(package: Path, engine: str) -> Result:
+def evaluate(package: Path, engine: str, parallel: bool = False) -> Result:
     metadata = read_yaml(package / "integration.yaml")
     check_folder(package, metadata["kind"])
     with tempfile.TemporaryDirectory(prefix="ks") as temporary:
@@ -92,9 +92,11 @@ def evaluate(package: Path, engine: str) -> Result:
             if runner.exists():
                 raise ValueError(f"Refusing to overwrite {runner}")
             runner.write_text(Path(__file__).with_name("verification_runner.py").read_text())
+            # Only distribute the outer steps. Native tests have their own process and inventory.
+            workers = ["-n", "auto", "--maxprocesses", "4"] if parallel else []
             try:
                 outcome = subprocess.run(  # noqa: S603 - fixed pytest argv; package is discovered locally
-                    [sys.executable, "-m", "pytest", str(runner),
+                    [sys.executable, "-m", "pytest", str(runner), *workers,
                      "--import-mode=importlib", "-o", "addopts=", "-q", "-p", "kyvvu_integration_tests.reporting",
                      "--basetemp=" + str(Path(temporary) / "tests")], cwd=package, env=env, check=False,
                 )
@@ -131,10 +133,11 @@ def update_pages(package: Path, result: Result) -> None:
         page.write_text(content)
 
 
-def main() -> None:
+def _inputs() -> tuple[argparse.Namespace, list[Path]]:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, nargs="?", default=Path.cwd())
     parser.add_argument("--candidate", action="store_true", help="Evaluate the installed candidate separately")
+    parser.add_argument("--parallel", action="store_true", help="Distribute verification steps with pytest-xdist")
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--regressions", type=Path)
     parser.add_argument("--evidence", type=Path, help="Write the trusted status evidence sidecar")
@@ -144,26 +147,29 @@ def main() -> None:
     parser.add_argument("--allow-certification-loss", action="store_true",
                         help="Report scheduled regressions without rejecting an existing certification flag")
     args = parser.parse_args()
-    root = args.root.resolve()
-    output = args.output or root / "STATUS.md"
-    previous = args.previous.read_text() if args.previous and args.previous.is_file() else ""
-    packages = discover(root)
+    args.root = args.root.resolve()
+    packages = discover(args.root)
     if not packages:
         parser.error("no integrations found")
-    if args.candidate and not args.no_update_pages:
-        parser.error("--candidate requires --no-update-pages and separate output paths")
-    if args.candidate and (not args.output or not args.conformance_output
-                           or args.output.resolve() == root / "STATUS.md"
-                           or args.conformance_output.resolve() == root / "CONFORMANCE.md"):
-        parser.error("--candidate requires separate output paths")
-    results = [evaluate(package, version("kyvvu-engine") if args.candidate else install_baseline(root, package))
-               for package in packages]
+    args.output = args.output or args.root / "STATUS.md"
+    args.conformance_output = args.conformance_output or args.root / "CONFORMANCE.md"
+    if args.candidate:
+        if not args.no_update_pages:
+            parser.error("--candidate requires --no-update-pages and separate output paths")
+        if (args.output.resolve() == args.root / "STATUS.md"
+                or args.conformance_output.resolve() == args.root / "CONFORMANCE.md"):
+            parser.error("--candidate requires separate output paths")
+    return args, packages
+
+
+def _write_reports(args: argparse.Namespace, evaluations: dict[Path, Result], previous: str) -> None:
     checked = datetime.now(UTC).date()
+    results = list(evaluations.values())
     if args.evidence:
         write_evidence(args.evidence, results, checked)
-    output.write_text(render(results, checked))
-    (args.conformance_output or root / "CONFORMANCE.md").write_text(render_conformance(results))
-    for package, result in zip(packages, results, strict=True):
+    args.output.write_text(render(results, checked))
+    args.conformance_output.write_text(render_conformance(results))
+    for package, result in evaluations.items():
         if not args.no_update_pages:
             update_pages(package, result)
         print(f"{result.name}: {status(result)}" + ("\n  " + "\n  ".join(result.failures) if result.failures else ""))
@@ -171,6 +177,17 @@ def main() -> None:
         args.regressions.write_text(json.dumps(compare(previous, results), indent=2) + "\n")
     if not args.allow_certification_loss:
         validate_certification(results)
+
+
+def main() -> None:
+    args, packages = _inputs()
+    previous = args.previous.read_text() if args.previous and args.previous.is_file() else ""
+    # Finish each package before replacing its engine in the shared environment.
+    evaluations = {}
+    for package in packages:
+        engine = version("kyvvu-engine") if args.candidate else install_baseline(args.root, package)
+        evaluations[package] = evaluate(package, engine, args.parallel)
+    _write_reports(args, evaluations, previous)
 
 
 if __name__ == "__main__":
