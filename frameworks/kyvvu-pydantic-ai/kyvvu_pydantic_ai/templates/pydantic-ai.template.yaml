@@ -15,7 +15,7 @@ context_keys:
 version: '1.0'
 format_version: 2
 context:
-  name: {$expr: "str(raw['call']['tool_name']) if 'call' in raw else ''"}
+  name: {$expr: "str(raw.get('call', {}).get('tool_name', ''))"}
   tool_verb: {$expr: "tool_verb(name)"}
   sql_verb: {$expr: "sql_verb(str(raw.get('args') or ''))"}
   # The arguments that are text or a list. A tool such as bash(command, timeout) has one.
@@ -52,7 +52,7 @@ rules:
         streaming: {$expr: "raw['streaming']"}
       properties:
         model: {$expr: "raw['model_name']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
   - id: tool-code
     description: Code and shell tools
     match:
@@ -68,7 +68,7 @@ rules:
         command: {$expr: "'; '.join([str(part) for part in only_argument]) if isinstance(only_argument, list) else str(only_argument)"}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
         call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
   - id: tool-sql
     description: SQL query; the statement decides the verb
     match:
@@ -83,7 +83,7 @@ rules:
         target: {resource_type: database}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
         call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
   - id: tool-execute
     description: Any other tool; the verb comes from the name, and a name that does not say is a write
     match: {event: wrap_tool_execute}
@@ -96,7 +96,7 @@ rules:
         target: {resource_type: tool}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
         call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
   - id: tool-approval
     match: {event: tool_approval}
     behavior:
@@ -106,4 +106,4 @@ rules:
         kind: human
         approves: {$expr: "raw['call']['tool_call_id']"}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'decision': 'pass'} if raw.get('completed') else None"}
+      output: {$expr: "only_if(raw.get('completed'), {'decision': 'pass'})"}
