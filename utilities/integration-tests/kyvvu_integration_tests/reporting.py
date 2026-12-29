@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+from typing import Any
 
 import pytest
 
@@ -62,7 +63,18 @@ _required_nodes: set[str] = set()
 _passed_nodes: set[str] = set()
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    # xdist's controller receives pass reports, but only workers collect the pre-selection inventory.
+    if error is None:
+        _required_nodes.update(node.workeroutput["kyvvu_collected"])
+
+
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    # Only the controller may write evidence for a distributed suite.
+    if hasattr(session.config, "workeroutput"):
+        session.config.workeroutput["kyvvu_collected"] = sorted(_required_nodes)
+        return
     destination = os.environ.get("KYVVU_STATUS_REPORT")
     inventory = os.environ.get("KYVVU_STATUS_INVENTORY")
     if inventory:

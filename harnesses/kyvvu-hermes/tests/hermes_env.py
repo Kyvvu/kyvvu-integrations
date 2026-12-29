@@ -58,7 +58,8 @@ def resolve_hermes_python(version: str = NEWEST) -> str:
     target = root / f"hermes-agent-{version}-{commit[:12]}"
     python, ready = target / "venv" / "bin" / "python", target / "ready"
     root.mkdir(parents=True, exist_ok=True)
-    with open(root / "build.lock", "a", encoding="utf-8") as lock:
+    # Keep the lock outside the directory a failed install has to replace.
+    with open(root / f"{target.name}.lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not ready.exists():
             uv = os.environ.get("UV") or shutil.which("uv")

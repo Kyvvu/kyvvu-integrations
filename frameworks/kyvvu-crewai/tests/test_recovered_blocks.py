@@ -282,6 +282,7 @@ def test_a_block_for_another_reason_keeps_the_text_of_crewai(world):
     crew = make_crew([w.send_email], [("send_email", {"to": "mallory"})], native=True)
     assert str(crew.kickoff()) == "Tool execution blocked by hook. Tool: send_email"
     assert w.listener.is_blocked
+    assert w.steps()[-1]["kind"] == "task.error"
 
 
 def test_a_direct_kickoff_reports_an_answer_that_needs_an_approval(world):

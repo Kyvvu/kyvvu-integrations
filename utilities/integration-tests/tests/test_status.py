@@ -195,6 +195,7 @@ def test_native_deselection_cannot_pass_with_another_test_surviving(tmp_path):
 
 @pytest.mark.parametrize('candidate', [False, True])
 def test_release_regression_updates_badges_while_candidate_stays_separate(tmp_path, monkeypatch, candidate):
+    import json
     import sys
     from kyvvu_integration_tests import status as runner
 
@@ -206,24 +207,76 @@ def test_release_regression_updates_badges_while_candidate_stays_separate(tmp_pa
     page.write_text(original)
     (tmp_path / 'STATUS.md').write_text('Current released engine results\n')
     (tmp_path / 'CONFORMANCE.md').write_text('Current released engine conformance\n')
-    failed = Result('host', 'framework', False, '2.1.0rc1' if candidate else '2.1.0',
+    failed = Result('host', 'framework', True, '2.1.0rc1' if candidate else '2.1.0',
                     {step: [] if step != 4 else ['blocked body ran'] for step in range(1, 12)})
-    monkeypatch.setattr(runner, 'evaluate', lambda *args: failed)
-    monkeypatch.setattr(runner, 'install_baseline', lambda *args: failed.engine)
-    arguments = ['status', str(tmp_path)]
+    previous = tmp_path / 'previous.md'
+    evidence = tmp_path / 'evidence.json'
+    regressions = tmp_path / 'regressions.json'
+
+    def evaluate(path, engine, parallel):
+        assert path == package and engine == failed.engine and parallel
+        return failed
+
+    monkeypatch.setattr(runner, 'evaluate', evaluate)
+    monkeypatch.setattr(runner, 'install_baseline', lambda *args: '2.1.0')
+    monkeypatch.setattr(runner, 'version', lambda name: '2.1.0rc1')
+    arguments = ['status', str(tmp_path), '--parallel', '--previous', str(previous),
+                 '--regressions', str(regressions), '--evidence', str(evidence)]
     if candidate:
-        arguments += ['--candidate', '--no-update-pages', '--output', str(tmp_path / 'STATUS-PRERELEASE.md'),
+        previous.write_text('| host | framework | certified | 2.0.0 |\n')
+        arguments += ['--candidate', '--allow-certification-loss', '--no-update-pages',
+                      '--output', str(tmp_path / 'STATUS-PRERELEASE.md'),
                       '--conformance-output', str(tmp_path / 'CONFORMANCE-PRERELEASE.md')]
     monkeypatch.setattr(sys, 'argv', arguments)
-    runner.main()
     if candidate:
+        runner.main()
         assert page.read_text() == original
         assert (tmp_path / 'STATUS.md').read_text() == 'Current released engine results\n'
         assert (tmp_path / 'CONFORMANCE.md').read_text() == 'Current released engine conformance\n'
         assert 'contributed' in (tmp_path / 'STATUS-PRERELEASE.md').read_text()
     else:
+        with pytest.raises(ValueError, match='certified: true but not verified'):
+            runner.main()
         assert '**contributed**' in page.read_text()
         assert '| contributed | 2.1.0 |' in (tmp_path / 'STATUS.md').read_text()
+    report = json.loads(evidence.read_text())
+    assert report['schema'] == 1
+    assert report['integrations'][0]['steps']['4'] == ['blocked body ran']
+    expected = [['host', '\n'.join(failed.failures)]] if candidate else []
+    assert json.loads(regressions.read_text()) == expected
+
+
+@pytest.mark.parametrize('invalid', ['--no-update-pages', '--output', '--conformance-output', 'shared', 'swapped'])
+def test_parallel_candidate_requires_separate_reports_before_running(tmp_path, monkeypatch, invalid):
+    import sys
+    from kyvvu_integration_tests import status as runner
+
+    package = tmp_path / 'frameworks/host'
+    package.mkdir(parents=True)
+    (package / 'integration.yaml').touch()
+    published = tmp_path / 'published'
+    published.write_text('current')
+    (tmp_path / 'STATUS.md').symlink_to(published)
+    options = {
+        '--no-update-pages': [],
+        '--output': [str(tmp_path / 'candidate.md')],
+        '--conformance-output': [str(tmp_path / 'candidate-conformance.md')],
+    }
+    if invalid == 'shared':
+        options['--output'] = options['--conformance-output']
+    if invalid == 'swapped':
+        options['--output'] = [str(tmp_path / 'CONFORMANCE.md')]
+        options['--conformance-output'] = [str(tmp_path / 'STATUS.md')]
+    args = ['status', str(tmp_path), '--candidate', '--parallel']
+    for flag, values in options.items():
+        if flag != invalid:
+            args.extend([flag, *values])
+    monkeypatch.setattr(sys, 'argv', args)
+    with pytest.raises(SystemExit) as error:
+        runner.main()
+    assert error.value.code == 2
+    assert published.read_text() == 'current'
+    assert list(tmp_path.glob('*.md')) == [tmp_path / 'STATUS.md']
 
 
 def test_a_parametrized_step_passes_only_when_every_variant_passes():

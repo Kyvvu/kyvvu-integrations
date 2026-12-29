@@ -290,7 +290,10 @@ def test_privileged_steps_consume_the_generation_jobs_exact_artifact(tmp_path):
             for step in job['steps']:
                 if 'uses' in step:
                     assert re.fullmatch(r'[\w./-]+@[0-9a-f]{40}', step['uses'])
-    jobs = yaml.safe_load((workflows / 'status.yml').read_text())['jobs']
+    workflow = yaml.safe_load((workflows / 'status.yml').read_text())
+    assert workflow['concurrency']['cancel-in-progress'] == "${{ github.event_name == 'pull_request' }}"
+    assert 'github.event.pull_request.number || github.run_id' in workflow['concurrency']['group']
+    jobs = workflow['jobs']
     assert set(jobs) == {'status', 'report-regressions', 'propose', 'status-proposal'}
     generate = jobs['status']
     assert generate['permissions'] == {'contents': 'read'}
@@ -300,6 +303,7 @@ def test_privileged_steps_consume_the_generation_jobs_exact_artifact(tmp_path):
     assert '-m kyvvu_integration_tests.status' in compute and '--candidate' not in compute
     assert '--evidence status-evidence.json' in compute
     candidate = next(step['run'] for step in steps if step.get('name') == 'Compute prerelease status')
+    assert '--parallel' in compute and '--parallel' in candidate
     assert '--candidate' in candidate and '--no-update-pages' in candidate
     assert '--output STATUS-PRERELEASE.md' in candidate
     assert '--evidence status-prerelease-evidence.json' in candidate

@@ -80,7 +80,8 @@ def test_status_reports_insecure_path(tmp_path: Path) -> None:
 
     assert result.exit_code == 1  # No Claude hooks in this isolated home.
     assert "insecure path" in result.output
-    assert "session.log" in result.output
+    # Rich can wrap inside the filename when xdist adds a worker directory.
+    assert str(bad) in result.output.replace("\n", "")
 
 
 def _bind_socket(path: Path) -> socket.socket:
