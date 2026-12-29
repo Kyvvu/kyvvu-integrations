@@ -49,9 +49,9 @@ uv pip install kyvvu-langchain==2.1.0
 
 The first run needs no account and sends nothing to Kyvvu.
 
-For the middleware, import `KyvvuMiddleware` from `kyvvu_langchain.middleware` and add it where the agent is built: `create_agent(model, tools, middleware=[KyvvuMiddleware()])`. List it first if the agent has other middleware. `KyvvuMiddleware()` creates the client itself. Without an API key it uses the packaged example manifest and declares the agent's own tools. One run of the agent is one task.
+For the middleware, import `KyvvuMiddleware` from `kyvvu_langchain.middleware` and add it where the agent is built: `create_agent(model, tools, middleware=[KyvvuMiddleware()])`. List it first if the agent has other middleware. `KyvvuMiddleware()` creates the client itself. Without an API key it uses the packaged example manifest. One run of the agent is one task.
 
-For the callback handler, create one client with the names of the tools that the agent may call, `Kyvvu(framework="langchain", declared_tools=[...])`, and pass `config={"callbacks": [KyvvuLangChainHandler(kv)]}` wherever the chain or agent is invoked. The handler opens a task when a top-level run starts and ends it when the run finishes, so one `invoke` is one task.
+For the callback handler, create one client, `Kyvvu(framework="langchain")`, and pass `config={"callbacks": [KyvvuLangChainHandler(kv)]}` wherever the chain or agent is invoked. The handler opens a task when a top-level run starts and ends it when the run finishes, so one `invoke` is one task.
 
 With both options, each tool call and model call in a run becomes a step that the engine checks before it runs.
 
@@ -146,7 +146,7 @@ if __name__ == "__main__":
     run()
 ```
 
-The example manifest requires an approval before a destructive call, so `delete_customer` is blocked before its body runs. Then run the project's own agent with the option from section 1 and make it call a tool that deletes something. With the middleware, a blocked call raises `KyvvuBlockedError` from `agent.invoke`. With the callback handler, the handler raises it inside `on_tool_start`.
+The example manifest requires an approval before a tool deletes something, so `delete_customer` is blocked before its body runs. Then run the project's own agent with the option from section 1 and make it call a tool that deletes something. With the middleware, a blocked call raises `KyvvuBlockedError` from `agent.invoke`. With the callback handler, the handler raises it inside `on_tool_start`.
 
 See the [langchain integration](https://docs.kyvvu.com/integrations/langchain/#human-approval) for approval, block recovery and input enforcement. `KyvvuMiddleware(on_block="ask")` asks a person to approve such a call, and so does `KyvvuLangChainHandler(kv, on_block="ask")`; see [what happens on a block](https://docs.kyvvu.com/integrations/langchain/#what-happens-on-a-block).
 

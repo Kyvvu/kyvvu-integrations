@@ -99,7 +99,7 @@ def answer(question: str, config: RunnableConfig) -> str:
     return delete_customer.invoke(call, config).content
 
 
-kv = Kyvvu(framework="langchain", declared_tools=["delete_customer"])
+kv = Kyvvu(framework="langchain")
 
 try:
     RunnableLambda(answer).invoke("Delete customer c-1.", config={"callbacks": [KyvvuLangChainHandler(kv)]})
@@ -110,12 +110,12 @@ except KyvvuBlockedError as exc:
 ## What the scripts print
 
 Without a manifest of your own, Kyvvu uses the example manifest of this package and says so
-in the log. That manifest requires an approval before a destructive call, so both scripts
+in the log. That manifest requires an approval before a tool deletes something, so both scripts
 print these two lines about `delete_customer`, next to the trace of the task:
 
 ```text
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='delete_customer' action=block risk=1.00 (1 violations)
-Blocked: Step 'delete_customer' blocked (risk_score=1.00): Destructive resource operations require a preceding gate (manifest LangChain example)
+Blocked: Step 'delete_customer' blocked (risk_score=1.00): Deleting needs an approval (manifest Kyvvu example)
 ```
 
 The tool's body did not run. Set `KV_LOG_LOCATION=trace.jsonl` to write the trace to a file

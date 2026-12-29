@@ -86,11 +86,11 @@ Saved as `agent.py` and run with `python agent.py`, it prints these lines about 
 <!-- sample: langchain/quickstart-output -->
 ```text
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='delete_customer' action=block risk=1.00 (1 violations)
-Blocked: Step 'delete_customer' blocked (risk_score=1.00): Destructive resource operations require a preceding gate (manifest LangChain example)
+Blocked: Step 'delete_customer' blocked (risk_score=1.00): Deleting needs an approval (manifest Kyvvu example)
 ```
 <!-- /sample -->
 
-The tool's body did not run. Without a manifest of your own, Kyvvu uses the example manifest of `kyvvu_langchain` and logs a warning that says so. That manifest requires an approval before a destructive call. The middleware also logs that it declared the agent's own tools, because the example manifest blocks a tool that is not declared.
+The tool's body did not run. Without a manifest of your own, Kyvvu uses the example manifest of `kyvvu_langchain` and logs a warning that says so. That manifest requires an approval before a tool deletes something or runs code. The middleware also logs that it declared the agent's own tools, which matters for a manifest that only allows declared tools.
 
 ### Quickstart with the callback handler
 
@@ -123,7 +123,7 @@ def answer(question: str, config: RunnableConfig) -> str:
     return delete_customer.invoke(call, config).content
 
 
-kv = Kyvvu(framework="langchain", declared_tools=["delete_customer"])
+kv = Kyvvu(framework="langchain")
 
 try:
     RunnableLambda(answer).invoke("Delete customer c-1.", config={"callbacks": [KyvvuLangChainHandler(kv)]})
@@ -132,7 +132,7 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
-It prints the same two lines about `delete_customer`. With the handler you declare the tools yourself, in `declared_tools`.
+It prints the same two lines about `delete_customer`.
 
 ### Local settings
 
@@ -140,10 +140,10 @@ Both quickstarts run locally, without an API key and without a network connectio
 
 - The trace of each task is printed on the screen. Set `KV_LOG_LOCATION=trace.jsonl` to write the trace to a file instead of the screen.
 - For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` (comma-separated for several files), or pass `policy_file=` or `policies=` to `Kyvvu()`. An API key selects the policies of the platform instead.
-- Declare the tools that the agent may call with `declared_tools=` on `Kyvvu()` or with `KV_DECLARED_TOOLS=delete_customer`. The constructor argument wins over the variable, and `register_agent(declared_tools=...)` wins over both. `KyvvuMiddleware()` declares the agent's own tools unless one of these is set.
+- For a manifest that only allows declared tools, declare the tools that the agent may call with `declared_tools=` on `Kyvvu()` or with `KV_DECLARED_TOOLS=delete_customer`. The constructor argument wins over the variable, and `register_agent(declared_tools=...)` wins over both. `KyvvuMiddleware()` declares the agent's own tools unless one of these is set.
 - `read_only_tools=[...]` on `Kyvvu()` records the callback steps of those tools as `GET`. This option has no environment variable.
 - `agent_id` is optional. Without it, the agent key is the ID: `agent_key=`, `KV_AGENT_KEY`, or a key made from the framework, computer and user name. `KyvvuMiddleware()` uses `langchain-agent`.
-- The policies of the example manifest that apply to registration have no effect when nothing registers. Its policies on steps still apply.
+- The example manifest has no policies that apply to registration. In another manifest, those policies have no effect when nothing registers; its policies on steps still apply.
 
 ### With the platform
 
@@ -374,7 +374,7 @@ Pass `False` to `approval_answer` to reject. The gate is then recorded with `dec
 
 The approval also satisfies a policy with `bind: action`, because the gate names the call. Without `bind: action`, a passed gate covers the later calls of the same task that need the same gate. It then also covers a call that a person rejects: when another approval has passed, the rejected call can still run, and its gate is recorded as `abandoned`. Use `bind: action` in every policy that a person answers. The approval policies of the example manifest do not have it, so add it in your own manifest when each call needs its own approval. Without a checkpointer the middleware cannot pause: the call is blocked, and the message says that a checkpointer is needed. The middleware asks only for a tool call, and the question shows the arguments that the tool receives, after every other middleware. A developer does not need LangChain's `HumanInTheLoopMiddleware` for these tools; an approval given there is not recorded as a Kyvvu gate, so using both asks the person twice.
 
-The callback handlers ask in the same way: `KyvvuLangChainHandler(kv, on_block="ask")` and `KyvvuLangGraphHandler(kv, on_block="ask")` pause before a tool call that is only missing a passed gate, and record the answer as the gate of that call. One thing differs after a rejection. The middleware returns an error message to the model, and a callback handler raises `KyvvuBlockedError`, because a callback cannot return a message to the model.
+The callback handlers ask in the same way: `KyvvuLangChainHandler(kv, on_block="ask")` and `KyvvuLangGraphHandler(kv, on_block="ask")` pause before a tool call that is only missing a passed gate, and record the answer as the gate of that call. One thing differs after a rejection. The middleware returns an error message to the model, and a callback handler raises `KyvvuBlockedError`, because a callback cannot return a message to the model. The run then ends, so another call in the same turn that was approved may not run.
 
 With `on_block="continue"` an agent cannot satisfy a policy with `bind: action`: the gate must name the call, and the agent does not know the ID of its next call. To let a sub-agent pass its own gate, set `on_block` on its middleware too. A `ToolRetryMiddleware` may retry a tool that failed, but exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
 
