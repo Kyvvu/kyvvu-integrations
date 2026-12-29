@@ -7,6 +7,11 @@
   and an unclassified step give a warning.
 - Add `read-only.yaml` and `no-network.yaml`.
 - Explain in `claude-code-safety.yaml` what it does, what it does not see and how to use it. Its policies did not change.
+- **Added:** what comes from the web or an MCP server has `target.trust: external`: `WebFetch`, `WebSearch`,
+  `ListMcpResourcesTool`, `ReadMcpResourceTool` and every MCP tool that reads. A manifest that already has a policy on
+  `target.trust: external` now also applies to these steps.
+- **Breaking for a custom template:** the context keys that only helped to write the expressions are gone, such as
+  `secret_path_pattern`, `bash_write_patterns` and `mcp_words`. A template that uses them needs `secret_files`, `classification` or `write_target` instead.
 
 ## [2.0.1] - Unreleased
 

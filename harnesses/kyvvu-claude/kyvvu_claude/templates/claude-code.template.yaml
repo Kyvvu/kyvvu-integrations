@@ -29,6 +29,7 @@ context_keys:
 - llm_call
 - mcp_server
 - mcp_tool
+- mcp_trust
 - mcp_verb
 - mcp_write_words
 - name
@@ -355,6 +356,7 @@ rules:
         target:
           host: "{{ url }}"
           resource_type: "url"
+          trust: "external"
 
   - id: web_search
     description: Web search query
@@ -368,6 +370,7 @@ rules:
         target:
           host: "{{ query }}"
           resource_type: "search"
+          trust: "external"
 
   # ── Agent / subagent ───────────────────────────────────────────────────────
 
@@ -569,6 +572,7 @@ rules:
       properties:
         target:
           resource_type: "mcp_resource"
+          trust: "external"
 
   - id: read_mcp_resource
     match:
@@ -580,6 +584,7 @@ rules:
       properties:
         target:
           resource_type: "mcp_resource"
+          trust: "external"
 
   # ── Dynamic MCP tools (mcp__server__tool) ──────────────────────────────────
   # The verb is derived by the pre-pass (write-ish name -> POST, else GET) and
@@ -596,6 +601,7 @@ rules:
       properties:
         target:
           resource_type: "mcp"
+          trust: "{{ mcp_trust | omit_empty }}"
           mcp_server: "{{ mcp_server }}"
           mcp_tool: "{{ mcp_tool }}"
 
@@ -702,6 +708,9 @@ context:
     $expr: mcp_tool(tool_name)
   mcp_verb:
     $expr: mcp_verb(tool_name, mcp_write_words)
+  # What an MCP server returns comes from outside.
+  mcp_trust:
+    $expr: only_if(mcp_verb == 'GET', 'external') or ''
   llm:
     $expr: raw.get('llm_call', {})
   tool_names:

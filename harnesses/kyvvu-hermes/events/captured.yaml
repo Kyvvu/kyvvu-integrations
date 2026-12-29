@@ -578,7 +578,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: browser_exec
-    args:
+    args: &id001
       code: print(page_info())
     session_id: contract-session
     task_id: contract
@@ -591,11 +591,12 @@ cases:
     step_name: browser_exec
     properties:
       command: print(page_info())
+      target:
+        trust: external
       tool_name: browser_exec
       call_id: request-1.call-1
     aag_version: null
-    input:
-      code: print(page_info())
+    input: *id001
     output: null
     trusted_step_name: browser_exec
 - id: browser_cdp
@@ -625,7 +626,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: browser_cdp
-    args:
+    args: &id002
       method: Page.reload
       params: {}
     session_id: contract-session
@@ -639,12 +640,12 @@ cases:
     step_name: browser_cdp
     properties:
       command: Page.reload
+      target:
+        trust: external
       tool_name: browser_cdp
       call_id: request-1.call-1
     aag_version: null
-    input:
-      method: Page.reload
-      params: {}
+    input: *id002
     output: null
     trusted_step_name: browser_cdp
 - id: read_file_secret
@@ -1099,7 +1100,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: web_search
-    args:
+    args: &id003
       query: local
     session_id: contract-session
     task_id: contract
@@ -1115,11 +1116,11 @@ cases:
       target:
         host: local
         resource_type: search
+        trust: external
       tool_name: web_search
       call_id: request-1.call-1
     aag_version: null
-    input:
-      query: local
+    input: *id003
     output: null
     trusted_step_name: web_search
 - id: web_extract
@@ -1149,7 +1150,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: web_extract
-    args:
+    args: &id004
       urls:
       - https://example.test/record
     session_id: contract-session
@@ -1166,12 +1167,11 @@ cases:
       target:
         host: https://example.test/record
         resource_type: url
+        trust: external
       tool_name: web_extract
       call_id: request-1.call-1
     aag_version: null
-    input:
-      urls:
-      - https://example.test/record
+    input: *id004
     output: null
     trusted_step_name: web_extract
 - id: x_search
@@ -1200,7 +1200,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: x_search
-    args:
+    args: &id005
       query: local
     session_id: contract-session
     task_id: contract
@@ -1216,11 +1216,11 @@ cases:
       target:
         host: local
         resource_type: search
+        trust: external
       tool_name: x_search
       call_id: request-1.call-1
     aag_version: null
-    input:
-      query: local
+    input: *id005
     output: null
     trusted_step_name: x_search
 - id: fetch_url
@@ -1250,7 +1250,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: desktop_preview
-    args:
+    args: &id006
       action: open
       url: https://example.test/
     session_id: contract-session
@@ -1267,12 +1267,11 @@ cases:
       target:
         host: https://example.test/
         resource_type: url
+        trust: external
       tool_name: desktop_preview
       call_id: request-1.call-1
     aag_version: null
-    input:
-      action: open
-      url: https://example.test/
+    input: *id006
     output: null
     trusted_step_name: desktop_preview
 - id: browser_dialog
@@ -1301,7 +1300,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: browser_dialog
-    args:
+    args: &id007
       action: accept
     session_id: contract-session
     task_id: contract
@@ -1316,11 +1315,11 @@ cases:
     properties:
       target:
         resource_type: browser
+        trust: external
       tool_name: browser_dialog
       call_id: request-1.call-1
     aag_version: null
-    input:
-      action: accept
+    input: *id007
     output: null
     trusted_step_name: browser_dialog
 - id: drive_preview
@@ -1350,7 +1349,7 @@ cases:
   context:
     event: pre_tool_call
     tool_name: drive_preview
-    args:
+    args: &id008
       action: click
       ref: e1
     session_id: contract-session
@@ -1366,13 +1365,12 @@ cases:
     properties:
       target:
         resource_type: browser
+        trust: external
         action: click
       tool_name: drive_preview
       call_id: request-1.call-1
     aag_version: null
-    input:
-      action: click
-      ref: e1
+    input: *id008
     output: null
     trusted_step_name: drive_preview
 - id: browser_vault

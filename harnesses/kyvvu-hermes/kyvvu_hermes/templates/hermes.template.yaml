@@ -22,6 +22,7 @@ context_keys:
 - is_write_command
 - mcp_server
 - mcp_tool
+- mcp_trust
 - mcp_verb
 - mcp_write_words
 - name
@@ -186,6 +187,7 @@ rules:
       properties:
         command:
           $expr: truncate(str(args.get('code', '')), 2000)
+        target: {trust: external}
 
   - id: browser_cdp
     description: Raw Chrome DevTools Protocol command
@@ -196,6 +198,7 @@ rules:
       properties:
         command:
           $expr: str(args.get('method', ''))
+        target: {trust: external}
 
   # ── Files ──────────────────────────────────────────────────────────────────
 
@@ -311,6 +314,7 @@ rules:
         target:
           host: "{{ query }}"
           resource_type: search
+          trust: external
 
   - id: web_extract
     description: Fetch the content of one or more URLs
@@ -323,6 +327,7 @@ rules:
         target:
           host: "{{ url }}"
           resource_type: url
+          trust: external
 
   - id: x_search
     match: {tool_name: x_search}
@@ -334,6 +339,7 @@ rules:
         target:
           host: "{{ query }}"
           resource_type: search
+          trust: external
 
   - id: fetch_url
     description: Tools that make Hermes or the desktop app open a URL
@@ -347,6 +353,7 @@ rules:
         target:
           host: "{{ url }}"
           resource_type: url
+          trust: external
 
   - id: browser_dialog
     description: Answer a dialog of the current page
@@ -358,6 +365,7 @@ rules:
       properties:
         target:
           resource_type: browser
+          trust: external
 
   - id: drive_preview
     description: Read or operate the page in the desktop preview pane
@@ -369,6 +377,7 @@ rules:
       properties:
         target:
           resource_type: browser
+          trust: external
           action: "{{ action }}"
 
   - id: browser_vault
@@ -611,6 +620,7 @@ rules:
       properties:
         target:
           resource_type: mcp
+          trust: "{{ mcp_trust | omit_empty }}"
           mcp_server: "{{ mcp_server }}"
           mcp_tool: "{{ mcp_tool }}"
 
@@ -743,6 +753,9 @@ context:
     trigger: POST
   mcp_verb:
     $expr: mcp_verb(tool_name, mcp_write_words)
+  # What an MCP server or connector returns comes from outside.
+  mcp_trust:
+    $expr: only_if(mcp_verb == 'GET', 'external') or ''
   is_tool_call:
     $expr: event == 'pre_tool_call'
   # What every recorded tool call has, and a call that was refused before it was evaluated.
