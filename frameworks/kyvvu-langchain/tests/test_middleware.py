@@ -594,7 +594,7 @@ def test_each_attempt_keeps_its_own_outcome(govern, kyvvu_first):
 
 
 @both_modes
-def test_a_tool_called_inside_a_tool_is_not_a_step(govern, send_email, sent, async_call):
+def test_a_tool_called_by_a_tool_is_a_step(govern, send_email, sent, async_call):
     @tool
     def outer(recipient: str) -> None:
         """Call another tool."""
@@ -604,7 +604,9 @@ def test_a_tool_called_inside_a_tool_is_not_a_step(govern, send_email, sent, asy
     agent = create_agent(script(calls(("outer", {"recipient": GOOD}))), [outer], middleware=[KyvvuMiddleware(kv)])
     run(agent, async_call)
     assert sent == ["inner@example.com"]
-    assert [(s["step_name"], s["input"]) for s in sink.tools] == [("outer", {"recipient": GOOD})]
+    assert sorted((s["step_name"], s["input"]["recipient"]) for s in sink.tools) == [
+        ("outer", GOOD), ("send_email", "inner@example.com"),
+    ]
 
 
 def test_model_and_tool_runs_are_observed(govern, send_email):
@@ -1713,6 +1715,94 @@ def test_without_bind_action_one_approval_can_cover_a_rejected_call(
     assert sorted(sent) == ([GOOD, "b@example.com"] if runs else [GOOD])
     assert gates == {"call-0": "pass", "call-1": gate}
     assert sink.boundaries == ["task.start", "task.end"]
+
+
+# -- A sub-agent: an agent that a tool of the agent runs ----------------------
+
+
+def _subagent_tool(*messages: AIMessage, tools: list[BaseTool], **options: Any) -> BaseTool:
+    """Return a tool that runs a sub-agent, as the ``task`` tool of Deep Agents does."""
+    subagent = create_agent(script(*messages), tools, **options)
+
+    @tool
+    def ask_subagent() -> str:
+        """Ask the sub-agent."""
+        return subagent.invoke(GO)["messages"][-1].content
+
+    async def ask_subagent_async() -> str:
+        return (await subagent.ainvoke(GO))["messages"][-1].content
+
+    ask_subagent.coroutine = ask_subagent_async
+    return ask_subagent
+
+
+def _sub_email(recipient: str) -> AIMessage:
+    return AIMessage("", tool_calls=[{"name": "send_email", "args": {"recipient": recipient}, "id": "sub-call"}])
+
+
+@both_modes
+def test_a_subagent_records_its_steps_in_the_task_of_its_agent(govern, send_email, sent, async_call):
+    kv, sink = govern()
+    delegate = _subagent_tool(_sub_email(GOOD), tools=[send_email])
+    run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[KyvvuMiddleware(kv)]), async_call)
+    assert sent == [GOOD]
+    assert sink.boundaries == ["task.start", "task.end"]
+    assert len({step["task_id"] for step in sink.steps}) == 1
+    assert sorted(step["step_name"] for step in sink.tools) == ["ask_subagent", "send_email"]
+    # Two model calls of each agent. The messages are only those between the user and the main agent.
+    assert len(sink.of("step.model")) == 4
+    assert len(sink.of("step.message")) == 2
+
+
+@both_modes
+def test_a_blocked_call_of_a_subagent_does_not_run(govern, send_email, sent, async_call):
+    kv, sink = govern(block_when("input.recipient", "evil"))
+    delegate = _subagent_tool(_sub_email(EVIL), tools=[send_email])
+    with pytest.raises(KyvvuBlockedError, match="send_email"):
+        run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[KyvvuMiddleware(kv)]), async_call)
+    assert sent == []
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+@both_modes
+@pytest.mark.parametrize("approved", [True, False])
+def test_a_person_answers_for_a_call_of_a_subagent(govern, send_email, sent, approved, async_call):
+    kv, sink = govern(GATE, read_only_tools=["ask_subagent"])
+    delegate = _subagent_tool(_sub_email(GOOD), tools=[send_email])
+    agent = _asking(kv, script(calls(("ask_subagent", {}))), [delegate])
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert paused.value["name"] == "send_email" and sent == []
+    run(agent, async_call, Command(resume=approval_answer(paused.value, approved)), THREAD)
+    assert sent == ([GOOD] if approved else [])
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_two_subagents_in_one_turn_share_the_task(govern, send_email, sent, async_call):
+    kv, sink = govern()
+    first = _subagent_tool(_sub_email(GOOD), tools=[send_email])
+    second = _subagent_tool(_sub_email("b@example.com"), tools=[send_email]).model_copy(update={"name": "ask_other"})
+    model = script(calls(("ask_subagent", {}), ("ask_other", {})))
+    run(create_agent(model, [first, second], middleware=[KyvvuMiddleware(kv)]), async_call)
+    assert sorted(sent) == [GOOD, "b@example.com"]
+    assert sink.boundaries == ["task.start", "task.end"]
+    assert len(sink.tools) == 4
+
+
+def test_the_steps_of_a_subagent_count_for_the_policies_of_the_task(govern, send_email, sent):
+    """What the sub-agent did earlier decides about a later call of the main agent."""
+    @tool
+    def read_crm() -> str:
+        """Read a customer record."""
+        return "record"
+
+    kv, sink = govern(NO_EMAIL_AFTER_CRM, read_only_tools=["read_crm"])
+    delegate = _subagent_tool(
+        AIMessage("", tool_calls=[{"name": "read_crm", "args": {}, "id": "sub-call"}]), tools=[read_crm])
+    model = script(calls(("ask_subagent", {})), email(GOOD))
+    with pytest.raises(KyvvuBlockedError):
+        run(create_agent(model, [delegate, send_email], middleware=[KyvvuMiddleware(kv)]))
+    assert sent == []
 
 
 # -- An approval per call: the delete policy of the example manifest with bind: action ---------

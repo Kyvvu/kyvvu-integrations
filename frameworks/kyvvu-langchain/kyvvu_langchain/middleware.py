@@ -321,8 +321,8 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         if not managers or not all(isinstance(manager, BaseCallbackManager) for manager in managers):
             raise KyvvuConfigError("KyvvuMiddleware needs the callback manager of a LangGraph node")
         for manager in managers:
-            # Not inherited: a tool or model that a tool calls in its own body is not a step.
-            manager.add_handler(callback, inherit=False)
+            # Inherited: a sub-agent's tool and model runs are steps of this task.
+            manager.add_handler(callback, inherit=True)
 
     def _declare_tools(self, request: ToolCallRequest) -> None:
         if not self._declares_tools:

@@ -5,6 +5,9 @@
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
   and an unclassified step give a warning.
+- **Changed:** `KyvvuMiddleware` checks the calls of a sub-agent, and of a tool that another tool calls, and records them
+  in the task of the agent. It did not see these calls before. A limit such as "at most 25 tool calls per task" now
+  counts them too, so an agent with sub-agents reaches the limit sooner.
 - Add `sql-agent.yaml`, for an agent with the SQL toolkit or the requests tools of LangChain.
 - **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
   a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
