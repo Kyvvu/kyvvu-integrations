@@ -1077,8 +1077,7 @@ def one_line() -> Any:
 @both_modes
 def test_one_line_allows_the_agents_own_tools(one_line, send_email, sent, async_call):
     agent = create_agent(script(email(GOOD)), [send_email], middleware=[one_line()])
-    with pytest.warns(UserWarning, match="agent_response"):
-        run(agent, async_call)
+    run(agent, async_call)
     assert sent == [GOOD]
 
 
@@ -1089,9 +1088,8 @@ def _declaration_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
 def test_one_line_warns_once_about_the_tools_it_declares(one_line, send_email, sent, caplog):
     model = script(email(GOOD), email(GOOD), AIMessage("first run"), email(GOOD))
     agent = create_agent(model, [send_email], middleware=[one_line()])
-    with pytest.warns(UserWarning, match="agent_response"):
-        run(agent)
-        run(agent)
+    run(agent)
+    run(agent)
     assert sent == [GOOD] * 3
     [warning] = _declaration_warnings(caplog)
     assert "send_email" in warning and "KV_DECLARED_TOOLS" in warning
@@ -1099,6 +1097,7 @@ def test_one_line_warns_once_about_the_tools_it_declares(one_line, send_email, s
 
 def test_one_line_keeps_a_declared_list(one_line, monkeypatch, send_email, sent, caplog):
     monkeypatch.setenv("KV_DECLARED_TOOLS", "read_record")
+    monkeypatch.setenv("KV_POLICY_FILE", TEST_MANIFEST)
     with pytest.raises(KyvvuBlockedError):
         run(create_agent(script(email(GOOD)), [send_email], middleware=[one_line()]))
     assert sent == []

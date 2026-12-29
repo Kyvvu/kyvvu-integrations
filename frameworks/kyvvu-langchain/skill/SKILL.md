@@ -54,7 +54,7 @@ The LangChain template maps each tool call to an AAG step. By default a tool cal
 kyvvu template show langchain
 ```
 
-A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_code`, the first tool rule, in a copy of the bundled template, then pass the complete template to the handler:
+A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_shell_write`, the first tool rule, in a copy of the bundled template, then pass the complete template to the handler:
 
 ```yaml
 # Rule to prepend inside the copied template's rules list
@@ -71,7 +71,7 @@ A policy often depends on what a tool does. If a tool reads personal data, say s
         classification: personal
 ```
 
-Declare classified tools in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. Check in the trace that each tool has the kind and verb you expect.
+Declare a tool that sets `data` or `target.trust` in its own metadata in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. Check in the trace that each tool has the kind and verb you expect.
 
 See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/custom-template.md) for loading a custom template and for template loading and match fields.
 
@@ -80,7 +80,7 @@ See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/
 Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
 
 ```python
-"""Real LangChain tools, no model or network: block an undeclared tool."""
+"""Real LangChain tools, no model or network: block deleting without an approval."""
 from importlib.resources import files
 
 from langchain_core.tools import tool
@@ -99,30 +99,29 @@ def run() -> list[str]:
         return "local record"
 
     @tool
-    def read_payroll() -> str:
-        """Read payroll."""
-        executed.append("read_payroll")
-        return "payroll"
+    def delete_record() -> str:
+        """Delete a local record."""
+        executed.append("delete_record")
+        return "deleted"
 
     client = Kyvvu(
         framework="langchain",
         api_key="", agent_id="offline-langchain", log_location="none",
         policy_file=str(files("kyvvu_langchain") / "manifests/example.yaml"),
-        declared_tools=["read_record"],
     )
     handler = KyvvuLangChainHandler(client)
     def workflow(value: None, config: RunnableConfig) -> str:
         read_record.invoke({}, config=config)
-        return read_payroll.invoke({}, config=config)
+        return delete_record.invoke({}, config=config)
 
     try:
         try:
             RunnableLambda(workflow).invoke(None, config={"callbacks": [handler]})
         except KyvvuBlockedError:
             print("ALLOWED: read_record")
-            print("BLOCKED: read_payroll (body did not run)")
+            print("BLOCKED: delete_record (body did not run)")
         else:
-            raise AssertionError("the example manifest must block the undeclared tool")
+            raise AssertionError("the example manifest must block deleting without an approval")
         if executed != ["read_record"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
     finally:

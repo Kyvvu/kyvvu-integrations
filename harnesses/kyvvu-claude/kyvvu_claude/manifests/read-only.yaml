@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Read only
+#
+# WHAT IT DOES
+#   Lets Claude Code look at a project and change nothing.
+#
+# WHY
+#   For a code review, a question about a project, or a first look at code that
+#   you do not know yet.
+#
+# WHAT YOU SET UP
+#   Nothing.
+#
+# WHAT IT DOES NOT SEE
+#   - Web pages and searches stay allowed, so what the agent read can leave the
+#     machine in a URL. no-network.yaml stops that.
+#   - What the agent does to its own state: tasks, plans, scheduled jobs and
+#     subagents. A subagent follows the same policies.
+#
+# THIS IS AN EXAMPLE
+#   It gives no guarantee that an agent is secure. Switch to it with
+#     kyvvu-claude setup --local --manifest <path of this file>
+#   and go back with kyvvu-claude setup --local.
+#
+# RESULTS
+#   critical = block: the step does not run.
+#   high     = warn: Claude Code cannot show a warning, so it asks the user first.
+
+name: "Read only example (Claude Code)"
+description: |
+  Lets Claude Code read files, search and look things up, and blocks everything
+  that changes something. This is an example and gives no guarantee that an
+  agent is secure.
+version: "1.0.0"
+
+policies:
+  # --- Blocked ------------------------------------------------------------------
+
+  - name: "No creating, changing or deleting"
+    description: |
+      Blocks Write, Edit and NotebookEdit, and MCP tools that
+      create, change or delete something.
+      If it blocks: ask the agent to describe the change, and make it yourself.
+    # Violated when the step uses a resource and its verb is not a read.
+    rule_type: not
+    params:
+      condition:
+        rule_type: all_of
+        params:
+          conditions:
+            - rule_type: current_is
+              params: {kind: step.resource}
+            - rule_type: field_in_list
+              params: {field: verb, values: ["POST", "PATCH", "DELETE"]}
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "No shell commands or other code"
+    description: |
+      Blocks Bash and Skill. A command can
+      change files, and its text does not always show that.
+      If it blocks: the agent can use its own tools for reading and searching.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params: {kind: step.exec}
+    severity: critical
+    enforcement_point: step_execution
+
+  # --- Steps that Kyvvu does not recognise --------------------------------------
+
+  - name: "Warn on unclassified steps"
+    description: |
+      Warns when Kyvvu does not recognise what a step does, so no other policy
+      could judge it.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
+    enforcement_point: step_execution

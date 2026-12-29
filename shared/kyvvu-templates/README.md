@@ -77,6 +77,13 @@ returns `None`. Rules may now set `input`, `meta` and `aag_version` alongside
 the existing fields. Task boundaries set no verb, input or output, and a
 `task.start` supplies its AAG version in the template.
 
+An expression reads a field of the event or calls one named function. A template
+holds no loop, condition or regular expression of its own: that logic is a named
+function in this package, with a test, and the template calls it by name. Lists
+such as the names of secret files stay in the template and are passed to the
+function. `scripts/tests/test_template_expressions.py` checks every template in
+this repository for this.
+
 Expressions use a deliberately limited Python-like data syntax: literals,
 names, indexing and slices, conditional expressions, boolean operations,
 comparisons, addition, negation, list/dict comprehensions and dictionary
@@ -95,6 +102,27 @@ The available functions are:
 - `tool_verb(name)` derives a verb from a tool's name, and returns `POST` when the
   name does not say what the tool does. `sql_verb(text)` derives a verb from the
   words of a SQL statement.
+- For values of any type: `mapping(value)`, `items(value)`, `text(value)` and
+  `count(value)` return the value when it is a dict, list, string or whole number,
+  and an empty value otherwise. `optional(key, value)` returns `{key: value}`, or
+  `{}` when the value is empty. `only_if(condition, value)` returns the value when
+  the condition is true, and null otherwise. `merged(*parts)` merges dicts, and a
+  later one wins. `without_keys(value, keys)` leaves keys out, and
+  `first_key(value, keys)` keeps the first key that is there.
+- For the arguments of a tool: `first_argument(arguments, names)` returns the first
+  argument in `names` that is text. `command_text(arguments)` returns the command
+  or code, found by the name of the argument, or the text of all arguments when
+  that is not clear.
+- For the name of a tool: `is_shell_tool(name)`, `is_code_tool(name)` and
+  `is_sql_tool(name)`; for `mcp__server__tool`, `mcp_server(name)`,
+  `mcp_tool(name)` and `mcp_verb(name, write_words)`.
+- For a shell command: `is_directory_listing(command)`, `shell_write_target(command)`
+  (the file it writes), `shell_web_host(command)` (the host it calls) and
+  `web_trust(host)` (`internal` for the machine itself, `external` for another
+  host). `secret_class(paths, command, secret_files)` returns `secret` when a path
+  is a secret file or the command reads one.
+- For arguments that ACS wraps with their origin: `wrapped_values(arguments)`,
+  `wrapped_origins(arguments)` and `wrapped_text(outputs)`.
 - `truncate(value, max_length=2000)` bounds strings with the original-length
   marker and leaves other values intact.
 
@@ -139,6 +167,34 @@ reads this registry. A `finalize.trusted_step_name` claim is checked against
 that registry by `capture()`; an unknown claim becomes empty. Null leaves the
 engine's normal naming behavior intact. `casefold_names: true` enables the
 ACS registry's existing case-insensitive lookup.
+
+## Properties that every integration records
+
+A manifest works for every integration when the same information is in the same
+property. A template records what a step is. What a manifest does with a property
+is no reason to leave it out.
+
+| Property | Value | On |
+|---|---|---|
+| `command` | the command or code | a tool that runs a command or code |
+| `target.resource_type` | `file`, `url`, or another type of the integration | a tool that works on something |
+| `target.host` | the path of the file, or the web address | a file or web tool, and a command that writes a file |
+| `target.trust` | `external` | what comes from the web or from an MCP server |
+| `data.classification` | `secret` | a file tool or command on a secret file, such as `.env` or a private key |
+| `message.channel` | `user` | a message to or from the user, such as the final answer |
+| `call_id` | the id of the tool call | a tool call; an approval names it in `approves` |
+
+For a copy or move, `target.host` is the destination.
+
+There are three differences:
+
+- ACS records the host name of a web address in `target.host`, and not the whole
+  address. It also records the host that a shell command calls, with its trust.
+- Claude Code, Hermes and Pydantic AI have no event for the final answer.
+- The decorator integration records what the developer gives it.
+
+`check_tool_properties()` in `kyvvu-integration-tests` sends the same tool calls
+through every integration and compares these properties.
 
 ## Deterministic resource budgets
 
@@ -188,17 +244,18 @@ Measured peak work/input ratios (the additive base is not subtracted):
 
 | Template | Maximum units per input byte |
 | --- | ---: |
-| ACS | 62.06 |
-| Claude Code | 577.01 |
-| CrewAI | 29.33 |
-| Decorator | 17.89 |
-| LangChain | 18.88 |
-| LangGraph | 19.34 |
-| Pydantic AI | 7.88 |
+| ACS | 104.06 |
+| Claude Code | 585.75 |
+| CrewAI | 253.53 |
+| Decorator | 22.93 |
+| Hermes | 133.00 |
+| LangChain | 174.01 |
+| LangGraph | 174.45 |
+| Pydantic AI | 60.42 |
 
-Claude's command used 40,412,252 units for 70,037 input units, including
-37,801,860 regex units; its allowance is 75,912,192. The coefficient provides
-about 1.77 times the measured worst slope, plus the base allowance. These
+Claude's command used 41,024,497 units for 70,037 input units, including
+37,801,733 regex units; its allowance is 75,912,192. The coefficient provides
+about 1.75 times the measured worst slope, plus the base allowance. These
 measurements establish headroom for the packaged cases, not a promise that an
 arbitrary user regex will finish. Small and large pathological equivalents can
 have different outcomes: the small one may classify, while the large one raises

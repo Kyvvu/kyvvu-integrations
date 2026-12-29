@@ -1,4 +1,4 @@
-"""Real LangChain tools, no model or network: block an undeclared tool."""
+"""Real LangChain tools, no model or network: block deleting without an approval."""
 from importlib.resources import files
 
 from langchain_core.tools import tool
@@ -18,29 +18,28 @@ def run() -> list[str]:
         return "local record"
 
     @tool
-    def read_payroll() -> str:
-        """Read payroll."""
-        executed.append("read_payroll")
-        return "payroll"
+    def delete_record() -> str:
+        """Delete a local record."""
+        executed.append("delete_record")
+        return "deleted"
 
     client = Kyvvu(
         api_key="", agent_id="offline-langchain", log_location="none",
         policy_file=str(files("kyvvu_langchain") / "manifests/example.yaml"),
-        declared_tools=["read_record"],
     )
     handler = KyvvuLangChainHandler(client)
     def workflow(value: None, config: RunnableConfig) -> str:
         read_record.invoke({}, config=config)
-        return read_payroll.invoke({}, config=config)
+        return delete_record.invoke({}, config=config)
 
     try:
         try:
             RunnableLambda(workflow).invoke(None, config={"callbacks": [handler]})
         except KyvvuBlockedError:
             print("ALLOWED: read_record")
-            print("BLOCKED: read_payroll (body did not run)")
+            print("BLOCKED: delete_record (body did not run)")
         else:
-            raise AssertionError("the example manifest must block the undeclared tool")
+            raise AssertionError("the example manifest must block deleting without an approval")
         if executed != ["read_record"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
     finally:

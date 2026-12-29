@@ -34,10 +34,15 @@ events:
   - retriever_start
 - name: on_tool_start
   rules:
+  - tool_shell_write
+  - tool_shell
   - tool_code
   - tool_sql_schema
   - tool_sql
   - tool_todos
+  - tool_requests_get
+  - tool_url
+  - tool_file
   - tool_default
 - name: on_custom_event
   rules:

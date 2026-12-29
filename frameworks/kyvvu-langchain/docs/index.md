@@ -80,11 +80,11 @@ except KyvvuBlockedError as exc:
 ```
 <!-- /sample -->
 
-The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters**: the example manifest used in local mode blocks every tool call that is not on that list. **So does `owner_id`**: without it the example manifest's "Agent must have a designated owner" policy warns at registration (`medium`, risk 0.50, not a block) and the platform opens an incident for it, as [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings) explains. The snippet uses the environment written by `kyvvu connect` through `KyvvuSettings()`. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
+The handler is a pure adapter. Registration assigns no manifest; select the agent's policies in your workspace. The handler doesn't manage identity or registration; it is the same `Kyvvu()` + `register_agent()` pattern as the decorator integration. **`declared_tools` matters** for a manifest that only allows declared tools, such as `owasp-agentic-default.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests): it blocks every tool call that is not on that list. **So does `owner_id`** for a manifest that asks who is accountable, such as `eu-ai-act-minimal.yaml`: its policy "Agent must have a designated owner" warns at registration, and the platform opens an incident for it. The snippet uses the environment written by `kyvvu connect` through `KyvvuSettings()`. For a LangGraph graph, see [LangGraph](https://docs.kyvvu.com/integrations/langgraph/).
 
 ### Offline, with no account
 
-No API key and no network are needed to enforce the example manifest or your own manifest. Declare the names of the tools the agent may call. The script below also passes an `agent_id` and the example manifest, which are optional. It runs as written: a scripted chat model stands in for a real one, so it needs no provider key either.
+No API key and no network are needed to enforce the example manifest or your own manifest. The script below passes an `agent_id` and the example manifest, which are optional. It runs as written: a scripted chat model stands in for a real one, so it needs no provider key either.
 
 <!-- sample: langchain/offline -->
 ```python
@@ -121,7 +121,6 @@ model = ScriptedModel(messages=iter([
 kv = Kyvvu(
     agent_id="orders-agent",
     risk_classification=RiskClassification.LIMITED,
-    declared_tools=["search_orders"],
     read_only_tools=["search_orders"],
     policies=load_manifest_policies(str(files("kyvvu_langchain") / "manifests" / "example.yaml")),
     log_location="none",  # "stdout" (the offline default) prints the trace
@@ -144,17 +143,15 @@ Saved as `agent.py` and run with `python agent.py`, it prints (timestamps and wa
 
 <!-- sample: langchain/offline-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
-kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='agent_response' action=warn risk=0.75 (2 violations)
-UserWarning: Policy warning on 'agent_response': risk_score=0.75
+kyvvu_engine.io.runner INFO Loaded 6 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
 Customer c-1 has 2 open orders.
 ```
 <!-- /sample -->
 
-The declared tool ran and the agent answered. The warning is explained [below](#org-wide-behavior-template-base-layer).
+The tool ran and the agent answered. The example manifest allows a read. It blocks a tool that deletes something or runs code, until a person has approved.
 
-You can set `KV_DECLARED_TOOLS=search_orders` instead of passing `declared_tools=` to `Kyvvu()`. The constructor argument wins over the environment variable; `register_agent(declared_tools=...)` wins over either when registration is used. Undeclared tool calls are blocked by the example manifest. Separately, `read_only_tools=["search_orders"]` classifies the tool's callback steps as `GET`; this option is constructor-only and has no environment variable.
+For a manifest that only allows declared tools, pass `declared_tools=["search_orders"]`. You can set `KV_DECLARED_TOOLS=search_orders` instead. The constructor argument wins over the environment variable; `register_agent(declared_tools=...)` wins over either when registration is used. Separately, `read_only_tools=["search_orders"]` classifies the tool's callback steps as `GET`; this option is constructor-only and has no environment variable.
 
 For a manifest of your own, set `KV_POLICY_FILE=my-manifest.yaml` (comma-separated for several files) instead of passing `policies=`, or pass `Kyvvu(settings=KyvvuSettings(policy_file="my-manifest.yaml"), agent_id=...)` with `KyvvuSettings` imported from `kyvvu_engine`.
 
@@ -163,11 +160,11 @@ Other offline settings:
 - The trace defaults to `stdout`; set `KV_LOG_LOCATION` to a file path to keep it.
 - `agent_id` is optional. Without it, the agent key is the ID: `agent_key=`, `KV_AGENT_KEY`, or a key made from the framework, computer and user name.
 - Without platform credentials or an explicit policy source, the client uses the example manifest of `kyvvu_langchain` and logs a warning that says so. Pass `policy_file=` or `policies=`, or set `KV_POLICY_FILE`, for your own local policies. An API key selects the platform's assigned policies instead.
-- Registration-time policies in the example manifest are inert when nothing registers; step policies still enforce.
+- The example manifest has no policies that run at registration. In another manifest, those are inert when nothing registers; step policies still enforce.
 
-### Why every run warns on `agent_response`
+### Mark an answer as made by AI
 
-At the end of the top-level chain the handler records the agent's final answer as a `step.message POST` named `agent_response`. Under the example manifest that step is a **compliance finding** on every run: two EU AI Act Article 50 policies warn (`high`, risk 0.75), because the model's answer reaches a person with no gate recorded after the model call. The content is not marked as AI-generated (Art. 50(2)), and the person was not told they are dealing with an AI (Art. 50(1)). It is a warning, not a block: the answer is returned, the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`), and with the platform each violated policy opens an incident. The same warning on a decorator agent is explained in [Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings).
+At the end of the top-level chain the handler records the agent's final answer as a `step.message POST` named `agent_response`. A manifest can ask for a check before that step. `eu-ai-act-minimal.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests) does: two policies on Article 50 of the EU AI Act warn (`high`, risk 0.75) when the model's answer reaches a person with no gate recorded after the model call. The content is then not marked as AI-generated (Art. 50(2)), and the person was not told they are dealing with an AI (Art. 50(1)). It is a warning, not a block: the answer is returned, the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`), and with the platform each violated policy opens an incident. The packaged example manifest does not have these policies.
 
 The remedy is a passing `step.gate` after the last model call: the point where your application marks the content and discloses that it comes from an AI. With `create_agent`, an `after_model` middleware is that point. Add it to the script above:
 
@@ -196,7 +193,7 @@ agent = create_agent(model, tools=[search_orders], middleware=[mark_and_disclose
 ```
 <!-- /sample -->
 
-The run then prints no `policy violation` line and no `UserWarning`, and the task records the gate: `task ... ended — 8 steps (task.start×1, step.message×2, step.model×2, step.resource×1, step.gate×1, task.end×1)`. `kv.add_step()` needs no `task_id` here, because the middleware runs inside the task the handler opened.
+With `eu-ai-act-minimal.yaml`, the run then has no warning on the answer. The task records the gate: `task ... ended — 8 steps (task.start×1, step.message×2, step.model×2, step.resource×1, step.gate×1, task.end×1)`. `kv.add_step()` needs no `task_id` here, because the middleware runs inside the task the handler opened.
 
 ## Example
 
@@ -242,19 +239,27 @@ The built-in template picks the first row that matches the tool's name:
 
 | Tool | Kind | Verb | Properties |
 |---|---|---|---|
-| Code and shell | `step.exec` | none | `command` |
+| Shell | `step.exec` | none | `command`; for a command that writes a file also `target.host`, the file, and `target.resource_type: file` |
+| Code | `step.exec` | none | `command`, the code |
 | `sql_db_list_tables`, `sql_db_schema`, `sql_db_query_checker` | `step.resource` | `GET` | `target.resource_type: database` |
 | SQL queries | `step.resource` | from the statement | `target.resource_type: database` |
 | `write_todos` | `step.self` | `POST` | |
+| `requests_get` | `step.resource` | `GET` | `target.resource_type: url`, `target.host`, `target.trust: external` |
+| Has an argument with a web address | `step.resource` | from the name | `target.resource_type: url`, `target.host`, `target.trust: external` |
+| Has an argument with a file or folder | `step.resource` | from the name | `target.resource_type: file`, `target.host`; for a copy or move the destination |
 | Any other tool | `step.resource` | from the name | `target.resource_type: tool` |
+
+A step on a secret file, such as `.env` or a private key, also has `data.classification: secret`.
 
 These names are recognised, in upper or lower case:
 
-- **Code and shell:**
+- **Shell:**
   - `bash`, `shell` and `terminal`, also with `_tool` after it
+  - `execute`, `exec` and `run`, followed by `_bash`, `_command`, `_commands`, `_shell` or `_shell_command`
+- **Code:**
   - `python_repl` and `python_repl_ast`
-  - `code_interpreter` and `python_interpreter`
-  - `execute`, `exec` and `run`, alone or followed by `_bash`, `_code`, `_command`, `_commands`, `_javascript`, `_python`, `_python_code`, `_script`, `_shell` or `_shell_command`
+  - `code_interpreter` and `python_interpreter`, also with `_tool` after it
+  - `execute`, `exec` and `run`, alone or followed by `_code`, `_javascript`, `_python`, `_python_code` or `_script`
 - **SQL queries:**
   - `sql_db_query` and `query_sql_db`
   - `execute`, `run` or `query`, followed by `_sql`, `_database` or `_db`, also with `_query` after it
@@ -275,7 +280,17 @@ If a name contains more than one write word, the first one decides, so `update_o
 
 A SQL query is a `GET` only if it is one statement with `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN` and no write word, such as `DROP`, `UPDATE` or `INSERT`. A write word inside a string counts too. A function that writes, such as `SELECT pg_terminate_backend(1)`, is a `GET`.
 
-`command` and the verb of a SQL query come from the arguments that the model sends. If the tool then fills in a default or changes an argument, only `input` contains the final value. A policy on what a command contains should therefore check `input`.
+The properties and the verb of a SQL query come from the arguments that the tool receives. If the tool fills in a default or changes an argument, Kyvvu checks the call again with the final arguments before the tool runs.
+
+The template finds the command, file or web address by the name of the argument:
+
+| Property | Names |
+|---|---|
+| `command` | `command`, `commands`, `cmd`, `code`, `python_code`, `script`, `query`, with the words in `args` or `arguments` after it; for another name, the only argument that is text, or the text of all arguments |
+| `target.host` of a web address | `url`, `urls`, `uri`, `website_url`, `endpoint` |
+| `target.host` of a file | `destination_path`, `file_path`, `filepath`, `path`, `filename`, `file_name`, `file`, `dir_path`, `directory` |
+
+A tool with other names needs a rule in a [custom template](#org-wide-behavior-template-base-layer).
 
 The name can be wrong about what a tool does. You can correct it in two ways:
 
@@ -284,7 +299,7 @@ The name can be wrong about what a tool does. You can correct it in two ways:
 
 The options on the client take precedence over a template.
 
-A tool with `data.*` or `target.trust` properties must appear in `read_only_tools` or `write_tools`, or its callback raises `KyvvuConfigError`.
+A tool that sets `data.*` or `target.trust` in its own metadata must appear in `read_only_tools` or `write_tools`, or its callback raises `KyvvuConfigError`.
 
 A policy with `target_verb: POST` does not cover `DELETE` or `PATCH`, and a policy on `step.resource` does not cover `step.exec`. Add a policy for each kind and verb that needs an approval.
 
@@ -304,7 +319,7 @@ step.resource POST send_email properties={"target":{"resource_type":"tool"}} act
 
 and a policy that targets `step.message` does not see it. A manifest written for the decorator, where `@kv.step(ActionKind.step_message, Verb.POST)` makes the send a `step.message`, therefore never fires on the same tool under the handler. What it does see is the handler's own `step.message` steps: `user_input` (GET) and, at the end of the chain, `agent_response` (POST). A "no outbound message after a PII read" policy then blocks the **final answer** after the email has already gone out, which is the wrong step at the wrong time.
 
-The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_code`, the first tool rule. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
+The kind and properties come from the template, so customize it there. Copy the built-in template with the `kyvvu` command from `kyvvu-cli` (`kyvvu template show langchain > org_langchain_template.yaml`), and add these rules **before** `tool_shell_write`, the first tool rule. The first classifies the CRM tool as personal data, the second maps every `send_*` tool to a message send. Declare `read_crm` in `read_only_tools` and `send_email` in `write_tools` on the client:
 
 <!-- sample: langchain/tool-rules -->
 ```yaml
@@ -445,7 +460,7 @@ model = FakeToolModel(script=[
     AIMessage(content="done"),
 ])
 
-# 3. The built-in langchain template plus two rules, inserted before tool_code.
+# 3. The built-in langchain template plus two rules, inserted before tool_shell_write.
 #    Rules are first match wins, so order matters.
 RULES = '''\
 # docs:start tool-rules
@@ -476,9 +491,9 @@ RULES = '''\
 '''
 base = subprocess.run(["kyvvu", "template", "show", "langchain"],
                       capture_output=True, text=True, check=True).stdout
-assert "  - id: tool_code" in base
+assert "  - id: tool_shell_write" in base
 with open("org_langchain_template.yaml", "w") as f:
-    f.write(base.replace("  - id: tool_code", RULES + "  - id: tool_code", 1))
+    f.write(base.replace("  - id: tool_shell_write", RULES + "  - id: tool_shell_write", 1))
 
 # 4. One policy. The tool's arguments arrive as ONE string in `input`
 #    ("{'recipient': '...', 'body': '...'}"), so the recipient rule reads `input.input`.
@@ -731,7 +746,7 @@ handler = KyvvuLangChainHandler(kv, template=template)
 `Kyvvu(..., template=...)` would not do this: that template is for the
 decorator and `start_task()`, not for the handler.
 
-This rule, added to the copy **before** the `tool_code` rule, classifies any
+This rule, added to the copy **before** the `tool_shell_write` rule, classifies any
 tool named `get_invoice` as financial data. It matches on the tool name and
 sets the same property a tool could set about itself:
 
@@ -831,7 +846,7 @@ Kyvvu evaluates the path; it does not serialise the dispatcher. If a policy requ
 | on_llm_start | `llm_start` → step.model | Captured |
 | on_chat_model_start | `chat_model_start` → step.model | Captured |
 | on_retriever_start | `retriever_start` → step.resource GET | Captured |
-| on_tool_start | `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_default` → step.resource {{ tool_verb }} | Captured |
+| on_tool_start | `tool_shell_write` → step.exec; `tool_shell` → step.exec; `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_requests_get` → step.resource GET; `tool_url` → step.resource {{ tool_verb }}; `tool_file` → step.resource {{ tool_verb }}; `tool_default` → step.resource {{ tool_verb }} | Captured |
 | on_custom_event | `custom_event` → step.unknown | Captured |
 | on_agent_action | Ignored: on_agent_action is not forwarded as an independent action by this callback handler. | on_agent_action is not forwarded as an independent action by this callback handler. |
 | on_agent_finish | Ignored: on_agent_finish is not forwarded as an independent action by this callback handler. | on_agent_finish is not forwarded as an independent action by this callback handler. |

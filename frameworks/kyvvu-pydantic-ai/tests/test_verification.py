@@ -16,15 +16,15 @@ from kyvvu_pydantic_ai import Config, KyvvuCapability
 from test_denials import forbidden_value_policy
 
 
-def host(capability, executed):
+def host(capability, executed, tool='forbidden'):
     async def model_fn(messages, info):
         if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
             return ModelResponse(parts=[TextPart('done')])
-        return ModelResponse(parts=[ToolCallPart('forbidden', {'value': 'forbidden'}, tool_call_id='call')])
+        return ModelResponse(parts=[ToolCallPart(tool, {'value': 'forbidden'}, tool_call_id='call')])
 
     agent = Agent(FunctionModel(model_fn), capabilities=[capability])
 
-    @agent.tool_plain
+    @agent.tool_plain(name=tool)
     async def forbidden(value: str) -> str:
         executed.append(value)
         return value
@@ -141,8 +141,8 @@ def test_engine_exports_real_host_trace(monkeypatch, tmp_path, full, denied):
             assert capability.runner.flush()
             platform.assert_trace(
                 full=full, evaluated=not denied,
-                kinds=['task.start', 'step.model', 'step.exec', 'task.error'] if denied else
-                      ['task.start', 'step.model', 'step.exec', 'step.model', 'task.end'],
+                kinds=['task.start', 'step.model', 'step.resource', 'task.error'] if denied else
+                      ['task.start', 'step.model', 'step.resource', 'step.model', 'task.end'],
             )
             # The pinned helper's evaluated=True assumes policies == [].
             # With a denying policy, check the actual metadata on EVERY step.
@@ -151,7 +151,7 @@ def test_engine_exports_real_host_trace(monkeypatch, tmp_path, full, denied):
                 for step in steps:
                     if step['kind'].startswith('step.'):
                         evaluation = step['meta']['kyvvu.eval']
-                        blocked = step['kind'] == 'step.exec'
+                        blocked = step['kind'] == 'step.resource'
                         assert evaluation['action'] == ('block' if blocked else 'allow')
                         assert len(evaluation['policies']) == 1
                         policy_result = evaluation['policies'][0]
@@ -186,7 +186,7 @@ def test_local_manifest_order(tmp_path, monkeypatch, caplog, source):
 
 
 def test_the_example_is_enforced_without_any_setting(monkeypatch, caplog):
-    from kyvvu_engine import KyvvuBlockedError
+    from pydantic_ai.exceptions import UserError
 
     monkeypatch.delenv('KV_API_KEY', raising=False)
     monkeypatch.delenv('KV_POLICY_FILE', raising=False)
@@ -195,8 +195,9 @@ def test_the_example_is_enforced_without_any_setting(monkeypatch, caplog):
     executed = []
     try:
         for _ in range(2):
-            with pytest.raises(KyvvuBlockedError):
-                host(capability, executed).run_sync('go')
+            # Deleting needs an approval, and this agent has no output type to ask for one.
+            with pytest.raises(UserError, match='DeferredToolRequests'):
+                host(capability, executed, 'delete_customer').run_sync('go')
         assert executed == []
         assert len([r for r in caplog.records if 'No manifest is set' in r.getMessage()]) == 1
     finally:

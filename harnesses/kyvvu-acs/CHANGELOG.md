@@ -2,8 +2,19 @@
 
 ## [Unreleased]
 
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
 - The vendored ACS schemas follow ACS release 0.1.6 (spec v0.1.0, commit `8eae5e3`). Compared with release 0.1.4 only `sessionEnd` changes on the wire: its `summary` may carry `decision_failures`, a count per failure class, which kyvvu-acs accepts.
 - New tests: a `sessionEnd` with `summary.decision_failures` gets a valid decision, and a `toolCallResult` whose `request_id_ref` names no earlier `toolCallRequest` is recorded with the reference kept in the step's input (ACS `hooks.md`, `toolCallResult`).
+- **Breaking:** a read from an MCP server has `target.trust: external`, as in kyvvu-claude and kyvvu-hermes. An egress policy
+  that allows a list of domains then blocks these reads, because they have no host. `acs-guardian.yaml` 1.1.0 allows them;
+  add the same condition on `target.resource_type: mcp` to your own copy.
+- **Added:** a command that reads a secret file has `data.classification: secret`, and a command that writes a file has the
+  file in `target.host`, unless the command holds a web address.
+- **Changed:** the two Guardian manifests also see a recursive delete on a second line of a command.
+- **Breaking for a custom template:** the context keys that only helped to write the expressions are gone, such as
+  `secret_path_pattern`, `command_words` and `mcp_words`. A template that uses them needs `secret_files`, `classification` or `write_target` instead.
 
 ## [1.0.3] - 2026-12-23
 

@@ -27,9 +27,10 @@ handler = KyvvuLangGraphHandler(kv)
 # app.invoke(input_data, config={"callbacks": [handler]})
 ```
 
-This enforces the example manifest in `kyvvu_langgraph` and prints the trace. The example
-blocks tool calls recorded with the verb `POST` and warns on unclassified steps. It allows
-everything else. The client logs a warning that names the example it uses.
+This enforces the example manifest in `kyvvu_langgraph` and prints the trace. The client
+logs a warning that names the example it uses. Deleting and running code need an approval in
+this example. The [README](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langgraph/README.md#manifests)
+lists its policies, the other manifest in the package, and how to label a tool and give an approval.
 Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
 
 ### With the platform
@@ -56,8 +57,7 @@ kv.register_agent(
 )
 ```
 
-This registration uses the `read_record` and `write_record` tools shown in the
-offline example below. Use your graph's actual tool names in `declared_tools`;
+Use your graph's actual tool names in `declared_tools`;
 `read_only_tools` classifies `read_record` as a read.
 Registration assigns no manifest; select the agent's policies in your workspace.
 
@@ -89,11 +89,11 @@ python frameworks/kyvvu-langgraph/examples/offline.py
 ```
 
 It runs a real `StateGraph`, loads `kyvvu_langgraph/manifests/example.yaml`
-from the installed package, allows a local read, and blocks a write before the
-tool body executes. No account, model key or network is needed.
+from the installed package, allows a local read, and blocks a delete before the
+tool body executes, because nobody approved it. No account, model key or network is needed.
 
 Expected output: `ALLOWED: read_record`, then
-`BLOCKED: write_record (body did not run)`.
+`BLOCKED: delete_record (body did not run)`.
 
 ## What Kyvvu sees
 
@@ -128,7 +128,7 @@ The behavioral trace stays flat — there are no node-transition pseudo-steps. T
 | on_llm_start | `llm_start` → step.model | Captured |
 | on_chat_model_start | `chat_model_start` → step.model | Captured |
 | on_retriever_start | `retriever_start` → step.resource GET | Captured |
-| on_tool_start | `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_default` → step.resource {{ tool_verb }} | Captured |
+| on_tool_start | `tool_shell_write` → step.exec; `tool_shell` → step.exec; `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_requests_get` → step.resource GET; `tool_url` → step.resource {{ tool_verb }}; `tool_file` → step.resource {{ tool_verb }}; `tool_default` → step.resource {{ tool_verb }} | Captured |
 | on_custom_event | `custom_event` → step.unknown | Captured |
 | on_agent_action | Ignored: on_agent_action is not forwarded as an independent action by this callback handler. | on_agent_action is not forwarded as an independent action by this callback handler. |
 | on_agent_finish | Ignored: on_agent_finish is not forwarded as an independent action by this callback handler. | on_agent_finish is not forwarded as an independent action by this callback handler. |

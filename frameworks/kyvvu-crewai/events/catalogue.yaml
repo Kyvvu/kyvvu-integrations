@@ -361,6 +361,13 @@ events:
     task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to.
 - name: ToolUsageStartedEvent
   rules:
+  - tool_shell_write
+  - tool_shell
+  - tool_code
+  - tool_sql
+  - tool_url
+  - tool_file_writer
+  - tool_file
   - tool_default
 - name: ToolValidateInputErrorEvent
   rules: []

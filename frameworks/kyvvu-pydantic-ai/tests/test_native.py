@@ -33,7 +33,7 @@ def make_runner(policies, **kwargs):
 
 def gate_policy():
     return {'name': 'approval', 'rule_type': 'step_requires_gate',
-            'params': {'target_kinds': ['step.exec'], 'gate_kind': 'human'},
+            'params': {'target_kinds': ['step.resource'], 'gate_kind': 'human'},
             'severity': 'critical', 'enforcement_point': 'step_execution'}
 
 
@@ -139,8 +139,8 @@ def test_concurrent_runs_keep_separate_tasks_and_settle_errors():
         assert len(starts) == 2 and starts[0].task_id != starts[1].task_id
         for start in starts:
             own = [a for a in actions if a.task_id == start.task_id]
-            assert [a.kind.value for a in own] == ['task.start', 'step.model', 'step.exec', 'step.model', 'task.end']
-            assert next(a for a in own if a.kind.value == 'step.exec').output == {'result': 'done'}
+            assert [a.kind.value for a in own] == ['task.start', 'step.model', 'step.resource', 'step.model', 'task.end']
+            assert next(a for a in own if a.kind.value == 'step.resource').output == {'result': 'done'}
             assert runner.is_task_closed(start.task_id)
     finally:
         runner.stop()
@@ -171,7 +171,7 @@ def test_failure_settles_intent_and_closes_task(where):
                 agent.run_sync('run')
         actions = [c.args[0] for c in recorded.call_args_list]
         failed = next(a for a in actions if a.output == {'error': where + ' failed'})
-        assert failed.kind.value == ('step.model' if where == 'model' else 'step.exec')
+        assert failed.kind.value == ('step.model' if where == 'model' else 'step.resource')
         assert actions[-1].kind.value == 'task.error'
         assert runner.is_task_closed(failed.task_id)
     finally:
@@ -204,6 +204,6 @@ def test_streamed_run_is_governed():
             with pytest.raises(UserError, match='DeferredToolRequests'):
                 asyncio.run(consume())
         assert not executed
-        assert any(c.args[0].kind.value == 'step.exec' for c in evaluated.call_args_list)
+        assert any(c.args[0].kind.value == 'step.resource' for c in evaluated.call_args_list)
     finally:
         runner.stop()

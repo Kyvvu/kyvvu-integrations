@@ -10,4 +10,4 @@ def test_offline_example_summary(tmp_path):
     env = {key: value for key, value in os.environ.items() if not key.startswith('KV_')}
     result = subprocess.run([sys.executable, str(example)], cwd=tmp_path, env=env,
                             capture_output=True, text=True, check=True, timeout=30)
-    assert result.stdout.splitlines() == ['ALLOWED: safe', 'BLOCKED: forbidden before execution']
+    assert result.stdout.splitlines() == ['ALLOWED: read_record', 'BLOCKED: delete_record (body did not run)']

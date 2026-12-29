@@ -91,7 +91,7 @@ def test_final_model_request_is_authorised(tmp_path, mutation, phase, streaming)
     model_rule['behavior']['input']['value'] = {'$expr': "raw['messages'][0]['parts'][0]['content'] if raw.get('messages') else ''"}
     model_rule['behavior']['input']['parameters'] = {'$expr': "raw.get('model_request_parameters', {})"}
     path = tmp_path / 'request.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     hooks = Hooks()
     called = []
 
@@ -143,14 +143,13 @@ def test_a_run_continues_after_a_gate_block(tmp_path):
     from kyvvu_pydantic_ai.templates import template
     from pydantic_ai.capabilities import HandleDeferredToolCalls
 
-    # The packaged template records every tool as step.exec; the example needs a read and a write.
+    # The example reads the status of a step from its output.
     data = yaml.safe_load(template.read_text())
     next(rule for rule in data['rules'] if rule['id'] == 'tool-execute')['behavior'].update(
-        kind='step.resource', verb={'$expr': "'GET' if raw['call']['tool_name'] == 'read_crm' else 'POST'"},
         output={'$expr': "{'status': 'success'} if 'result' in raw else None"},
     )
     path = tmp_path / 'tools.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
 
     def run(runner, plan):
         def model_fn(messages, info):
@@ -215,7 +214,7 @@ def test_native_approval_only_covers_immediately_following_call(max_steps):
         actions = [c.args[0] for c in recorded.call_args_list]
         gate_index = next(i for i, a in enumerate(actions) if a.kind.value == 'step.gate')
         assert actions[gate_index].properties['tool_call_id'] == 'first'
-        assert actions[gate_index + 1].kind.value == 'step.exec'
+        assert actions[gate_index + 1].kind.value == 'step.resource'
         assert actions[gate_index + 1].properties['tool_call_id'] == 'first'
     finally:
         runner.stop()
@@ -304,7 +303,7 @@ def test_bound_approval_does_not_cover_later_parallel_tool_calls():
         intents = [call.args[0] for call in evaluated.call_args_list]
         gate = next(step for step in intents if step.kind.value == 'step.gate')
         assert gate.properties['approves'] == 'first'
-        assert {step.properties['call_id'] for step in intents if step.kind.value == 'step.exec'} == {
+        assert {step.properties['call_id'] for step in intents if step.kind.value == 'step.resource'} == {
             'first', 'second', 'third',
         }
     finally:

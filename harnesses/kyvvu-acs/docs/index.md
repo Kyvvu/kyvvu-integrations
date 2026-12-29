@@ -261,8 +261,11 @@ For an unrecognised tool, a `command` argument uses the execution mapping;
 otherwise a URL argument maps to an external resource GET, and a path/file
 argument to a local one. Shell commands expose the host of their first URL, or
 with no URL a bare `curl`/`wget` destination, as `target.host`, with
-`target.trust: external` except for localhost and loopback addresses. The
-example egress allowlist covers both resource and execution steps.
+`target.trust: external` except for localhost and loopback addresses. A command
+without a web address that writes a file has the file as `target.host`, with
+`target.resource_type: file`. A command that reads a secret file has
+`data.classification: secret`. A read from an MCP server has
+`target.trust: external` and no host. The example egress allowlist covers both resource and execution steps.
 
 One row per template rule, generated from `acs.template.yaml`:
 

@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Node permissions
+#
+# WHAT IT DOES
+#   Gives the nodes of a LangGraph graph different permissions: only the node
+#   "publish" may change something, and only the node "sandbox" may run code.
+#
+# WHY
+#   A graph often has one node that plans and one that acts. A tool that lands
+#   in the wrong node, or a model that calls it there, is then stopped.
+#
+# WHERE IT WORKS
+#   LangGraph only. The integration records the name of the node on every step
+#   (properties.langgraph.node_name).
+#
+# WHAT YOU SET UP
+#   Replace publish and sandbox with the names of your own nodes: the names you
+#   give to graph.add_node().
+#
+# WHAT IT DOES NOT SEE
+#   Code in a node that does not call a tool. Kyvvu sees tools, models and
+#   retrievers, not the plain Python of a node.
+#
+# THIS IS AN EXAMPLE
+#   It gives no guarantee that an agent is secure. Use it with
+#   policy_file="<path of this file>" or KV_POLICY_FILE.
+#
+# RESULTS
+#   critical = block: the step does not run.
+#   high     = warn: the step runs, and the warning is logged.
+
+name: "Node permissions example"
+description: |
+  Gives the nodes of a LangGraph graph different permissions: only the node
+  "publish" may change something, and only the node "sandbox" may run code. This
+  is an example and gives no guarantee that an agent is secure.
+version: "1.0.0"
+
+policies:
+  - name: "Only the publish node may change something"
+    description: |
+      Blocks a tool call that creates, changes or deletes something (verb POST,
+      PATCH or DELETE) in any other node than "publish".
+      If it blocks: move the tool to the publish node, or add the node here.
+    # Passes when the step is no change, or when it runs in the publish node.
+    rule_type: any_of
+    params:
+      conditions:
+        - rule_type: not
+          params:
+            condition:
+              rule_type: all_of
+              params:
+                conditions:
+                  - rule_type: current_is
+                    params: {kind: step.resource}
+                  - rule_type: field_in_list
+                    params: {field: verb, values: ["POST", "PATCH", "DELETE"]}
+        - rule_type: field_in_list
+          params: {field: properties.langgraph.node_name, values: ["publish"]}
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "Only the sandbox node may run code"
+    description: |
+      Blocks a tool call that runs code or a shell command in any other node
+      than "sandbox".
+      If it blocks: move the tool to the sandbox node, or add the node here.
+    # Passes when the step is no code, or when it runs in the sandbox node.
+    rule_type: any_of
+    params:
+      conditions:
+        - rule_type: not
+          params:
+            condition:
+              rule_type: current_is
+              params: {kind: step.exec}
+        - rule_type: field_in_list
+          params: {field: properties.langgraph.node_name, values: ["sandbox"]}
+    severity: critical
+    enforcement_point: step_execution
+
+  - name: "Warn on unclassified steps"
+    description: |
+      Warns when Kyvvu does not recognise what a step does, so no other policy
+      could judge it.
+    rule_type: not
+    params:
+      condition:
+        rule_type: current_is
+        params:
+          kind: step.unknown
+    severity: high
+    enforcement_point: step_execution

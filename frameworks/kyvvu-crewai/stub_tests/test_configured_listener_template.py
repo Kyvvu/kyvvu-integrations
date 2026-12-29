@@ -23,7 +23,7 @@ def test_crew_start_uses_template_selected_when_settings_were_created(
         if rule["id"] == "crew_kickoff_started":
             rule["behavior"] = {"kind": "task.start", "step_name": "configured-crew-step"}
     template = tmp_path / "crewai.yaml"
-    template.write_text(yaml.safe_dump({**data, "rules": rules}))
+    template.write_text(yaml.safe_dump({**data, "rules": rules}, sort_keys=False))
 
     monkeypatch.setenv("KV_TEMPLATE_LOCATION", str(template))
     settings = KyvvuSettings(api_key="k")
@@ -55,7 +55,7 @@ def test_explicit_listener_template_wins_over_configured_location(
     monkeypatch: pytest.MonkeyPatch, tmp_path,
 ) -> None:
     configured = tmp_path / "configured.yaml"
-    configured.write_text(yaml.safe_dump(load("crewai")._data))
+    configured.write_text(yaml.safe_dump(load("crewai")._data, sort_keys=False))
     data = dict(load("crewai")._data)
     rules = [dict(rule) for rule in data["rules"]]
     for rule in rules:

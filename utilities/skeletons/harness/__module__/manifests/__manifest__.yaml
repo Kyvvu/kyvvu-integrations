@@ -1,4 +1,5 @@
-# TODO: include policies allowing one example step and blocking another.
+# TODO: the default manifest of this harness. Include policies allowing one example step and blocking another.
+# example.yaml next to this file is the standard example: do not change it here.
 name: __name__ example
 version: 1.0.0
 policies:

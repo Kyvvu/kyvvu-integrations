@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Add named expression functions for the arguments, name and command of a tool, so that a template holds no loop, condition or regular expression. They are listed in the README. The templates of kyvvu-claude, kyvvu-hermes, kyvvu-acs, kyvvu-pydantic-ai, kyvvu-langchain, kyvvu-langgraph and kyvvu-crewai use them.
+
 ## [1.4.0] - 2026-12-24
 
 - Add the expression function `tool_verb(name)`: the verb of a tool from its name, and `POST` when the name does not say.

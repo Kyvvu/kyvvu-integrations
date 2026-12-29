@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 
 from kyvvu_acs.cli import app
 
-from tests._support import GuardianHooks, assert_valid_response, make_request, post
+from tests._support import TEST_MANIFEST, GuardianHooks, assert_valid_response, make_request, post
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -39,8 +39,8 @@ def _bash(command: str, tool: str = "Bash") -> dict[str, Any]:
     }
 
 
-def test_wheel_bundles_a_usable_acs_guardian_manifest(tmp_path: Path) -> None:
-    """The published wheel contains the ACS policies and can govern shim hooks."""
+def test_wheel_bundles_the_acs_guardian_manifest(tmp_path: Path) -> None:
+    """The published wheel contains the ACS manifest, and the engine can load it."""
     built = subprocess.run(  # noqa: S603 - fixed build command, temporary output directory
         [os.environ.get("UV", "uv"), "build", "--package", "kyvvu-acs", "--wheel", "-o", str(tmp_path / "wheels")],  # noqa: S607
         cwd=ROOT, capture_output=True, text=True, check=False, timeout=180,
@@ -54,7 +54,11 @@ def test_wheel_bundles_a_usable_acs_guardian_manifest(tmp_path: Path) -> None:
         manifest = tmp_path / "acs-guardian.yaml"
         manifest.write_bytes(archive.read(resource))
 
-    hooks = GuardianHooks(manifest, tmp_path / "logs")
+    assert load_manifest_policies(manifest)
+
+
+def test_the_guardian_governs_shim_hooks(tmp_path: Path) -> None:
+    hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs")
     with hooks.client:
         assert hooks.post("steps/toolCallRequest", _read())["decision"] == "allow"
         assert hooks.post("steps/toolCallRequest", _bash("ls -la"))["decision"] == "allow"

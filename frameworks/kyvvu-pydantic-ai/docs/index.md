@@ -69,7 +69,8 @@ python frameworks/kyvvu-pydantic-ai/examples/offline.py
 ```
 
 This loads the manifest packaged inside `kyvvu_pydantic_ai/manifests`, executes
-`safe`, and prints `ALLOWED: safe` and `BLOCKED: forbidden before execution`.
+`read_record`, and prints `ALLOWED: read_record` and `BLOCKED: delete_record (body did not run)`:
+deleting needs an approval, and Pydantic AI returns the call as a `DeferredToolRequests`.
 It uses the framework's local `TestModel`; no credentials, downloads or IP
 connections are needed. Pass `template_path=` to replace the behavior template;
 use `BehaviorTemplate.overlay()` to prepare extensions and save the resulting
@@ -98,7 +99,7 @@ format-2 YAML. Retain the run-boundary rules when extending a live template.
 | before_tool_validate | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | after_tool_validate | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
 | on_tool_validate_error | Ignored: Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. | Not independently emitted; run lifecycle and final model/tool dispatch are the selected contexts. |
-| wrap_tool_execute | `tool-execute` → step.exec | Captured |
+| wrap_tool_execute | `tool-shell-write` → step.exec; `tool-shell` → step.exec; `tool-code` → step.exec; `tool-sql` → step.resource {{ sql_verb }}; `tool-url` → step.resource {{ tool_verb }}; `tool-file` → step.resource {{ tool_verb }}; `tool-execute` → step.resource {{ tool_verb }} | Captured |
 | before_tool_execute | Ignored: Not independently emitted. It may replace arguments; the toolset dispatch guard authorizes the final arguments. | Not independently emitted. It may replace arguments; the toolset dispatch guard authorizes the final arguments. |
 | after_tool_execute | Ignored: The corresponding wrapper settles its pending intent with result/error; not an independent context. | The corresponding wrapper settles its pending intent with result/error; not an independent context. |
 | on_tool_execute_error | Ignored: Recovery is not an authorization boundary. Final dispatch records failures; hard denials survive recovered results through the run-local marker. | Recovery is not an authorization boundary. Final dispatch records failures; hard denials survive recovered results through the run-local marker. |

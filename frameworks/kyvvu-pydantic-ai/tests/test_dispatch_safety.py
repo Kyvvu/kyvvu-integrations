@@ -149,7 +149,7 @@ def test_mapping_failure_blocks_dispatch(tmp_path, target, failure, monkeypatch)
     else:
         rule['behavior']['input'] = {'$expr': "[a for a in 'abcdefghijklmnopqrstuvwxyz' for b in 'abcdefghijklmnopqrstuvwxyz' for c in 'abcdefghijklmnopqrstuvwxyz']"}
     path = tmp_path / 'template.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     called = []
     executed = []
 
@@ -183,7 +183,7 @@ def test_oversized_tool_arguments_fail_closed():
         return ModelResponse(parts=[ToolCallPart('local_tool', {'value': 'x' * 1_050_000}, tool_call_id='call')])
 
     policy = forbidden_value_policy('kind')
-    policy['params']['condition']['params']['values'] = ['step.exec']
+    policy['params']['condition']['params']['values'] = ['step.resource']
     runner = make_runner([policy])
     agent = Agent(FunctionModel(model_fn), capabilities=[KyvvuCapability(runner=runner)])
 

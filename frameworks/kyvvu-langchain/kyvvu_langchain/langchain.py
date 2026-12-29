@@ -35,7 +35,7 @@ from kyvvu import (
     ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError, KyvvuConfigError,
     default_template,
 )
-from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision
+from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision, to_ijson_capture
 
 try:
     from langchain_core.agents import AgentFinish
@@ -795,15 +795,18 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         serialized = serialized or {}
         tool_name = serialized.get("name") or "tool"
+        inputs = kwargs.get("inputs")
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
-            call_id=kwargs.get("tool_call_id"), input=input_str,
+            call_id=kwargs.get("tool_call_id"),
+            # The template reads the arguments by name. A tool called with one text has no names.
+            input=to_ijson_capture(inputs) if isinstance(inputs, dict) else input_str,
         )
         self.enter_tool(str(tool_name), str(run_id))
         try:
             self.emit_step(
-                context, input_data=self.tool_input(input_str, kwargs.get("inputs")), step_run_id=str(run_id),
+                context, input_data=self.tool_input(input_str, inputs), step_run_id=str(run_id),
             )
             from ._dispatch import watch
 
@@ -824,6 +827,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         if positional:
             return {"input": str(positional[0] if len(positional) == 1 else positional)}
         return {"input": str(named)}
+
+    def final_arguments(self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any]) -> Any:
+        """Return the validated arguments of a tool body as the template reads them, without injected ones."""
+        if positional:
+            return positional[0] if len(positional) == 1 else list(positional)
+        return tool._filter_injected_args(named)
 
     def on_tool_end(
         self,

@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- Add `node-permissions.yaml`, an example of what each node of a graph may do.
+- **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
+  a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
+  `target.host`. Both had `target.resource_type: tool`. The template finds them by the names of the arguments.
+- **Changed:** a step on a secret file, such as `.env`, has `data.classification: secret`. A shell command that writes a file
+  has the file in `target.host`.
+- **Changed:** `properties.command` of a code or shell tool holds the command itself, found by the name of its
+  argument. A policy on `properties.command` no longer has to match the text of all arguments.
+- **Changed:** `requests_get` of the requests toolkit is recorded as `GET`. It was a `POST`, because its name starts with another word.
+- **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
+- **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
+  arguments. They described the arguments of the model.
+
 ## [2.1.0] - 2026-12-24
 
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for

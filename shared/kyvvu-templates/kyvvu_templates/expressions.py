@@ -12,11 +12,9 @@ import re
 from collections.abc import Callable, ItemsView, Iterator, KeysView, ValuesView
 from functools import cmp_to_key, lru_cache
 from inspect import signature
-from ipaddress import ip_address
 from typing import Any
-from urllib.parse import urlparse
 
-from kyvvu_templates import limits
+from kyvvu_templates import arguments, limits, shell, tool_names
 from kyvvu_templates.bounded_regex import compile_pattern
 from kyvvu_templates.schema import TemplateError
 from kyvvu_templates.verbs import sql_verb, tool_verb
@@ -51,53 +49,6 @@ def _sub(pattern: str, replacement: str, text: str, count: int = 0, flags: int =
     expansion = len(replacement) * (len(text) if "\\" in replacement else 1)
     limits.current().allocate(len(text) + (len(text) + 1) * expansion)
     return compile_pattern(pattern, flags).sub(replacement, text, count)
-
-
-def _host(value: str) -> str:
-    if "://" not in value:
-        return ""
-    try:
-        return urlparse(value).hostname or ""
-    except ValueError:
-        return ""
-
-
-def _words(value: str) -> list[str]:
-    # POSIX shlex.split(comments=False), joining once instead of concatenating.
-    words: list[str] = []
-    token: list[str] = []
-    quote = ""
-    escaped = started = False
-    for char in value:
-        limits.current().tick(iteration=True)
-        if escaped:
-            if quote == '"' and char not in {'"', "\\"}:
-                token.append("\\")
-            token.append(char)
-            escaped = False
-        elif char == "\\" and quote != "'":
-            escaped = started = True
-        elif quote:
-            if char == quote:
-                quote = ""
-            else:
-                token.append(char)
-        elif char in {"'", '"'}:
-            quote = char
-            started = True
-        elif char in " \t\r\n":
-            if started:
-                words.append("".join(token))
-                token = []
-                started = False
-        else:
-            token.append(char)
-            started = True
-    if quote or escaped:
-        return []
-    if started:
-        words.append("".join(token))
-    return words
 
 
 def _set_key(value: Any) -> str:
@@ -202,13 +153,6 @@ def _extreme(*values: Any, maximum: bool, **kwargs: Any) -> Any:
     return best
 
 
-def _loopback(value: str) -> bool:
-    try:
-        return ip_address(value).is_loopback
-    except ValueError:
-        return False
-
-
 def truncate(value: Any, max_length: int = 2000) -> Any:
     """Return a bounded string with its original length; keep nonstrings."""
     if isinstance(value, str) and len(value) > max_length:
@@ -234,9 +178,17 @@ _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "sorted": _sorted, "set": _dedupe,
     "any": any, "all": all, "isinstance": isinstance, "enumerate": enumerate,
     "first": lambda values, default=None: next(iter(values), default),
-    **_REGEX_FUNCTIONS, "host": _host, "shell_words": _words,
-    "loopback": _loopback, "truncate": truncate,
+    **_REGEX_FUNCTIONS, "host": shell.host, "shell_words": shell.shell_words,
+    "loopback": shell.loopback, "truncate": truncate,
     "tool_verb": lambda name: tool_verb(name).value, "sql_verb": lambda text: sql_verb(text).value,
+    **{function.__name__: function for function in (
+        arguments.command_text, arguments.count, arguments.first_argument, arguments.first_key, arguments.items,
+        arguments.mapping, arguments.merged, arguments.only_if, arguments.optional, arguments.text, arguments.without_keys,
+        arguments.wrapped_origins, arguments.wrapped_text, arguments.wrapped_values,
+        shell.is_directory_listing, shell.secret_class, shell.shell_web_host, shell.shell_write_target, shell.web_trust,
+        tool_names.is_code_tool, tool_names.is_shell_tool, tool_names.is_sql_tool,
+        tool_names.mcp_server, tool_names.mcp_tool, tool_names.mcp_verb,
+    )},
 }
 _METHODS: dict[type[Any], frozenset[str]] = {
     dict: frozenset({"get", "keys", "values", "items"}),
