@@ -21,7 +21,8 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables.config import var_child_runnable_config
 from langchain_core.tools import BaseTool, StructuredTool, Tool
 
-from .langchain import KyvvuLangChainHandler, body_defaults, needs_only_approval, without_injected
+from ._tools import body_defaults, without_injected
+from .langchain import KyvvuLangChainHandler, needs_only_approval
 
 try:
     from langchain.agents.middleware import AgentMiddleware
