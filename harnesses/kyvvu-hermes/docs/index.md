@@ -112,10 +112,11 @@ kyvvu-hermes setup --external-sidecar --fail-mode closed --hermes-home /path/to/
 kyvvu-hermes serve --foreground
 ```
 
-Set the same `KYVVU_HERMES_CONFIG_DIR` for Hermes, and give Hermes only the
-`plugin/` folder in it. That folder holds the plugin's settings, the socket and the
-access token. The API key, the policies and the log stay outside it. The files are
-readable by their owner only, so both sides run under the same user id.
+Set the same `KYVVU_HERMES_CONFIG_DIR` for Hermes, and give Hermes only two folders
+in it. `plugin/` holds the plugin's settings and the access token, and can be
+read-only. `run/` holds the socket. The API key and the policies stay outside both
+folders. The files are readable by their owner only, so both sides run under the
+same user id.
 
 The agent can then no longer read or change its policies. Programs it runs can
 still reach the socket, and the plugin itself is still in the Hermes home.
@@ -149,6 +150,27 @@ installing plugins, skills or MCP servers, and warns on tools the template has n
 rule for. Its terminal policies match the command text with regular expressions,
 which shell indirection can evade.
 
+### Files, and what can be read-only
+
+`~/.kyvvu/integrations/hermes`, or the directory in `KYVVU_HERMES_CONFIG_DIR`, holds:
+
+| Path | Content | Written by |
+| --- | --- | --- |
+| `config.json`, `install.json` | the configuration, and what `uninstall` restores | `setup` |
+| `plugin/` | the plugin's settings and the access token | `setup` |
+| `run/` | the socket, the lock, the process id and the log | the plugin and the sidecar |
+
+If Hermes runs in a sandbox, you can make this directory read-only, with only `run/`
+writable. A command that Hermes runs can then not change the settings of Kyvvu, such
+as `fail_mode`. Run `setup` before the sandbox starts.
+
+Two things stay outside this directory:
+
+- The plugin itself is in the Hermes home, with the `config.yaml` that enables it. A
+  command that can write there can remove Kyvvu from the next Hermes session.
+- The sidecar runs under the same user as Hermes, so a command can try to stop it or
+  to replace its socket.
+
 ## Uninstall
 
 ```sh
@@ -158,7 +180,7 @@ kyvvu-hermes uninstall
 This stops the sidecar, removes the plugin directory and restores
 `config.yaml`: byte for byte when the file was not changed since setup,
 otherwise by taking `kyvvu` out of `plugins.enabled`. `--purge` also deletes
-the saved configuration.
+the saved configuration and the log.
 
 ## What Kyvvu sees
 

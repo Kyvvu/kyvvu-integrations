@@ -109,6 +109,7 @@ def setup(
     except install_mod.InstallError as exc:
         raise _fail(str(exc)) from exc
     serve_process.ensure_token(directory)
+    config_mod.secure_dir(serve_process.run_dir(directory))
     settings = json.dumps(_plugin_settings(config), indent=2, sort_keys=True) + "\n"
     settings_path = serve_process.plugin_dir(directory) / "plugin.json"
     if not settings_path.exists() or settings_path.read_text(encoding="utf-8") != settings:
@@ -144,11 +145,16 @@ def uninstall(
         changes += install_mod.uninstall(directory / "install.json")
     except install_mod.InstallError as exc:
         raise _fail(str(exc)) from exc
-    (directory / "serve.pid").unlink(missing_ok=True)
     shutil.rmtree(serve_process.plugin_dir(directory), ignore_errors=True)
+    run_dir = serve_process.run_dir(directory)
+    for name in ("serve.sock", "serve.lock", "serve.pid"):
+        (run_dir / name).unlink(missing_ok=True)
     if purge:
-        for name in ("config.json", "serve.log"):
-            (directory / name).unlink(missing_ok=True)
+        serve_process.log_path(directory).unlink(missing_ok=True)
+        (directory / "config.json").unlink(missing_ok=True)
+    if run_dir.is_dir() and not any(run_dir.iterdir()):
+        run_dir.rmdir()
+    if purge:
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
         changes.append(f"deleted the configuration in {directory}")
@@ -186,7 +192,7 @@ def status() -> None:
         typer.echo(f"Process:      started separately, socket {socket} {'present' if socket.exists() else 'missing'}")
     else:
         typer.echo(f"Process:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
-    typer.echo(f"Log:          {directory / 'serve.log'}")
+    typer.echo(f"Log:          {serve_process.log_path(directory)}")
     if not (installed and enabled):
         raise typer.Exit(1)
 

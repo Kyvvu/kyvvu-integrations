@@ -16,12 +16,17 @@ EXTENSION = "kyvvu_hermes.serve_events:install"
 
 
 def plugin_dir(directory: Path) -> Path:
-    """What the Hermes plugin needs, kept apart from the API key, the manifest and the log."""
+    """What setup writes for the Hermes plugin, kept apart from the API key and the manifest."""
     return directory / "plugin"
 
 
+def run_dir(directory: Path) -> Path:
+    """What the plugin and the sidecar write while they run; everything else can be read-only."""
+    return directory / "run"
+
+
 def socket_path(directory: Path) -> Path:
-    return plugin_dir(directory) / "serve.sock"
+    return run_dir(directory) / "serve.sock"
 
 
 def token_path(directory: Path) -> Path:
@@ -29,7 +34,11 @@ def token_path(directory: Path) -> Path:
 
 
 def pid_path(directory: Path) -> Path:
-    return directory / "serve.pid"
+    return run_dir(directory) / "serve.pid"
+
+
+def log_path(directory: Path) -> Path:
+    return run_dir(directory) / "serve.log"
 
 
 def ensure_token(directory: Path) -> Path:
@@ -90,8 +99,7 @@ def run(config: Config, directory: Path, *, foreground: bool = False) -> None:
     started it (the Hermes plugin), so it outlives Hermes and is never left
     behind as a zombie of it.
     """
-    secure_dir(directory)
-    secure_dir(plugin_dir(directory))
+    secure_dir(run_dir(directory))
     ensure_token(directory)
     argv, env = serve_command(config, directory, foreground=foreground)
     if not foreground:
