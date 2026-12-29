@@ -17,8 +17,8 @@ from unittest.mock import MagicMock
 import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
-    AgentMiddleware, HumanInTheLoopMiddleware, ModelFallbackMiddleware, ModelRetryMiddleware, ToolRetryMiddleware,
-    after_agent, before_agent, before_model,
+    AgentMiddleware, HumanInTheLoopMiddleware, ModelFallbackMiddleware, ModelRetryMiddleware,
+    SummarizationMiddleware, ToolRetryMiddleware, after_agent, before_agent, before_model,
 )
 from langchain.tools import ToolRuntime
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -1707,3 +1707,23 @@ def test_with_the_example_manifest_only_an_approved_delete_runs(govern, approved
     assert deleted == ([approved] if approved in "ab" else [])
     gates = {s["properties"]["approves"]: s["output"]["decision"] for s in sink.of("step.gate")}
     assert gates == {"call-0": "pass" if approved == "a" else "deny", "call-1": "pass" if approved == "b" else "deny"}
+
+
+# -- A model that another middleware calls outside the agent's model call -------
+
+
+@pytest.mark.parametrize("how", ["middleware", "callback handler"])
+def test_the_model_call_of_summarization_middleware(govern, how):
+    """SummarizationMiddleware calls its model before the agent's model call: only a callback handler sees it."""
+    kv, sink = govern(GATE)
+    summarize = SummarizationMiddleware(
+        model=script(AIMessage("summary")), trigger=("messages", 4), keep=("messages", 2),
+    )
+    history = [HumanMessage(f"question {i}") if i % 2 == 0 else AIMessage(f"answer {i}") for i in range(8)]
+    value = {"messages": [*history, HumanMessage("go")]}
+    if how == "middleware":
+        create_agent(script(), [], middleware=[KyvvuMiddleware(kv), summarize]).invoke(value)
+    else:
+        create_agent(script(), [], middleware=[summarize]).invoke(value, {"callbacks": [KyvvuLangChainHandler(kv)]})
+
+    assert len(sink.of("step.model")) == (1 if how == "middleware" else 2)

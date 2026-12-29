@@ -149,7 +149,7 @@ if __name__ == "__main__":
 
 The example manifest requires an approval before a destructive call, so `delete_customer` is blocked before its body runs. Then run the project's own agent with the option from section 1 and make it call a tool that deletes something. With the middleware, a blocked call raises `KyvvuBlockedError` from `agent.invoke`. With the callback handler, the handler raises it inside `on_tool_start`.
 
-See the [langchain integration](https://docs.kyvvu.com/integrations/langchain/#human-approval) for approval, block recovery and input enforcement. With the middleware, `KyvvuMiddleware(on_block="ask")` asks a person to approve such a call; see [what happens on a block](https://docs.kyvvu.com/integrations/langchain/#what-happens-on-a-block).
+See the [langchain integration](https://docs.kyvvu.com/integrations/langchain/#human-approval) for approval, block recovery and input enforcement. `KyvvuMiddleware(on_block="ask")` asks a person to approve such a call, and so does `KyvvuLangChainHandler(kv, on_block="ask")`; see [what happens on a block](https://docs.kyvvu.com/integrations/langchain/#what-happens-on-a-block).
 
 ## 6. Check
 

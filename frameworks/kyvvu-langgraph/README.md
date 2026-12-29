@@ -84,8 +84,12 @@ It loads the manifest bundled in the wheel, allows `read_record`, and blocks
 `examples/offline.py` outside this repository.
 
 A block raises `KyvvuBlockedError`; warnings continue with a Python warning.
-An interrupt creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resuming
-creates a new task, related by `properties.langgraph.thread_id`.
+An interrupt creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally.
+A run that pauses with `interrupt()` keeps its task open. The run that resumes it with `Command(resume=...)` on the same thread continues that task, in the same process and until the task expires, by default after an hour. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
+A callback cannot see a pause from `interrupt_before` or `interrupt_after`. The handler closes the task there, and the run that resumes with `None` opens a new task and logs a warning: policies that look at earlier steps do not see the steps from before the pause. The same holds for a run that is resumed with `None` after an error. Use `interrupt()` when the earlier steps have to count.
+
+`KyvvuLangGraphHandler(kv, on_block="ask")` asks a person before a tool call that is only missing a passed gate; see
+[the LangChain guide](https://docs.kyvvu.com/integrations/langchain/#what-happens-on-a-block).
 
 Releases use `LANGGRAPH_VERSION` in `VERSIONS` and `langgraph-v*` tags.
 See the [integration guide](https://docs.kyvvu.com/integrations/langgraph/) and

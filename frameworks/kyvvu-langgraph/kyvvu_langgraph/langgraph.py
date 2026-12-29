@@ -15,13 +15,13 @@ Extends :class:`KyvvuLangChainHandler` with LangGraph-specific enrichments:
   supplies one) from the checkpointer config.
 
 Interrupts and resumption: ``interrupt()`` creates a pending ``step.gate``
-without a decision. LangGraph then finishes the root run normally, so the task
-closes with ``task.end`` and the unanswered intent is recorded as abandoned.
-A retained hard block instead closes the root task with ``task.error``.
-**In 1.0 a resumed graph run (``Command(resume=...)``) is recorded as a new
-task**; the shared ``thread_id`` on both ``task.start`` markers is the only
-relation between them. Linking an interrupted task to its resumption is
-planned.
+without a decision. LangGraph then finishes the root run normally, and the task
+stays open. A run resumed with ``Command(resume=...)`` on the same thread
+continues that task, in the same process and until the task expires. The
+unanswered intent is recorded as abandoned when the task closes. A retained
+hard block closes the root task with ``task.error``. A pause from
+``interrupt_before`` or ``interrupt_after`` is not visible to a callback: the
+task closes there, and the run resumed with ``None`` is a new task.
 
 All LangGraph-specific imports are guarded. The handler degrades gracefully
 to pure LangChain behavior when ``langgraph`` is not installed.
@@ -95,9 +95,7 @@ def _extract_thread(
     """Extract the checkpointer's ``thread_id`` / ``checkpoint_ns``, if any.
 
     LangGraph copies them from ``config["configurable"]`` into the callback
-    metadata. They are what a resumed run (``Command(resume=...)``) shares with
-    the run it resumes, so recording them on ``task.start`` lets the two tasks
-    be related later, before the trace format links them itself.
+    metadata. Recording them on ``task.start`` relates the task to its thread.
 
     Returns:
         ``{"thread_id": ..., "checkpoint_ns": ...}`` with only the keys that

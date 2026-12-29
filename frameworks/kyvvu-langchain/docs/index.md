@@ -149,7 +149,7 @@ Both quickstarts run locally, without an API key and without a network connectio
 
 Run `kyvvu connect` in your project directory. It writes `KV_API_KEY`, `KV_API_URL` and `KV_AGENT_KEY` to `.env`. Kyvvu reads that file when Python starts in the same directory, and exported environment variables override it, so the code does not read these variables itself. Keep the connected agent key: the API key is restricted to that agent.
 
-With the middleware, the code stays the same. `KyvvuMiddleware()` registers the agent when it is created, so a wrong key or an unreachable platform raises there, and it uses the policies that the platform has for the agent. It registers the agent key without a name, purpose or owner, so a manifest with policies on those fields warns when the agent is registered. To register them, create the client as below and pass it: `KyvvuMiddleware(kv)`. The middleware does not register a client that you pass.
+With the middleware, the code stays the same. `KyvvuMiddleware()` registers the agent when it is created, so a wrong key or an unreachable platform raises there, and it uses the policies that the platform has for the agent. It registers the agent key without a name, purpose, owner or list of tools, so a manifest with policies on those fields warns when the agent is registered. To register them, create the client as below and pass it: `KyvvuMiddleware(kv)`. The middleware does not register a client that you pass.
 
 With the callback handler, create the client from the settings and register the agent:
 
@@ -305,7 +305,8 @@ See the [langchain checkout example](https://github.com/Kyvvu/kyvvu-integrations
 | Arguments of a tool in `input` | By name, such as `input.recipient` | One string, in `input.input` |
 | Retriever calls and custom events | Not recorded | Recorded |
 | A block | Ends the run, unless `on_block` says otherwise for a tool call | Raises from the callback; see [Block propagation](#block-propagation) |
-| Approval by a person | `on_block="ask"` | `handler.approval()` in a node; see [Human approval](#human-approval) |
+| Approval by a person | `on_block="ask"` | `on_block="ask"` on the handler, or `handler.approval()` in a node; see [Human approval](#human-approval) |
+| A model that another middleware calls before or after the agent's model call, such as `SummarizationMiddleware` | Not checked | Checked |
 | After `kyvvu connect` | Registers the agent itself | You create and register the client |
 
 ### What the middleware checks
@@ -326,7 +327,7 @@ The middleware also records the user input and the final answer. A trace without
 | `"continue"` | The model gets an error message that asks for the approval, and can make a new call after the gate | Ends the run |
 | `"ask"` | The run pauses and asks a person | Ends the run |
 
-With `on_block="ask"` the middleware pauses the run with LangGraph's `interrupt()` before the call is recorded as blocked. The run needs a checkpointer and a `thread_id`. Replace the last lines of the [middleware quickstart](#quickstart-with-the-middleware), from `agent = create_agent(` on, with these:
+With `on_block="ask"` the middleware pauses the run with LangGraph's `interrupt()` before the call is recorded as blocked. The run needs a checkpointer and a `thread_id`. Resume in the same process, and by default within an hour. After that the task is closed and the run raises `KyvvuConfigError`. Replace the last lines of the [middleware quickstart](#quickstart-with-the-middleware), from `agent = create_agent(` on, with these:
 
 <!-- sample: langchain/ask -->
 ```python
@@ -372,14 +373,16 @@ The answer is recorded as the human gate of this call, and the tool then runs on
 
 Pass `False` to `approval_answer` to reject. The gate is then recorded with `decision: deny`, the call is recorded as blocked, the tool does not run, and the model gets an error message that says so. An answer belongs to one request: the request holds the tool's name and arguments, and an answer for another call raises `ValueError`. When two calls in one turn both need approval, the run returns two interrupts; resume with `Command(resume={item.id: approval_answer(item.value, True)})` for each `item`.
 
-The approval also satisfies a policy with `bind: action`, because the gate names the call. Without `bind: action`, a passed gate covers the later calls of the same task that need the same gate. Without a checkpointer the middleware cannot pause: the call is blocked, and the message says that a checkpointer is needed. The middleware asks only for a tool call. A developer does not need LangChain's `HumanInTheLoopMiddleware` for these tools; an approval given there is not recorded as a Kyvvu gate, so using both asks the person twice.
+The approval also satisfies a policy with `bind: action`, because the gate names the call. Without `bind: action`, a passed gate covers the later calls of the same task that need the same gate. It then also covers a call that a person rejects: when another approval has passed, the rejected call can still run, and its gate is recorded as `abandoned`. Use `bind: action` in every policy that a person answers. Without a checkpointer the middleware cannot pause: the call is blocked, and the message says that a checkpointer is needed. The middleware asks only for a tool call, and the question shows the arguments that the tool receives, after every other middleware. A developer does not need LangChain's `HumanInTheLoopMiddleware` for these tools; an approval given there is not recorded as a Kyvvu gate, so using both asks the person twice.
 
-With `on_block="continue"` an agent cannot satisfy a policy with `bind: action`: the gate must name the call, and the agent does not know the ID of its next call. To let a sub-agent pass its own gate, set `on_block` on its middleware too. A `ToolRetryMiddleware` may retry a tool that failed, but exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
+The callback handlers ask in the same way: `KyvvuLangChainHandler(kv, on_block="ask")` and `KyvvuLangGraphHandler(kv, on_block="ask")` pause before a tool call that is only missing a passed gate, and record the answer as the gate of that call. One thing differs after a rejection. The middleware returns an error message to the model, and a callback handler raises `KyvvuBlockedError`, because a callback cannot return a message to the model.
+
+With `on_block="continue"` an agent cannot satisfy a policy with `bind: action`: the gate must name the call, and the agent does not know the ID of its next call. The delete policy of the example manifest is such a policy. To let a sub-agent pass its own gate, set `on_block` on its middleware too. A `ToolRetryMiddleware` may retry a tool that failed, but exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
 
 ### Limits of the middleware
 
 - List `KyvvuMiddleware` first, so that its task covers the whole run, and use a separate instance for each agent. A sub-agent needs an instance with a client of its own.
-- The middleware checks the tool and model runs that LangChain starts for the agent, and a tool or model that another middleware calls with the callbacks of the same node. It does not see a tool or model that a tool calls in its own body, or that another middleware invokes with callbacks of its own. A call that another middleware answers without running the tool or the model is not recorded.
+- The middleware checks the tool and model runs that LangChain starts for the agent, and a tool or model that another middleware calls with the callbacks of the same node. It does not see a tool or model that a tool calls in its own body, or that another middleware invokes with callbacks of its own. It also does not see a model that another middleware calls outside the model and tool calls of the agent. `SummarizationMiddleware` does this: it sends the conversation to its model before the agent's own model call. The callback handler does check that call. A call that another middleware answers without running the tool or the model is not recorded.
 - The agent's tools may not override LangChain's own methods, such as `invoke()` or `run()`, nor have different defaults in their sync and async functions; such a call raises `KyvvuConfigError`. Another middleware must not replace a tool with one that does.
 - LangChain runs no hook after a run that fails, is cancelled or is not read to its end. That task stays open until the engine evicts it, by default after an hour. A run paused by an interrupt can resume until then, in the process that started it.
 
@@ -479,7 +482,7 @@ customer_tool.metadata = {"kyvvu": {"verb": "DELETE"}}
 ```
 <!-- /sample -->
 
-The call is now recorded as `step.resource` `DELETE`, with the middleware and with the callback handler, and the example manifest blocks it until a gate has passed. These rules apply:
+The call is now recorded as `step.resource` `DELETE`, with the middleware and with the callback handler, and the example manifest blocks it until a person has approved that call. These rules apply:
 
 - `verb` is `GET`, `POST`, `PATCH` or `DELETE`. A verb alone makes the call a `step.resource`, whatever the tool's name.
 - `kind` is optional: `step.resource`, `step.message`, `step.self`, `step.credential` or `step.exec`. Without a stated verb, the verb comes from the name. `step.message` takes only `GET` and `POST`, and `step.exec` takes no verb.
@@ -793,7 +796,11 @@ except KyvvuBlockedError as exc:
 
 ### Human approval
 
-With the middleware, `KyvvuMiddleware(on_block="ask")` asks a person before a tool call that needs a gate; see [What happens on a block](#what-happens-on-a-block). The rest of this section describes `handler.approval()`, which the middleware uses for that and which you call yourself with the callback handler.
+`on_block="ask"` asks a person before a tool call that needs a gate, with the middleware and with the callback handlers; see [What happens on a block](#what-happens-on-a-block). The rest of this section describes `handler.approval()`, which `on_block="ask"` uses and which you can also call yourself in a node.
+
+A run that pauses with LangGraph's `interrupt()` keeps its task open, and the run that resumes it with `Command(resume=...)` on the same thread continues that task. Policies still see the steps from before the pause. This also holds for an interrupt in a subgraph or inside a tool, and for a resume with a new handler that uses the same `Kyvvu` client. Resume in the same process, and by default within an hour: after that the task is closed and the run raises `KyvvuConfigError`. A new question on the thread closes the paused task and opens a new one.
+
+A callback cannot see a pause from `interrupt_before` or `interrupt_after`, so the handler closes the task there. The run that resumes with `None` as input opens a new task, and the handler logs a warning: policies that look at earlier steps do not see the steps from before the pause. The same holds for a run that is resumed with `None` after an error. Use `interrupt()` or `KyvvuMiddleware` when the earlier steps have to count. `KyvvuMiddleware` keeps one task with `interrupt_before` and `interrupt_after` too.
 
 For checkpointed human approval, call `handler.approval("Perform this operation?")`
 inside an agent node before its protected operation. The framework interrupts first.
@@ -887,6 +894,7 @@ The middleware opens a task when a run of its agent starts and closes it when th
 
 - A task starts when the top-level chain starts (`on_chain_start`). Nested chains open no task.
 - The task ends when the top-level chain completes (`on_chain_end`).
+- A run that pauses with `interrupt()` keeps its task open, and the run that resumes it continues the task; see [Human approval](#human-approval).
 - If the chain raises an exception, `on_chain_error` closes it as `task.error`.
 
 Because the handler opens the task, do not call `kv.start_task()` around it. If a task is already active in the current context when the handler tries to start one, it raises `KyvvuConfigError` telling you to drop the explicit `start_task()` (and, if an earlier step was blocked and left its task open, to end that task first with `kv.end_task()` or `kv.error_task()`). The handler closes only the tasks it opened: a task you ended yourself mid-chain gets no second `task.end`.
@@ -1088,4 +1096,4 @@ Work performed outside callbacks, direct I/O inside tools, and model internals h
 
 Input above the engine's payload limit is denied before the action runs.
 
-A block raises KyvvuBlockedError from the callback before a model or tool runs. Warnings are emitted through Python warnings. Core callbacks alone provide no approval pause; the optional checkpoint runtime documented under Human approval provides one, and the middleware uses it with `on_block="ask"`.
+A block raises KyvvuBlockedError from the callback before a model or tool runs. Warnings are emitted through Python warnings. Core callbacks alone provide no approval pause; the optional checkpoint runtime documented under Human approval provides one, and the middleware and the handlers use it with `on_block="ask"`.

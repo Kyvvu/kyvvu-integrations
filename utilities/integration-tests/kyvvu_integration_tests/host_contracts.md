@@ -12,7 +12,7 @@ capture change, missing gate or failed replay is a required failure.
   LangGraph approval runtime ([interrupt contract](https://docs.langchain.com/oss/python/langgraph/interrupts)).
   Only a token-echo approval answer with an explicit boolean decision supplies
   a pass or deny; use `approval_answer(interrupt_value, approved)`. A callback root may
-  finish its suspended invocation; its resumed invocation then owns a new task.
+  finish its suspended invocation; its task stays open, and its resumed invocation continues that task.
 - LangChain callback arguments have upstream-defined envelopes (`prompts`, tool
   `input_str`/`inputs`, chain `inputs`/`outputs`), and root chains emit their
   inbound and outbound messages. Cases requiring a different callback envelope,
