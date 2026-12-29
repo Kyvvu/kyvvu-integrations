@@ -393,7 +393,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     def _start_run(self, run_id: str, parent_run_id: Optional[str], *, opening_root: bool = False) -> str:
         """Resolve the root task of a new run, whose id the caller may have chosen."""
         with self._step_lock:
-            known = self.root_run_ids.get(run_id)
+            # A resumed task keeps the id of its first run.
+            known = run_id if run_id in self.runs_by_root else self.root_run_ids.get(run_id)
             parent = self._untraced_parent(parent_run_id) if parent_run_id else None
             if known is not None and (parent is None or known != self.root_run_ids.get(parent)):
                 raise KyvvuConfigError(f"LangChain run {run_id!r} already belongs to another call; use a new run_id")

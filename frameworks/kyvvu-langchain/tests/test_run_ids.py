@@ -8,6 +8,9 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, StateGraph
+from langgraph.types import Command, interrupt
 
 from kyvvu import Kyvvu, KyvvuConfigError
 from kyvvu_langchain import KyvvuLangChainHandler
@@ -78,6 +81,25 @@ def test_an_id_can_be_used_again_inside_its_task(world):
         send_email.invoke({"to": "own"}, config)
 
     RunnableLambda(agent).invoke(None, {"callbacks": [handler]})
+    assert sent == ["own"]
+
+
+def test_a_resumed_task_keeps_its_id(world):
+    kv, handler, send_email, sent = world
+    task = uuid4()
+
+    def agent(_, config: RunnableConfig):
+        interrupt("Continue?")
+        approve(kv)
+        with pytest.raises(KyvvuConfigError):
+            Context().run(RunnableLambda(lambda x: x).invoke, None, {"callbacks": [handler], "run_id": task})
+        send_email.invoke({"to": "own"}, config)
+        return {}
+
+    graph = StateGraph(dict).add_node("agent", agent).add_edge(START, "agent").compile(checkpointer=InMemorySaver())
+    config = {"callbacks": [handler], "configurable": {"thread_id": "1"}}
+    graph.invoke({}, {**config, "run_id": task})
+    graph.invoke(Command(resume=True), config)
     assert sent == ["own"]
 
 
