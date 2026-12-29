@@ -43,7 +43,7 @@ def run(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(run_trees, "_CLIENT", Client(api_key="test", session=MagicMock(), auto_batch_tracing=False))
     clients: list[Kyvvu] = []
 
-    def start(work: Any, sink: Sink, *policies: dict[str, Any]) -> None:
+    def start(work: Any, sink: Sink, *policies: dict[str, Any]) -> Kyvvu:
         clients.append(Kyvvu(api_key="", agent_id="tracing", log_location="none", policies=list(policies)))
         clients[-1].runner._exporters.append(sink)
         builder = StateGraph(State)
@@ -52,6 +52,7 @@ def run(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Any:
         builder.add_edge("payments", END)
         config = {"callbacks": [KyvvuLangGraphHandler(clients[-1])], "configurable": {"thread_id": "one"}}
         builder.compile(checkpointer=InMemorySaver()).invoke({"value": ""}, config)
+        return clients[-1]
 
     with tracing_context(enabled=getattr(request, "param", True)):
         yield start
@@ -71,8 +72,12 @@ def test_policy_on_the_node_blocks_a_tool_call_in_a_traceable_function(run):
 @tracing_on_and_off
 def test_interrupt_in_a_traceable_function_is_a_gate_in_the_task(run):
     sink = Sink()
-    run(traceable(lambda: RunnableLambda(lambda _: interrupt("Continue?")).invoke({})), sink)
+    kv = run(traceable(lambda: RunnableLambda(lambda _: interrupt("Continue?")).invoke({})), sink)
 
+    # The run waits for an answer, so its task is still open. Close it to read the trace.
+    [task_id] = kv.active_task_ids
+    assert sink.steps == []
+    kv.end_task(task_id=task_id)
     assert [step["kind"] for step in sink.steps].count("step.gate") == 2
     assert sink.steps[-1]["kind"] == "task.end"
 

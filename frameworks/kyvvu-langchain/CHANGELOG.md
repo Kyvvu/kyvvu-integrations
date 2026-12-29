@@ -2,6 +2,11 @@
 
 ## [2.1.0] - 2026-12-24
 
+- **Changed:** a run that pauses with LangGraph's `interrupt()` keeps its task open, and the run that resumes it
+  with `Command(resume=...)` continues that task. Policies still see the steps from before the pause. It was a new
+  task. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
+  A run that resumes with `None` after `interrupt_before`, `interrupt_after` or an error is still a new task, and
+  the handler logs a warning that says so.
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.

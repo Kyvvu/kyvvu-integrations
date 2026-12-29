@@ -377,6 +377,7 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         All other errors delegate to the parent.
         """
         if _GRAPH_INTERRUPT_CLS is not None and isinstance(error, _GRAPH_INTERRUPT_CLS):
+            self._note_pause(error, run_id)
             root_task_id = self.resolve_root(
                 str(run_id),
                 str(parent_run_id) if parent_run_id else None,
@@ -389,7 +390,11 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             }
             self.emit_step(context, input_data={"interrupt": str(error)}, step_run_id=gate_run_id)
             # Keep the unanswered question outside evaluated task history.
-            # Only a host answer can complete a human gate.
+            # Only a host answer can complete a human gate. The engine holds the
+            # open intent, so this handler keeps nothing for the run.
+            self.pending_steps.pop(gate_run_id, None)
+            self.start_times.pop(gate_run_id, None)
+            self._chain_depth.pop(str(run_id), None)
             return
 
         super().on_chain_error(error, run_id=run_id, parent_run_id=parent_run_id, **kwargs)

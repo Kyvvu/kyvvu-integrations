@@ -7,6 +7,8 @@
 - Add `Kyvvu.refuse_call_id()`, which framework integrations call for a block after validation.
 - Add `Kyvvu.peek_step()`, which returns what the policies decide about a step and records nothing. A
   framework integration uses it to ask a person for approval before a call is recorded as blocked.
+- Add `Kyvvu.pause_task()` and `Kyvvu.take_paused_task()`. A framework integration uses them to keep the task of
+  a paused run open, so that the run that resumes it continues the same task.
 - Add `FrameworkAdapter.build_step()`, which builds the step of an event and changes nothing.
   `emit_step()` evaluates and stores what it returns.
 - **Changed:** the verb of a tool callback now comes from the matching template rule. It was always `GET` or `POST`. `read_only_tools` and `write_tools` still take precedence.

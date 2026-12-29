@@ -32,6 +32,7 @@ from langsmith import Client, RunTree, tracing_context
 from pydantic import BaseModel, Field, field_validator
 
 from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, core
+from kyvvu_integration_tests.paused_runs import NO_EMAIL_AFTER_CRM
 from kyvvu_integration_tests.recovery import (
     ANSWER, GATE_SITUATIONS, PASS_GATE, USER_INPUT, XYZ_GATE, Sink, check_gate_example,
 )
@@ -809,6 +810,41 @@ def test_a_paused_run_resumes_in_the_same_task(govern):
     assert answers == ["yes"]
     assert [s["output"]["status"] for s in sink.tools] == ["failed", "success"]
     assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+@pytest.mark.parametrize("pause", [{"interrupt_before": ["tools"]}, {"interrupt_after": ["model"]}],
+                         ids=["interrupt_before", "interrupt_after"])
+def test_a_static_pause_keeps_the_task_and_its_earlier_steps(govern, sent, pause, async_call):
+    """After the pauses, the policy still sees that customer data was read in this task."""
+    @tool
+    def read_crm() -> str:
+        """Read a customer."""
+        return "customer"
+
+    @tool
+    def send_email() -> str:
+        """Send an email."""
+        sent.append("email")
+        return "sent"
+
+    kv, sink = govern(NO_EMAIL_AFTER_CRM, read_only_tools=["read_crm"], write_tools=["send_email"])
+    model = script(calls(("read_crm", {})), calls(("send_email", {})))
+    agent = create_agent(model, [read_crm, send_email], middleware=[KyvvuMiddleware(kv)],
+                         checkpointer=InMemorySaver(), **pause)
+
+    run(agent, async_call, config=THREAD)
+    assert sink.steps == [] and len(kv.active_task_ids) == 1
+    run(agent, async_call, None, THREAD)
+    with pytest.raises(KyvvuBlockedError, match="no email after customer data"):
+        run(agent, async_call, None, THREAD)
+
+    assert sent == []
+    assert [(s["step_name"], s["output"]["status"]) for s in sink.tools] == [
+        ("read_crm", "success"), ("send_email", "blocked"),
+    ]
+    assert len({s["task_id"] for s in sink.steps}) == 1
+    assert sink.boundaries == ["task.start", "task.error"]
 
 
 def test_a_run_resumed_by_another_process_is_refused(govern):

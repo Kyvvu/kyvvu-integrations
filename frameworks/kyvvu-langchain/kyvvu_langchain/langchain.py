@@ -74,6 +74,12 @@ class _PolicyBlockFilter(logging.Filter):
 logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilter())
 
 
+def _thread_id(metadata: Any) -> Optional[str]:
+    """Return the checkpointer thread that LangGraph copies into a run's metadata, if any."""
+    value = metadata.get("thread_id") if isinstance(metadata, dict) else None
+    return str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value) else None
+
+
 def needs_only_approval(blocked: KyvvuBlockedError | EvalResult) -> bool:
     """Whether a passed gate is all that the blocked step is missing."""
     result = blocked.result if isinstance(blocked, KyvvuBlockedError) else blocked
@@ -171,6 +177,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         ensure_positions()
         self._blocks: dict[str, KyvvuBlockedError] = {}
         self._last_block: Optional[KyvvuBlockedError] = None
+        # The checkpointer thread of each running root run, and the tasks whose run is pausing.
+        self._threads: dict[str, str] = {}
+        self._pausing: set[str] = set()
         # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
         self._warned_conflicts: set[tuple[Optional[str], str]] = set()
 
@@ -509,6 +518,49 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     # Chain callbacks — task lifecycle
     # ------------------------------------------------------------------
 
+    def _note_pause(self, error: BaseException, run_id: UUID) -> None:
+        """Remember that the task of *run_id* pauses, when *error* is LangGraph's interrupt."""
+        if type(error).__name__ == "GraphInterrupt":
+            task_id = self.root_run_ids.get(str(run_id))
+            if task_id is not None:
+                self._pausing.add(task_id)
+
+    def _continue_paused(self, run_id: str, inputs: Any, thread: str) -> bool:
+        """Continue the task that paused on *thread*, if this run resumes it.
+
+        A run resumes with ``Command(resume=...)``, or with ``None`` as its input. Any other input
+        is a new question: the paused task is closed and the run opens a task of its own.
+
+        Raises:
+            KyvvuConfigError: If the run resumes with ``Command(resume=...)`` and its task is gone.
+        """
+        answers = getattr(inputs, "resume", None) is not None
+        paused = self.kv.take_paused_task(thread)
+        if not answers and inputs is not None:
+            if paused is not None:
+                self.owned_tasks.add(paused)
+                context: Dict[str, Any] = {"event": self._event("on_chain_end"), "name": "chain", "outputs": {}}
+                self.safe_end_task(paused, lambda: self.emit_task_end(context, task_id=paused))
+            return False
+        if paused is None:
+            if answers:
+                raise KyvvuConfigError(
+                    f"The task of the paused run on thread {thread!r} is gone, so the run cannot continue. "
+                    f"Resume in the same process, with the same Kyvvu client, before the task expires."
+                )
+            logger.warning(
+                "This run continues an earlier run in a new task. Policies that look at earlier steps do not "
+                "see the steps from before the pause. Use interrupt() or KyvvuMiddleware to keep them."
+            )
+            return False
+        self.forget_root(run_id)
+        self.owned_tasks.add(paused)
+        self.root_run_ids[run_id] = paused
+        self.runs_by_root.setdefault(paused, set()).add(run_id)
+        self._threads[run_id] = thread
+        self.kv.resume_task(paused)
+        return True
+
     def on_chain_start(
         self,
         serialized: Dict[str, Any],
@@ -541,6 +593,17 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         reset_positions()
         self._last_block = None
         self._answered_approval.set(None)
+        thread = _thread_id(kwargs.get("metadata"))
+        if thread is not None:
+            try:
+                continued = self._continue_paused(str(run_id), inputs, thread)
+            except Exception:
+                self._chain_depth.pop(str(run_id), None)
+                self.forget_root(str(run_id))
+                raise
+            if continued:
+                return
+            self._threads[str(run_id)] = thread
         serialized = serialized or {}
         step_name = (
             serialized.get("name")
@@ -592,11 +655,22 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         if not is_top:
             return
 
-        root_task_id = str(run_id)
+        root_task_id = self.root_run_ids.get(str(run_id), str(run_id))
+        thread = self._threads.pop(str(run_id), None)
+        pausing = root_task_id in self._pausing
+        self._pausing.discard(root_task_id)
         block = self._blocks.get(root_task_id)
         if block is not None:
             self.close_after_block(root_task_id, block)
             raise block
+
+        if pausing and thread is not None and self.task_is_open(root_task_id):
+            # The run waits for an answer: a later run on this thread continues the task.
+            self._answered_approval.set(None)
+            self.forget_root(root_task_id)
+            self.kv.clear_active_tools()
+            self.kv.pause_task(thread, root_task_id)
+            return
 
         ours = root_task_id in self.owned_tasks
         # The root chain end is the single outbound response path.
@@ -636,9 +710,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         is_top = self._chain_depth.pop(str(run_id), 0) == 0
 
         if not is_top:
+            self._note_pause(error, run_id)
             return
 
-        root_task_id = str(run_id)
+        root_task_id = self.root_run_ids.get(str(run_id), str(run_id))
+        self._threads.pop(str(run_id), None)
+        self._pausing.discard(root_task_id)
         self._answered_approval.set(None)
         exc = self._blocks.pop(root_task_id, None) or (
             error if isinstance(error, Exception) else Exception(str(error))
@@ -927,6 +1004,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Record failed tool step."""
+        self._note_pause(error, run_id)
         self.exit_tool(str(run_id))
         exc = error if isinstance(error, Exception) else Exception(str(error))
         self.record_step(str(run_id), output={

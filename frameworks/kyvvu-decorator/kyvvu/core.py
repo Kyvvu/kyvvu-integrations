@@ -326,6 +326,8 @@ class Kyvvu:
         self._hard_blocks: Dict[str, KyvvuBlockedError] = {}
         self._call_ids: Dict[str, set[str]] = {}
         self._pending_gate_intents: Dict[str, Dict[str, Behavior]] = {}
+        # A run that pauses leaves its task open under the key of its conversation.
+        self._paused_tasks: Dict[str, str] = {}
         # Ended or expired task ids (bounded, oldest forgotten first). A task_id is never
         # reused: start_task refuses these.
         # Value: whether this client ended the task.
@@ -1131,6 +1133,8 @@ class Kyvvu:
             self._hard_blocks.pop(task_id, None)
             self._call_ids.pop(task_id, None)
             self._pending_gate_intents.pop(task_id, None)
+            for key in [key for key, paused in self._paused_tasks.items() if paused == task_id]:
+                del self._paused_tasks[key]
             self._closed_tasks[task_id] = ended
             if len(self._closed_tasks) > _CLOSED_TASK_LIMIT:
                 self._closed_tasks.popitem(last=False)
@@ -1187,6 +1191,36 @@ class Kyvvu:
                 f"task {task_id!r} is not active: it has ended or expired, or was never started here"
             )
         _current_task_id.set(task_id)
+
+    def pause_task(self, key: str, task_id: str) -> None:
+        """Leave *task_id* open while its run waits, and remember it under *key*.
+
+        A framework integration calls this when a run pauses for an answer and a
+        later run continues it, so that the later run writes into the same task
+        and the policies still see the earlier steps. *key* names the paused
+        conversation, for example a LangGraph ``thread_id``. The task is no
+        longer the current one in this context. The link lasts until
+        :meth:`take_paused_task` returns it, or until the task closes or expires.
+
+        Raises:
+            KyvvuConfigError: If *task_id* is not open on this client.
+        """
+        self.require_open_task(task_id)
+        with self._task_lock:
+            self._paused_tasks[key] = task_id
+        if _current_task_id.get() == task_id:
+            _current_task_id.set(None)
+
+    def take_paused_task(self, key: str) -> Optional[str]:
+        """Return the task that paused under *key* and forget the link.
+
+        Returns ``None`` when no task paused under *key* on this client, or when
+        that task has closed or expired since. Select the returned task with
+        :meth:`resume_task`.
+        """
+        with self._task_lock:
+            task_id = self._paused_tasks.pop(key, None)
+        return task_id if task_id is not None and self._is_open(task_id) else None
 
     def _release_task(self, task_id: str) -> None:
         """Forget a closed task on the instance and in this context.

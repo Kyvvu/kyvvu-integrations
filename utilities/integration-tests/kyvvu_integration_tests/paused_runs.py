@@ -1,0 +1,321 @@
+"""A run that pauses with LangGraph's ``interrupt()`` continues in the same task when it resumes."""
+# ruff: noqa: S101 - shared real-host test assertions
+from __future__ import annotations
+
+import asyncio
+import logging
+from importlib import import_module
+from typing import Any, TypedDict
+
+import pytest
+
+MODES = ("invoke", "ainvoke", "stream")
+NEW_TASK_WARNING = (
+    "This run continues an earlier run in a new task. Policies that look at earlier steps do not "
+    "see the steps from before the pause. Use interrupt() or KyvvuMiddleware to keep them."
+)
+#: An email may not be sent after customer data was read in the same task.
+NO_EMAIL_AFTER_CRM = {
+    "name": "no email after customer data", "rule_type": "not", "severity": "critical",
+    "enforcement_point": "step_execution",
+    "params": {"condition": {"rule_type": "all_of", "params": {"conditions": [
+        {"rule_type": "field_in_list", "params": {"field": "step_name", "values": ["send_email"]}},
+        {"rule_type": "history_contains", "params": {
+            "kind": "step.resource", "verb": "GET", "count_attempts": False,
+        }},
+    ]}}},
+}
+
+
+class State(TypedDict, total=False):
+    value: str
+
+
+class TaskSink:
+    runs_inline = True
+
+    def __init__(self) -> None:
+        self.steps: list[dict[str, Any]] = []
+
+    def export_task(self, agent_id: str, task_id: str, steps: list[dict[str, Any]]) -> bool:
+        self.steps.extend({**step, "task_id": task_id} for step in steps)
+        return True
+
+    def shutdown(self, timeout: float = 5.0) -> None:
+        pass
+
+    @property
+    def kinds(self) -> list[str]:
+        return [step["kind"] for step in self.steps]
+
+    @property
+    def tasks(self) -> list[str]:
+        return list(dict.fromkeys(step["task_id"] for step in self.steps))
+
+    def names(self, task_id: str | None = None) -> list[str]:
+        return [step["step_name"] for step in self.steps
+                if step["kind"].startswith("step.") and task_id in (None, step["task_id"])]
+
+
+def handler_type(graph: bool) -> Any:
+    module = import_module("kyvvu_langgraph" if graph else "kyvvu_langchain")
+    return module.KyvvuLangGraphHandler if graph else module.KyvvuLangChainHandler
+
+
+def client(*policies: dict[str, Any]) -> tuple[Any, TaskSink]:
+    kv = import_module("kyvvu").Kyvvu(
+        agent_id="paused-runs", api_key="", policies=list(policies), log_location="none",
+        read_only_tools=["read_crm"], write_tools=["send_email", "delete_customer"],
+    )
+    sink = TaskSink()
+    kv.runner._exporters.append(sink)
+    return kv, sink
+
+
+class World:
+    """One client, one handler and a graph: read the CRM, ask a person, delete, send an email."""
+
+    def __init__(self, graph: bool, *policies: dict[str, Any], ask: str = "approval", **compile_options: Any) -> None:
+        tools = import_module("langchain_core.tools")
+        api = import_module("langgraph.graph")
+        types = import_module("langgraph.types")
+        runnables = import_module("langchain_core.runnables")
+        self.graph = graph
+        self.kv, self.sink = client(*policies)
+        self.handler = handler_type(graph)(self.kv)
+        self.ran: list[str] = []
+        world = self
+
+        def body(name: str) -> Any:
+            def run() -> str:
+                world.ran.append(name)
+                return name
+            run.__name__, run.__doc__ = name, f"Run {name}."
+            return tools.tool(run)
+
+        read_crm, delete_customer, send_email = (body(n) for n in ("read_crm", "delete_customer", "send_email"))
+
+        def waits_inside() -> str:
+            """Ask a person from inside the tool body."""
+            return str(types.interrupt("Continue?"))
+
+        inner_tool = tools.tool(waits_inside)
+
+        def read(state: State, config: Any) -> State:
+            read_crm.invoke({}, config)
+            return {"value": "read"}
+
+        def decide(state: State, config: Any) -> State:
+            if ask == "approval":
+                if world.handler.approval("Delete the customer?", name="delete_customer"):
+                    delete_customer.invoke({}, config)
+            elif ask == "tool":
+                inner_tool.invoke({}, config)
+            elif ask == "interrupt":
+                types.interrupt("Continue?")
+            return {"value": "decided"}
+
+        def send(state: State, config: Any) -> State:
+            send_email.invoke({}, config)
+            return {"value": "sent"}
+
+        for node in (read, decide, send):
+            node.__annotations__["config"] = runnables.RunnableConfig
+        builder = api.StateGraph(State)
+        builder.add_node("read", read)
+        if ask == "subgraph":
+            inner = api.StateGraph(State)
+            inner.add_node("wait", lambda state: {"value": str(types.interrupt("Continue?"))})
+            inner.add_edge(api.START, "wait")
+            inner.add_edge("wait", api.END)
+            builder.add_node("decide", inner.compile())
+        else:
+            builder.add_node("decide", decide)
+        builder.add_node("send", send)
+        builder.add_edge(api.START, "read")
+        builder.add_edge("read", "decide")
+        builder.add_edge("decide", "send")
+        builder.add_edge("send", api.END)
+        self.app = builder.compile(
+            checkpointer=import_module("langgraph.checkpoint.memory").InMemorySaver(), **compile_options,
+        )
+
+    def config(self, thread: str = "thread", handler: Any = None) -> dict[str, Any]:
+        return {"configurable": {"thread_id": thread}, "callbacks": [handler or self.handler]}
+
+    def run(self, mode: str, value: Any = None, thread: str = "thread", handler: Any = None, *, first: bool = False,
+            ) -> list[Any]:
+        """Run once and return the interrupts that the thread now waits for."""
+        value = {"value": "go"} if first else value
+        config = self.config(thread, handler)
+        if mode == "invoke":
+            self.app.invoke(value, config)
+        elif mode == "ainvoke":
+            asyncio.run(self.app.ainvoke(value, config))
+        else:
+            list(self.app.stream(value, config, stream_mode="values"))
+        return list(self.app.get_state({"configurable": {"thread_id": thread}}).interrupts)
+
+    def answer(self, waiting: list[Any], approved: bool = True) -> Any:
+        command = import_module("langgraph.types").Command
+        value = waiting[0].value
+        if isinstance(value, dict) and "kyvvu_approval" in value:
+            return command(resume=import_module("kyvvu_langchain").approval_answer(value, approved))
+        return command(resume="yes")
+
+    def nothing_is_kept(self) -> None:
+        self.kv.runner.flush()
+        handler = self.handler
+        assert not self.kv.active_task_ids and self.kv._paused_tasks == {}
+        assert not any((handler.root_run_ids, handler.runs_by_root, handler._threads, handler._pausing,
+                        handler.owned_tasks, handler.pending_steps, handler._chain_depth))
+
+    def stop(self) -> None:
+        self.kv.runner.stop()
+
+
+def check_policy_sees_the_steps_before_the_pause(graph: bool, mode: str, approved: bool) -> None:
+    """The email is blocked after the pause, because the CRM was read before it."""
+    world = World(graph, NO_EMAIL_AFTER_CRM)
+    try:
+        waiting = world.run(mode, first=True)
+        assert len(waiting) == 1 and world.ran == ["read_crm"]
+        assert world.sink.steps == [] and len(world.kv.active_task_ids) == 1
+        with pytest.raises(import_module("kyvvu").KyvvuBlockedError, match="no email after customer data"):
+            world.run(mode, world.answer(waiting, approved))
+        assert "send_email" not in world.ran
+        assert ("delete_customer" in world.ran) is approved
+        world.kv.runner.flush()
+        assert len(world.sink.tasks) == 1
+        assert world.sink.kinds.count("task.start") == 1 and world.sink.kinds[-1] == "task.error"
+        blocked = [step for step in world.sink.steps if step["step_name"] == "send_email"]
+        assert [step["output"]["status"] for step in blocked] == ["blocked"]
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
+
+def check_one_task_for_a_paused_run(graph: bool, mode: str, ask: str = "approval", *, fresh_handler: bool = False,
+                                    ) -> None:
+    """The trace has one task, with one ``task.start``, one question, one answer and one ``task.end``."""
+    world = World(graph, ask=ask)
+    try:
+        waiting = world.run(mode, first=True)
+        assert len(waiting) == 1 and world.sink.steps == []
+        if fresh_handler:
+            world.handler = handler_type(graph)(world.kv)
+        assert world.run(mode, world.answer(waiting)) == []
+        world.kv.runner.flush()
+        kinds = world.sink.kinds
+        assert len(world.sink.tasks) == 1
+        assert (kinds.count("task.start"), kinds.count("task.end"), kinds[-1]) == (1, 1, "task.end")
+        names = world.sink.names()
+        assert names.count("user_input") == names.count("agent_response") == 1
+        assert names.index("read_crm") < names.index("send_email") < names.index("agent_response")
+        assert "send_email" in world.ran
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
+
+def check_resume_without_the_task_is_refused(graph: bool, mode: str, gone: str) -> None:
+    """A resume with another client, or after the task expired, raises ``KyvvuConfigError``."""
+    world = World(graph)
+    other, _ = client()
+    try:
+        waiting = world.run(mode, first=True)
+        handler = None
+        if gone == "other client":
+            handler = handler_type(graph)(other)
+        else:
+            [task_id] = world.kv.active_task_ids
+            world.kv._forget_task(task_id, ended=False)
+        with pytest.raises(import_module("kyvvu").KyvvuConfigError, match="is gone, so the run cannot continue"):
+            world.run(mode, world.answer(waiting), handler=handler)
+        assert world.ran == ["read_crm"]
+    finally:
+        other.runner.stop()
+        world.stop()
+
+
+def check_two_paused_threads_keep_their_own_task(graph: bool, mode: str) -> None:
+    world = World(graph)
+    try:
+        first = world.run(mode, thread="a", first=True)
+        second = world.run(mode, thread="b", first=True)
+        assert len(world.kv.active_task_ids) == 2
+        assert world.run(mode, world.answer(second), thread="b") == []
+        assert world.run(mode, world.answer(first), thread="a") == []
+        world.kv.runner.flush()
+        assert len(world.sink.tasks) == 2
+        for task_id in world.sink.tasks:
+            names = world.sink.names(task_id)
+            assert names.count("read_crm") == names.count("send_email") == names.count("user_input") == 1
+        assert world.sink.kinds.count("task.end") == 2
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
+
+def check_a_new_question_closes_the_paused_task(graph: bool, mode: str) -> None:
+    world = World(graph)
+    try:
+        world.run(mode, first=True)
+        waiting = world.run(mode, first=True)
+        world.kv.runner.flush()
+        [closed] = world.sink.tasks
+        assert world.sink.kinds[-1] == "task.end" and "send_email" not in world.sink.names(closed)
+        assert world.run(mode, world.answer(waiting)) == []
+        world.kv.runner.flush()
+        assert len(world.sink.tasks) == 2 and world.sink.kinds.count("task.end") == 2
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
+
+def check_none_continues_a_task_paused_by_interrupt(graph: bool, mode: str) -> None:
+    """A run with ``None`` as input continues the task that ``interrupt()`` paused, and does not close it."""
+    world = World(graph)
+    try:
+        world.run(mode, first=True)
+        [task_id] = world.kv.active_task_ids
+        waiting = world.run(mode, None)
+        assert world.kv.active_task_ids == {task_id} and world.sink.steps == []
+        assert world.run(mode, world.answer(waiting)) == []
+        world.kv.runner.flush()
+        assert world.sink.tasks == [task_id]
+        assert world.sink.kinds.count("task.start") == world.sink.kinds.count("task.end") == 1
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
+
+def check_none_without_a_paused_task_warns(graph: bool, mode: str, pause: str, caplog: Any) -> None:
+    """After ``interrupt_before``, ``interrupt_after`` or an error, the resumed run is a new task and says so."""
+    kyvvu = import_module("kyvvu")
+    if pause == "error":
+        world = World(graph, NO_EMAIL_AFTER_CRM, ask="none")
+    else:
+        world = World(graph, ask="none", **{pause: ["send"] if pause == "interrupt_before" else ["read"]})
+    try:
+        with caplog.at_level(logging.WARNING):
+            if pause == "error":
+                with pytest.raises(kyvvu.KyvvuBlockedError):
+                    world.run(mode, first=True)
+            else:
+                world.run(mode, first=True)
+            assert NEW_TASK_WARNING not in caplog.text
+            world.kv.runner.flush()
+            assert len(world.sink.tasks) == 1 and not world.kv.active_task_ids
+            world.run(mode, None)
+        assert caplog.text.count(NEW_TASK_WARNING) == 1
+        world.kv.runner.flush()
+        first, second = world.sink.tasks
+        # The policies of the second task do not see the steps of the first one.
+        assert "read_crm" in world.sink.names(first) and "read_crm" not in world.sink.names(second)
+        if pause == "error":
+            assert world.ran == ["read_crm", "send_email"]
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
