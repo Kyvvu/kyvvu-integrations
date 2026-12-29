@@ -24,6 +24,8 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- **Fixed:** a call whose config sets `run_id` to the id of a run in another open task no longer joins or disturbs
+  that task; the call is refused.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - Add `KyvvuMiddleware(on_block="continue")`, which returns such a block to the model as an
