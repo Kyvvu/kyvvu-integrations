@@ -53,6 +53,64 @@ warnings and blocks. To expose the engine over HTTP, use `kyvvu-serve` from
 `kyvvu-engine[serve]` (`pip install "kyvvu-engine[serve]"`) and follow the
 [local-server guide](https://docs.kyvvu.com/cli/serve).
 
+## Manifests
+
+A manifest is a file with policies. Without an API key, the integration uses a manifest from its own
+package, in `kyvvu/manifests/`:
+
+| Manifest | Used by default without an API key | What it does |
+|---|---|---|
+| `example.yaml` | Yes | The same file in every integration, with six policies: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. |
+
+To use another manifest, give the path of the file. This works in two ways:
+
+```python
+kv = Kyvvu(policy_file="path/to/manifest.yaml")
+```
+
+```sh
+export KV_POLICY_FILE=path/to/manifest.yaml
+```
+
+With an API key, the agent uses the manifests that you assign to it on the platform, and none of these
+files.
+
+These manifests are examples. They show what Kyvvu can check, and give no guarantee that an agent is
+secure. The [Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your
+agents did, and lets you change the policies of an agent without changing its code. More examples are in
+[Kyvvu/manifests](https://github.com/Kyvvu/manifests).
+
+### Label a tool that reads personal data
+
+The policy on personal data only applies to tools that you label. Set the label
+where you decorate the function:
+
+```python
+@kv.step(kind="step.resource", verb="GET", properties={"data": {"classification": "pii"}})
+def read_customer(customer_id: str) -> str:
+    ...
+```
+
+After `read_customer`, a step that sends or creates something is blocked for the rest of the task. To label
+functions in one place, use a rule in a [behavior template](https://docs.kyvvu.com/concepts/templates).
+
+### Give an approval
+
+A policy that needs an approval blocks the step until a person has approved in the same task. An approval is
+a step of its own, and it passes when the function returns:
+
+```python
+from kyvvu import GateDenied
+
+@kv.step(kind="step.gate")
+def approve_deletion(customer_id: str) -> None:
+    if input(f"Delete {customer_id}? (yes/no) ") != "yes":
+        raise GateDenied("not approved")
+
+approve_deletion("c-1")
+delete_customer("c-1")
+```
+
 ## Choose an integration
 
 | Agent | Package and import | Guide |
@@ -114,6 +172,6 @@ uv run --no-sync --directory frameworks/kyvvu-decorator python examples/offline.
 uv run --no-sync --directory frameworks/kyvvu-decorator pytest tests/ -q
 ```
 
-Expect `ALLOWED: read_record` and `BLOCKED: read_payroll (body did not run)`. Only
-`read_record` is declared; the manifest blocks the undeclared tool. The example asserts
-that only the allowed body ran.
+Expect `ALLOWED: read_record` and `BLOCKED: delete_record (body did not run)`. The manifest
+asks for an approval before a tool deletes something, and nobody gives one. The example
+asserts that only the allowed body ran.

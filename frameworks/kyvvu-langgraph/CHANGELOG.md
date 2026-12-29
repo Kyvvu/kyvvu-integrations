@@ -1,7 +1,38 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- Add `node-permissions.yaml`, an example of what each node of a graph may do.
+- **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
+  a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
+  `target.host`. Both had `target.resource_type: tool`. The template finds them by the names of the arguments.
+- **Changed:** a step on a secret file, such as `.env`, has `data.classification: secret`. A shell command that writes a file
+  has the file in `target.host`.
+- **Changed:** `properties.command` of a code or shell tool holds the command itself, found by the name of its
+  argument. A policy on `properties.command` no longer has to match the text of all arguments.
+- **Changed:** `requests_get` of the requests toolkit is recorded as `GET`. It was a `POST`, because its name starts with another word.
+- **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
+- **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
+  arguments. They described the arguments of the model.
+
 ## [2.1.0] - 2026-12-24
 
+- `KyvvuLangGraphHandler` no longer records an `interrupt` gate for Kyvvu's own question, from `handler.approval()` or
+  `on_block="ask"`. That question has its own gate, so an approval left an extra gate with status `abandoned`, once
+  per graph level. Other interrupts are recorded as before.
+- `KyvvuLangGraphHandler(kv, on_block="ask")` asks a person before a tool call that is only missing a passed gate. The
+  run pauses with `interrupt()` and resumes with `Command(resume=approval_answer(item.value, approved))`. The answer is
+  recorded as the human gate of the call, and the policies then decide.
+- **Changed:** a run that pauses with LangGraph's `interrupt()` keeps its task open, and the run that resumes it
+  with `Command(resume=...)` continues that task. Policies still see the steps from before the pause. It was a new
+  task. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
+  A run that resumes with `None` after `interrupt_before`, `interrupt_after` or an error is still a new task, and
+  the handler logs a warning that says so. So is the resume of a graph that runs inside another runnable. Only an
+  interrupt that ends a direct child of the top-level run pauses the task: a graph with its own checkpointer that a
+  tool starts pauses by itself, and the answer of the outer run is checked as before.
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
@@ -17,6 +48,16 @@
   task; the call is refused. This also comes with `kyvvu-langchain`.
 - **Fixed:** a call whose config sets `run_id` to the id of a run in another open task no longer joins or disturbs
   that task; the call is refused. This also comes with `kyvvu-langchain`.
+- Fix `KyvvuLangGraphHandler` with LangSmith tracing on: a graph that starts inside a `@traceable`
+  function is no longer refused. It opens its own task, as it does with tracing off, and records its
+  thread on `task.start`. This needs the matching `kyvvu-langchain` release.
+- A tool can state its own verb and kind: `metadata={"kyvvu": {"verb": "DELETE"}}` on the tool, and optionally
+  `"kind": "step.message"`. They win over the rules that look at the tool's name, in the new template rules
+  `tool_declared` and `tool_declared_exec`. Only the tool's own metadata counts. This needs the matching
+  `kyvvu-langchain` release, which describes the details.
+- **Fixed:** `KyvvuLangGraphHandler` checks a default value that only a tool's `_run` or `_arun` has. The value was not in the
+  arguments that policies see, so the tool could run with it unchecked. A tool whose sync and async functions
+  have different defaults is refused with `KyvvuConfigError`. This comes with `kyvvu-langchain`.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of

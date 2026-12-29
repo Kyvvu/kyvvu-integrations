@@ -326,6 +326,10 @@ class Kyvvu:
         self._hard_blocks: Dict[str, KyvvuBlockedError] = {}
         self._call_ids: Dict[str, set[str]] = {}
         self._pending_gate_intents: Dict[str, Dict[str, Behavior]] = {}
+        # A run that pauses leaves its task open under the key of its conversation.
+        self._paused_tasks: Dict[str, str] = {}
+        # The waiting gate of each question, by task and by the request of the integration that asked.
+        self._gate_requests: Dict[str, Dict[str, str]] = {}
         # Ended or expired task ids (bounded, oldest forgotten first). A task_id is never
         # reused: start_task refuses these.
         # Value: whether this client ended the task.
@@ -1131,6 +1135,9 @@ class Kyvvu:
             self._hard_blocks.pop(task_id, None)
             self._call_ids.pop(task_id, None)
             self._pending_gate_intents.pop(task_id, None)
+            self._gate_requests.pop(task_id, None)
+            for key in [key for key, paused in self._paused_tasks.items() if paused == task_id]:
+                del self._paused_tasks[key]
             self._closed_tasks[task_id] = ended
             if len(self._closed_tasks) > _CLOSED_TASK_LIMIT:
                 self._closed_tasks.popitem(last=False)
@@ -1187,6 +1194,36 @@ class Kyvvu:
                 f"task {task_id!r} is not active: it has ended or expired, or was never started here"
             )
         _current_task_id.set(task_id)
+
+    def pause_task(self, key: str, task_id: str) -> None:
+        """Leave *task_id* open while its run waits, and remember it under *key*.
+
+        A framework integration calls this when a run pauses for an answer and a
+        later run continues it, so that the later run writes into the same task
+        and the policies still see the earlier steps. *key* names the paused
+        conversation, for example a LangGraph ``thread_id``. The task is no
+        longer the current one in this context. The link lasts until
+        :meth:`take_paused_task` returns it, or until the task closes or expires.
+
+        Raises:
+            KyvvuConfigError: If *task_id* is not open on this client.
+        """
+        self.require_open_task(task_id)
+        with self._task_lock:
+            self._paused_tasks[key] = task_id
+        if _current_task_id.get() == task_id:
+            _current_task_id.set(None)
+
+    def take_paused_task(self, key: str) -> Optional[str]:
+        """Return the task that paused under *key* and forget the link.
+
+        Returns ``None`` when no task paused under *key* on this client, or when
+        that task has closed or expired since. Select the returned task with
+        :meth:`resume_task`.
+        """
+        with self._task_lock:
+            task_id = self._paused_tasks.pop(key, None)
+        return task_id if task_id is not None and self._is_open(task_id) else None
 
     def _release_task(self, task_id: str) -> None:
         """Forget a closed task on the instance and in this context.
@@ -1407,6 +1444,16 @@ class Kyvvu:
             return self.evaluate_step(intended, context)
         return result.model_copy(update={"action_id": intended.action_id or str(uuid4())})
 
+    def peek_step(self, intended: Behavior, context: EvalContext) -> EvalResult:
+        """Return what the policies decide about *intended*, and record nothing.
+
+        A host uses the answer to choose what to do first, such as asking a person for an
+        approval. It permits nothing: the step still has to pass :meth:`preview_step` or
+        :meth:`evaluate_step` before it runs.
+        """
+        self.runner.ensure_policies()
+        return self.runner._engine.evaluate(intended, context)
+
     def evaluate_step(self, behavior: Behavior, context: EvalContext) -> EvalResult:
         """Keep a hard denial until the task closes, even if its caller catches it."""
         from kyvvu_engine.harness_decision import harness_decision
@@ -1543,8 +1590,14 @@ class Kyvvu:
     # Ad-hoc step recording
     # ------------------------------------------------------------------
 
-    def start_gate(self, name: str, *, properties: Optional[Dict[str, Any]] = None) -> Behavior:
-        """Evaluate a pending human gate before the host interrupts for an answer."""
+    def start_gate(
+        self, name: str, *, properties: Optional[Dict[str, Any]] = None, request: Optional[str] = None,
+    ) -> Behavior:
+        """Evaluate a pending human gate before the host interrupts for an answer.
+
+        With *request*, the waiting gate can be found again with :meth:`waiting_gate`, also by
+        another adapter object of the same client. It names the question, not the decision.
+        """
         task_id = self.current_task_id
         if task_id is None:
             raise KyvvuConfigError("Native approval requires an active task")
@@ -1560,7 +1613,20 @@ class Kyvvu:
         })
         intended.properties.setdefault("call_id", intended.action_id)
         result = self.evaluate_pending_gate(intended, self.make_eval_context(intended.agent_id, task_id))
+        if request is not None and result.action_id is not None:
+            with self._task_lock:
+                self._gate_requests.setdefault(task_id, {})[request] = result.action_id
         return intended.model_copy(update={"action_id": result.action_id})
+
+    def waiting_gate(self, request: str, task_id: Optional[str] = None) -> Optional[Behavior]:
+        """Return the gate that waits for the answer to *request* in the task, or ``None``.
+
+        The gate stops waiting when :meth:`finish_gate` settles it or the task closes.
+        """
+        task_id = task_id or self.current_task_id
+        with self._task_lock:
+            action_id = self._gate_requests.get(task_id or "", {}).get(request)
+            return self._pending_gate_intents.get(task_id or "", {}).get(action_id or "")
 
     def evaluate_pending_gate(self, intended: Behavior, context: EvalContext) -> EvalResult:
         """Check a question without putting an unanswered intent in rule history."""
@@ -1575,6 +1641,7 @@ class Kyvvu:
 
     def abandon_pending_gates(self, task_id: str) -> None:
         """Export unanswered questions only after the task's last evaluation."""
+        self._gate_requests.pop(task_id, None)
         for intended in self._pending_gate_intents.pop(task_id, {}).values():
             self.runner.record(intended.model_copy(update={"output": {"status": "abandoned"}}))
 
@@ -1583,7 +1650,11 @@ class Kyvvu:
         if type(approved) is not bool:
             raise ValueError("Native approval requires a boolean resume answer")
         output = {"decision": "pass" if approved else "deny"}
-        self._pending_gate_intents.get(intended.task_id, {}).pop(intended.action_id or "", None)
+        with self._task_lock:
+            self._pending_gate_intents.get(intended.task_id, {}).pop(intended.action_id or "", None)
+            requests = self._gate_requests.get(intended.task_id, {})
+            for request in [request for request, waiting in requests.items() if waiting == intended.action_id]:
+                del requests[request]
         if self.runner.is_task_open(intended.task_id):
             self.runner.record(intended.model_copy(update={"output": output}))
         else:

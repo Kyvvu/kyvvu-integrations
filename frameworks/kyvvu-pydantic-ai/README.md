@@ -17,6 +17,59 @@ enforces the packaged example manifest and logs a warning that says so. Pass
 Call `capability.close()` after its runs.
 A supplied `runner=` remains owned by the application.
 
+## Manifests
+
+| Manifest in `kyvvu_pydantic_ai/manifests/` | Used by default without an API key | What it does |
+|---|---|---|
+| `example.yaml` | Yes | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. |
+
+To use another one, give the path of the file with `KyvvuCapability(policy_file="path/to/manifest.yaml")`
+or `KV_POLICY_FILE`. With an API key, the agent uses the manifests that you assign on the platform.
+
+This is an example. It shows what Kyvvu can check, and gives no guarantee that an agent is secure. The
+[Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your agents did, and lets you change the
+policies of an agent without changing its code. More examples are in
+[Kyvvu/manifests](https://github.com/Kyvvu/manifests).
+
+**Give an approval.** Pydantic AI hands you a call that needs an approval as a `DeferredToolRequests`, so
+add it to the output types. Run the agent again with the answer:
+
+```python
+from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
+
+agent = Agent(model, output_type=[str, DeferredToolRequests], capabilities=[capability])
+result = agent.run_sync("Delete customer 1")
+if isinstance(result.output, DeferredToolRequests):
+    answers = {call.tool_call_id: input(f"Run {call.tool_name}? ") == "yes" for call in result.output.approvals}
+    result = agent.run_sync(
+        message_history=result.all_messages(), deferred_tool_results=DeferredToolResults(approvals=answers),
+    )
+```
+
+Without `DeferredToolRequests` among the output types, Pydantic AI raises a `UserError` for such a call. The
+tool does not run in that case either.
+
+**Label a tool that reads personal data.** The policy on personal data only applies to tools that you label.
+Copy the packaged [behavior template](kyvvu_pydantic_ai/templates/pydantic-ai.template.yaml), add a rule
+before `tool-shell-write`, and pass the file with `template_path=`:
+
+```yaml
+  - id: customer-data
+    match: {event: wrap_tool_execute, name_pattern: "^read_customer$"}
+    behavior:
+      kind: step.resource
+      verb: GET
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        data: {classification: pii}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+```
+
+## Run the example
+
 The examples are source files and are not included in wheels. With Python and
 pip, clone the repository and run the offline example (no uv or test extras needed):
 
@@ -33,7 +86,7 @@ For workspace contributors, run the deterministic example from the repository ro
 uv run --no-sync --directory frameworks/kyvvu-pydantic-ai python examples/offline.py
 ```
 
-It prints `ALLOWED: safe` and `BLOCKED: forbidden before execution`. The example
+It prints `ALLOWED: read_record` and `BLOCKED: delete_record (body did not run)`. The example
 disables trace export with `log_location="none"`; supply a file path to keep a trace.
 Local mode requires no credentials or network. For platform configuration,
 run `kyvvu connect` in the project directory, then start Python there.

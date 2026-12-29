@@ -19,6 +19,8 @@ import re
 
 from kyvvu_engine import Verb
 
+from kyvvu_templates.tool_names import name_words
+
 #: Each write word, and the engine verb for what it does to its target.
 _WRITE_WORDS: dict[str, Verb] = {
     **dict.fromkeys(("delete", "remove"), Verb.DELETE),
@@ -54,13 +56,6 @@ _SQL_WORDS: dict[Verb, frozenset[str]] = {
 #: White space as it appears in the text of a Python dict.
 _ESCAPED_SPACE = re.compile(r"\\(?:[nrt]|x[0-9a-f]{2})")
 
-_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
-_SEPARATORS = re.compile(r"[^a-z0-9]+")
-
-
-def _words(tool_name: str) -> list[str]:
-    return _SEPARATORS.split(_CAMEL_BOUNDARY.sub("_", tool_name).lower())
-
 
 def _write_verb(words: list[str]) -> Verb | None:
     return next((_WRITE_WORDS[w] for w in words if w in _WRITE_WORDS), None)
@@ -77,7 +72,7 @@ def derive_mcp_verb(tool_name: str) -> Verb:
         The verb of the first word of the name on the write list, or
         ``Verb.GET`` when no word is on it.
     """
-    return _write_verb(_words(tool_name)) or Verb.GET
+    return _write_verb(name_words(tool_name)) or Verb.GET
 
 
 def tool_verb(tool_name: str) -> Verb:
@@ -86,7 +81,7 @@ def tool_verb(tool_name: str) -> Verb:
     A read word counts only at the start: ``cancel_search`` is a ``POST``. So is
     ``search_and_refund``, because its second action may be an unknown write.
     """
-    words = _words(tool_name)
+    words = name_words(tool_name)
     is_read = words[0] in _READ_WORDS and {"and", "or", "then"}.isdisjoint(words)
     return _write_verb(words) or (Verb.GET if is_read else Verb.POST)
 

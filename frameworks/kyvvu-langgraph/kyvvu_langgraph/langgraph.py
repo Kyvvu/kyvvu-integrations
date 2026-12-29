@@ -15,13 +15,13 @@ Extends :class:`KyvvuLangChainHandler` with LangGraph-specific enrichments:
   supplies one) from the checkpointer config.
 
 Interrupts and resumption: ``interrupt()`` creates a pending ``step.gate``
-without a decision. LangGraph then finishes the root run normally, so the task
-closes with ``task.end`` and the unanswered intent is recorded as abandoned.
-A retained hard block instead closes the root task with ``task.error``.
-**In 1.0 a resumed graph run (``Command(resume=...)``) is recorded as a new
-task**; the shared ``thread_id`` on both ``task.start`` markers is the only
-relation between them. Linking an interrupted task to its resumption is
-planned.
+without a decision. LangGraph then finishes the root run normally, and the task
+stays open. A run resumed with ``Command(resume=...)`` on the same thread
+continues that task, in the same process and until the task expires. The
+unanswered intent is recorded as abandoned when the task closes. A retained
+hard block closes the root task with ``task.error``. A pause from
+``interrupt_before`` or ``interrupt_after`` is not visible to a callback: the
+task closes there, and the run resumed with ``None`` is a new task.
 
 All LangGraph-specific imports are guarded. The handler degrades gracefully
 to pure LangChain behavior when ``langgraph`` is not installed.
@@ -88,6 +88,15 @@ def _extract_langgraph_node(
     return None
 
 
+def _is_own_question(error: BaseException) -> bool:
+    """Whether every interrupt in *error* is a question that ``approval()`` asked."""
+    interrupts = error.args[0] if error.args and isinstance(error.args[0], (list, tuple)) else ()
+    return bool(interrupts) and all(
+        isinstance(getattr(item, "value", None), dict) and item.value.get("kind") == "kyvvu.approval"
+        for item in interrupts
+    )
+
+
 def _extract_thread(
     metadata: Optional[Dict[str, Any]],
     kwargs: Dict[str, Any],
@@ -95,9 +104,7 @@ def _extract_thread(
     """Extract the checkpointer's ``thread_id`` / ``checkpoint_ns``, if any.
 
     LangGraph copies them from ``config["configurable"]`` into the callback
-    metadata. They are what a resumed run (``Command(resume=...)``) shares with
-    the run it resumes, so recording them on ``task.start`` lets the two tasks
-    be related later, before the trace format links them itself.
+    metadata. Recording them on ``task.start`` relates the task to its thread.
 
     Returns:
         ``{"thread_id": ..., "checkpoint_ns": ...}`` with only the keys that
@@ -187,9 +194,15 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         template: object = default_template,
         extract_tools: bool = False,
         graph: Any = None,
+        *,
+        on_block: str = "error",
     ) -> None:
-        """Bind graph callbacks and optionally extract the graph's declared tools."""
-        super().__init__(kyvvu, template)
+        """Bind graph callbacks and optionally extract the graph's declared tools.
+
+        ``on_block="ask"`` asks a person before a tool call that is only missing a passed gate,
+        as :class:`~kyvvu_langchain.KyvvuLangChainHandler` does.
+        """
+        super().__init__(kyvvu, template, on_block=on_block)
         self._node_for_run: Dict[str, str] = {}
         # Root run_id -> thread identifiers, held only while its task opens.
         self._thread_for_root: Dict[str, Dict[str, str]] = {}
@@ -242,7 +255,7 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             KyvvuBlockedError: If the task.start is blocked by policy.
         """
         root = str(run_id)
-        if parent_run_id is None:
+        if self.opens_task(parent_run_id):
             thread = _extract_thread(metadata, kwargs)
             if thread:
                 self._thread_for_root[root] = thread
@@ -374,9 +387,15 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
     ) -> None:
         """Intercept ``GraphInterrupt`` and emit ``step.gate`` instead of ``task.error``.
 
-        All other errors delegate to the parent.
+        An interrupt that is Kyvvu's own question records no gate here: ``approval()`` has
+        started the gate that waits for its answer. All other errors delegate to the parent.
         """
         if _GRAPH_INTERRUPT_CLS is not None and isinstance(error, _GRAPH_INTERRUPT_CLS):
+            self._note_pause(error, run_id, parent_run_id)
+            if _is_own_question(error):
+                # Kyvvu's own question already has its waiting gate, from approval().
+                self._chain_depth.pop(str(run_id), None)
+                return
             root_task_id = self.resolve_root(
                 str(run_id),
                 str(parent_run_id) if parent_run_id else None,
@@ -389,7 +408,11 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             }
             self.emit_step(context, input_data={"interrupt": str(error)}, step_run_id=gate_run_id)
             # Keep the unanswered question outside evaluated task history.
-            # Only a host answer can complete a human gate.
+            # Only a host answer can complete a human gate. The engine holds the
+            # open intent, so this handler keeps nothing for the run.
+            self.pending_steps.pop(gate_run_id, None)
+            self.start_times.pop(gate_run_id, None)
+            self._chain_depth.pop(str(run_id), None)
             return
 
         super().on_chain_error(error, run_id=run_id, parent_run_id=parent_run_id, **kwargs)

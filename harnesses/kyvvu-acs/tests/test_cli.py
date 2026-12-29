@@ -24,8 +24,8 @@ from typer.testing import CliRunner
 
 from kyvvu_acs.cli import app, build_guardian, guardian_methods_evaluated
 from kyvvu_acs.settings import Settings
+from tests._support import TEST_MANIFEST
 
-_ACS_GUARDIAN_MANIFEST = Path(__file__).resolve().parents[1] / "kyvvu_acs" / "manifests" / "acs-guardian.yaml"
 
 runner = CliRunner()
 
@@ -110,9 +110,9 @@ def test_build_guardian_baseline_health_and_handshake(tmp_path: Path) -> None:
 
 
 def test_build_guardian_policy_file_denies_rm_rf_root(tmp_path: Path) -> None:
-    """The example manifest denies `rm -rf /` end to end, and allows a user message."""
+    """A manifest denies `rm -rf /` end to end, and allows a user message."""
     client = TestClient(build_guardian(
-        Settings(policy_file=str(_ACS_GUARDIAN_MANIFEST), allow_unsigned=True, log_root=tmp_path)
+        Settings(policy_file=str(TEST_MANIFEST), allow_unsigned=True, log_root=tmp_path)
     ))
     denied = _post(client, _tool_request("rm -rf /"))["result"]
     assert denied["decision"] == "deny"

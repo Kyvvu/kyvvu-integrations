@@ -97,6 +97,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "weather",
           "mcp_tool": "get_weather"
         },
@@ -746,6 +747,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "docs"
         },
         "acs": {
@@ -3418,6 +3420,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "s",
           "mcp_tool": "get_forecast"
         },
@@ -3461,6 +3464,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "s"
         },
         "acs": {
@@ -3503,6 +3507,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "s"
         },
         "acs": {

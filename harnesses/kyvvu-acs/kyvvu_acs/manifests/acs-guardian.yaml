@@ -53,7 +53,7 @@ description: |
   (= warn) for softer enforcement. The unclassified-step baseline warns
   so template review does not block otherwise permitted events.
 
-version: "1.0.0"
+version: "1.1.0"
 
 policies:
   # ==========================================================================
@@ -79,7 +79,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
     severity: critical
     enforcement_point: step_execution
   - name: "No recursive delete of home"
@@ -93,7 +93,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*(?:~|\\$HOME)/?(?:\\s|$)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*(?:~|\\$HOME)/?(?:\\s|$)"
     severity: critical
     enforcement_point: step_execution
   - name: "No recursive delete via parent traversal"
@@ -107,7 +107,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*\\.\\.(?:/\\.\\.)*/?(?:\\s|$)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*\\.\\.(?:/\\.\\.)*/?(?:\\s|$)"
     severity: critical
     enforcement_point: step_execution
   - name: "No recursive delete of system directories"
@@ -121,7 +121,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|\\s|$)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|\\s|$)"
     severity: critical
     enforcement_point: step_execution
   # ==========================================================================
@@ -139,11 +139,13 @@ policies:
   #
   #   any_of(
   #     not(field_matches_regex field=properties.target.trust pattern=^external$),
+  #     field_matches_regex(field=properties.target.resource_type pattern=^mcp$),
   #     domain_allowlist(allowed_domains=..., target_kinds=[step.resource, step.exec]),
   #   )
   #
   # A step passes if it is NOT an external-network step (trust != "external",
-  # which covers every file/datastore/local step and their absent host) OR its
+  # which covers every file/datastore/local step and their absent host) OR it
+  # reads from an MCP server, which is external but has no host, OR its
   # host is on the allowlist. domain_allowlist still treats a listed domain as
   # covering its subdomains, so "anthropic.com" expresses AGT's "*.anthropic.com".
   # An external-network step with no host, or an off-allowlist host, is blocked.
@@ -168,6 +170,11 @@ policies:
               params:
                 field: properties.target.trust
                 pattern: "^external$"
+        # A call to an MCP server has no host. The connection to the server is not a step.
+        - rule_type: field_matches_regex
+          params:
+            field: properties.target.resource_type
+            pattern: "^mcp$"
         - rule_type: domain_allowlist
           params:
             allowed_domains:

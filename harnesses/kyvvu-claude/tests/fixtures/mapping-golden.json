@@ -437,6 +437,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "github",
           "mcp_tool": "get_issue"
         },
@@ -1712,7 +1713,8 @@
       "properties": {
         "target": {
           "host": "https://docs.python.org/3/",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -1749,7 +1751,8 @@
       "properties": {
         "target": {
           "host": "https://docs.python.org/3/",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -2108,6 +2111,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "Notion",
           "mcp_tool": "notion-fetch"
         },
@@ -2142,6 +2146,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "Notion",
           "mcp_tool": "notion-fetch"
         },
@@ -2214,7 +2219,8 @@
       "properties": {
         "target": {
           "host": "python docs",
-          "resource_type": "search"
+          "resource_type": "search",
+          "trust": "external"
         },
         "tool_name": "WebSearch"
       },
@@ -4142,7 +4148,8 @@
       "properties": {
         "target": {
           "host": "https://example.com",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -4485,7 +4492,8 @@
       "properties": {
         "target": {
           "host": "",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -4516,7 +4524,8 @@
       "properties": {
         "target": {
           "host": "",
-          "resource_type": "search"
+          "resource_type": "search",
+          "trust": "external"
         },
         "tool_name": "WebSearch"
       },
@@ -5041,7 +5050,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ListMcpResourcesTool"
       },
@@ -5071,7 +5081,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ReadMcpResourceTool"
       },
@@ -5181,7 +5192,8 @@
       "properties": {
         "target": {
           "host": "https://example.com/private-payload-1065",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -7124,7 +7136,8 @@
       "properties": {
         "target": {
           "host": "https://example.com/data",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -7327,6 +7340,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "test",
           "mcp_tool": "search"
         },
@@ -7365,6 +7379,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "test",
           "mcp_tool": "search"
         },
@@ -7449,6 +7464,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "test",
           "mcp_tool": "search"
         },
@@ -7487,6 +7503,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "test",
           "mcp_tool": "search"
         },
@@ -8459,7 +8476,8 @@
       "properties": {
         "target": {
           "host": "https://example.com",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -8494,7 +8512,8 @@
       "properties": {
         "target": {
           "host": "python typing",
-          "resource_type": "search"
+          "resource_type": "search",
+          "trust": "external"
         },
         "tool_name": "WebSearch"
       },
@@ -8819,7 +8838,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ListMcpResourcesTool"
       },
@@ -8886,6 +8906,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "notion",
           "mcp_tool": "search"
         },
@@ -8954,6 +8975,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "custom",
           "mcp_tool": "something"
         },
@@ -15536,7 +15558,8 @@
       "properties": {
         "target": {
           "host": "",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -15585,7 +15608,8 @@
       "properties": {
         "target": {
           "host": "https://example.com",
-          "resource_type": "url"
+          "resource_type": "url",
+          "trust": "external"
         },
         "tool_name": "WebFetch"
       },
@@ -15614,7 +15638,8 @@
       "properties": {
         "target": {
           "host": "",
-          "resource_type": "search"
+          "resource_type": "search",
+          "trust": "external"
         },
         "tool_name": "WebSearch"
       },
@@ -15663,7 +15688,8 @@
       "properties": {
         "target": {
           "host": "",
-          "resource_type": "search"
+          "resource_type": "search",
+          "trust": "external"
         },
         "tool_name": "WebSearch"
       },
@@ -16953,7 +16979,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ListMcpResourcesTool"
       },
@@ -17001,7 +17028,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ListMcpResourcesTool"
       },
@@ -17029,7 +17057,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ReadMcpResourceTool"
       },
@@ -17077,7 +17106,8 @@
       "output": null,
       "properties": {
         "target": {
-          "resource_type": "mcp_resource"
+          "resource_type": "mcp_resource",
+          "trust": "external"
         },
         "tool_name": "ReadMcpResourceTool"
       },
@@ -17266,6 +17296,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "x",
           "mcp_tool": "list"
         },
@@ -17316,6 +17347,7 @@
       "properties": {
         "target": {
           "resource_type": "mcp",
+          "trust": "external",
           "mcp_server": "x",
           "mcp_tool": "list"
         },

@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- Add `read-only.yaml` and `no-network.yaml`.
+- Explain in `claude-code-safety.yaml` what it does, what it does not see and how to use it.
+- **Changed:** `claude-code-safety.yaml` 2.1.0 also sees a dangerous command on a second line, such as `ls` followed by `rm -rf /`.
+  A line of text that looks like such a command, for example in a commit message, is blocked too.
+- **Added:** what comes from the web or an MCP server has `target.trust: external`: `WebFetch`, `WebSearch`,
+  `ListMcpResourcesTool`, `ReadMcpResourceTool` and every MCP tool that reads. A manifest that already has a policy on
+  `target.trust: external` now also applies to these steps.
+- **Breaking for a custom template:** the context keys that only helped to write the expressions are gone, such as
+  `secret_path_pattern`, `bash_write_patterns` and `mcp_words`. A template that uses them needs `secret_files`, `classification` or `write_target` instead.
+
 ## [2.0.1] - Unreleased
 
 - Release 2.0, rebuilt with the engine 2.0.2 release. 2.0.0 was a release candidate and was never published.

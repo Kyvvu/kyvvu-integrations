@@ -1,10 +1,28 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- **Changed:** when a framework changes the arguments of a tool before it runs, the template maps the call again, so the
+  properties and the verb describe the final arguments. A framework adapter passes them to `authorize_final_input()`.
+- **Changed:** a template that sets `data` or `target.trust` for a tool no longer needs `read_only_tools` or `write_tools`,
+  because the template also gives the verb. A tool that sets them in its own metadata still does.
+
 ## [2.1.0] - 2026-12-24
 
 - `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after
   argument validation, or used by a decorated step or `add_step()`. A passed gate does not change this.
 - Add `Kyvvu.refuse_call_id()`, which framework integrations call for a block after validation.
+- Add `Kyvvu.peek_step()`, which returns what the policies decide about a step and records nothing. A
+  framework integration uses it to ask a person for approval before a call is recorded as blocked.
+- Add `Kyvvu.pause_task()` and `Kyvvu.take_paused_task()`. A framework integration uses them to keep the task of
+  a paused run open, so that the run that resumes it continues the same task.
+- `Kyvvu.start_gate()` accepts `request`, and the new `Kyvvu.waiting_gate()` returns the gate that waits for the answer
+  to that request. A framework integration uses them to complete the right gate when an answer arrives.
+- Add `FrameworkAdapter.build_step()`, which builds the step of an event and changes nothing.
+  `emit_step()` evaluates and stores what it returns.
 - **Changed:** the verb of a tool callback now comes from the matching template rule. It was always `GET` or `POST`. `read_only_tools` and `write_tools` still take precedence.
 - `Kyvvu` forgets a task that the engine has evicted. `active_task_ids` no longer lists it and
   `require_open_task()` refuses it.

@@ -27,9 +27,10 @@ handler = KyvvuLangGraphHandler(kv)
 # app.invoke(input_data, config={"callbacks": [handler]})
 ```
 
-This enforces the example manifest in `kyvvu_langgraph` and prints the trace. The example
-blocks tool calls recorded with the verb `POST` and warns on unclassified steps. It allows
-everything else. The client logs a warning that names the example it uses.
+This enforces the example manifest in `kyvvu_langgraph` and prints the trace. The client
+logs a warning that names the example it uses. Deleting and running code need an approval in
+this example. The [README](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langgraph/README.md#manifests)
+lists its policies, the other manifest in the package, and how to label a tool and give an approval.
 Pass `policy_file="manifest.yaml"` or set `KV_POLICY_FILE` to use your own manifest.
 
 ### With the platform
@@ -56,8 +57,7 @@ kv.register_agent(
 )
 ```
 
-This registration uses the `read_record` and `write_record` tools shown in the
-offline example below. Use your graph's actual tool names in `declared_tools`;
+Use your graph's actual tool names in `declared_tools`;
 `read_only_tools` classifies `read_record` as a read.
 Registration assigns no manifest; select the agent's policies in your workspace.
 
@@ -89,11 +89,11 @@ python frameworks/kyvvu-langgraph/examples/offline.py
 ```
 
 It runs a real `StateGraph`, loads `kyvvu_langgraph/manifests/example.yaml`
-from the installed package, allows a local read, and blocks a write before the
-tool body executes. No account, model key or network is needed.
+from the installed package, allows a local read, and blocks a delete before the
+tool body executes, because nobody approved it. No account, model key or network is needed.
 
 Expected output: `ALLOWED: read_record`, then
-`BLOCKED: write_record (body did not run)`.
+`BLOCKED: delete_record (body did not run)`.
 
 ## What Kyvvu sees
 
@@ -106,13 +106,17 @@ provides it. Root `task.start` markers include checkpointer `thread_id` and
 without an `output.decision`. The engine records its unanswered intent as
 `output.status == "abandoned"` when the task closes.
 
+A run that pauses with `interrupt()` keeps its task open. The run that resumes it with `Command(resume=...)` on the same thread continues that task, in the same process and until the task expires, by default after an hour. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`. The graph has to be the top-level run, with the handler and the `thread_id` in its own config. When the graph runs inside another runnable and only the inner call has the `thread_id`, the resumed run is a new task, and the handler logs the warning described below.
+
+A callback cannot see a pause from `interrupt_before` or `interrupt_after`. The handler closes the task there, and the run that resumes with `None` opens a new task and logs a warning: policies that look at earlier steps do not see the steps from before the pause. The same holds for a run that is resumed with `None` after an error. Use `interrupt()` when the earlier steps have to count.
+
 The behavioral trace stays flat — there are no node-transition pseudo-steps. The shared `KyvvuLangChainHandler` can also receive graph callbacks; use `KyvvuLangGraphHandler` for graph metadata and interrupt recording.
 
 | Graph detail | Trace |
 | --- | --- |
 | Originating node | `properties.langgraph.node_name`, when callback metadata supplies it. |
 | Checkpointer identity | Root `task.start` properties include `thread_id` and `checkpoint_ns`, when provided. |
-| `GraphInterrupt` | A pending `step.gate` without `output.decision`; unanswered intent becomes `abandoned` at normal task closure. |
+| `GraphInterrupt` | A pending `step.gate` without `output.decision`; unanswered intent becomes `abandoned` at normal task closure. Kyvvu's own question, from `handler.approval()` or `on_block="ask"`, records only the gate of that question. |
 | Graph transitions and stream modes | No synthetic node-transition actions; stream modes are not subscribed to. |
 
 <!-- BEGIN GENERATED COVERAGE -->
@@ -128,7 +132,7 @@ The behavioral trace stays flat — there are no node-transition pseudo-steps. T
 | on_llm_start | `llm_start` → step.model | Captured |
 | on_chat_model_start | `chat_model_start` → step.model | Captured |
 | on_retriever_start | `retriever_start` → step.resource GET | Captured |
-| on_tool_start | `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_default` → step.resource {{ tool_verb }} | Captured |
+| on_tool_start | `tool_declared_exec` → step.exec; `tool_declared` → {{ declared_kind }} {{ tool_verb }}; `tool_shell_write` → step.exec; `tool_shell` → step.exec; `tool_code` → step.exec; `tool_sql_schema` → step.resource GET; `tool_sql` → step.resource {{ sql_verb }}; `tool_todos` → step.self POST; `tool_requests_get` → step.resource GET; `tool_url` → step.resource {{ tool_verb }}; `tool_file` → step.resource {{ tool_verb }}; `tool_default` → step.resource {{ tool_verb }} | Captured |
 | on_custom_event | `custom_event` → step.unknown | Captured |
 | on_agent_action | Ignored: on_agent_action is not forwarded as an independent action by this callback handler. | on_agent_action is not forwarded as an independent action by this callback handler. |
 | on_agent_finish | Ignored: on_agent_finish is not forwarded as an independent action by this callback handler. | on_agent_finish is not forwarded as an independent action by this callback handler. |
@@ -165,7 +169,7 @@ Requires Python 3.11 or newer and LangGraph `>=1.1.5,<2`. The package depends on
 
 ### AAG action kinds and verbs never emitted
 
-The default template never emits step.credential. Tools are mapped as in the [LangChain integration](https://docs.kyvvu.com/integrations/langchain/#tools). task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
+The default template emits step.credential only for a tool that states that kind in its own metadata. Tools are mapped as in the [LangChain integration](https://docs.kyvvu.com/integrations/langchain/#tools). task.idle is not emitted. Policies on absent kinds or verbs never fire under the default mapping.
 
 ### Captured but ignored events and reasons
 
@@ -189,13 +193,12 @@ Internal graph state transitions and operations inside nodes that emit no callba
 - A block raises `KyvvuBlockedError` before the call. A warn continues and emits
   a Python warning. LangGraph owns approval and resumption; an interrupt records
   a pending gate without a decision. Its unanswered intent is abandoned when
-  the root task closes normally. Resuming creates a new task,
-  related only by the shared thread identifier. Concurrent sibling calls have
+  the root task closes normally. A run resumed with `Command(resume=...)` continues its task. Concurrent sibling calls have
   no guaranteed order; the handler does not serialize the graph dispatcher.
 
 Input above the engine's payload limit is denied before the action runs.
 
-Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. Resumption creates a new task linked by thread_id; it does not retroactively pass the earlier gate.
+Blocks stop model/tool calls through callback exceptions. Warnings are emitted through Python warnings. interrupt() creates a pending gate without a decision; its unanswered intent is abandoned when the root task closes normally. A run resumed with Command(resume=...) continues its task, in the same process and until the task expires; the resume does not retroactively pass the earlier gate. A run resumed with None after interrupt_before, interrupt_after or an error is a new task, and the handler logs a warning.
 
 See [LangChain human approval](https://docs.kyvvu.com/integrations/langchain/#human-approval) for checkpointed approval and the interrupt value.
 

@@ -78,23 +78,14 @@ _DEMO_AGENT_ID = "hello-kyvvu"
 _DEMO_TASK_ID = "kyvvu-try"
 _DEMO_RISK = "minimal"
 
-# The four steps of the scaffolded demo, in order: allow, allow, warn, block.
-#
-# The third is a compliance finding: ``send_reply`` delivers the model's output
-# to a person with no gate after the model call, so the EU AI Act set warns
-# twice -- the content is not marked as AI-generated (Art. 50(2)) and nobody
-# was told they are talking to an AI (Art. 50(1)). A warning does not stop the
-# agent. The fourth is the security stop and the punchline: a ``step.exec``
-# with no gate in front of it, which the OWASP set blocks (ASI05).
+# The four steps of the scaffolded demo, in order. With the example manifest of
+# this package, the first three are allowed. The fourth runs code without an
+# approval in front of it, and is blocked.
 _DEMO_STEPS: Tuple[Dict[str, Any], ...] = tuple(_load_template("decorator")._data["demo_steps"])
 
-# Every tool the demo path calls. The OWASP allowlist policy reads
-# ``EvalContext.agent_allowed_tools`` — **not** the agent payload's
-# ``declared_tools`` — and it fails closed: leave it unset and step one blocks
-# on "Tool calls must be in the declared allowlist", and step four's block gets
-# attributed to the allowlist instead of to OWASP ASI05, which destroys the
-# demonstration. The decorator integration fills this in from ``declared_tools`` at registration;
-# a direct caller has to supply it.
+# Every tool the demo path calls, for a manifest that allows declared tools only,
+# such as ``owasp-agentic-default.yaml``. Such a policy reads
+# ``EvalContext.agent_allowed_tools`` and blocks every tool when it is empty.
 _DEMO_ALLOWED_TOOLS: Tuple[str, ...] = (
     "fetch_user_data",
     "call_llm",

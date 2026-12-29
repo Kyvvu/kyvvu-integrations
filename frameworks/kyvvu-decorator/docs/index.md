@@ -45,7 +45,7 @@ python -m pip install kyvvu
 python frameworks/kyvvu-decorator/examples/offline.py
 ```
 
-The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `read_payroll` before its body runs. Only the allowed operation appears in the returned execution list.
+The example loads a manifest shipped inside the integration package. It runs offline with no account, allows `read_record`, and blocks `delete_record` before its body runs. Only the allowed operation appears in the returned execution list.
 
 ## Basic usage
 
@@ -91,7 +91,9 @@ def read_ticket(ticket_id: str) -> dict:
 
 Connected registration assigns no manifest. Select the agent's policies in your workspace before relying on platform enforcement.
 
-`declared_tools` matters. In local mode the decorator loads its [example manifest](https://docs.kyvvu.com/concepts/manifests), whose allowlist policy blocks any `step.resource`, `step.exec` or `step.credential` whose step name is not on that list, and blocks all of them when the list is empty. A decorated step's name is the function's name, so `read_ticket` is declared above; `chat` is a `step.model` and needs no entry. Without the declaration, the first `read_ticket(...)` raises `KyvvuBlockedError: ... Tool calls must be in the declared allowlist`. The example manifest also wants a `purpose` of at least 30 characters, and warns at registration when it is shorter.
+In local mode the decorator loads its [example manifest](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-decorator/README.md#manifests), with six policies: deleting and running code need an approval, and so on. It is an example, not a guarantee that an agent is secure.
+
+`declared_tools` matters for a manifest that only allows declared tools, such as `owasp-agentic-default.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests). It blocks any `step.resource`, `step.exec` or `step.credential` whose step name is not on that list, and blocks all of them when the list is empty. A decorated step's name is the function's name, so `read_ticket` is declared above; `chat` is a `step.model` and needs no entry.
 
 Steps belong to a task. A decorated function called outside
 `kv.start_task()` / `kv.end_task()` raises

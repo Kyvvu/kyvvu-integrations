@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import runpy
 import threading
@@ -16,23 +17,26 @@ from unittest.mock import MagicMock
 import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
-    AgentMiddleware, ToolRetryMiddleware, after_agent, before_agent, before_model,
+    AgentMiddleware, HumanInTheLoopMiddleware, ModelFallbackMiddleware, ModelRetryMiddleware,
+    SummarizationMiddleware, ToolRetryMiddleware, after_agent, before_agent, before_model,
 )
 from langchain.tools import ToolRuntime
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, RemoveMessage, ToolMessage
+from langchain_core.outputs import ChatGenerationChunk
 from langchain_core.tools import BaseTool, StructuredTool, Tool, tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command, interrupt
 from langsmith import Client, RunTree, tracing_context
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from kyvvu import Kyvvu, KyvvuBlockedError, KyvvuConfigError, core
+from kyvvu_integration_tests.paused_runs import NO_EMAIL_AFTER_CRM
 from kyvvu_integration_tests.recovery import (
     ANSWER, GATE_SITUATIONS, PASS_GATE, USER_INPUT, XYZ_GATE, Sink, check_gate_example,
 )
-from kyvvu_langchain import KyvvuLangChainHandler, middleware
+from kyvvu_langchain import KyvvuLangChainHandler, approval_answer, middleware
 from kyvvu_langchain.middleware import KyvvuMiddleware
 
 EXAMPLE = str(files("kyvvu_langchain") / "manifests" / "example.yaml")
@@ -62,8 +66,23 @@ class TaskSink(Sink):
 
 
 class ScriptedModel(GenericFakeChatModel):
+    # LangSmith traces the input of wrap_model_call, and serializing an iterator would use up the script.
+    messages: Any = Field(exclude=True)
+
     def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedModel:
         return self
+
+    def _stream(self, *args: Any, run_manager: Any = None, **kwargs: Any) -> Any:
+        """Stream each scripted message as one chunk; the base class cannot stream a tool call."""
+        message = next(self.messages)
+        chunks = [
+            {"name": call["name"], "args": json.dumps(call["args"]), "id": call["id"], "index": index}
+            for index, call in enumerate(message.tool_calls)
+        ]
+        chunk = ChatGenerationChunk(message=AIMessageChunk(content=message.content, tool_call_chunks=chunks))
+        if run_manager is not None:
+            run_manager.on_llm_new_token(chunk.text, chunk=chunk)
+        yield chunk
 
 
 class Around(AgentMiddleware):
@@ -588,7 +607,7 @@ def test_a_tool_called_inside_a_tool_is_not_a_step(govern, send_email, sent, asy
     assert [(s["step_name"], s["input"]) for s in sink.tools] == [("outer", {"recipient": GOOD})]
 
 
-def test_only_tool_runs_are_observed(govern, send_email):
+def test_model_and_tool_runs_are_observed(govern, send_email):
     def ask_a_model(request: Any, handler: Any) -> Any:
         script().invoke("ok?")
         return handler(request)
@@ -596,8 +615,10 @@ def test_only_tool_runs_are_observed(govern, send_email):
     kv, sink = govern()
     order = [KyvvuMiddleware(kv), Around(ask_a_model)]
     run(create_agent(script(email(GOOD)), [send_email], middleware=order))
+    # The agent's two model calls, and the one that the other middleware makes in the tool node.
     assert [s["kind"] for s in sink.steps] == [
-        "task.start", "step.message", "step.resource", "step.message", "task.end",
+        "task.start", "step.message", "step.model", "step.model", "step.resource", "step.model",
+        "step.message", "task.end",
     ]
 
 
@@ -789,6 +810,41 @@ def test_a_paused_run_resumes_in_the_same_task(govern):
     assert answers == ["yes"]
     assert [s["output"]["status"] for s in sink.tools] == ["failed", "success"]
     assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+@pytest.mark.parametrize("pause", [{"interrupt_before": ["tools"]}, {"interrupt_after": ["model"]}],
+                         ids=["interrupt_before", "interrupt_after"])
+def test_a_static_pause_keeps_the_task_and_its_earlier_steps(govern, sent, pause, async_call):
+    """After the pauses, the policy still sees that customer data was read in this task."""
+    @tool
+    def read_crm() -> str:
+        """Read a customer."""
+        return "customer"
+
+    @tool
+    def send_email() -> str:
+        """Send an email."""
+        sent.append("email")
+        return "sent"
+
+    kv, sink = govern(NO_EMAIL_AFTER_CRM, read_only_tools=["read_crm"], write_tools=["send_email"])
+    model = script(calls(("read_crm", {})), calls(("send_email", {})))
+    agent = create_agent(model, [read_crm, send_email], middleware=[KyvvuMiddleware(kv)],
+                         checkpointer=InMemorySaver(), **pause)
+
+    run(agent, async_call, config=THREAD)
+    assert sink.steps == [] and len(kv.active_task_ids) == 1
+    run(agent, async_call, None, THREAD)
+    with pytest.raises(KyvvuBlockedError, match="no email after customer data"):
+        run(agent, async_call, None, THREAD)
+
+    assert sent == []
+    assert [(s["step_name"], s["output"]["status"]) for s in sink.tools] == [
+        ("read_crm", "success"), ("send_email", "blocked"),
+    ]
+    assert len({s["task_id"] for s in sink.steps}) == 1
+    assert sink.boundaries == ["task.start", "task.error"]
 
 
 def test_a_run_resumed_by_another_process_is_refused(govern):
@@ -1077,8 +1133,7 @@ def one_line() -> Any:
 @both_modes
 def test_one_line_allows_the_agents_own_tools(one_line, send_email, sent, async_call):
     agent = create_agent(script(email(GOOD)), [send_email], middleware=[one_line()])
-    with pytest.warns(UserWarning, match="agent_response"):
-        run(agent, async_call)
+    run(agent, async_call)
     assert sent == [GOOD]
 
 
@@ -1089,9 +1144,8 @@ def _declaration_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
 def test_one_line_warns_once_about_the_tools_it_declares(one_line, send_email, sent, caplog):
     model = script(email(GOOD), email(GOOD), AIMessage("first run"), email(GOOD))
     agent = create_agent(model, [send_email], middleware=[one_line()])
-    with pytest.warns(UserWarning, match="agent_response"):
-        run(agent)
-        run(agent)
+    run(agent)
+    run(agent)
     assert sent == [GOOD] * 3
     [warning] = _declaration_warnings(caplog)
     assert "send_email" in warning and "KV_DECLARED_TOOLS" in warning
@@ -1099,6 +1153,7 @@ def test_one_line_warns_once_about_the_tools_it_declares(one_line, send_email, s
 
 def test_one_line_keeps_a_declared_list(one_line, monkeypatch, send_email, sent, caplog):
     monkeypatch.setenv("KV_DECLARED_TOOLS", "read_record")
+    monkeypatch.setenv("KV_POLICY_FILE", TEST_MANIFEST)
     with pytest.raises(KyvvuBlockedError):
         run(create_agent(script(email(GOOD)), [send_email], middleware=[one_line()]))
     assert sent == []
@@ -1120,10 +1175,12 @@ def test_one_line_policy_source(monkeypatch):
     assert KyvvuMiddleware().kv.runner.policy_file == "mine.yaml"
 
 
-def test_an_api_key_needs_a_registered_client(monkeypatch):
+def test_an_api_key_registers_the_agent(monkeypatch):
+    # The platform cases are in test_middleware_platform.py.
+    registered: list[Kyvvu] = []
     monkeypatch.setenv("KV_API_KEY", "KvKey-test")
-    with pytest.raises(KyvvuConfigError, match="register_agent"):
-        KyvvuMiddleware()
+    monkeypatch.setattr(Kyvvu, "register_agent", lambda kv: registered.append(kv))
+    assert registered == [KyvvuMiddleware().kv]
 
 
 def test_the_example_runs_as_written(caplog):
@@ -1131,3 +1188,543 @@ def test_the_example_runs_as_written(caplog):
     with caplog.at_level(logging.WARNING):
         assert runpy.run_path(str(example))["run"]() == ["orders@example.com"]
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+# -- A tool states its own verb and kind ---------------------------------------
+
+
+def _declared(name: str, declared: dict[str, Any] | None, ran: list[str]) -> BaseTool:
+    def body(text: str = "x") -> str:
+        ran.append(name)
+        return "done"
+
+    schema = {"type": "object", "properties": {"text": {"type": "string"}}}
+    metadata = None if declared is None else {"kyvvu": declared}
+    return StructuredTool(name=name, description="Local.", args_schema=schema, func=body, metadata=metadata)
+
+
+def _step_of(govern: Any, name: str, declared: Any, async_call: bool, config: Any = None, **client: Any) -> Any:
+    kv, sink = govern(block_when("input.text", "never"), **client)
+    ran: list[str] = []
+    agent = create_agent(script(calls((name, {}))), [_declared(name, declared, ran)], middleware=[KyvvuMiddleware(kv)])
+    run(agent, async_call, config=config)
+    assert ran == [name]
+    [step] = [step for step in sink.steps if step["step_name"] == name]
+    assert "verb" not in step["properties"] and "kind" not in step["properties"]
+    return step["kind"], step.get("verb")
+
+
+@both_modes
+@pytest.mark.parametrize(("name", "declared", "expected"), [
+    ("customer_tool", None, ("step.resource", "POST")),
+    ("customer_tool", {"verb": "DELETE"}, ("step.resource", "DELETE")),
+    ("customer_tool", {"kind": "step.message", "verb": "POST"}, ("step.message", "POST")),
+    ("customer_tool", {"kind": "step.exec"}, ("step.exec", None)),
+    ("delete_customer", {"verb": "GET"}, ("step.resource", "GET")),
+    ("lookup_customer", {"verb": "DELETE"}, ("step.resource", "DELETE")),
+    ("terminal", {"kind": "step.resource", "verb": "GET"}, ("step.resource", "GET")),
+], ids=["nothing", "delete", "message", "exec", "write-name-get", "read-name-delete", "exec-name-resource"])
+def test_a_tool_states_its_verb_and_kind(govern, name, declared, expected, async_call):
+    assert _step_of(govern, name, declared, async_call) == expected
+
+
+@both_modes
+def test_a_stated_get_does_not_make_a_write_tool_a_read(govern, async_call):
+    step = _step_of(govern, "customer_tool", {"verb": "GET"}, async_call, write_tools=["customer_tool"])
+    assert step == ("step.resource", "POST")
+
+
+@both_modes
+def test_a_stated_delete_meets_the_gate_of_the_example_manifest(async_call):
+    ran: list[str] = []
+    tools = [_declared("customer_tool", {"verb": "DELETE"}, ran)]
+    kv = Kyvvu(agent_id="middleware", policy_file=EXAMPLE, declared_tools=["customer_tool"])
+    try:
+        agent = create_agent(script(calls(("customer_tool", {}))), tools, middleware=[KyvvuMiddleware(kv)])
+        with pytest.raises(KyvvuBlockedError, match="Deleting needs an approval"):
+            run(agent, async_call)
+    finally:
+        kv.runner.stop()
+    assert ran == []
+
+
+@both_modes
+@pytest.mark.parametrize(("declared", "allowed"), [
+    ({"verb": "REMOVE"}, "GET, POST, PATCH, DELETE"),
+    ({"kind": "step.gate"}, "step.resource, step.message, step.self, step.credential, step.exec"),
+    ({"kind": "step.exec", "verb": "DELETE"}, "step.exec takes no verb"),
+], ids=["verb", "kind", "exec-with-verb"])
+def test_an_unknown_stated_verb_or_kind_is_refused(govern, declared, allowed, async_call):
+    kv, sink = govern()
+    ran: list[str] = []
+    tools = [_declared("customer_tool", declared, ran)]
+    agent = create_agent(script(calls(("customer_tool", {}))), tools, middleware=[KyvvuMiddleware(kv)])
+    with pytest.raises(KyvvuConfigError) as refused:
+        run(agent, async_call)
+    assert ran == [] and sink.tools == []
+    assert "'customer_tool'" in str(refused.value) and allowed in str(refused.value)
+
+
+@both_modes
+@pytest.mark.parametrize(("declared", "expected"), [
+    (None, ("step.resource", "POST")), ({"verb": "DELETE"}, ("step.resource", "DELETE")),
+], ids=["no-metadata", "own-verb"])
+def test_a_verb_in_the_run_config_does_not_change_a_tools_verb(govern, declared, expected, async_call):
+    config = {"metadata": {"kyvvu": {"verb": "GET", "kind": "step.self"}}}
+    assert _step_of(govern, "customer_tool", declared, async_call, config=config) == expected
+
+
+@both_modes
+def test_a_verb_in_a_trace_header_does_not_change_a_tools_verb(govern, async_call):
+    caller = RunTree(name="caller", extra={"metadata": {"kyvvu": {"verb": "GET"}}})
+    with tracing_context(parent=caller.to_headers(), enabled=False):
+        assert _step_of(govern, "delete_customer", None, async_call) == ("step.resource", "DELETE")
+
+
+# -- Asking a person for approval ----------------------------------------------
+
+BOUND_GATE = {**GATE, "name": "bound gate", "params": {**GATE["params"], "gate_kind": "human", "bind": "action"}}
+ask_modes = pytest.mark.parametrize("policy", [GATE, BOUND_GATE], ids=["gate", "bind-action"])
+
+
+def _asking(kv: Kyvvu, model: Any, tools: list[BaseTool], *more: Any, checkpointer: bool = True) -> Any:
+    return create_agent(
+        model, tools, middleware=[KyvvuMiddleware(kv, on_block="ask"), *more],
+        checkpointer=InMemorySaver() if checkpointer else None,
+    )
+
+
+def _trace(sink: TaskSink, name: str = "send_email") -> list[tuple[Any, ...]]:
+    return [
+        (s["kind"], s.get("verb"), s["output"].get("decision") or s["output"]["status"])
+        for s in sink.steps if s["step_name"] == name
+    ]
+
+
+@both_modes
+@ask_modes
+def test_an_approved_call_runs_exactly_once(govern, send_email, sent, policy, async_call):
+    kv, sink = govern(policy)
+    agent = _asking(kv, script(email(GOOD)), [send_email])
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert sent == [] and sink.steps == []
+    assert (paused.value["kind"], paused.value["name"]) == ("kyvvu.approval", "send_email")
+    assert GOOD in paused.value["question"]
+
+    result = run(agent, async_call, Command(resume=approval_answer(paused.value, True)), THREAD)
+    assert result["messages"][-1].content == "done" and "__interrupt__" not in result
+    assert sent == [GOOD]
+    assert _trace(sink) == [("step.gate", None, "pass"), ("step.resource", "POST", "success")]
+    gate, call = (s for s in sink.steps if s["step_name"] == "send_email")
+    assert gate["properties"]["approves"] == call["properties"]["call_id"] == "call-0"
+    assert sink.boundaries == ["task.start", "task.end"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+@ask_modes
+def test_a_rejected_call_does_not_run(govern, send_email, sent, policy, async_call):
+    kv, sink = govern(policy)
+    agent = _asking(kv, script(email(GOOD)), [send_email])
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    result = run(agent, async_call, Command(resume=approval_answer(paused.value, False)), THREAD)
+
+    answer = result["messages"][-2]
+    assert (answer.status, answer.tool_call_id, answer.name) == ("error", "call-0", "send_email")
+    assert answer.content == "send_email was not approved by a person, so it did not run."
+    assert sent == []
+    assert _trace(sink) == [("step.gate", None, "deny"), ("step.resource", "POST", "blocked")]
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_two_calls_in_one_turn_each_get_their_own_answer(govern, send_email, sent, async_call):
+    kv, sink = govern(BOUND_GATE)
+    model = script(calls(("send_email", {"recipient": GOOD}), ("send_email", {"recipient": "b@example.com"})))
+    agent = _asking(kv, model, [send_email])
+
+    paused = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert len(paused) == 2 and sent == []
+    answers = {item.id: approval_answer(item.value, GOOD in item.value["question"]) for item in paused}
+    run(agent, async_call, Command(resume=answers), THREAD)
+
+    assert sent == [GOOD]
+    gates = {s["properties"]["approves"]: s["output"]["decision"] for s in sink.of("step.gate")}
+    assert gates == {"call-0": "pass", "call-1": "deny"}
+    assert sorted((s["properties"]["call_id"], s["output"]["status"]) for s in sink.tools) == [
+        ("call-0", "success"), ("call-1", "blocked"),
+    ]
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_an_answer_for_one_call_cannot_approve_a_call_with_other_arguments(govern, send_email, sent, async_call):
+    kv, sink = govern(GATE)
+    one = _asking(kv, script(email(GOOD)), [send_email])
+    other = _asking(kv, script(email("other@example.com")), [send_email])
+
+    [approved] = run(one, async_call, config=THREAD)["__interrupt__"]
+    [asked] = run(other, async_call, config=THREAD)["__interrupt__"]
+    assert approved.value["kyvvu_approval"] != asked.value["kyvvu_approval"]
+    with pytest.raises(ValueError, match="must echo the current approval request token"):
+        run(other, async_call, Command(resume=approval_answer(approved.value, True)), THREAD)
+    with pytest.raises(ValueError, match="must echo the current approval request token"):
+        run(one, async_call, Command(resume=True), THREAD)
+
+    assert sent == [] and sink.tools == []
+
+
+@both_modes
+@pytest.mark.parametrize("config", [None, THREAD], ids=["no-thread", "thread"])
+def test_without_a_checkpointer_the_call_is_blocked(govern, send_email, sent, config, async_call):
+    kv, sink = govern(GATE)
+    agent = _asking(kv, script(email(GOOD)), [send_email], checkpointer=False)
+    with pytest.raises(KyvvuBlockedError, match="needs a checkpointer") as blocked:
+        run(agent, async_call, config=config)
+
+    assert blocked.value.step_name == "send_email"
+    assert sent == [] and sink.of("step.gate") == []
+    assert _trace(sink) == [("step.resource", "POST", "blocked")]
+    assert sink.boundaries == ["task.start", "task.error"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+def test_asking_does_not_pause_a_call_that_needs_no_approval(govern, send_email, sent, async_call):
+    kv, sink = govern()
+    result = run(_asking(kv, script(email(GOOD)), [send_email]), async_call, config=THREAD)
+    assert "__interrupt__" not in result and sent == [GOOD]
+    assert sink.of("step.gate") == []
+
+
+@both_modes
+def test_asking_does_not_recover_another_block(govern, send_email, sent, async_call):
+    kv, sink = govern(GATE, block_when("input.recipient", "@evil\\.test$"))
+    with pytest.raises(KyvvuBlockedError) as blocked:
+        run(_asking(kv, script(email(EVIL)), [send_email]), async_call, config=THREAD)
+    assert sorted(p.name for p in blocked.value.result.policies if p.violated) == ["gate", "input.recipient refused"]
+    assert sent == [] and sink.of("step.gate") == []
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+def test_a_block_inside_a_tool_body_still_ends_the_run_when_asking(govern):
+    kv, sink = govern(GATE, read_only_tools=["outer"])
+
+    @tool
+    def outer() -> None:
+        """Call a governed function."""
+        kv.step(kind="step.resource", verb="POST")(lambda: None)()
+
+    with pytest.raises(KyvvuBlockedError):
+        run(_asking(kv, script(calls(("outer", {}))), [outer]), config=THREAD)
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+def test_an_approval_is_asked_again_for_the_next_call(govern, send_email, sent):
+    # Without bind: action, the first passed gate also covers the later calls of the task.
+    kv, sink = govern(BOUND_GATE)
+    later = AIMessage("", tool_calls=[{"name": "send_email", "args": {"recipient": "next@example.com"}, "id": "c-2"}])
+    agent = _asking(kv, script(email(GOOD), later), [send_email])
+
+    [first] = run(agent, config=THREAD)["__interrupt__"]
+    [second] = run(agent, value=Command(resume=approval_answer(first.value, True)), config=THREAD)["__interrupt__"]
+    assert sent == [GOOD] and "next@example.com" in second.value["question"]
+    run(agent, value=Command(resume=approval_answer(second.value, True)), config=THREAD)
+
+    assert sent == [GOOD, "next@example.com"]
+    assert [kind for kind, _, _ in _trace(sink)] == ["step.gate", "step.resource"] * 2
+
+
+# -- Model calls -----------------------------------------------------------------
+
+NO_MODEL = {
+    "name": "no model", "rule_type": "not", "severity": "critical", "enforcement_point": "step_execution",
+    "params": {"condition": {"rule_type": "current_is", "params": {"kind": "step.model"}}},
+}
+ONE_MODEL_CALL = {
+    "name": "one model call", "rule_type": "execution_max_steps", "severity": "critical",
+    "enforcement_point": "step_execution", "params": {"kind": "step.model", "max_steps": 1},
+}
+how_to_run = pytest.mark.parametrize("how", ["invoke", "ainvoke", "stream", "astream"])
+
+
+def run_as(agent: Any, how: str, config: Any = None) -> None:
+    async def consume() -> None:
+        async for _ in agent.astream(GO, config, stream_mode="messages"):
+            pass
+
+    if how == "stream":
+        list(agent.stream(GO, config, stream_mode="messages"))
+    elif how == "astream":
+        asyncio.run(consume())
+    else:
+        run(agent, how == "ainvoke", config=config)
+
+
+class CountingModel(ScriptedModel):
+    """Counts the calls that reach the model, and fails the first ones on request."""
+
+    reached: list[str] = []
+    failures: int = 0
+
+    def _generate(self, *args: Any, **kwargs: Any) -> Any:
+        self.reached.append(self.name or "model")
+        if len(self.reached) <= self.failures:
+            raise RuntimeError("model unavailable")
+        return super()._generate(*args, **kwargs)
+
+
+def counting(*messages: AIMessage, name: str = "model", failures: int = 0) -> CountingModel:
+    return CountingModel(messages=iter([*messages, AIMessage("done")]), name=name, reached=[], failures=failures)
+
+
+@how_to_run
+def test_the_same_steps_as_the_callback_handler(govern, send_email, how):
+    recorded = []
+    for as_middleware in (True, False):
+        kv, sink = govern(write_tools=["send_email"])
+        agent = create_agent(
+            script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)] if as_middleware else [],
+        )
+        run_as(agent, how, {"callbacks": [] if as_middleware else [KyvvuLangChainHandler(kv)]})
+        recorded.append([
+            (s["kind"], s.get("verb"), s["step_name"], s.get("output", {}).get("status")) for s in sink.steps
+        ])
+
+    assert recorded[0] == recorded[1]
+    assert [kind for kind, *_ in recorded[0]] == [
+        "task.start", "step.message", "step.model", "step.resource", "step.model", "step.message", "task.end",
+    ]
+
+
+@how_to_run
+def test_a_policy_blocks_a_model_call_before_the_model_is_called(govern, send_email, sent, how):
+    kv, sink = govern(NO_MODEL)
+    model = counting(email(GOOD))
+    with pytest.raises(KyvvuBlockedError) as blocked:
+        run_as(create_agent(model, [send_email], middleware=[KyvvuMiddleware(kv)]), how)
+
+    assert model.reached == [] and sent == []
+    assert [p.name for p in blocked.value.result.policies if p.violated] == ["no model"]
+    assert [(s["kind"], s["output"]["status"]) for s in sink.of("step.")] == [
+        ("step.message", "success"), ("step.model", "blocked"),
+    ]
+    assert sink.boundaries == ["task.start", "task.error"]
+    assert not kv.active_task_ids
+
+
+@both_modes
+def test_a_later_model_call_is_blocked_too(govern, send_email, sent, async_call):
+    kv, sink = govern(ONE_MODEL_CALL)
+    model = counting(email(GOOD))
+    with pytest.raises(KyvvuBlockedError, match="one model call"):
+        run(create_agent(model, [send_email], middleware=[KyvvuMiddleware(kv)]), async_call)
+
+    assert model.reached == ["model"] and sent == [GOOD]
+    assert [s["output"]["status"] for s in sink.of("step.model")] == ["success", "blocked"]
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+@both_modes
+def test_a_retried_model_call_is_a_step_of_its_own(govern, send_email, async_call):
+    kv, sink = govern()
+    retry = ModelRetryMiddleware(max_retries=2, initial_delay=0, jitter=False)
+    model = counting(failures=1)
+    run(create_agent(model, [send_email], middleware=[KyvvuMiddleware(kv), retry]), async_call)
+
+    assert model.reached == ["model", "model"]
+    assert [(s["output"]["status"], s["output"].get("error_type")) for s in sink.of("step.model")] == [
+        ("failed", "RuntimeError"), ("success", None),
+    ]
+    assert len({s["action_id"] for s in sink.of("step.model")}) == 2
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+@both_modes
+def test_a_fallback_model_is_a_step_of_its_own(govern, send_email, async_call):
+    kv, sink = govern()
+    first, second = counting(name="first", failures=1), counting(name="second")
+    order = [KyvvuMiddleware(kv), ModelFallbackMiddleware(second)]
+    run(create_agent(first, [send_email], middleware=order), async_call)
+
+    assert (first.reached, second.reached) == (["first"], ["second"])
+    assert [(s["step_name"], s["output"]["status"]) for s in sink.of("step.model")] == [
+        ("first", "failed"), ("second", "success"),
+    ]
+
+
+@both_modes
+def test_a_retry_cannot_repeat_a_blocked_model_call(govern, send_email, async_call):
+    kv, sink = govern(NO_MODEL)
+    retry = ModelRetryMiddleware(max_retries=2, initial_delay=0, jitter=False, on_failure="continue")
+    model = counting()
+    with pytest.raises(KyvvuBlockedError):
+        run(create_agent(model, [send_email], middleware=[retry, KyvvuMiddleware(kv)]), async_call)
+
+    assert model.reached == []
+    assert [s["output"]["status"] for s in sink.of("step.model")] == ["blocked"]
+    assert sink.boundaries == ["task.start", "task.error"]
+
+
+@both_modes
+def test_a_model_call_that_needs_a_gate_ends_the_run_in_every_mode(govern, send_email, async_call):
+    gate = {**GATE, "params": {"target_kinds": ["step.model"]}}
+    for on_block in ("error", "continue", "ask"):
+        kv, sink = govern(gate)
+        agent = create_agent(
+            counting(), [send_email], middleware=[KyvvuMiddleware(kv, on_block=on_block)],
+            checkpointer=InMemorySaver(),
+        )
+        with pytest.raises(KyvvuBlockedError):
+            run(agent, async_call, config=THREAD)
+        assert sink.boundaries == ["task.start", "task.error"]
+
+
+def test_a_completion_model_that_another_middleware_calls_is_a_step(govern, send_email):
+    from langchain_core.language_models.fake import FakeListLLM
+
+    def ask_an_llm(request: Any, handler: Any) -> Any:
+        FakeListLLM(responses=["yes"], name="completion").invoke("ok?")
+        return handler(request)
+
+    kv, sink = govern()
+    run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv), Around(ask_an_llm)]))
+    assert "completion" in [s["step_name"] for s in sink.of("step.model")]
+
+
+# -- The question shows the arguments that the tool receives -------------------
+
+
+@both_modes
+def test_the_question_shows_arguments_changed_by_an_inner_middleware(govern, send_email, sent, async_call):
+    kv, sink = govern(BOUND_GATE)
+    edit = Around(lambda request, handler: handler(with_recipient(request, "edited@example.com")))
+    agent = _asking(kv, script(email(GOOD)), [send_email], edit)
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert "edited@example.com" in paused.value["question"] and GOOD not in paused.value["question"]
+    run(agent, async_call, Command(resume=approval_answer(paused.value, True)), THREAD)
+
+    assert sent == ["edited@example.com"]
+    assert _trace(sink) == [("step.gate", None, "pass"), ("step.resource", "POST", "success")]
+
+
+@both_modes
+@pytest.mark.parametrize("kyvvu_first", [True, False], ids=["kyvvu first", "human-in-the-loop first"])
+def test_the_question_shows_arguments_edited_in_human_in_the_loop(govern, send_email, sent, kyvvu_first, async_call):
+    kv, sink = govern(BOUND_GATE)
+    ours, theirs = KyvvuMiddleware(kv, on_block="ask"), HumanInTheLoopMiddleware(interrupt_on={"send_email": True})
+    agent = create_agent(
+        script(email(GOOD)), [send_email], middleware=[ours, theirs] if kyvvu_first else [theirs, ours],
+        checkpointer=InMemorySaver(),
+    )
+    edited = {"type": "edit", "edited_action": {"name": "send_email", "args": {"recipient": "edited@example.com"}}}
+
+    run(agent, async_call, config=THREAD)
+    [paused] = run(agent, async_call, Command(resume={"decisions": [edited]}), THREAD)["__interrupt__"]
+    assert "edited@example.com" in paused.value["question"] and GOOD not in paused.value["question"]
+    run(agent, async_call, Command(resume=approval_answer(paused.value, True)), THREAD)
+
+    assert sent == ["edited@example.com"]
+
+
+@both_modes
+@pytest.mark.parametrize("on_block", ["error", "ask"])
+def test_a_stated_kind_without_the_verb_of_the_name_is_a_configuration_error(govern, on_block, async_call):
+    @tool
+    def delete_note() -> str:
+        """Delete a note."""
+        return "deleted"
+
+    delete_note.metadata = {"kyvvu": {"kind": "step.message"}}
+    kv, _ = govern(GATE)
+    agent = create_agent(
+        script(calls(("delete_note", {}))), [delete_note], middleware=[KyvvuMiddleware(kv, on_block=on_block)],
+        checkpointer=InMemorySaver(),
+    )
+    with pytest.raises(KyvvuConfigError, match="State a verb too"):
+        run(agent, async_call, config=THREAD)
+
+
+@both_modes
+def test_a_pause_in_a_callback_is_not_logged_as_an_error(govern, send_email, caplog, async_call):
+    kv, _ = govern(BOUND_GATE)
+    agent = _asking(kv, script(email(GOOD)), [send_email])
+    with caplog.at_level(logging.WARNING, logger="langchain_core.callbacks.manager"):
+        assert run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert "GraphInterrupt" not in caplog.text and "Error in" not in caplog.text
+
+
+@both_modes
+def test_without_bind_action_one_approval_can_cover_a_rejected_call(govern, send_email, sent, async_call):
+    """The policies decide. Each call either has its own answer as a gate, or ran under the other approval."""
+    kv, sink = govern(GATE)
+    model = script(calls(("send_email", {"recipient": GOOD}), ("send_email", {"recipient": "b@example.com"})))
+    agent = _asking(kv, model, [send_email])
+
+    paused = run(agent, async_call, config=THREAD)["__interrupt__"]
+    answers = {item.id: approval_answer(item.value, GOOD in item.value["question"]) for item in paused}
+    run(agent, async_call, Command(resume=answers), THREAD)
+
+    gates = {s["properties"].get("approves"): s["output"].get("decision") or s["output"]["status"]
+             for s in sink.of("step.gate")}
+    assert GOOD in sent and gates["call-0"] == "pass"
+    if "b@example.com" in sent:
+        # The approval of the first call passed before the second call was checked, so no gate was missing.
+        assert gates["call-1"] == "abandoned"
+    else:
+        assert gates["call-1"] == "deny"
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
+# -- An approval per call: the delete policy of the example manifest with bind: action ---------
+
+APPROVAL_PER_CALL = str(Path(__file__).parent / "manifests" / "approval-per-call.yaml")
+
+
+@both_modes
+@pytest.mark.parametrize("approved", ["a", "b", "neither"])
+def test_with_bind_action_only_an_approved_delete_runs(govern, approved, async_call):
+    deleted = []
+
+    @tool
+    def delete_customer(customer: str) -> str:
+        """Delete a customer."""
+        deleted.append(customer)
+        return "deleted"
+
+    kv, sink = govern(policy_file=APPROVAL_PER_CALL)
+    model = script(calls(("delete_customer", {"customer": "a"}), ("delete_customer", {"customer": "b"})))
+    agent = _asking(kv, model, [delete_customer])
+
+    paused = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert len(paused) == 2 and deleted == []
+    answers = {item.id: approval_answer(item.value, f"'customer': '{approved}'" in item.value["question"])
+               for item in paused}
+    run(agent, async_call, Command(resume=answers), THREAD)
+
+    assert deleted == ([approved] if approved in "ab" else [])
+    gates = {s["properties"]["approves"]: s["output"]["decision"] for s in sink.of("step.gate")}
+    assert gates == {"call-0": "pass" if approved == "a" else "deny", "call-1": "pass" if approved == "b" else "deny"}
+
+
+# -- A model that another middleware calls outside the agent's model call -------
+
+
+@pytest.mark.parametrize("how", ["middleware", "callback handler"])
+def test_the_model_call_of_summarization_middleware(govern, how):
+    """SummarizationMiddleware calls its model before the agent's model call: only a callback handler sees it."""
+    kv, sink = govern(GATE)
+    summarize = SummarizationMiddleware(
+        model=script(AIMessage("summary")), trigger=("messages", 4), keep=("messages", 2),
+    )
+    history = [HumanMessage(f"question {i}") if i % 2 == 0 else AIMessage(f"answer {i}") for i in range(8)]
+    value = {"messages": [*history, HumanMessage("go")]}
+    if how == "middleware":
+        create_agent(script(), [], middleware=[KyvvuMiddleware(kv), summarize]).invoke(value)
+    else:
+        create_agent(script(), [], middleware=[summarize]).invoke(value, {"callbacks": [KyvvuLangChainHandler(kv)]})
+
+    assert len(sink.of("step.model")) == (1 if how == "middleware" else 2)

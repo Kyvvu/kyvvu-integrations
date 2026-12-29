@@ -53,7 +53,7 @@ The decorator's arguments supply the action annotation. The bundled `decorator` 
 Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
 
 ```python
-"""Allow a declared read, then block an undeclared tool before its body runs."""
+"""Allow a read, then block deleting without an approval, before its body runs."""
 from importlib.resources import files
 
 from kyvvu import Kyvvu, KyvvuBlockedError
@@ -63,7 +63,6 @@ def run() -> list[str]:
     client = Kyvvu(
         api_key="", agent_id="offline-decorator", log_location="none",
         policy_file=str(files("kyvvu") / "manifests/example.yaml"),
-        declared_tools=["read_record"],
     )
 
     @client.step(kind="step.resource", verb="GET")
@@ -71,22 +70,22 @@ def run() -> list[str]:
         executed.append("read_record")
         return "local record"
 
-    @client.step(kind="step.resource", verb="GET")
-    def read_payroll() -> str:
-        executed.append("read_payroll")
-        return "payroll"
+    @client.step(kind="step.resource", verb="DELETE")
+    def delete_record() -> str:
+        executed.append("delete_record")
+        return "deleted"
 
     try:
         client.start_task()
         read_record()
         try:
-            read_payroll()
+            delete_record()
         except KyvvuBlockedError as exc:
             client.error_task(error=exc)
             print("ALLOWED: read_record")
-            print("BLOCKED: read_payroll (body did not run)")
+            print("BLOCKED: delete_record (body did not run)")
         else:
-            raise AssertionError("the example manifest must block the undeclared tool")
+            raise AssertionError("the example manifest must block deleting without an approval")
         if executed != ["read_record"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
     finally:
@@ -97,7 +96,7 @@ if __name__ == "__main__":
     run()
 ```
 
-With the example manifest, an ungated `step.exec` is blocked. Declare `run_script` in `declared_tools`, decorate it with `ActionKind.step_exec`, and call it with no preceding `step.gate`: the engine returns block and the decorator raises `KyvvuBlockedError` instead of running the function.
+With the example manifest, an ungated `step.exec` is blocked. Decorate `run_script` with `ActionKind.step_exec`, and call it with no preceding `step.gate`: the engine returns block and the decorator raises `KyvvuBlockedError` instead of running the function.
 
 See the [decorator integration](https://docs.kyvvu.com/integrations/decorator/#handling-blocks) for approval, block recovery and input enforcement.
 

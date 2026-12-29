@@ -14,6 +14,9 @@ from kyvvu_pydantic_ai import KyvvuCapability
 
 def replay(case: dict[str, Any], path: Path) -> list[Behavior]:
     data = case['input']
+    call = case['context'].get('call', {})
+    tool_name = call.get('tool_name', 'local_tool')
+    args = data.get('args', call.get('args', {'value': 'hello'}))
     runner = Mock(spec=KyvvuRunner)
     runner.ensure_policies.return_value = SimpleNamespace(agent_id=None)
     actions: list[Behavior] = []
@@ -26,16 +29,32 @@ def replay(case: dict[str, Any], path: Path) -> list[Behavior]:
             raise RuntimeError('model failed')
         if any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
             return ModelResponse(parts=[TextPart('done')])
-        return ModelResponse(parts=[ToolCallPart('local_tool', data.get('args', {'value': 'hello'}),
-                                                tool_call_id='call-1')])
+        return ModelResponse(parts=[ToolCallPart(tool_name, args, tool_call_id='call-1')])
 
     agent = Agent(FunctionModel(model_fn), capabilities=[capability])
 
-    @agent.tool_plain
     def local_tool(value: str) -> str:
         if data.get('tool_error'):
             raise ValueError('tool failed')
         return value
+
+    def run_python_code(code: str) -> str:
+        return code
+
+    def run_sql_query(query: str) -> str:
+        return query
+
+    def terminal(command: str) -> str:
+        return command
+
+    def fetch_page(url: str) -> str:
+        return url
+
+    def read_file(file_path: str) -> str:
+        return file_path
+
+    for tool in (local_tool, run_python_code, run_sql_query, terminal, fetch_page, read_file):
+        agent.tool_plain(tool)
 
     from pydantic_ai.tools import DeferredToolResults
     if data.get('approved'):

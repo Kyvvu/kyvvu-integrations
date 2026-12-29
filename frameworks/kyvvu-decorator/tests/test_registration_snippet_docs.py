@@ -155,7 +155,7 @@ def test_decorator_basic_usage_runs_its_tool_step(built: List[_OfflineKyvvu]) ->
         kv.end_task(task_id)
 
 
-def test_decorator_basic_usage_offline_enforces_declared_tools(
+def test_decorator_basic_usage_offline_enforces_the_example(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     """The marked sample needs no key and enforces the real example manifest."""
@@ -185,15 +185,15 @@ def test_decorator_basic_usage_offline_enforces_declared_tools(
         assert kv.declared_tools == ["read_ticket"]
         _run(_python_block_after(doc, "<!-- sample: decorator/task -->"), "decorator/task", namespace)
 
-        @kv.step(kyvvu.ActionKind.step_resource, kyvvu.Verb.GET)
-        def read_payroll() -> None:
-            db.get_payroll()
+        @kv.step(kyvvu.ActionKind.step_resource, kyvvu.Verb.DELETE)
+        def delete_ticket() -> None:
+            db.delete_ticket()
 
         kv.start_task()
         assert namespace["read_ticket"]("T-1") == {"id": "T-1"}
-        with pytest.raises(kyvvu.KyvvuBlockedError, match="Tool calls must be in the declared allowlist") as blocked:
-            read_payroll()
-        db.get_payroll.assert_not_called()
+        with pytest.raises(kyvvu.KyvvuBlockedError, match="Deleting needs an approval") as blocked:
+            delete_ticket()
+        db.delete_ticket.assert_not_called()
         kv.error_task(error=blocked.value)
     finally:
         kv.runner.stop()

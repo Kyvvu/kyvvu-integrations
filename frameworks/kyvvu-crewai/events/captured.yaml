@@ -11,6 +11,7 @@ cases:
   expected:
     kind: task.start
     step_name: workflow
+    properties: {}
 - id: crew_kickoff_completed
   event: CrewKickoffCompletedEvent
   rule: crew_kickoff_completed
@@ -23,6 +24,7 @@ cases:
   expected:
     kind: task.end
     step_name: workflow
+    properties: {}
 - id: crew_kickoff_failed
   event: CrewKickoffFailedEvent
   rule: crew_kickoff_failed
@@ -35,6 +37,7 @@ cases:
   expected:
     kind: task.error
     step_name: workflow
+    properties: {}
 - id: message_in
   event: on_message_in
   rule: message_in
@@ -47,6 +50,9 @@ cases:
     kind: step.message
     verb: GET
     step_name: user_input
+    properties:
+      message:
+        channel: user
 - id: message_out
   event: on_message_out
   rule: message_out
@@ -59,6 +65,9 @@ cases:
     kind: step.message
     verb: POST
     step_name: crew_output
+    properties:
+      message:
+        channel: user
 - id: llm_call_started
   event: LLMCallStartedEvent
   rule: llm_call_started
@@ -72,6 +81,131 @@ cases:
     step_name: local-model
     properties:
       model: local-model
+- id: tool_shell_write
+  event: ToolUsageStartedEvent
+  rule: tool_shell_write
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: terminal
+    input:
+      command: echo done > out.txt
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      command: echo done > out.txt
+      target:
+        resource_type: file
+        host: out.txt
+- id: tool_shell
+  event: ToolUsageStartedEvent
+  rule: tool_shell
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: terminal
+    input:
+      command: cat .env
+      timeout: 5
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      data:
+        classification: secret
+      command: cat .env
+- id: tool_code
+  event: ToolUsageStartedEvent
+  rule: tool_code
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: code_interpreter
+    input:
+      code: print(1)
+  expected:
+    kind: step.exec
+    step_name: code_interpreter
+    properties:
+      command: print(1)
+- id: tool_sql
+  event: ToolUsageStartedEvent
+  rule: tool_sql
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: nl2sql_tool
+    input:
+      sql_query: SELECT 1
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: nl2sql_tool
+    properties:
+      target:
+        resource_type: database
+- id: tool_url
+  event: ToolUsageStartedEvent
+  rule: tool_url
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: fetch_page
+    input:
+      url: https://example.test/page
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: fetch_page
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: https://example.test/page
+- id: tool_file
+  event: ToolUsageStartedEvent
+  rule: tool_file
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: read_file
+    input:
+      file_path: notes.txt
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read_file
+    properties:
+      target:
+        resource_type: file
+        host: notes.txt
+- id: tool_file_writer
+  event: ToolUsageStartedEvent
+  rule: tool_file_writer
+  input:
+    callback: tool_usage_started
+  context:
+    event: tool_usage_started
+    name: file_writer_tool
+    input:
+      directory: out
+      filename: a.txt
+      content: x
+  expected:
+    kind: step.resource
+    verb: POST
+    step_name: file_writer_tool
+    properties:
+      target:
+        resource_type: file
+        host: out/a.txt
 - id: tool_default
   event: ToolUsageStartedEvent
   rule: tool_default
@@ -80,6 +214,8 @@ cases:
   context:
     event: tool_usage_started
     name: operation
+    input:
+      query: local
   expected:
     kind: step.resource
     verb: POST

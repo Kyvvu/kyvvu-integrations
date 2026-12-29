@@ -108,9 +108,10 @@ def make_task_behavior(
         )
 
 # Compatibility for callers inspecting the shared secret-file definition.
-_SECRET_FILE = _template()._data["context"]["secret_file"]
-_ENV_FILE = _template()._data["context"]["env_file"]
-_ENV_TEMPLATE = _template()._data["context"]["env_template"]
+_SECRET_FILES = _template()._data["context"]["secret_files"]
+_SECRET_FILE = _SECRET_FILES["names"]
+_ENV_FILE = _SECRET_FILES["env"]
+_ENV_TEMPLATE = _SECRET_FILES["env_templates"]
 
 
 def make_internal_behavior(
