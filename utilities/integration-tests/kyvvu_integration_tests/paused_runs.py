@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import warnings
 from importlib import import_module
 from typing import Any, TypedDict
 
@@ -55,6 +56,11 @@ class TaskSink:
     def names(self, task_id: str | None = None) -> list[str]:
         return [step["step_name"] for step in self.steps
                 if step["kind"].startswith("step.") and task_id in (None, step["task_id"])]
+
+
+def waiting(state: Any) -> list[Any]:
+    """The interrupts that still wait for an answer. Older LangGraph also lists the ones of a finished node."""
+    return [item for task in state.tasks if getattr(task, "result", None) is None for item in task.interrupts]
 
 
 def handler_type(graph: bool) -> Any:
@@ -154,7 +160,7 @@ class World:
             asyncio.run(self.app.ainvoke(value, config))
         else:
             list(self.app.stream(value, config, stream_mode="values"))
-        return list(self.app.get_state({"configurable": {"thread_id": thread}}).interrupts)
+        return waiting(self.app.get_state({"configurable": {"thread_id": thread}}))
 
     def answer(self, waiting: list[Any], approved: bool = True) -> Any:
         command = import_module("langgraph.types").Command
@@ -362,11 +368,19 @@ class Asking:
         else:
             self.callbacks.append(handler_type(how == "langgraph handler")(self.kv, on_block=on_block))
         saver = import_module("langgraph.checkpoint.memory").InMemorySaver() if checkpointer else None
-        self.app = import_module("langchain.agents").create_agent(
-            Model(messages=iter([*script, messages.AIMessage("done")])),
-            [body(name) for name in ("read_crm", "delete_customer", "send_email")],
-            middleware=middleware, checkpointer=saver,
-        )
+        model = Model(messages=iter([*script, messages.AIMessage("done")]))
+        agent_tools = [body(name) for name in ("read_crm", "delete_customer", "send_email")]
+        if how == "middleware":
+            self.app = import_module("langchain.agents").create_agent(
+                model, agent_tools, middleware=middleware, checkpointer=saver,
+            )
+        else:
+            # LangGraph's own agent, so that the LangGraph tests need no langchain package.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                self.app = import_module("langgraph.prebuilt").create_react_agent(
+                    model, agent_tools, checkpointer=saver,
+                )
 
     def run(self, mode: str, value: Any = None, *, first: bool = False) -> list[Any]:
         """Run once and return the interrupts that the thread now waits for."""
@@ -378,7 +392,7 @@ class Asking:
             asyncio.run(self.app.ainvoke(value, config))
         else:
             list(self.app.stream(value, config, stream_mode="values"))
-        return list(self.app.get_state(config).interrupts)
+        return waiting(self.app.get_state(config))
 
     def answers(self, waiting: list[Any], approve: Any) -> Any:
         """Answer every waiting question; *approve* says for a question whether its call is approved."""
