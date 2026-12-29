@@ -92,7 +92,7 @@ tail -f ~/.kyvvu/integrations/hermes/run/serve.log
 | `hermes-safety.yaml` | Yes | Blocks what is irreversible and what sends data out after a secret was read, and asks before risky actions. |
 | `read-only.yaml` | No | Hermes may read and search, and change nothing. |
 | `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
-| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Hermes asks for an approval at the first command or delete; [that approval counts for the rest of the session](#what-an-approval-covers). |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. The limit on model calls has no effect in Hermes, because [model calls are recorded and not checked](#limits). Hermes asks for an approval at the first command or delete; [that approval counts for the rest of the session](#what-an-approval-covers). |
 
 The files are in the installed package. To use another one, copy it and give the path of the copy, which you can
 change:
@@ -268,7 +268,9 @@ policies:
 - Kyvvu checks the call of a tool, not what happens inside it: commands in a shell
   script, the network traffic of a program, the work of an MCP server. Tool calls
   that a script makes from `execute_code` are checked one by one.
-- Model calls are recorded after the provider answered and cannot be blocked.
+- Model calls are recorded after the provider answered and cannot be blocked. A policy
+  on model calls has no effect; see
+  [why](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/docs/index.md#model-calls-and-the-new-plugin-api-of-hermes-11).
   The messages of the user and the final answers of the agent are recorded too, and
   no policy is checked on them. A message that you type while the agent is working is
   not recorded.

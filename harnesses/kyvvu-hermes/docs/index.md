@@ -124,6 +124,25 @@ still reach the socket, and the plugin itself is still in the Hermes home.
 Our tests cover two separate processes on one machine. We have not tested a setup
 with two containers.
 
+### Model calls and the new plugin API of Hermes 1.1
+
+The hooks that this plugin uses cannot stop a model call: Hermes ignores what
+`pre_api_request` returns, and sends the request also when an `llm_request`
+middleware of such a plugin fails.
+
+Hermes 1.1 has a second way to write a plugin, with
+[`hermes_sdk`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/developer-guide/plugins/sdk-guide.md),
+which is in beta. A plugin of that kind can refuse a model call before it is sent, by
+returning `BlockRequest` from its `llm_request` middleware. `kyvvu-hermes` does not
+use `hermes_sdk`, for these reasons:
+
+- A plugin is written for the hooks or for `hermes_sdk`. When it has both, Hermes loads
+  the hooks and ignores the other part, so `hermes_sdk` cannot be used for model calls
+  only.
+- `hermes_sdk` does not tell a plugin whether a person can answer an approval. The
+  plugin needs to know that, to block a call when nobody can approve it.
+- Hermes 1.0 does not have `hermes_sdk`.
+
 ## Decisions
 
 The engine's decision is translated by the rule all harness integrations share
@@ -221,7 +240,7 @@ session: start and end with platform and model, and which steps a subagent made.
 | kanban_task_completed | Ignored: Not subscribed. Kanban board state is not an agent action; the kanban_complete tool call is checked as a tool call. | The plugin does not subscribe to this hook. |
 | kanban_task_blocked | Ignored: Not subscribed. Kanban board state is not an agent action; the kanban_block tool call is checked as a tool call. | The plugin does not subscribe to this hook. |
 | tool_request | Ignored: Not subscribed. Kyvvu does not change tool arguments; pre_tool_call already receives the arguments this middleware produced. | The plugin does not subscribe to this hook. |
-| llm_request | Ignored: Not subscribed. Kyvvu does not change provider requests. | The plugin does not subscribe to this hook. |
+| llm_request | Ignored: Not subscribed. Kyvvu does not change provider requests, and only a plugin written with hermes_sdk can refuse one here. | The plugin does not subscribe to this hook. |
 | llm_execution | Ignored: Not subscribed. A middleware that fails is skipped by Hermes, so it cannot refuse a model call reliably. | The plugin does not subscribe to this hook. |
 | agent_loop_stopped | Ignored: Not subscribed. It reports an interruption and is not an agent action. | The plugin does not subscribe to this hook. |
 | gateway_platform_event | Ignored: Not subscribed. Incoming platform events are not agent actions. | The plugin does not subscribe to this hook. |
@@ -317,7 +336,10 @@ table above with the reason it is not used.
 
 ### Decisions that cannot be enforced and fallback behavior
 
-- Model calls are recorded after the provider answered and cannot be blocked.
+- Model calls are recorded after the provider answered and cannot be blocked. A policy
+  on `step.model` has no effect, such as "At most 25 model calls per task" in
+  `example.yaml`. See
+  [Model calls and the new plugin API of Hermes 1.1](#model-calls-and-the-new-plugin-api-of-hermes-11).
 - Messages of the user and final answers are recorded, and no policy is checked on them.
 - Warnings are shown as Hermes' approval prompt. When nobody can be asked, the
   tool runs and the warning is written to the sidecar's log.

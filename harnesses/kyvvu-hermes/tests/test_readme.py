@@ -93,3 +93,14 @@ def test_a_label_for_personal_data(labelled: bool, tmp_path: Path) -> None:
         assert recording.evaluated[0].kind.value == recording.evaluated[-1].kind.value == "step.resource"
     finally:
         recording.close()
+
+
+def test_a_policy_on_model_calls_has_no_effect() -> None:
+    recording = Recording(policies(MANIFESTS / "example.yaml"))
+    try:
+        for _ in range(30):
+            assert recording.send("post_api_request", session_id="contract-session", model="m")["decision"] == "allow"
+        answer = recording.send("pre_tool_call", **tool_call("read_file", {"path": "a"}))
+        assert answer == {"decision": "allow", "message": ""}
+    finally:
+        recording.close()
