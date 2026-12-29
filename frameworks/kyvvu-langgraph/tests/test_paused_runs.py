@@ -86,3 +86,9 @@ def test_ask_without_a_checkpointer_blocks_and_says_why(mode, how):
 @pytest.mark.parametrize("approved", [True, False], ids=["approved", "rejected"])
 def test_ask_a_policy_sees_the_steps_from_before_the_pause(mode, how, approved):
     checks.check_ask_keeps_the_steps_before_the_pause(how, mode, approved)
+
+
+@modes
+@how
+def test_ask_one_answer_for_two_waiting_calls_keeps_one_gate_per_call(mode, how):
+    checks.check_ask_one_of_two_answers(how, mode)

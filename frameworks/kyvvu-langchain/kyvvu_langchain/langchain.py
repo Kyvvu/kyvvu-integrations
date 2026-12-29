@@ -249,9 +249,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             resume_value = runtime.interrupt(payload)
         except import_module("langgraph.errors").GraphInterrupt:
             with self._step_lock:
-                self._pending_gates.setdefault(payload["kyvvu_approval"], []).append(
-                    self._start_approval_gate(name, approves),
-                )
+                # A question that is asked again, because another one was answered, keeps its gate.
+                if payload["kyvvu_approval"] not in self._pending_gates:
+                    self._pending_gates[payload["kyvvu_approval"]] = [self._start_approval_gate(name, approves)]
             raise
         answer = validate_answer(resume_value, payload)
         task_id = self.kv.current_task_id

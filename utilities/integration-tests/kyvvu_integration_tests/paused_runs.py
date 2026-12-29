@@ -500,3 +500,20 @@ def check_ask_keeps_the_steps_before_the_pause(how: str, mode: str, approved: bo
         assert not asking.kv.active_task_ids and asking.kv._paused_tasks == {}
     finally:
         asking.stop()
+
+
+def check_ask_one_of_two_answers(how: str, mode: str) -> None:
+    """Only one of two waiting calls is answered: the other is asked again, with one gate per call."""
+    asking = Asking(how, [("delete_customer", {"customer": "a"}), ("delete_customer", {"customer": "b"})])
+    try:
+        waiting = asking.run(mode, first=True)
+        assert len(waiting) == 2
+        first = next(item for item in waiting if "'customer': 'a'" in item.value["question"])
+        [again] = asking.run(mode, asking.answers([first], lambda question: True))
+        assert asking.ran == ["delete_customer a"] and "'customer': 'b'" in again.value["question"]
+        assert asking.run(mode, asking.answers([again], lambda question: True)) == []
+        assert asking.ran == ["delete_customer a", "delete_customer b"]
+        assert sorted(asking.gates()) == [("call-0-0", "pass"), ("call-0-1", "pass")]
+        assert len(asking.sink.tasks) == 1 and asking.sink.kinds[-1] == "task.end"
+    finally:
+        asking.stop()
