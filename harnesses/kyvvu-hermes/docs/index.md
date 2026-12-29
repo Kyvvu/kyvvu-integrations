@@ -133,7 +133,7 @@ The engine's decision is translated by the rule all harness integrations share
 | --- | --- |
 | allow | The tool runs. |
 | warn | Approve directive: Hermes asks the user, with the warning as the reason. "For this session" and "permanent" accept the violated policies for the rest of the task. When nobody can be asked, the tool runs and the warning is logged. |
-| block where every violated policy only requires a human gate | Approve directive with a rule key unique to the call. When a person answers yes, the sidecar records a `step.gate` with `decision: pass` and `approves` set to the call, and evaluates the call again. Any other outcome records `decision: deny`, and the tool does not run. |
+| block where every violated policy only requires a human gate | Approve directive with a rule key unique to the call. When a person answers yes, the sidecar records a `step.gate` with `decision: pass` and `approves` set to the call, and evaluates the call again. The gate counts for this call only when the policy has `bind: action`, and else for the rest of the task. Any other outcome records `decision: deny`, and the tool does not run. |
 | any other block | Block directive. The model receives the policy names as the tool result. |
 
 With `enforce: false` (`setup --monitor`) every call runs and the decisions are

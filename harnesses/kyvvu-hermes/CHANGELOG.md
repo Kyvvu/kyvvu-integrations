@@ -24,7 +24,7 @@
   `kyvvu-serve` sidecar that check every tool call before it runs, with the
   history of the session and its subagents.
 - A warning can be accepted for the rest of the session. An approval that a policy
-  requires covers one call.
+  requires covers one call when the policy has `bind: action`, and else the rest of the session.
 - The Hermes Safety example manifest.
 - The `kyvvu-hermes` command: `setup`, `status`, `stop`, `uninstall`, `serve`. `setup` and `status` warn about a
   Hermes version that is not supported.

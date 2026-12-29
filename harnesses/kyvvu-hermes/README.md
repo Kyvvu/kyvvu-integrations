@@ -91,7 +91,7 @@ tail -f ~/.kyvvu/integrations/hermes/run/serve.log
 | `hermes-safety.yaml` | Yes | Blocks what is irreversible and what sends data out after a secret was read, and asks before risky actions. |
 | `read-only.yaml` | No | Hermes may read and search, and change nothing. |
 | `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
-| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Hermes then asks for every command and every delete. |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Hermes asks for an approval at the first command or delete; [that approval counts for the rest of the session](#what-an-approval-covers). |
 
 The files are in the installed package. To use another one, copy it and give the path of the copy, which you can
 change:
@@ -177,17 +177,46 @@ everything.
 | allow | The tool runs. |
 | block | The tool does not run. The model gets `[kyvvu] blocked by policy: <policy names>` as the result. |
 | warn (`severity: high`) | Hermes shows its approval prompt with the warning. When no user is present, the tool runs and the warning is written to the log. |
-| approval required (a `step_requires_gate` policy for a human gate) | Hermes shows its approval prompt. The tool runs only when a person approves this call. Kyvvu records the answer in the trace. |
+| approval required (a `step_requires_gate` policy for a human gate) | Hermes shows its approval prompt. The tool runs only when a person approves. Kyvvu records the answer in the trace. |
 
 A blocked call does not stop the agent. The model reads the reason and may try
 something else, which is checked as well. The session is recorded as `task.error`.
 
-Hermes offers to approve once, for this session or permanently:
+### What an approval covers
 
-- After a **warning**, "for this session" accepts the policies named in the prompt for
-  the rest of the session, and Kyvvu does not ask about them again. "Permanent" does
-  the same. A new session asks again.
-- When a policy **requires approval**, every answer covers one call.
+Hermes offers to approve once, for this session or permanently. What your answer
+covers depends on the policy:
+
+| The policy | Your answer covers |
+| --- | --- |
+| Gives a warning (`severity: high`) | "Once" covers this call. "For this session" covers the policies named in the prompt for the rest of the session. "Permanent" does the same, and a new session asks again. |
+| Requires an approval, with `bind: action` | This call only, whichever answer you choose. |
+| Requires an approval, without `bind: action` | This call and the rest of the session, whichever answer you choose. |
+
+For the manifests in this package this means:
+
+- **`hermes-safety.yaml`** only has policies that block or warn. Hermes asks about
+  each call with a warning, until you accept that warning for the session.
+- **`example.yaml`** has two policies that require an approval, for running code and for
+  deleting, without `bind: action`. After you approve one of these calls, all later
+  commands and deletes in the session run without a question. For example, after you
+  approve `ls`, `rm -r build` runs too.
+
+To be asked for every call, add `bind: action` to the policy in your own manifest:
+
+```yaml
+name: My approvals
+version: 1.0.0
+policies:
+- name: Every command needs its own approval
+  rule_type: step_requires_gate
+  params:
+    target_kinds: [step.exec]
+    gate_kind: human
+    bind: action
+  severity: critical
+  enforcement_point: step_execution
+```
 
 ## Limits
 
