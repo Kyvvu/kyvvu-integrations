@@ -83,5 +83,10 @@ def test_a_kind_that_does_not_take_the_verb_of_the_name_is_refused(async_call):
     check_unknown_declaration(GRAPH, async_call, {"kind": "step.message"}, "GET, POST", name="delete_note")
 
 
-def test_a_verb_in_metadata_without_its_tool_is_refused():
-    check_declaration_without_tool(GRAPH)
+@pytest.mark.parametrize("run", [
+    {"metadata": {"kyvvu": {"verb": "GET"}}},
+    {"metadata": {"kyvvu": {"tags": ["pii"]}}},
+    {"tags": ["seq:step:1", "pii"]},
+], ids=["verb", "stated-tags", "tags"])
+def test_a_declaration_without_its_tool_is_refused(run):
+    check_declaration_without_tool(GRAPH, **run)

@@ -21,6 +21,11 @@
   argument. A policy on `properties.command` no longer has to match the text of all arguments.
 - **Changed:** `requests_get` of the requests toolkit is recorded as `GET`. It was a `POST`, because its name starts with another word.
 - **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
+- **Changed:** `properties.tags` of a tool call holds only the tags of the tool itself, with the callback handler and
+  with `KyvvuMiddleware`. The tags of runs, models and retrievers are no longer recorded. What a policy needs to know
+  about the run goes in `metadata["kyvvu"]` of the run config, see "Run information" in the docs. The callback handler
+  refuses a tool call that has tags and does not go through LangChain's own `run()`, because it cannot tell whose
+  they are.
 - **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
   arguments. They described the arguments of the model.
 

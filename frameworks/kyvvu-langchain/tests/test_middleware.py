@@ -565,7 +565,36 @@ def test_the_tool_step_matches_the_callback_handler(govern, send_email):
         recorded += [{key: s[key] for key in ("kind", "verb", "step_name", "properties")} for s in sink.tools]
 
     assert recorded[0] == recorded[1]
-    assert recorded[0]["properties"]["tags"] == ["run", "mail"]
+    assert recorded[0]["properties"]["tags"] == ["mail"]
+
+
+@pytest.mark.parametrize("as_middleware", [True, False], ids=["middleware", "handler"])
+@pytest.mark.parametrize(("own", "expected"), [
+    (None, {"team": "sales"}), ({"kyvvu": {"target": {"system": "crm"}}}, None),
+], ids=["no-metadata", "own-metadata"])
+def test_run_information_reaches_a_tool_without_its_own(govern, send_email, own, expected, as_middleware):
+    kv, sink = govern()
+    send_email.metadata = own
+    agent = create_agent(
+        script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)] if as_middleware else [],
+    )
+    callbacks = [] if as_middleware else [KyvvuLangChainHandler(kv)]
+    run(agent, config={"metadata": {"kyvvu": {"run": {"team": "sales"}}}, "callbacks": callbacks})
+    assert sink.tools[0]["properties"].get("run") == expected
+    assert [step["properties"]["run"] for step in sink.of("step.model")] == [{"team": "sales"}] * 2
+
+
+@both_modes
+@pytest.mark.parametrize("tags", [None, ["mail"]], ids=["no-tags", "own-tags"])
+def test_a_trace_header_does_not_add_tags(govern, send_email, tags, async_call):
+    kv, sink = govern()
+    send_email.tags = tags
+    agent = create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv)])
+    caller = RunTree(name="caller", tags=["header"], extra={"metadata": {"kyvvu": {"tags": ["header"]}}})
+    with tracing_context(parent=caller.to_headers(), enabled=False):
+        run(agent, async_call)
+    assert sink.tools[0]["properties"].get("tags") == tags
+    assert all("header" not in step["properties"].get("tags", []) for step in sink.steps)
 
 
 @pytest.mark.parametrize("kyvvu_first", [True, False], ids=["outermost", "innermost"])

@@ -51,7 +51,7 @@ except ImportError as exc:
         "Install with: pip install kyvvu-langchain"
     ) from exc
 
-from ._tools import TOOL_KINDS, body_defaults, own_declaration, without_injected
+from ._tools import TOOL_KINDS, body_defaults, own_declaration, own_tags, without_injected
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -401,11 +401,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             return self.resolve_root(run_id, parent_run_id, opening_root=opening_root)
 
     # ------------------------------------------------------------------
-    # Property enrichment — forward framework tags + tool self-declaration
+    # Property enrichment — tool tags + tool self-declaration
     # ------------------------------------------------------------------
 
-    #: Internal LangChain/LangGraph tag prefixes filtered out of forwarded tags.
-    _INTERNAL_TAG_PREFIXES = ("seq:", "graph:", "langsmith:")
     _MODEL_PARAM_KEYS = frozenset({
         "temperature", "max_tokens", "max_output_tokens", "top_p", "top_k",
         "frequency_penalty", "presence_penalty", "seed", "n", "stop", "logprobs",
@@ -441,15 +439,15 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         context: Dict[str, Any],
         step_run_id: str,
     ) -> Dict[str, Any]:
-        """Enrich template properties with framework tags and tool metadata.
+        """Enrich template properties with the tags of the tool and with run metadata.
 
-        Run metadata overlays template properties and framework tags at leaves.
+        Run metadata overlays template properties at leaves, but never the tags of a tool.
         A model's invoked name and framework provider remain authoritative.
 
         Args:
             matched: The template-matched behavior field dict.
             context: The original event context for this step (carries the
-                LangChain ``metadata`` and ``tags`` forwarded by the callback).
+                LangChain ``metadata`` of the run and the ``tags`` of the tool).
             step_run_id: The pairing run identifier for this step.
 
         Returns:
@@ -474,19 +472,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                 if isinstance(provider, str) and provider:
                     props["provider"] = provider
 
-        # Framework tags — drop internal LangChain/LangGraph bookkeeping tags.
         tags = context.get("tags")
-        if isinstance(tags, (list, tuple)):
-            filtered = [
-                t
-                for t in tags
-                if not (
-                    isinstance(t, str)
-                    and t.startswith(self._INTERNAL_TAG_PREFIXES)
-                )
-            ]
-            if filtered:
-                props["tags"] = filtered
+        if tags:
+            props["tags"] = tags
 
         # Run self-declaration overlays template attributes at each leaf.
         meta = context.get("metadata")
@@ -498,6 +486,8 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                 for key in ("verb", "kind"):
                     if key in declared and declared.pop(key) != stated.get(key):
                         self._warn_ignored_declaration(context.get("name"), key)
+                if declared.pop("tags", tags) != tags:
+                    self._warn_ignored_declaration(context.get("name"), "tags")
             # Model identity comes from the invocation and the framework.
             if matched.get("kind") == "step.model":
                 protected = {
@@ -513,13 +503,13 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         return props
 
     def _warn_ignored_declaration(self, tool_name: Optional[str], key: str) -> None:
-        """Log once per tool that a verb or kind from the run config or a trace header is not used."""
+        """Log once per tool that a verb, kind or tags from the run config or a trace header are not used."""
         if (tool_name, f"run.{key}") in self._warned_conflicts:
             return
         self._warned_conflicts.add((tool_name, f"run.{key}"))
         logger.warning(
             "kyvvu: the run of tool %r has %r in metadata['kyvvu'], which the tool does not state itself; "
-            "ignored. Only the tool's own metadata sets its verb and kind.", tool_name, key,
+            "ignored. Only the tool itself sets its verb, kind and tags.", tool_name, key,
         )
 
     def _warn_property_conflicts(
@@ -825,7 +815,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         context = self._context(
             event, str(model_name), root_task_id,
-            serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+            serialized=serialized, metadata=kwargs.get("metadata"),
         )
         self.emit_step(
             context,
@@ -916,7 +906,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         retriever_name = serialized.get("name") or "retriever"
         context = self._context(
             "on_retriever_start", str(retriever_name), root_task_id,
-            serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+            serialized=serialized, metadata=kwargs.get("metadata"),
         )
         self.emit_step(context, input_data={"query": query}, step_run_id=str(run_id))
 
@@ -975,11 +965,11 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         serialized = serialized or {}
         tool_name = serialized.get("name") or "tool"
-        declared = own_declaration(str(tool_name), kwargs.get("metadata"))
+        declared = own_declaration(str(tool_name), kwargs.get("metadata"), kwargs.get("tags"))
         inputs = kwargs.get("inputs")
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
-            serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
+            serialized=serialized, metadata=kwargs.get("metadata"), tags=own_tags(str(tool_name)),
             call_id=kwargs.get("tool_call_id"), declared=declared,
             # The template reads the arguments by name. A tool called with one text has no names.
             input=to_ijson_capture(inputs) if isinstance(inputs, dict) else input_str,
@@ -1138,7 +1128,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             data: Arbitrary event payload.
             run_id: LangChain run identifier.
             parent_run_id: Parent run identifier.
-            tags: Optional tags from the run context.
+            tags: Tags from the run context, which are not recorded.
             metadata: Optional metadata from the run context.
             **kwargs: Additional callback fields supplied by LangChain.
         """
@@ -1148,7 +1138,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         context = self._context(
             "on_custom_event", str(name), root_task_id,
-            data=data, metadata=metadata, tags=tags,
+            data=data, metadata=metadata,
         )
         # One runnable may dispatch the same event name any number of times,
         # and the name is unbounded: neither may reach the action_id, which

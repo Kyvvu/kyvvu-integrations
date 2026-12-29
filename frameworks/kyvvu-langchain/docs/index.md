@@ -1024,6 +1024,25 @@ models (`on_tool_start`, `on_retriever_start`, `on_llm_start` /
 For a tool, the keys `verb` and `kind` are not properties: they set the verb and
 kind of the step, as [A tool states its own verb](#a-tool-states-its-own-verb) describes.
 
+### Run information
+
+`metadata["kyvvu"]` in the config of a run has the same shape, and ends up in the
+`properties` of the model, tool and retriever steps in that run. Use it for what a
+policy must know about the run, such as the team that started it:
+
+<!-- sample: langchain/run-metadata -->
+```python
+agent.invoke(
+    {"messages": [("user", "Send the invoice")]},
+    config={"metadata": {"kyvvu": {"run": {"team": "finance"}}}},
+)
+```
+<!-- /sample -->
+
+A tool, model or retriever with its own `metadata["kyvvu"]` does not get the values of
+the run, because LangChain replaces the whole key. A run cannot set the `verb`, `kind`
+or `tags` of a tool.
+
 ### Precedence
 
 Metadata deep-merges over template properties at each leaf, preserving template
@@ -1042,12 +1061,17 @@ authoritative; run metadata cannot relabel them.
 - **Per-tool metadata** — tools you own, or local attributes that belong next
   to the tool definition, including overrides of template values.
 
-### Framework tags
+### Tool tags
 
-Framework `tags` on a run are forwarded into `properties.tags`, minus internal
-LangChain bookkeeping tags (those prefixed `seq:`, `graph:`, or
-`langsmith:`). With no metadata and no tags, step properties are unchanged from
-the template match.
+`properties.tags` of a tool call holds the `tags` of the tool itself, or the `tags` in
+its own `metadata["kyvvu"]`. The `tags` of a run, from its config or from a trace header,
+are not recorded. Those of a model or a retriever are not recorded either, because
+LangChain mixes them with the tags of the run. With no metadata and no tags, step
+properties are unchanged from the template match.
+
+The callback handler refuses a tool call that has tags and does not go through
+LangChain's own `run()` or `arun()`, because Kyvvu cannot tell whose tags they are.
+Implement `_run()` or `_arun()` in a tool class, and do not replace `run()`.
 
 ## Parallel tool calls within a step
 
