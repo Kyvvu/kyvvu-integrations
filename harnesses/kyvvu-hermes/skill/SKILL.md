@@ -31,7 +31,7 @@ machine, `uv tool install kyvvu-hermes` makes that environment. Inside an enviro
 that you made yourself, run:
 
 ```sh
-uv pip install kyvvu-hermes==0.1.0
+uv pip install kyvvu-hermes==0.1.1
 ```
 
 ## 2. Connect locally
