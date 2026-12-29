@@ -35,6 +35,7 @@ events:
   - tool_sql_schema
   - tool_sql
   - tool_todos
+  - tool_requests_get
   - tool_url
   - tool_file
   - tool_default

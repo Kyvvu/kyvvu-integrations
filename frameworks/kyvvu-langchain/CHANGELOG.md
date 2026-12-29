@@ -13,6 +13,7 @@
   has the file in `target.host`.
 - **Changed:** `properties.command` of a code or shell tool holds the command itself, found by the name of its
   argument. A policy on `properties.command` no longer has to match the text of all arguments.
+- **Changed:** `requests_get` of the requests toolkit is recorded as `GET`. It was a `POST`, because its name starts with another word.
 - **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
 - **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
   arguments. They described the arguments of the model.

@@ -274,6 +274,21 @@ rules:
       verb: "POST"
       step_name: "{{ name }}"
 
+  - id: tool_requests_get
+    description: The tool of LangChain's requests toolkit that only reads. Its name does not start with get
+    match:
+      event: "on_tool_start"
+      name: "requests_get"
+    behavior:
+      kind: "step.resource"
+      verb: "GET"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "url"
+          trust: "external"
+          host: "{{ url }}"
+
   - id: tool_url
     description: Tool that opens a web address
     match:

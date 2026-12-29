@@ -290,6 +290,34 @@ cases:
     verb: POST
     step_name: write_todos
     properties: {}
+- id: tool_requests_get
+  event: on_tool_start
+  rule: tool_requests_get
+  input:
+    callback: on_tool_start
+    args:
+    - name: requests_get
+    - '{''url'': ''https://example.test/page''}'
+    kwargs:
+      inputs: &id003
+        url: https://example.test/page
+  context:
+    event: on_tool_start
+    name: requests_get
+    metadata: null
+    tags: null
+    serialized:
+      name: requests_get
+    input: *id003
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: requests_get
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: https://example.test/page
 - id: tool_url
   event: on_tool_start
   rule: tool_url
@@ -299,7 +327,7 @@ cases:
     - name: fetch_page
     - '{''url'': ''https://example.test/page''}'
     kwargs:
-      inputs: &id003
+      inputs: &id004
         url: https://example.test/page
   context:
     event: on_tool_start
@@ -308,7 +336,7 @@ cases:
     tags: null
     serialized:
       name: fetch_page
-    input: *id003
+    input: *id004
   expected:
     kind: step.resource
     verb: GET
@@ -327,7 +355,7 @@ cases:
     - name: read_file
     - '{''file_path'': ''notes.txt''}'
     kwargs:
-      inputs: &id004
+      inputs: &id005
         file_path: notes.txt
   context:
     event: on_tool_start
@@ -336,7 +364,7 @@ cases:
     tags: null
     serialized:
       name: read_file
-    input: *id004
+    input: *id005
   expected:
     kind: step.resource
     verb: GET

@@ -75,6 +75,11 @@ def test_the_other_tools_of_the_sql_toolkit_are_reads(name):
     assert mapped(name, "DROP TABLE customers")["verb"] == "GET"
 
 
+def test_the_read_tool_of_the_requests_toolkit_is_a_read():
+    assert mapped("requests_get", {"url": "https://example.com"})["verb"] == "GET"
+    assert mapped("requests_post", {"text": "{}"})["verb"] == "POST"
+
+
 def test_the_todo_list_is_the_agents_own_state():
     assert mapped("write_todos")["kind"] == "step.self"
 
