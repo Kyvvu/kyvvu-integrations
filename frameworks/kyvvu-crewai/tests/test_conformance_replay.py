@@ -108,6 +108,16 @@ def test_a_swallowed_host_block_is_failed_evidence(monkeypatch):
         crewai(path)
 
 
+def test_a_crew_that_continues_after_a_hard_block_is_failed_evidence(monkeypatch):
+    from kyvvu import KyvvuBlockedError
+
+    monkeypatch.setattr("kyvvu_crewai.crewai._needs_only_approval", lambda error: True)
+    root = Path(__file__).resolve().parents[3]
+    path = engine_source(root) / "conformance/policies/domain_allowlist/decisions.yaml"
+    with pytest.raises(KyvvuBlockedError):
+        crewai(path)
+
+
 @pytest.mark.parametrize("case", [
     "any_of/decisions.yaml",
     "current_is/decisions.yaml",

@@ -91,6 +91,10 @@ subgraphs and asynchronous tasks may interleave without borrowing approval.
 Request a fresh approval for each call. CrewAI hook contexts keep approvals
 separate even when asynchronous tasks ask identical questions.
 
+A tool call that only needs a passed human gate does not end the run: the model reads that
+the call needs an approval, and can make a new call after it. See
+[the CrewAI guide](https://docs.kyvvu.com/integrations/crewai#when-a-tool-call-only-needs-an-approval).
+
 For final-response blocks, only `listener.kickoff(crew)` raises CrewAI's
 `HookAborted` to the caller, with the original `KyvvuBlockedError` as its cause.
 Direct `crew.kickoff()` collects completion-listener exceptions and can return

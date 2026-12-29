@@ -254,6 +254,23 @@ raises the model's own exception. On the
 quiet too, but the two pairing warnings still print, and CrewAI raises its own
 `HookAborted` with the same policy message.
 
+### When a tool call only needs an approval
+
+A tool call that only needs a passed human gate does not end the run. The tool does
+not run, the blocked step stays in the trace, and the model reads that the call needs an
+approval. A tool of the crew can record that approval with
+[`listener.gate()`](#recording-a-gate-from-inside-the-crew), and the agent can then make a
+new call. Without a passed gate, the new call is blocked too. If the agent gives up, the
+run ends normally with `task.end`.
+
+This is only for tool calls. A model call, the input or the final answer that needs an
+approval still ends the run, and so does every block for another reason.
+
+- With `bind: action` the gate must name the call, and the agent does not know the id of
+  its next call. Use [native human approval](#native-human-approval-before-a-call) for that.
+- With function calling, CrewAI uses the result of a `result_as_answer` tool as the final
+  answer, also when the call was blocked. The agent then cannot try again.
+
 ## Why every run warns on `crew_output`
 
 `listener.kickoff()` records the crew's final answer as a `step.message POST`
@@ -431,7 +448,8 @@ returning the original CrewAI output. A blocked response is recorded once as a
 blocked step, closes the task as `task.error`, and raises
 CrewAI's `HookAborted`. Tool and model calls are enforced earlier by CrewAI's
 synchronous before-call hooks, and a blocked tool or model call also reaches
-the caller as CrewAI’s `HookAborted`, with the policy error as its cause.
+the caller as CrewAI’s `HookAborted`, with the policy error as its cause, unless a tool
+call [only needs an approval](#when-a-tool-call-only-needs-an-approval).
 
 ### Calling `crew.kickoff()` directly
 
@@ -597,7 +615,7 @@ Direct work inside tools and unsupported event families (including independent f
 
 Input above the engine's payload limit is denied before the action runs.
 
-Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
+Synchronous hooks abort blocked tool/model calls. The run continues after a tool call that only needs a passed human gate. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
 
 For per-call approval, set `bind: action` in the `step_requires_gate`
 policy parameters with `gate_kind: human` and the protected `target_kinds`.
