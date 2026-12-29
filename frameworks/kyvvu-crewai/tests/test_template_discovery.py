@@ -23,4 +23,5 @@ def test_installed_crewai_template_is_advertised_and_usable() -> None:
     assert template.match({"event": "crew_kickoff_started", "name": "run"}) == {
         "kind": "task.start",
         "step_name": "run",
+        "properties": {},
     }

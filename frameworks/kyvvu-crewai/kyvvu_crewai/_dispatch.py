@@ -34,7 +34,7 @@ def _check(checks: tuple[tuple[Any, str, Any], ...], final: Any) -> None:
     for listener, run_id, _ in checks:
         intended = listener.pending_steps.get(run_id)
         try:
-            listener.authorize_final_input(run_id, {'tool_args': final} if final else {})
+            listener.authorize_final_input(run_id, {'tool_args': final} if final else {}, final)
         except Exception as exc:
             listener._abort_call(intended.task_id, exc)
             raise listener._abort(exc) from exc

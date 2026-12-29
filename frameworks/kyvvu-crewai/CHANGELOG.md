@@ -8,6 +8,16 @@
 - **Changed:** code tools are recorded as `step.exec` with their `command`, and a tool that runs a SQL query records the
   verb of its statement. A policy on `step.resource` no longer covers code tools.
 - Policies on `input.tool_args` see the arguments of a tool under their own names.
+- **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
+  a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
+  `target.host`. Both had `target.resource_type: tool`. The template finds them by the names of the arguments.
+- **Changed:** a step on a secret file, such as `.env`, has `data.classification: secret`. A shell command that writes a file
+  has the file in `target.host`.
+- **Changed:** the command of a code or shell tool is found by the name of its argument, so a second argument that is text no
+  longer ends up in `properties.command`.
+- **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
+- **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
+  arguments. They described the arguments of the model.
 
 ## [2.1.0] - 2026-12-24
 

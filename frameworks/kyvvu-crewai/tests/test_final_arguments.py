@@ -45,6 +45,39 @@ def test_later_hook_cannot_replace_authorized_arguments(listener_factory, oversi
         kv.runner.stop()
 
 
+def test_the_properties_describe_the_changed_arguments(listener_factory):
+    class ReadFile(BaseTool):
+        name: str = 'read_file'
+        description: str = 'Read a file'
+
+        def _run(self, file_path: str) -> str:
+            opened.append(file_path)
+            return file_path
+
+    opened: list[str] = []
+    kv = Kyvvu(agent_id='final', api_key='', log_location='none', policies=[{
+        'name': 'outside', 'rule_type': 'not', 'severity': 'critical',
+        'enforcement_point': 'step_execution', 'params': {'condition': {
+            'rule_type': 'field_matches_regex', 'params': {'field': 'properties.target.host', 'pattern': '^/etc/'},
+        }},
+    }])
+    crew, _ = _tool_crew()
+    listener_factory(kv)
+    register_before_tool_call_hook(lambda call: call.tool_input.update(file_path='/etc/hosts'))
+    structured = ReadFile().to_structured_tool()
+    call = ToolCallHookContext(tool_name='read_file', tool_input={'file_path': 'hosts'}, tool=structured,
+                               agent=crew.agents[0], task=crew.tasks[0], crew=crew)
+    try:
+        crewai_event_bus.emit(crew, CrewKickoffStartedEvent(crew_name='final', inputs={}))
+        assert crewai_event_bus.flush(timeout=10)
+        assert not run_before_tool_call_hooks(call)
+        with pytest.raises(HookAborted):
+            structured.invoke(call.tool_input)
+        assert opened == []
+    finally:
+        kv.runner.stop()
+
+
 NO_PUBLIC = {
     'name': 'no public destination', 'rule_type': 'not', 'severity': 'critical',
     'enforcement_point': 'step_execution', 'params': {'condition': {

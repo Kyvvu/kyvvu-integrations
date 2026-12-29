@@ -44,7 +44,7 @@ The CrewAI template maps each tool call to a behavior before CrewAI runs the too
 kyvvu template show crewai
 ```
 
-Use CrewAI's sanitized tool names in `declared_tools`, `read_only_tools` and `write_tools`. Classify tools with data or trust properties in the read/write lists so the integration can determine their verbs.
+Use CrewAI's sanitized tool names in `declared_tools`, `read_only_tools` and `write_tools`. The template derives the verb from the name of a tool, and these lists take precedence.
 
 A custom template must still cover `crew_kickoff_started`, `crew_kickoff_completed` and `crew_kickoff_failed`.
 

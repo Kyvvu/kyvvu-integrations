@@ -83,12 +83,23 @@ template = load("crewai").overlay({
         },
     }],
 }, extend=True)
-kv = Kyvvu(framework="crewai", read_only_tools=["read_customer"])
+kv = Kyvvu(framework="crewai")
 listener = KyvvuCrewAIListener(kv, template=template)
 ```
 
-`read_only_tools` is needed too: a tool with a label must be in `read_only_tools` or `write_tools`.
 After `read_customer`, a tool that sends or creates something is blocked for the rest of the task.
+
+### What a policy can check about a tool
+
+| Tool | Properties |
+|---|---|
+| Runs a command or code | `command` |
+| Works on a file | `target.resource_type: file` and `target.host`, the path |
+| Opens a web address | `target.resource_type: url`, `target.host`, the address, and `target.trust: external` |
+| Reads or writes a secret file, such as `.env` | also `data.classification: secret` |
+
+The template finds these by the names of the arguments, such as `command`, `file_path`, `path`, `filename` and
+`url`. For a tool with other names, or an MCP tool, add a rule like the one above.
 
 ### Give an approval
 
