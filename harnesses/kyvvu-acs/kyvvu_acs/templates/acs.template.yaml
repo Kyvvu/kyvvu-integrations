@@ -24,6 +24,8 @@ context_keys:
 - command
 - command_argument
 - command_host
+- command_target
+- command_target_type
 - command_trust
 - data_properties
 - decision
@@ -50,6 +52,7 @@ context_keys:
 - mcp_method
 - mcp_server
 - mcp_tool
+- mcp_trust
 - mcp_verb
 - mcp_write_words
 - message_trigger
@@ -76,6 +79,7 @@ context_keys:
 - result_text
 - secret_files
 - session_id
+- shell_command
 - skill
 - skill_id
 - skill_name
@@ -88,6 +92,7 @@ context_keys:
 - trigger_type
 - url
 - url_host
+- written_file
 version: "1.1"
 format_version: 2
 replacement_rules: [native_gate]
@@ -135,6 +140,7 @@ rules:
       properties:
         target:
           resource_type: "mcp"
+          trust: "{{ mcp_trust | omit_empty }}"
           mcp_server: "{{ mcp_server | omit_empty }}"
           mcp_tool: "{{ mcp_tool | omit_empty }}"
 
@@ -149,6 +155,7 @@ rules:
       properties:
         target:
           resource_type: "mcp"
+          trust: "external"
           mcp_server: "{{ mcp_server | omit_empty }}"
 
   - id: mcp_other
@@ -162,6 +169,7 @@ rules:
       properties:
         target:
           resource_type: "mcp"
+          trust: "external"
           mcp_server: "{{ mcp_server | omit_empty }}"
 
   # ── Capability rules (the capability string names the class) ─────────────────
@@ -178,7 +186,8 @@ rules:
         command: "{{ command }}"
         capability: "{{ capability }}"
         target:
-          host: "{{ command_host | omit_empty }}"
+          resource_type: "{{ command_target_type | omit_empty }}"
+          host: "{{ command_target | omit_empty }}"
           trust: "{{ command_trust | omit_empty }}"
 
   - id: cap_credential
@@ -239,7 +248,8 @@ rules:
       properties:
         command: "{{ command }}"
         target:
-          host: "{{ command_host | omit_empty }}"
+          resource_type: "{{ command_target_type | omit_empty }}"
+          host: "{{ command_target | omit_empty }}"
           trust: "{{ command_trust | omit_empty }}"
 
   - id: tool_read
@@ -465,7 +475,8 @@ rules:
       properties:
         command: "{{ command }}"
         target:
-          host: "{{ command_host | omit_empty }}"
+          resource_type: "{{ command_target_type | omit_empty }}"
+          host: "{{ command_target | omit_empty }}"
           trust: "{{ command_trust | omit_empty }}"
 
   - id: argument_url
@@ -568,6 +579,15 @@ context:
     $expr: shell_web_host(command)
   command_trust:
     $expr: web_trust(command_host)
+  # The file that a shell command writes to. A web address in the command comes first.
+  shell_command:
+    $expr: raw_command or command_argument
+  written_file:
+    $expr: only_if(not command_host, shell_write_target(shell_command)) or ''
+  command_target:
+    $expr: command_host or written_file
+  command_target_type:
+    $expr: only_if(written_file, 'file') or ''
   directory_listing:
     $expr: is_directory_listing(command)
   exec_kind:
@@ -641,6 +661,9 @@ context:
     trigger: POST
   mcp_verb:
     $expr: mcp_verb(mcp_tool, mcp_write_words)
+  # What an MCP server returns comes from outside.
+  mcp_trust:
+    $expr: only_if(mcp_verb == 'GET', 'external') or ''
   skill:
     $expr: mapping(payload.get('skill'))
   skill_id:
@@ -660,7 +683,7 @@ context:
     readers: [cat, less, more, head, tail, cp, mv, xxd, base64, od, strings, grep, egrep, fgrep, rg, ag, source, sed, awk, jq,
       yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
   classification:
-    $expr: secret_class([path], '', secret_files)
+    $expr: secret_class([path], shell_command, secret_files)
   # A task starts with one of these methods, or with the first hook of a session (lifecycle: open).
   is_opened:
     $expr: raw.get('lifecycle') == 'open'

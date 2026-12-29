@@ -31,6 +31,7 @@ cases:
     properties:
       target:
         resource_type: mcp
+        trust: external
         mcp_server: weather
         mcp_tool: get_weather
       acs:
@@ -67,6 +68,7 @@ cases:
     properties:
       target:
         resource_type: mcp
+        trust: external
         mcp_server: docs
       acs:
         agent_id: offline-contract
@@ -102,6 +104,7 @@ cases:
     properties:
       target:
         resource_type: mcp
+        trust: external
         mcp_server: prompts
       acs:
         agent_id: offline-contract
