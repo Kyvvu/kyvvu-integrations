@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 authors = [{name = "Kyvvu B.V.", email = "info@kyvvu.com"}]
 dependencies = [
     "kyvvu-engine[serve]>=2.0.0,<3.0.0",
-    "kyvvu-templates>=1.3.0,<2.0.0",
+    "kyvvu-templates>=1.4.0,<2.0.0",
     "pyyaml>=6.0",
     "typer>=0.15.4",
 ]
