@@ -56,17 +56,23 @@ def test_large_native_batch_distributes_cases_and_rejects_deselection(tmp_path, 
 
     tests = tmp_path / 'tests'
     tests.mkdir()
-    targets = [f'tests/test_native.py::test_case_{i}' for i in range(9)]
+    cases = range(8)
+    targets = [f'tests/test_native.py::test_case_{i}' for i in cases]
     (tests / 'verification.yaml').write_text(f'steps: {{15: {targets}}}\n')
     (tests / 'test_native.py').write_text(
         'from pathlib import Path\n' + ''.join(
-            f'def test_case_{i}(worker_id): Path("case-{i}").write_text(worker_id)\n' for i in range(9)
+            f'def test_case_{i}(worker_id): Path("case-{i}").write_text(worker_id)\n' for i in cases
         )
     )
+
+    def run_batch():
+        native_tests(tmp_path, 15)
+        return {(tmp_path / f'case-{i}').read_text() for i in cases}
+
+    monkeypatch.delenv('PYTEST_XDIST_WORKER', raising=False)
+    assert run_batch() == {'master'}
     monkeypatch.setenv('PYTEST_XDIST_WORKER', 'gw0')
-    native_tests(tmp_path, 15)
-    workers = {(tmp_path / f'case-{i}').read_text() for i in range(9)}
-    assert len(workers) > 1 and 'master' not in workers
+    assert run_batch() == {'gw0', 'gw1'}
     (tests / 'conftest.py').write_text(
         'def pytest_collection_modifyitems(items):\n'
         '    items[:] = [item for item in items if item.name != "test_case_7"]\n'
