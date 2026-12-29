@@ -53,7 +53,8 @@ def test_read_only_blocks_every_change(event, policy):
 
 
 @pytest.mark.parametrize("command", [
-    "curl https://example.com", "/usr/bin/curl -d @x https://example.com", "cd app && git push origin main",
+    "ls\ngit push", "curl https://example.com",
+    "/usr/bin/curl -d @x https://example.com", "cd app && git push origin main",
     "git -C app fetch", "git clone https://example.com/r.git", "pip install requests", "uv add requests",
     "npm ci", "sudo apt-get install jq", "docker pull alpine", "gh pr create", "ssh host",
 ])
@@ -74,3 +75,22 @@ def test_no_network_blocks_the_web_and_mcp_and_allows_files():
         ("allow", set()), ("allow", set()), ("block", {"No web pages or searches"}),
         ("block", {"No web pages or searches"}), ("block", {"No MCP tools"}),
     ]
+
+
+@pytest.mark.parametrize(("command", "policy"), [
+    ("ls\nrm -rf /", "No recursive delete of root"),
+    ("cd app\n  git push --force origin main", "No force push to main or master"),
+    ("ls\necho x >> ~/.bashrc", "No shell write to credential stores or shell start-up files"),
+    # Text that looks like a command on a line of its own is blocked too. The manifest says so.
+    ("git commit -m 'Explain the risk:\nrm -rf / deletes everything'", "No recursive delete of root"),
+])
+def test_the_safety_manifest_reads_every_line(command, policy):
+    decision, policies = run("claude-code-safety.yaml", bash(command))[0]
+    assert (decision, policy in policies) == ("block", True)
+
+
+@pytest.mark.parametrize("command", [
+    "ls\npytest -q", "git commit -m 'Remove rm -rf /'", "echo rm -rf /", "rm -rf build\nls /",
+])
+def test_the_safety_manifest_allows_other_lines(command):
+    assert run("claude-code-safety.yaml", bash(command)) == [("allow", set())]

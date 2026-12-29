@@ -187,10 +187,11 @@ The file **replaces** the built-in template; it does not extend it, so start fro
 | `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
 | `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Claude Code then asks for every shell command and every delete, and after 25 tool calls for each next one, because it cannot show a warning. |
 
-To use another one, save a copy and give its path. You can change the copy:
+The files are in the installed package. To use another one, copy it and give the path of the copy, which you can
+change:
 
 ```bash
-curl -O https://raw.githubusercontent.com/Kyvvu/kyvvu-integrations/main/harnesses/kyvvu-claude/kyvvu_claude/manifests/read-only.yaml
+cp "$(uv tool dir)"/kyvvu-claude/lib/python*/site-packages/kyvvu_claude/manifests/read-only.yaml .
 kyvvu-claude setup --local --manifest ./read-only.yaml
 ```
 

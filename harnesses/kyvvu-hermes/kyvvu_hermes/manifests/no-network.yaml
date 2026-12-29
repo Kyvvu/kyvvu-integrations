@@ -101,11 +101,11 @@ policies:
             - rule_type: field_matches_regex
               params:
                 field: properties.command
-                pattern: '(?:^|[;&|(`]\s*)(?:(?:sudo|doas|env|xargs|time|nice)\s+)?(?:\S*/)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*(?:push|pull|fetch|clone|ls-remote|submodule\s+update)(?:\s|$)'
+                pattern: '(?:^|[;&|(`\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?(?:\S*/)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*(?:push|pull|fetch|clone|ls-remote|submodule\s+update)(?:\s|$)'
             - rule_type: field_matches_regex
               params:
                 field: properties.command
-                pattern: '(?:^|[;&|(`]\s*)(?:(?:sudo|doas|env|xargs|time|nice)\s+)?(?:\S*/)?(?:gh|aws|gcloud|az|(?:pip3?|uv|uvx|npm|npx|yarn|pnpm|cargo|gem|go|brew|apt|apt-get|dnf|yum|apk|poetry|twine)\s+(?:\S+\s+)*?(?:install|add|sync|download|publish|upload|update|upgrade|push|get|ci|i)|uvx|npx|docker\s+(?:pull|push|login|run|build))(?:\s|$)'
+                pattern: '(?:^|[;&|(`\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?(?:\S*/)?(?:gh|aws|gcloud|az|(?:pip3?|uv|uvx|npm|npx|yarn|pnpm|cargo|gem|go|brew|apt|apt-get|dnf|yum|apk|poetry|twine)\s+(?:\S+\s+)*?(?:install|add|sync|download|publish|upload|update|upgrade|push|get|ci|i)|uvx|npx|docker\s+(?:pull|push|login|run|build))(?:\s|$)'
     severity: critical
     enforcement_point: step_execution
 

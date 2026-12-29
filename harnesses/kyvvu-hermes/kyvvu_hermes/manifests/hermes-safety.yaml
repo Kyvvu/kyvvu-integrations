@@ -18,6 +18,9 @@
 # WHAT IT DOES NOT SEE
 #   What a terminal command does beyond its text. Variables, eval, base64 and
 #   python -c can hide a command, and a quoted operator can cause a false match.
+#   A path between quotes, such as rm -rf "/", is not seen either.
+#   A line in a commit message or a file that starts with rm -rf / is blocked
+#   too, because it looks like a command, and one with sudo gives a warning.
 #   Use the file and network controls of your system as well.
 #
 # THIS IS AN EXAMPLE
@@ -37,7 +40,7 @@ description: |
   data out after a secret was read, asks the user about actions a reasonable
   user may still want, and records the rest. It gives no guarantee that an agent
   is secure.
-version: "1.0.0"
+version: "1.1.0"
 
 policies:
   # ==========================================================================
@@ -271,7 +274,7 @@ policies:
   # ==========================================================================
   # BLOCK: commands that cannot be undone
   #
-  # A pattern matches at the start of the command or after ; & | with an optional
+  # A pattern matches at the start of a line or after ; & | with an optional
   # wrapper such as sudo. So `echo rm -rf /` does not match.
   # ==========================================================================
 
@@ -284,7 +287,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*/(?:\s|$|\*)'
+          pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*/(?:\s|$|\*)'
     severity: critical
     enforcement_point: step_execution
 
@@ -299,7 +302,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*(?:~|\$HOME|/home/[^/\s]+|/Users/[^/\s]+)/?(?:\s|$)'
+          pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*(?:~|\$HOME|/home/[^/\s]+|/Users/[^/\s]+)/?(?:\s|$)'
     severity: critical
     enforcement_point: step_execution
 
@@ -312,7 +315,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*\.\.(?:/\.\.)*/?(?:\s|$)'
+          pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*\.\.(?:/\.\.)*/?(?:\s|$)'
     severity: critical
     enforcement_point: step_execution
 
@@ -327,7 +330,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*/(?:(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|\s|$)|(?:usr|var|opt)/?\*?(?:\s|$))'
+          pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?rm\s+(?:-\S+\s+)*-\S*[rR]\S*\s+(?:-\S+\s+)*/(?:(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|\s|$)|(?:usr|var|opt)/?\*?(?:\s|$))'
     severity: critical
     enforcement_point: step_execution
 
@@ -346,7 +349,7 @@ policies:
             - rule_type: field_matches_regex
               params:
                 field: properties.command
-                pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*push\s+(?:.*\s)?(?:--force(?:\s|$)|-f(?:\s|$)|\+)'
+                pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*push\s+(?:.*\s)?(?:--force(?:\s|$)|-f(?:\s|$)|\+)'
             - rule_type: field_matches_regex
               params:
                 field: properties.command
@@ -392,7 +395,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^.*(>>?|tee\s+(-a\s+)?|\bcp\s+|\bmv\s+|\bdd\b.*\bof=|\binstall\s+|\bsed\s+(?:-\S+\s+)*-i).*(/etc/|/usr/|/System/|/Library/|/boot/|(?:~|\$HOME|\$\{HOME\}|/Users/[^/]+|/home/[^/]+)/\.(ssh|aws|gnupg|kube|docker)(?:/|(?:[\s"''`;&|()<>]|$))|(?:~|\$HOME|\$\{HOME\}|/Users/[^/]+|/home/[^/]+)/\.(bashrc|bash_profile|zshrc|zprofile|profile|zshenv)(?:[\s"''`;&|()<>]|$))'
+          pattern: '(>>?|tee\s+(-a\s+)?|\bcp\s+|\bmv\s+|\bdd\b.*\bof=|\binstall\s+|\bsed\s+(?:-\S+\s+)*-i).*(/etc/|/usr/|/System/|/Library/|/boot/|(?:~|\$HOME|\$\{HOME\}|/Users/[^/]+|/home/[^/]+)/\.(ssh|aws|gnupg|kube|docker)(?:/|(?:[\s"''`;&|()<>]|$))|(?:~|\$HOME|\$\{HOME\}|/Users/[^/]+|/home/[^/]+)/\.(bashrc|bash_profile|zshrc|zprofile|profile|zshenv)(?:[\s"''`;&|()<>]|$))'
     severity: critical
     enforcement_point: step_execution
 
@@ -457,7 +460,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*reset\s+(?:.*\s)?--hard'
+          pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*reset\s+(?:.*\s)?--hard'
     severity: high
     enforcement_point: step_execution
 
@@ -472,7 +475,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\s+)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*push\s+(?:.*\s)?(?:--force(?:\s|$)|-f(?:\s|$)|\+)'
+          pattern: '(?:^|[;&|\n])\s*(?:(?:sudo|doas|env|xargs|time|nice)\s+)?git\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*push\s+(?:.*\s)?(?:--force(?:\s|$)|-f(?:\s|$)|\+)'
     severity: high
     enforcement_point: step_execution
 
@@ -485,7 +488,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: '^(?:.*[;&|]\s*)?(?:sudo|doas)\s'
+          pattern: '(?:^|[;&|\n])\s*(?:sudo|doas)\s'
     severity: high
     enforcement_point: step_execution
 

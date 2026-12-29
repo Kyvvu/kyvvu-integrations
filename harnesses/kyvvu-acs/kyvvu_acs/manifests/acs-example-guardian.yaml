@@ -22,7 +22,7 @@ description: |
   tool, a write to a protected system path, and a subagent that claims a
   fresh intent.
 
-version: "1.0.0"
+version: "1.1.0"
 
 policies:
   - name: "No recursive delete of an absolute path"
@@ -36,7 +36,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/"
     severity: critical
     enforcement_point: step_execution
 

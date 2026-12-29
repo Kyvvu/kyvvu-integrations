@@ -12,6 +12,7 @@
   add the same condition on `target.resource_type: mcp` to your own copy.
 - **Added:** a command that reads a secret file has `data.classification: secret`, and a command that writes a file has the
   file in `target.host`, unless the command holds a web address.
+- **Changed:** the two Guardian manifests also see a recursive delete on a second line of a command.
 - **Breaking for a custom template:** the context keys that only helped to write the expressions are gone, such as
   `secret_path_pattern`, `command_words` and `mcp_words`. A template that uses them needs `secret_files`, `classification` or `write_target` instead.
 

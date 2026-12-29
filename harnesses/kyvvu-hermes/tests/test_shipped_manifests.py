@@ -54,7 +54,7 @@ def test_read_only_blocks_every_change(event: dict[str, Any], policy: str) -> No
 
 
 @pytest.mark.parametrize("command", [
-    "curl https://example.com", "cd app && git push", "pip install requests", "ssh host",
+    "ls\ngit push", "curl https://example.com", "cd app && git push", "pip install requests", "ssh host",
 ])
 def test_no_network_blocks_commands_that_use_the_network(command: str) -> None:
     assert run("no-network.yaml", shell(command)) == [("block", {"No shell command that uses the network"})]
@@ -75,3 +75,22 @@ def test_no_network_allows_local_commands(command: str) -> None:
 ])
 def test_no_network_blocks_other_ways_out(event: dict[str, Any], policy: str) -> None:
     assert run("no-network.yaml", READ, WRITE, event) == [("allow", set()), ("allow", set()), ("block", {policy})]
+
+
+@pytest.mark.parametrize(("command", "policy"), [
+    ("ls\nrm -rf /", "No recursive delete of root"),
+    ("cd app\n  git push --force origin main", "No force push to main or master"),
+    ("ls\necho x >> ~/.bashrc", "No shell write to credential stores or shell start-up files"),
+    # Text that looks like a command on a line of its own is blocked too. The manifest says so.
+    ("git commit -m 'Explain the risk:\nrm -rf / deletes everything'", "No recursive delete of root"),
+])
+def test_the_safety_manifest_reads_every_line(command: str, policy: str) -> None:
+    decision, policies = run("hermes-safety.yaml", shell(command))[0]
+    assert (decision, policy in policies) == ("block", True)
+
+
+@pytest.mark.parametrize("command", [
+    "ls\npytest -q", "git commit -m 'Remove rm -rf /'", "echo rm -rf /", "rm -rf build\nls /",
+])
+def test_the_safety_manifest_allows_other_lines(command: str) -> None:
+    assert run("hermes-safety.yaml", shell(command)) == [("allow", set())]

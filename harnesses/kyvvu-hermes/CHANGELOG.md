@@ -6,7 +6,9 @@
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
   and an unclassified step give a warning.
 - Add `read-only.yaml` and `no-network.yaml`.
-- Explain in `hermes-safety.yaml` what it does, what it does not see and how to use it. Its policies did not change.
+- Explain in `hermes-safety.yaml` what it does, what it does not see and how to use it.
+- **Changed:** `hermes-safety.yaml` 1.1.0 also sees a dangerous command on a second line, such as `ls` followed by `rm -rf /`.
+  A line of text that looks like such a command, for example in a commit message, is blocked too.
 - **Added:** what comes from the web, a browser page, an MCP server or a connector has `target.trust: external`:
   `web_search`, `web_extract`, `x_search`, the tools that open a URL, the browser tools and every MCP or connector tool that
   reads. A manifest that already has a policy on `target.trust: external` now also applies to these steps.

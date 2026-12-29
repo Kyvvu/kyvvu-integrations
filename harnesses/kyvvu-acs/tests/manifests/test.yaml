@@ -14,7 +14,7 @@ policies:
       rule_type: field_matches_regex
       params:
         field: properties.command
-        pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
+        pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
   severity: critical
   enforcement_point: step_execution
 - name: "Egress restricted to approved domains"

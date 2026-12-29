@@ -92,10 +92,11 @@ tail -f ~/.kyvvu/integrations/hermes/serve.log
 | `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
 | `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Hermes then asks for every command and every delete. |
 
-To use another one, save a copy and give its path. You can change the copy:
+The files are in the installed package. To use another one, copy it and give the path of the copy, which you can
+change:
 
 ```bash
-curl -O https://raw.githubusercontent.com/Kyvvu/kyvvu-integrations/main/harnesses/kyvvu-hermes/kyvvu_hermes/manifests/read-only.yaml
+cp "$(uv tool dir)"/kyvvu-hermes/lib/python*/site-packages/kyvvu_hermes/manifests/read-only.yaml .
 kyvvu-hermes setup --local --manifest ./read-only.yaml
 ```
 
