@@ -130,6 +130,15 @@ The hooks that this plugin uses cannot stop a model call: Hermes ignores what
 `pre_api_request` returns, and sends the request also when an `llm_request`
 middleware of such a plugin fails.
 
+The plugin therefore asks the engine to check a model call after it happened, from
+`post_api_request`:
+
+| Engine decision | What happens |
+| --- | --- |
+| allow | The call is recorded. |
+| warn | The call is recorded, and the sidecar's log has the warning with the names of the policies. |
+| block, or approval required | The engine records the call as `blocked`. The sidecar logs an error and records the call once more, with `.executed` after its action id, because it did run. The task ends as `task.error`. |
+
 Hermes 1.1 has a second way to write a plugin, with
 [`hermes_sdk`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/developer-guide/plugins/sdk-guide.md),
 which is in beta. A plugin of that kind can refuse a model call before it is sent, by
@@ -362,9 +371,7 @@ table above with the reason it is not used.
 
 ### Decisions that cannot be enforced and fallback behavior
 
-- Model calls are recorded after the provider answered and cannot be blocked. A policy
-  on `step.model` has no effect, such as "At most 25 model calls per task" in
-  `example.yaml`. See
+- Model calls are checked after the provider answered, so a policy cannot stop one; see
   [Model calls and the new plugin API of Hermes 1.1](#model-calls-and-the-new-plugin-api-of-hermes-11).
 - Messages of the user and final answers are recorded, and no policy is checked on them.
 - Warnings are shown as Hermes' approval prompt. When nobody can be asked, the

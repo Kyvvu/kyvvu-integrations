@@ -468,3 +468,27 @@ def test_messages_are_recorded_and_not_evaluated() -> None:
         assert recording.send("pre_tool_call", **tool_call("clarify", {"question": "?"}))["decision"] == "block"
     finally:
         recording.close()
+
+
+@pytest.mark.parametrize(("severity", "enforce", "end"), [
+    ("high", True, "task.end"), ("critical", True, "task.error"), ("critical", False, "task.end"),
+])
+def test_a_model_call_is_checked_after_it_happened(
+    severity: str, enforce: bool, end: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    recording = Recording([{
+        "name": "One model call", "rule_type": "execution_max_steps", "severity": severity,
+        "params": {"kind": "step.model", "max_steps": 1}, "enforcement_point": "step_execution",
+    }], enforce=enforce)
+    try:
+        for _ in range(2):
+            answer = recording.send("post_api_request", session_id="s", model="m", finish_reason="stop")
+            assert answer == {"decision": "allow", "message": ""}
+        assert [step.kind.value for step in recording.evaluated] == ["step.model"] * 2
+        calls = [step for step in recording.recorded if step.kind.value == "step.model"]
+        assert [step.output for step in calls] == [{"finish_reason": "stop", "proposed_tool_calls": 0}] * 2
+        assert ["One model call" in line for line in caplog.messages].count(True) == 1
+        recording.send("on_session_finalize", session_id="s")
+        assert recording.recorded[-1].kind.value == end
+    finally:
+        recording.close()

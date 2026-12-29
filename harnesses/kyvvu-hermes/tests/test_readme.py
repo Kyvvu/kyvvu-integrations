@@ -95,11 +95,13 @@ def test_a_label_for_personal_data(labelled: bool, tmp_path: Path) -> None:
         recording.close()
 
 
-def test_a_policy_on_model_calls_has_no_effect() -> None:
+def test_the_limit_on_model_calls_warns_in_the_log(caplog: pytest.LogCaptureFixture) -> None:
     recording = Recording(policies(MANIFESTS / "example.yaml"))
     try:
-        for _ in range(30):
+        for _ in range(27):
             assert recording.send("post_api_request", session_id="contract-session", model="m")["decision"] == "allow"
+        warnings = [line for line in caplog.messages if "At most 25 model calls per task" in line]
+        assert warnings == ["warn   llm_call  (At most 25 model calls per task)"] * 2
         answer = recording.send("pre_tool_call", **tool_call("read_file", {"path": "a"}))
         assert answer == {"decision": "allow", "message": ""}
     finally:

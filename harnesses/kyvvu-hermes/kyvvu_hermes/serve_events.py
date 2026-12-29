@@ -15,7 +15,7 @@ from uuid import uuid4
 from kyvvu_engine import compliant_action_id
 
 from kyvvu_hermes import config as config_mod
-from kyvvu_hermes.calls import ToolCalls
+from kyvvu_hermes.calls import ToolCalls, describe, policy_names
 from kyvvu_hermes.sessions import Session, logger
 
 __all__ = ["EVENT_PATH", "Service", "Session", "install"]
@@ -27,12 +27,28 @@ class Service(ToolCalls):
     """Sends each Hermes event to the method that handles it."""
 
     def _post_api_request(self, data: dict[str, Any]) -> None:
+        """Check and record a model call that has already happened.
+
+        The engine decides as for any other step. A violation is logged and
+        kept in the trace, because nothing can stop the call any more.
+        """
         session = self._session(data)
         with session.lock:
-            self._record(self._capture(
-                session, {"event": "post_api_request", **data},
-                action_id=compliant_action_id(f"llm-{uuid4().hex}"), seq=session.next_seq(),
-            ))
+            happened = self._capture(
+                session, {"event": "post_api_request", **data}, action_id=compliant_action_id(f"llm-{uuid4().hex}"),
+            )
+            decision, violated, recorded = self._verdict(happened.model_copy(update={"output": None}))
+            if decision == "warn":
+                logger.warning("warn   %s  (%s)", describe(happened), policy_names(violated))
+            elif decision != "allow":
+                logger.error("ran against policy, after the fact: %s  (%s)", describe(happened), policy_names(violated))
+                session.hard_block = session.hard_block or self.cfg.enforce
+            if recorded:
+                # The engine recorded the refused intent; the execution gets its own identity.
+                happened = happened.model_copy(update={
+                    "action_id": compliant_action_id(f"{happened.action_id}.executed"),
+                })
+            self._record(happened.model_copy(update={"seq": session.next_seq()}))
 
     def _message(self, event: str, data: dict[str, Any]) -> None:
         """Record a message of the user or the final answer.

@@ -144,7 +144,9 @@ class Sessions:
             if session.hard_block:
                 closing = closing.model_copy(update={
                     "kind": ActionKind.task_error,
-                    "properties": {**closing.properties, "error": "a tool call was blocked by policy in this task"},
+                    "properties": {
+                        **closing.properties, "error": "a step in this task was blocked by policy or ran against it",
+                    },
                 })
             self._record(closing)
             from kyvvu_engine.serve import EndTaskRequest, end_task

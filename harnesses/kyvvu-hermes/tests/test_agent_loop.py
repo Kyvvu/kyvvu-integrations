@@ -181,6 +181,20 @@ def test_the_messages_of_the_user_are_recorded_and_not_those_of_a_subagent(host:
     assert [step["kind"] for step in steps if step.get("seq")][:2] == ["task.start", "step.message"]
 
 
+def test_a_model_call_against_a_policy_is_in_the_trace(host: Host) -> None:
+    host.setup([{
+        "name": "One model call", "rule_type": "execution_max_steps", "severity": "critical",
+        "params": {"kind": "step.model", "max_steps": 1}, "enforcement_point": "step_execution",
+    }])
+    host.start()
+    host.agent(probe("first"))  # one model call asks for the tool, and the next one answers
+    assert "ran against policy, after the fact: llm_call  (One model call)" in host.log()
+    calls = [step for step in host.steps() if step["kind"] == "step.model" and step.get("seq")]
+    assert [step["output"].get("status") or step["output"]["finish_reason"] for step in calls] == [
+        "tool_calls", "blocked", "stop"]
+    assert calls[2]["action_id"] == f"{calls[1]['action_id']}.executed" and commands(host) == ["first"]
+
+
 def test_the_session_ends_as_one_task(host: Host) -> None:
     host.setup([BLOCK_POLICY])
     host.start()
