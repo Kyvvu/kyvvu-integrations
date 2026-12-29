@@ -8,8 +8,6 @@ ignored:
   transform_terminal_output: Not subscribed. Kyvvu does not change tool output.
   transform_tool_result: Not subscribed. Kyvvu does not change tool results.
   transform_llm_output: Not subscribed. Kyvvu does not change model output.
-  pre_llm_call: Not subscribed. User messages are not recorded as steps in this release.
-  post_llm_call: Not subscribed. Final responses are not recorded as steps in this release.
   pre_verify: Not subscribed. It steers Hermes' verification loop and is not an agent action.
   pre_api_request: Not subscribed. Its return value is ignored, so the request cannot be stopped; the completed call is recorded from post_api_request.
   api_request_error: Not subscribed. Failed provider requests are not recorded in this release.
@@ -51,5 +49,4 @@ ignored:
   pre_command: Not subscribed. Slash commands come from the user and are not agent actions.
   pre_transcription: Not subscribed. Transcription of incoming audio is not an agent action.
   transform_api_error_classification: Not subscribed. Kyvvu does not change error handling.
-  on_steer_drained: Not subscribed. User messages are not recorded as steps in this release.
   llm_http_response: Not subscribed. The completed model call is recorded from post_api_request.

@@ -208,8 +208,8 @@ session: start and end with platform and model, and which steps a subagent made.
 | transform_terminal_output | Ignored: Not subscribed. Kyvvu does not change tool output. | The plugin does not subscribe to this hook. |
 | transform_tool_result | Ignored: Not subscribed. Kyvvu does not change tool results. | The plugin does not subscribe to this hook. |
 | transform_llm_output | Ignored: Not subscribed. Kyvvu does not change model output. | The plugin does not subscribe to this hook. |
-| pre_llm_call | Ignored: Not subscribed. User messages are not recorded as steps in this release. | The plugin does not subscribe to this hook. |
-| post_llm_call | Ignored: Not subscribed. Final responses are not recorded as steps in this release. | The plugin does not subscribe to this hook. |
+| pre_llm_call | `message_in` → step.message GET | Captured |
+| post_llm_call | `message_out` → step.message POST | Captured |
 | pre_verify | Ignored: Not subscribed. It steers Hermes' verification loop and is not an agent action. | The plugin does not subscribe to this hook. |
 | pre_api_request | Ignored: Not subscribed. Its return value is ignored, so the request cannot be stopped; the completed call is recorded from post_api_request. | The plugin does not subscribe to this hook. |
 | api_request_error | Ignored: Not subscribed. Failed provider requests are not recorded in this release. | The plugin does not subscribe to this hook. |
@@ -251,7 +251,7 @@ session: start and end with platform and model, and which steps a subagent made.
 | pre_command | Ignored: Not subscribed. Slash commands come from the user and are not agent actions. | The plugin does not subscribe to this hook. |
 | pre_transcription | Ignored: Not subscribed. Transcription of incoming audio is not an agent action. | The plugin does not subscribe to this hook. |
 | transform_api_error_classification | Ignored: Not subscribed. Kyvvu does not change error handling. | The plugin does not subscribe to this hook. |
-| on_steer_drained | Ignored: Not subscribed. User messages are not recorded as steps in this release. | The plugin does not subscribe to this hook. |
+| on_steer_drained | `message_in_turn` → step.message GET | Captured |
 | llm_http_response | Ignored: Not subscribed. The completed model call is recorded from post_api_request. | The plugin does not subscribe to this hook. |
 
 Catalogue sources:
@@ -279,14 +279,15 @@ that need approval are blocked.
 `task.idle` is emitted by the engine only, for a task that expired or was open
 when the sidecar stopped. `DELETE` is emitted for MCP and connector tools whose
 name contains `delete` or `remove`, and for the actions `remove` and
-`delete_message` of Hermes' own tools. `step.message` is emitted for questions to
-the user, reactions and messages to remote agents; user messages and final
-responses are not recorded.
+`delete_message` of Hermes' own tools. `step.message` is emitted for the messages of
+the user, the final answer of each turn, questions to the user, reactions and
+messages to remote agents.
 
 ### Captured but ignored events and reasons
 
 The plugin subscribes to `pre_tool_call`, `post_tool_call`,
-`post_approval_response`, `post_api_request`, `on_session_start`,
+`post_approval_response`, `post_api_request`, `pre_llm_call`, `post_llm_call`,
+`on_steer_drained` (Hermes 1.1 and newer), `on_session_start`,
 `on_session_finalize`, `subagent_start`, `subagent_stop`, `post_compaction` and
 the `tool_execution` middleware. Every other hook of Hermes 1.1.2 is listed in the
 table above with the reason it is not used.
@@ -300,14 +301,24 @@ table above with the reason it is not used.
   work of an MCP server. Python run by `execute_code` and `browser_exec` is seen as
   one call; the Hermes tools that an `execute_code` script calls are checked
   one by one.
-- Gateway messages, slash commands, context compression and auxiliary model calls
-  (titles, summaries, vision) are not recorded.
+- Slash commands, context compression and auxiliary model calls (titles, summaries,
+  vision) are not recorded. A message is recorded when it starts a turn, so a message
+  that Hermes itself refuses or drops is not in the trace.
+- A message that the user types while the agent is working changes the running turn
+  ("Redirected current turn"). Hermes has no event for that message, so it is not
+  recorded. What the agent does with it is checked and recorded as usual. A message
+  sent with `/steer` is recorded on Hermes 1.1 and newer.
+- The answer of a turn that was interrupted or failed is not recorded. An image or
+  another attachment of a message is recorded as its type.
+- The task that a subagent gets and its answer are not recorded as messages of the
+  user: they are the input and the result of the `delegate_task` call.
 - When the sidecar was restarted during a session, the session's next event opens
   a new task with an empty history; policies over the task history start again.
 
 ### Decisions that cannot be enforced and fallback behavior
 
 - Model calls are recorded after the provider answered and cannot be blocked.
+- Messages of the user and final answers are recorded, and no policy is checked on them.
 - Warnings are shown as Hermes' approval prompt. When nobody can be asked, the
   tool runs and the warning is written to the sidecar's log.
 - A gate passes only when a person answers Hermes' prompt. Under `--yolo` or

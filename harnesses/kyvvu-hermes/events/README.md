@@ -8,7 +8,7 @@ described from the hooks and middleware documentation at the same tag. Gateway e
 receive the same events and are not used.
 
 The Hermes plugin forwards the keyword arguments of each hook it subscribes to.
-It leaves out conversation text, request bodies and provider response objects
+It leaves out the conversation history, request bodies and provider response objects
 (see `FIELDS` in `kyvvu_hermes/hermes_plugin/__init__.py`). The sidecar adds
 `event` (the hook name) and, for a tool call, `call_id`: the `api_request_id`
 and `tool_call_id` of the call joined by a dot. A call of a subagent also gets

@@ -55,6 +55,115 @@ cases:
     input: null
     output: null
     trusted_step_name: null
+- id: message_in
+  event: pre_llm_call
+  rule: message_in
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: pre_llm_call
+      data:
+        session_id: contract-session
+        task_id: contract
+        turn_id: turn-1
+        platform: cli
+        user_message: List the files
+  context:
+    event: pre_llm_call
+    session_id: contract-session
+    task_id: contract
+    turn_id: turn-1
+    platform: cli
+    user_message: List the files
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_input
+    properties:
+      message:
+        channel: user
+    aag_version: null
+    input:
+      text: List the files
+    output:
+      status: ok
+    trusted_step_name: null
+- id: message_in_turn
+  event: on_steer_drained
+  rule: message_in_turn
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: on_steer_drained
+      data:
+        session_id: contract-session
+        turn_id: turn-1
+        platform: cli
+        text: Only the Python files
+  context:
+    event: on_steer_drained
+    session_id: contract-session
+    turn_id: turn-1
+    platform: cli
+    text: Only the Python files
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_input
+    properties:
+      message:
+        channel: user
+    aag_version: null
+    input:
+      text: Only the Python files
+    output:
+      status: ok
+    trusted_step_name: null
+- id: message_out
+  event: post_llm_call
+  rule: message_out
+  input:
+    events:
+    - event: on_session_start
+      data:
+        session_id: contract-session
+        model: local-model
+        platform: cli
+    - event: post_llm_call
+      data:
+        session_id: contract-session
+        task_id: contract
+        turn_id: turn-1
+        platform: cli
+        assistant_response: There are two files.
+  context:
+    event: post_llm_call
+    session_id: contract-session
+    task_id: contract
+    turn_id: turn-1
+    platform: cli
+    assistant_response: There are two files.
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: agent_response
+    properties:
+      message:
+        channel: user
+    aag_version: null
+    input:
+      text: There are two files.
+    output:
+      status: ok
+    trusted_step_name: null
 - id: model_call
   event: post_api_request
   rule: model_call

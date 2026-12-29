@@ -194,8 +194,9 @@ session and get incidents for blocked steps.
 With an API key the policies come from the platform only, and a local manifest is
 not used. A change on the platform reaches running sessions without a restart.
 
-The trace sent to the platform holds tool input and output as key lists and
-lengths, not as content. The fields that policies look at are sent as they are:
+The trace also has the messages of the user and the final answer of the agent, as
+`step.message` with `message.channel: user`. What is sent to the platform holds
+messages, tool input and tool output as key lists and lengths, not as content. The fields that policies look at are sent as they are:
 commands, file paths, URLs and search queries. `log_full_content` sends
 everything.
 
@@ -268,7 +269,9 @@ policies:
   script, the network traffic of a program, the work of an MCP server. Tool calls
   that a script makes from `execute_code` are checked one by one.
 - Model calls are recorded after the provider answered and cannot be blocked.
-  Messages of the user and answers of the agent are not recorded.
+  The messages of the user and the final answers of the agent are recorded too, and
+  no policy is checked on them. A message that you type while the agent is working is
+  not recorded.
 - Another plugin can change the arguments of a call at the same moment Kyvvu
   checks them. The trace then holds the arguments that ran, and the log warns.
 

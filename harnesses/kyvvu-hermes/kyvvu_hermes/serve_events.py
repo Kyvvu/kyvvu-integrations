@@ -20,6 +20,7 @@ from kyvvu_hermes.sessions import Session, logger
 
 __all__ = ["EVENT_PATH", "Service", "Session", "install"]
 EVENT_PATH = "/hermes/event"
+MESSAGES = frozenset({"pre_llm_call", "on_steer_drained", "post_llm_call"})
 
 
 class Service(ToolCalls):
@@ -31,6 +32,21 @@ class Service(ToolCalls):
             self._record(self._capture(
                 session, {"event": "post_api_request", **data},
                 action_id=compliant_action_id(f"llm-{uuid4().hex}"), seq=session.next_seq(),
+            ))
+
+    def _message(self, event: str, data: dict[str, Any]) -> None:
+        """Record a message of the user or the final answer.
+
+        A subagent gets its task from the agent and answers the agent: those
+        are the input and the result of the ``delegate_task`` call.
+        """
+        session = self._session(data)
+        if str(data.get("session_id")) in self.subagents:
+            return
+        with session.lock:
+            self._record(self._capture(
+                session, {"event": event, **data},
+                action_id=compliant_action_id(f"message-{uuid4().hex}"), seq=session.next_seq(),
             ))
 
     def handle(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -47,6 +63,8 @@ class Service(ToolCalls):
             self._post_tool_call(data)
         elif event == "post_api_request":
             self._post_api_request(data)
+        elif event in MESSAGES:
+            self._message(event, data)
         elif event == "post_approval_response":
             self._approval_response(data)
         elif event == "subagent_start":

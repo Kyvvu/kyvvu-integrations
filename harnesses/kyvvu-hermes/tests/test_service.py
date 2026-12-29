@@ -392,3 +392,22 @@ def test_a_gate_is_never_passed_for_the_session() -> None:
             recording.send("post_approval_response", **approval(call, "session"))
     finally:
         recording.close()
+
+
+def test_messages_are_recorded_and_not_evaluated() -> None:
+    recording = Recording([{**regex_policy("No messages", "x"), "params": {
+        "condition": {"rule_type": "current_is", "params": {"kind": "step.message"}}}}])
+    try:
+        for event, field in (("pre_llm_call", "user_message"), ("on_steer_drained", "text"),
+                             ("post_llm_call", "assistant_response")):
+            answer = recording.send(event, session_id="s", **{field: event})
+            assert answer["decision"] == "allow"
+        messages = [step for step in recording.recorded if step.kind.value == "step.message"]
+        assert [(step.verb.value, step.step_name, step.input) for step in messages if step.verb] == [
+            ("GET", "user_input", {"text": "pre_llm_call"}), ("GET", "user_input", {"text": "on_steer_drained"}),
+            ("POST", "agent_response", {"text": "post_llm_call"})]
+        assert {step.properties["message"]["channel"] for step in messages} == {"user"} and not recording.evaluated
+        # The policy itself works: a question of the agent to the user is a message too.
+        assert recording.send("pre_tool_call", **tool_call("clarify", {"question": "?"}))["decision"] == "block"
+    finally:
+        recording.close()

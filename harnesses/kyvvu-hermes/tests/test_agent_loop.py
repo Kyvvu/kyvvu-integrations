@@ -160,6 +160,24 @@ def test_a_subagent_inherits_the_secret_its_parent_read(host: Host) -> None:
     assert len({step["task_id"] for step in steps}) == 1
 
 
+def test_the_messages_of_the_user_are_recorded_and_not_those_of_a_subagent(host: Host) -> None:
+    host.setup([BLOCK_POLICY])
+    host.start()
+    way = json.dumps([["probe_exec", {"command": "from the subagent"}]])
+    task = {"goal": f"PLAN{way}ENDPLAN", "context": "local"}
+    host.agent(probe("first"), ("delegate_task", {"tasks": [task]}), toolsets=TOOLS)
+    deadline = time.monotonic() + 60  # the subagent works in the background
+    while "from the subagent" not in commands(host) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    time.sleep(1)
+    steps = host.steps()
+    messages = by_kind(steps, "step.message")
+    assert [(step["verb"], step["step_name"]) for step in messages] == [
+        ("GET", "user_input"), ("POST", "agent_response")]
+    assert messages[0]["input"]["text"].startswith("PLAN") and messages[1]["input"]["text"] == "All done."
+    assert [step["kind"] for step in steps if step.get("seq")][:2] == ["task.start", "step.message"]
+
+
 def test_the_session_ends_as_one_task(host: Host) -> None:
     host.setup([BLOCK_POLICY])
     host.start()

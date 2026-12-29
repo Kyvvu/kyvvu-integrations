@@ -6,6 +6,8 @@ This is the first version, for Hermes Agent 1.0.7 up to and including 1.1.
 
 - A Hermes plugin and a `kyvvu-serve` sidecar check every tool call before it runs, with the history of the
   session and its subagents.
+- The trace has the messages of the user and the final answers as `step.message` with `message.channel: user`, the
+  model calls, the tool calls and the approvals.
 - `kyvvu-hermes setup`, `status`, `stop`, `uninstall` and `serve`. `setup` and `status` warn about a Hermes version
   that is not supported.
 - Hermes asks the user after a warning, and when a policy requires an approval. A warning can be accepted for the rest
