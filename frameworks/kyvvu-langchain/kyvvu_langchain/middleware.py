@@ -42,6 +42,7 @@ _RELEASE_THRESHOLD = 256
 
 class KyvvuState(AgentState[Any]):
     kyvvu_task_id: NotRequired[Annotated[Optional[str], PrivateStateAttr]]
+    kyvvu_joined: NotRequired[Annotated[bool, PrivateStateAttr]]
 
 
 def _client() -> Kyvvu:
@@ -204,12 +205,15 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         self._blocked: OrderedDict[str, KyvvuBlockedError] = OrderedDict()
 
     def before_agent(self, state: KyvvuState, runtime: Any) -> dict[str, Any]:
-        """Open a task and record the new user input."""
+        """Open a task and record the new user input. A sub-agent joins the task of its agent."""
+        outer = self.kv.current_task_id
+        if outer in self._running:
+            return {"kyvvu_task_id": outer, "kyvvu_joined": True}
         self._release_evicted()
         task_id = uuid4()
         new = list(takewhile(lambda message: not isinstance(message, AIMessage), reversed(state["messages"])))
         self._handler.on_chain_start({}, {"messages": new[::-1]}, run_id=task_id)
-        return {"kyvvu_task_id": str(task_id)}
+        return {"kyvvu_task_id": str(task_id), "kyvvu_joined": False}
 
     async def abefore_agent(self, state: KyvvuState, runtime: Any) -> dict[str, Any]:
         return self.before_agent(state, runtime)
@@ -217,7 +221,7 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
     def after_agent(self, state: KyvvuState, runtime: Any) -> Optional[dict[str, Any]]:
         """Record the final answer and close the task, or raise a block that was swallowed."""
         task_id = state.get("kyvvu_task_id")
-        if task_id is None:
+        if task_id is None or state.get("kyvvu_joined"):
             return None
         self._raise_if_blocked(task_id)
         self.kv.require_open_task(task_id)
@@ -275,10 +279,11 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         if not self._handler.returns_to_model(exc):
             raise exc
         if getattr(exc, "rejected_by_person", False):
-            content = f"{name} was not approved by a person, so it did not run."
+            content = f"{exc.step_name} was not approved by a person, so it did not run."
         else:
             content = (
-                f"{name} was blocked because it needs an approval first. After the approval, make a new tool call."
+                f"{exc.step_name} was blocked because it needs an approval first. "
+                "After the approval, make a new tool call."
             )
         return ToolMessage(content, tool_call_id=request.tool_call["id"], name=name, status="error")
 
@@ -321,8 +326,8 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         if not managers or not all(isinstance(manager, BaseCallbackManager) for manager in managers):
             raise KyvvuConfigError("KyvvuMiddleware needs the callback manager of a LangGraph node")
         for manager in managers:
-            # Not inherited: a tool or model that a tool calls in its own body is not a step.
-            manager.add_handler(callback, inherit=False)
+            # Inherited: a sub-agent's tool and model runs are steps of this task.
+            manager.add_handler(callback, inherit=True)
 
     def _declare_tools(self, request: ToolCallRequest) -> None:
         if not self._declares_tools:

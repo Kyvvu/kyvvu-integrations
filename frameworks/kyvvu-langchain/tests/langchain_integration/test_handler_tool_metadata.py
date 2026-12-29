@@ -1,4 +1,4 @@
-"""Tool ``metadata['kyvvu']`` + ``tags`` forwarding into step properties.
+"""Tool ``metadata['kyvvu']`` forwarding into step properties.
 
 These are unit/property tests using the mock-runner ``handler`` fixture. Each
 test opens a task via ``on_chain_start`` first, resets the mock, then drives the
@@ -12,6 +12,8 @@ wrong precedence, missing dedupe, or arbitrary metadata leaking through).
 from __future__ import annotations
 
 from unittest.mock import MagicMock
+
+import pytest
 
 from .conftest import run_id
 
@@ -320,16 +322,15 @@ def test_no_warning_when_metadata_adds_new_key(handler, caplog) -> None:  # type
     assert conflict_records == []
 
 
-def test_tags_forwarded_and_internal_filtered(handler) -> None:  # type: ignore[no-untyped-def]
-    """Framework tags are forwarded; internal seq:/graph:/langsmith: are dropped."""
+@pytest.mark.parametrize(("start", "args"), [
+    ("on_retriever_start", ({"name": "invoices"}, "q")),
+    ("on_llm_start", ({"name": "model"}, ["q"])),
+    ("on_chat_model_start", ({"name": "model"}, [["q"]])),
+])
+def test_run_tags_are_not_recorded(handler, start, args) -> None:  # type: ignore[no-untyped-def]
     root = _open_task(handler)
-    handler.on_tool_start(
-        serialized={"name": "get_invoice"}, input_str="q",
-        run_id=run_id(), parent_run_id=root,
-        tags=["finance", "seq:step:1", "graph:x", "langsmith:hidden"],
-    )
-    props = _props(handler)
-    assert props["tags"] == ["finance"]
+    getattr(handler, start)(*args, run_id=run_id(), parent_run_id=root, tags=["finance"])
+    assert "tags" not in _props(handler)
 
 
 def test_no_metadata_no_tags_regression(handler) -> None:  # type: ignore[no-untyped-def]

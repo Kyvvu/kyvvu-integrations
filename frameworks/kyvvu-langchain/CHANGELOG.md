@@ -5,6 +5,12 @@
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
   and an unclassified step give a warning.
+- **Changed:** `KyvvuMiddleware` checks the calls of a sub-agent, and of a tool that another tool calls, and records them
+  in the task of the agent. It did not see these calls before. A limit such as "at most 25 tool calls per task" now
+  counts them too, so an agent with sub-agents reaches the limit sooner.
+- Allow the same `KyvvuMiddleware` object on an agent and its sub-agent. This raised `KyvvuConfigError`.
+- The message to the model about a call that was rejected or needs an approval names that call. For a call of a
+  sub-agent it named the tool that runs the sub-agent.
 - Add `sql-agent.yaml`, for an agent with the SQL toolkit or the requests tools of LangChain.
 - **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
   a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
@@ -15,6 +21,11 @@
   argument. A policy on `properties.command` no longer has to match the text of all arguments.
 - **Changed:** `requests_get` of the requests toolkit is recorded as `GET`. It was a `POST`, because its name starts with another word.
 - **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
+- **Changed:** `properties.tags` of a tool call holds only the tags of the tool itself, with the callback handler and
+  with `KyvvuMiddleware`. The tags of runs, models and retrievers are no longer recorded. What a policy needs to know
+  about the run goes in `metadata["kyvvu"]` of the run config, see "Run information" in the docs. The callback handler
+  refuses a tool call that has tags and does not go through LangChain's own `run()`, because it cannot tell whose
+  they are.
 - **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
   arguments. They described the arguments of the model.
 

@@ -18,6 +18,12 @@ TOOL_KINDS: Mapping[str, Sequence[str]] = {
 }
 
 
+#: Prefixes of the tags that LangChain and LangGraph add to a run themselves.
+_INTERNAL_TAG_PREFIXES = (
+    "seq:", "graph:", "langsmith:", "map:key:", "condition:", "branch:", "retry:attempt:",
+)
+
+
 def stated_by(tool: BaseTool) -> Dict[str, str]:
     """Return the verb and kind that *tool* states in its own ``metadata["kyvvu"]``.
 
@@ -42,17 +48,18 @@ def stated_by(tool: BaseTool) -> Dict[str, str]:
     return stated
 
 
-def own_declaration(name: str, metadata: Any) -> Dict[str, str]:
+def own_declaration(name: str, metadata: Any, tags: Any = None) -> Dict[str, str]:
     """Return what the tool that LangChain is starting states in its own ``metadata["kyvvu"]``.
 
     Args:
         name: The tool's name, as LangChain reports it.
         metadata: The metadata of the tool's run. It also holds metadata of the run config and
             of a trace header, which do not count.
+        tags: The tags of the tool's run, which are mixed in the same way.
 
     Raises:
-        KyvvuConfigError: As for :func:`stated_by`, or if the run's metadata states a verb or
-            kind and the tool cannot be found to check whose it is.
+        KyvvuConfigError: As for :func:`stated_by`, or if the run has tags or its metadata states
+            a verb, kind or tags, and the tool cannot be found to check whose they are.
     """
     from ._dispatch import running_tool
 
@@ -60,13 +67,30 @@ def own_declaration(name: str, metadata: Any) -> Dict[str, str]:
     if tool is not None:
         return stated_by(tool)
     merged = metadata.get("kyvvu") if isinstance(metadata, dict) else None
-    if isinstance(merged, dict) and any(merged.get(key) is not None for key in ("verb", "kind")):
+    stated = isinstance(merged, dict) and any(merged.get(key) is not None for key in ("verb", "kind", "tags"))
+    if stated or any(not str(tag).startswith(_INTERNAL_TAG_PREFIXES) for tag in tags or ()):
         raise KyvvuConfigError(
-            f"The run of tool {name!r} has a verb or kind in metadata['kyvvu'], and Kyvvu cannot tell whether "
-            f"the tool states it. Only the tool's own metadata counts: implement _run() or _arun() instead of "
-            f"run(), and remove 'verb' and 'kind' from the metadata of the run config."
+            f"The run of tool {name!r} has tags, or a verb or kind in metadata['kyvvu'], and Kyvvu cannot tell "
+            f"whether the tool states it. Only what the tool itself states counts: call the tool through "
+            f"LangChain's own run(), so implement _run() or _arun(), or remove them from the tool and the run config."
         )
     return {}
+
+
+def own_tags(name: str) -> Any:
+    """Return the tags of the tool that LangChain is starting, without the tags of its run.
+
+    Tags in the tool's own ``metadata["kyvvu"]`` replace its ``tags``. Returns ``None`` if the
+    tool cannot be found.
+    """
+    from ._dispatch import running_tool
+
+    tool = running_tool(name)
+    if tool is None:
+        return None
+    own = (tool.metadata or {}).get("kyvvu")
+    stated = own.get("tags") if isinstance(own, dict) else None
+    return list(tool.tags or []) if stated is None else stated
 
 
 def body_defaults(tool: BaseTool, positional: tuple[Any, ...], named: Mapping[str, Any]) -> Dict[str, Any]:

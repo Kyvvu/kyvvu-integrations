@@ -372,17 +372,18 @@ The answer is recorded as the human gate of this call, and the tool then runs on
 
 Pass `False` to `approval_answer` to reject. The gate is then recorded with `decision: deny`, the call is recorded as blocked, the tool does not run, and the model gets an error message that says so. An answer belongs to one request: the request holds the tool's name and arguments, and an answer for another call raises `ValueError`. When two calls in one turn both need approval, the run returns two interrupts; resume with `Command(resume={item.id: approval_answer(item.value, True)})` for each `item`.
 
-The approval also satisfies a policy with `bind: action`, because the gate names the call. Without `bind: action`, a passed gate covers the later calls of the same task that need the same gate. It then also covers a call that a person rejects: when another approval has passed, the rejected call can still run, and its gate is recorded as `abandoned`. Use `bind: action` in every policy that a person answers. The approval policies of the example manifest do not have it, so add it in your own manifest when each call needs its own approval. Without a checkpointer the middleware cannot pause: the call is blocked, and the message says that a checkpointer is needed. The middleware asks only for a tool call, and the question shows the arguments that the tool receives, after every other middleware. A developer does not need LangChain's `HumanInTheLoopMiddleware` for these tools; an approval given there is not recorded as a Kyvvu gate, so using both asks the person twice.
+The approval also satisfies a policy with `bind: action`, because the gate names the call. Without `bind: action`, a passed gate covers the later calls of the same task that need the same gate. It then also covers a call that a person rejects: when another approval has passed, the rejected call can still run. Its gate is then recorded as `abandoned`, or as `deny` when the two calls were answered at the same time. Use `bind: action` in every policy that a person answers. The approval policies of the example manifest do not have it, so add it in your own manifest when each call needs its own approval. Without a checkpointer the middleware cannot pause: the call is blocked, and the message says that a checkpointer is needed. The middleware asks only for a tool call, and the question shows the arguments that the tool receives, after every other middleware. A developer does not need LangChain's `HumanInTheLoopMiddleware` for these tools; an approval given there is not recorded as a Kyvvu gate, so using both asks the person twice.
 
 The callback handlers ask in the same way: `KyvvuLangChainHandler(kv, on_block="ask")` and `KyvvuLangGraphHandler(kv, on_block="ask")` pause before a tool call that is only missing a passed gate, and record the answer as the gate of that call. One thing differs after a rejection. The middleware returns an error message to the model, and a callback handler raises `KyvvuBlockedError`, because a callback cannot return a message to the model. The run then ends, so another call in the same turn that was approved may not run.
 
-With `on_block="continue"` an agent cannot satisfy a policy with `bind: action`: the gate must name the call, and the agent does not know the ID of its next call. To let a sub-agent pass its own gate, set `on_block` on its middleware too. A `ToolRetryMiddleware` may retry a tool that failed, but exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
+With `on_block="continue"` an agent cannot satisfy a policy with `bind: action`: the gate must name the call, and the agent does not know the ID of its next call. A blocked call of a sub-agent ends the sub-agent, and the agent that started it gets the message. A `ToolRetryMiddleware` may retry a tool that failed, but exclude `KyvvuBlockedError` with `retry_on`: repeating a blocked call with the same ID ends the run.
 
 ### Limits of the middleware
 
-- List `KyvvuMiddleware` first, so that its task covers the whole run, and use a separate instance for each agent. A sub-agent needs an instance with a client of its own.
-- The middleware checks the tool and model runs that LangChain starts for the agent, and a tool or model that another middleware calls with the callbacks of the same node. It does not see a tool or model that a tool calls in its own body, or that another middleware invokes with callbacks of its own. It also does not see a model that another middleware calls outside the model and tool calls of the agent. `SummarizationMiddleware` does this: it sends the conversation to its model before the agent's own model call. The callback handler does check that call. A call that another middleware answers without running the tool or the model is not recorded.
-- The agent's tools may not override LangChain's own methods, such as `invoke()` or `run()`, nor have different defaults in their sync and async functions; such a call raises `KyvvuConfigError`. Another middleware must not replace a tool with one that does.
+- List `KyvvuMiddleware` first, so that its task covers the whole run.
+- The calls of a sub-agent, such as the one behind the `task` tool of Deep Agents, are checked and recorded in the task of the agent that started it. The sub-agent needs no middleware for this. A limit on the number of steps, such as "at most 25 tool calls per task", counts the calls of the agent and its sub-agents together. If you give a sub-agent a `KyvvuMiddleware` with a client of its own, it also gets a task of its own, and its steps are recorded in both.
+- The middleware checks the tool and model runs that LangChain starts for the agent, and a tool or model that another middleware calls with the callbacks of the same node. A tool or model that a tool calls is a step too. The middleware does not see a call that is made with callbacks of its own, or in a thread or process that does not get the context of the run. It also does not see a model that another middleware calls outside the model and tool calls of the agent. `SummarizationMiddleware` does this: it sends the conversation to its model before the agent's own model call. The callback handler does check that call. A call that another middleware answers without running the tool or the model is not recorded.
+- The agent's tools may not override LangChain's own methods, such as `invoke()` or `run()`, nor have different defaults in their sync and async functions; such a call raises `KyvvuConfigError`. Another middleware must not replace a tool with one that does. In a sub-agent without middleware such a tool is not refused, and its call is not seen. Give the sub-agent the same `KyvvuMiddleware` object to refuse it there too.
 - LangChain runs no hook after a run that fails, is cancelled or is not read to its end. That task stays open until the engine evicts it, by default after an hour. A run paused by an interrupt can resume until then, in the process that started it.
 
 `examples/middleware.py` in the repository blocks an email by its recipient, offline.
@@ -1023,6 +1024,25 @@ models (`on_tool_start`, `on_retriever_start`, `on_llm_start` /
 For a tool, the keys `verb` and `kind` are not properties: they set the verb and
 kind of the step, as [A tool states its own verb](#a-tool-states-its-own-verb) describes.
 
+### Run information
+
+`metadata["kyvvu"]` in the config of a run has the same shape, and ends up in the
+`properties` of the model, tool and retriever steps in that run. Use it for what a
+policy must know about the run, such as the team that started it:
+
+<!-- sample: langchain/run-metadata -->
+```python
+agent.invoke(
+    {"messages": [("user", "Send the invoice")]},
+    config={"metadata": {"kyvvu": {"run": {"team": "finance"}}}},
+)
+```
+<!-- /sample -->
+
+A tool, model or retriever with its own `metadata["kyvvu"]` does not get the values of
+the run, because LangChain replaces the whole key. A run cannot set the `verb`, `kind`
+or `tags` of a tool.
+
 ### Precedence
 
 Metadata deep-merges over template properties at each leaf, preserving template
@@ -1041,12 +1061,17 @@ authoritative; run metadata cannot relabel them.
 - **Per-tool metadata** — tools you own, or local attributes that belong next
   to the tool definition, including overrides of template values.
 
-### Framework tags
+### Tool tags
 
-Framework `tags` on a run are forwarded into `properties.tags`, minus internal
-LangChain bookkeeping tags (those prefixed `seq:`, `graph:`, or
-`langsmith:`). With no metadata and no tags, step properties are unchanged from
-the template match.
+`properties.tags` of a tool call holds the `tags` of the tool itself, or the `tags` in
+its own `metadata["kyvvu"]`. The `tags` of a run, from its config or from a trace header,
+are not recorded. Those of a model or a retriever are not recorded either, because
+LangChain mixes them with the tags of the run. With no metadata and no tags, step
+properties are unchanged from the template match.
+
+The callback handler refuses a tool call that has tags and does not go through
+LangChain's own `run()` or `arun()`, because Kyvvu cannot tell whose tags they are.
+Implement `_run()` or `_arun()` in a tool class, and do not replace `run()`.
 
 ## Parallel tool calls within a step
 
