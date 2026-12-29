@@ -168,6 +168,34 @@ that registry by `capture()`; an unknown claim becomes empty. Null leaves the
 engine's normal naming behavior intact. `casefold_names: true` enables the
 ACS registry's existing case-insensitive lookup.
 
+## Properties that every integration records
+
+A manifest works for every integration when the same information is in the same
+property. A template records what a step is. What a manifest does with a property
+is no reason to leave it out.
+
+| Property | Value | On |
+|---|---|---|
+| `command` | the command or code | a tool that runs a command or code |
+| `target.resource_type` | `file`, `url`, or another type of the integration | a tool that works on something |
+| `target.host` | the path of the file, or the web address | a file or web tool, and a command that writes a file |
+| `target.trust` | `external` | what comes from the web or from an MCP server |
+| `data.classification` | `secret` | a file tool or command on a secret file, such as `.env` or a private key |
+| `message.channel` | `user` | a message to or from the user, such as the final answer |
+| `call_id` | the id of the tool call | a tool call; an approval names it in `approves` |
+
+For a copy or move, `target.host` is the destination.
+
+There are three differences:
+
+- ACS records the host name of a web address in `target.host`, and not the whole
+  address. It also records the host that a shell command calls, with its trust.
+- Claude Code, Hermes and Pydantic AI have no event for the final answer.
+- The decorator integration records what the developer gives it.
+
+`check_tool_properties()` in `kyvvu-integration-tests` sends the same tool calls
+through every integration and compares these properties.
+
 ## Deterministic resource budgets
 
 Conditions and ordered context derivations evaluate the **full original values**.

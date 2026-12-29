@@ -32,6 +32,7 @@ select = ["E", "F", "W", "S"]
 "kyvvu_integration_tests/policy_modes.py" = ["S101"]
 "kyvvu_integration_tests/lifecycle.py" = ["S101"]
 "kyvvu_integration_tests/approval.py" = ["S101"]
+"kyvvu_integration_tests/tool_properties.py" = ["S101"]
 "tests/**" = ["S101"]
 
 [tool.uv.sources]
