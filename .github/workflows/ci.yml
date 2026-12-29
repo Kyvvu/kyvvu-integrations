@@ -11,13 +11,34 @@ permissions:
   contents: read
 env:
   GIT_TERMINAL_PROMPT: '0'
+
 jobs:
-  checks:
+  discover:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      packages: ${{ steps.members.outputs.packages }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: members
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import json
+          import tomllib
+
+          with open('uv.lock', 'rb') as lock:
+              packages = tomllib.load(lock)['manifest']['members']
+          print('packages=' + json.dumps(packages))
+          PYTHON
+
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
       - name: Stage publication files
         run: python3 scripts/stage-public-tree.py "$RUNNER_TEMP/public-tree"
       - name: Public content
@@ -26,34 +47,39 @@ jobs:
         run: python3 scripts/check-naming.py
       - name: Gitleaks
         run: docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro" zricethezav/gitleaks:v8.18.4 detect --no-git --source /repo --redact --exit-code 1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.12.5'
-      - run: python3 scripts/prepare-workspace.py
+          # Only the full locked workspace seeds the shared dependency cache.
+          save-cache: ${{ github.event_name == 'push' && github.job == 'repository' }}
+      - &prepare
+        run: python3 scripts/prepare-workspace.py
       - run: uv sync --all-packages --all-extras --group lint --locked
       - run: uv run --no-sync ruff check .
       - run: uv lock --check
       - run: make version-check
-      - run: python3 scripts/check-packages.py
-      - run: uv sync --all-packages --all-extras --group lint --locked
       - run: uv run --no-sync pytest scripts/tests/ -q
 
-  python-compatibility:
+  packages:
+    needs: discover
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11', '3.12', '3.14']
+        package: ${{ fromJSON(needs.discover.outputs.packages) }}
+        python: ['3.11', '3.12', '3.13', '3.14']
+        exclude:
+          - package: kyvvu-crewai
+            python: '3.14'
     env:
+      PACKAGE: ${{ matrix.package }}
       UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.12.5'
-      - run: python3 scripts/prepare-workspace.py
+      - *checkout
+      - *uv
+      - *prepare
       - name: Exclude CrewAI from the Python 3.14 workspace
         if: matrix.python == '3.14'
         run: |
@@ -67,40 +93,47 @@ jobs:
           ))
           PYTHON
           uv lock
-      - name: Check packages on the selected Python
-        run: |
-          python3 - <<'PYTHON'
-          import os
-          import subprocess
-          import tomllib
-          from pathlib import Path
-
-          args = []
-          for project in sorted(Path('.').glob('*/*/pyproject.toml')):
-              name = tomllib.loads(project.read_text())['project']['name']
-              # CrewAI deliberately supports Python <3.14.
-              if name == 'kyvvu-crewai' and os.environ['UV_PYTHON'] == '3.14':
-                  continue
-              args.extend(['--package', name])
-          subprocess.run(['python3', 'scripts/check-packages.py', *args], check=True)
-          PYTHON
+      - run: python3 scripts/check-packages.py --package "$PACKAGE"
 
   # Interim: third-party floors only. Workspace siblings and the pinned engine
   # override published floors until the engine source moves to PyPI (2.1).
   lowest-direct:
+    needs: discover
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.discover.outputs.packages) }}
+        include:
+          - package: '@scripts'
     env:
+      PACKAGE: ${{ matrix.package }}
       # CrewAI's floor emits first-run trace banners unless test mode is enabled.
-      # Use its test mode so offline output assertions remain deterministic.
       CREWAI_TESTING: 'true'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.12.5'
-      - run: python3 scripts/prepare-workspace.py
+      - *checkout
+      - *uv
+      - *prepare
       - run: uv sync --all-packages --all-extras --group lint --resolution lowest-direct
-      - run: python3 scripts/check-packages.py --no-sync
-      - run: uv run --no-sync pytest scripts/tests/ -q
+      - if: matrix.package != '@scripts'
+        run: python3 scripts/check-packages.py --no-sync --package "$PACKAGE"
+      - if: matrix.package == '@scripts'
+        run: uv run --no-sync pytest scripts/tests/ -q
+
+  # Keep the required check stable and fail closed even when discovery fails.
+  checks:
+    if: always()
+    needs: [discover, repository, packages, lowest-direct]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          test -n "$RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success || exit 1
+          done
