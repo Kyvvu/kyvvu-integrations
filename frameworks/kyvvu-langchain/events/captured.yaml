@@ -144,6 +144,68 @@ cases:
     properties:
       target:
         resource_type: retriever
+- id: tool_declared_exec
+  event: on_tool_start
+  rule: tool_declared_exec
+  input:
+    callback: on_tool_start
+    tool:
+      name: customer_tool
+      metadata:
+        kyvvu:
+          kind: step.exec
+    args:
+    - local
+  context:
+    event: on_tool_start
+    name: customer_tool
+    metadata:
+      kyvvu:
+        kind: step.exec
+    tags: []
+    serialized:
+      name: customer_tool
+      description: Local operation
+    declared:
+      kind: step.exec
+    input: local
+  expected:
+    kind: step.exec
+    step_name: customer_tool
+    properties:
+      command: local
+- id: tool_declared
+  event: on_tool_start
+  rule: tool_declared
+  input:
+    callback: on_tool_start
+    tool:
+      name: customer_tool
+      metadata:
+        kyvvu:
+          verb: DELETE
+    args:
+    - local
+  context:
+    event: on_tool_start
+    name: customer_tool
+    metadata:
+      kyvvu:
+        verb: DELETE
+    tags: []
+    serialized:
+      name: customer_tool
+      description: Local operation
+    declared:
+      verb: DELETE
+    input: local
+  expected:
+    kind: step.resource
+    verb: DELETE
+    step_name: customer_tool
+    properties:
+      target:
+        resource_type: tool
 - id: tool_shell_write
   event: on_tool_start
   rule: tool_shell_write

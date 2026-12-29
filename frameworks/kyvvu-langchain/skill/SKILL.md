@@ -1,6 +1,6 @@
 ---
 name: langchain
-description: "Add Kyvvu to a LangChain agent with Kyvvu's callback handler, so every tool call is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a LangChain agent with Kyvvu. For a LangGraph agent, use the kyvvu-langgraph skill instead."
+description: "Add Kyvvu to a LangChain agent with Kyvvu's middleware or callback handler, so every tool call and model call is checked before it runs. Use after the kyvvu-setup skill has chosen this integration, or when the user asks to govern a LangChain agent with Kyvvu. For a LangGraph agent, use the kyvvu-langgraph skill instead."
 kind: framework
 framework: LangChain
 recognition:
@@ -17,36 +17,47 @@ recognition:
 
 # Add Kyvvu to a LangChain agent
 
-Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. For LangChain, Kyvvu is a callback handler that you pass where the agent is invoked. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does. For a LangGraph agent, use the `kyvvu-langgraph` skill instead.
+Kyvvu checks every step the agent takes, before the step runs, against the task history and a set of policies. The engine runs in the agent's own process. Change only what is needed to connect Kyvvu; do not change what the agent does. For a LangGraph graph, use the `kyvvu-langgraph` skill instead.
 
-For the platform commands below, install the CLI separately with
-`pip install kyvvu-cli`.
+## 1. Choose the option
 
-## 1. Install
+There are two ways to add Kyvvu to LangChain code. Use this table to choose one:
 
-Detect the package manager from the lock file and install the PyPI release package in the project environment:
+| Option | Use it for | How to add it |
+|---|---|---|
+| Middleware | An agent built with `create_agent` | `middleware=[KyvvuMiddleware()]`, once, where the agent is built |
+| Callback handler | Any other LangChain code, such as chains and runnables. It also works with `create_agent` | `config={"callbacks": [KyvvuLangChainHandler(kv)]}`, on every call |
+
+Follow the way the project already builds its agent. Do not rewrite a chain into `create_agent` to use the middleware. An agent uses one of the two with the same client, not both.
+
+## 2. Install
+
+Install the integration and the CLI in the project environment, with the package manager that the project uses. The lock file shows which one that is. The setup rules use `kyvvu docs`, `kyvvu explain`, `kyvvu manifest validate` and `kyvvu try`, and these commands come with the CLI.
+
+| Option | With `uv` | With `pip` |
+|---|---|---|
+| Middleware | `uv pip install "kyvvu-langchain[middleware]==2.1.0" kyvvu-cli` | `pip install "kyvvu-langchain[middleware]==2.1.0" kyvvu-cli` |
+| Callback handler | `uv pip install kyvvu-langchain==2.1.0 kyvvu-cli` | `pip install kyvvu-langchain==2.1.0 kyvvu-cli` |
+
+The probe in section 5 needs only the integration:
 
 ```sh
 uv pip install kyvvu-langchain==2.1.0
 ```
 
-## 2. Connect
+## 3. Add Kyvvu
 
-Create the `Kyvvu` client, create the handler, and pass the handler wherever the agent is invoked.
+The first run needs no account and sends nothing to Kyvvu.
 
-Create the client with an explicit local `agent_id`, no API key and the packaged example manifest, as in the probe. The first run needs no account and sends nothing to Kyvvu.
+For the middleware, import `KyvvuMiddleware` from `kyvvu_langchain.middleware` and add it where the agent is built: `create_agent(model, tools, middleware=[KyvvuMiddleware()])`. List it first if the agent has other middleware. `KyvvuMiddleware()` creates the client itself. Without an API key it uses the packaged example manifest. One run of the agent is one task.
 
-Pass the handler at the point where the agent runs through `config={"callbacks": [handler]}`, as in the probe.
+For the callback handler, create one client, `Kyvvu(framework="langchain")`, and pass `config={"callbacks": [KyvvuLangChainHandler(kv)]}` wherever the chain or agent is invoked. The handler opens a task when a top-level run starts and ends it when the run finishes, so one `invoke` is one task.
 
-The handler opens a task when the run starts and ends it when the run finishes, so one `invoke` is one task. Each tool call and model call in that run becomes a step that the engine checks before it runs.
+With both options, each tool call and model call in a run becomes a step that the engine checks before it runs.
 
-For a LangGraph graph, use the `kyvvu-langgraph` skill and its `KyvvuLangGraphHandler` instead.
+Never put an API key in source code, prompts, traces or committed files. Use an `.env.example` with the variable names and a private `.env`. The names are `KV_API_KEY`, `KV_API_URL` and `KV_AGENT_KEY`. `kyvvu connect` writes them to `.env` and Kyvvu reads them from that file, so the code should not read them with `os.environ`.
 
-Never put an API key in source code, prompts, traces or committed files. Use environment variables, an `.env.example` with the variable names, and a private `.env`.
-
-`kyvvu connect` gets the API key and writes it to `.env`; see https://docs.kyvvu.com/getting-started/connect/.
-
-## 3. Tools
+## 4. Tools
 
 The LangChain template maps each tool call to an AAG step. By default a tool call becomes a `step.resource`; the engine checks it against the policies before LangChain runs the tool. To see the current mapping:
 
@@ -54,7 +65,7 @@ The LangChain template maps each tool call to an AAG step. By default a tool cal
 kyvvu template show langchain
 ```
 
-A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_shell_write`, the first tool rule, in a copy of the bundled template, then pass the complete template to the handler:
+A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_shell_write`, the first rule that looks at a tool's name, in a copy of the bundled template, then pass the complete template to the handler or the middleware as `template=`:
 
 ```yaml
 # Rule to prepend inside the copied template's rules list
@@ -71,38 +82,39 @@ A policy often depends on what a tool does. If a tool reads personal data, say s
         classification: personal
 ```
 
-Declare a tool that sets `data` or `target.trust` in its own metadata in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. Check in the trace that each tool has the kind and verb you expect.
+Declare a tool that sets `data` or `target.trust` in its own metadata in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. If a tool's name does not say what the tool does, state the verb in the tool's own metadata, for example `customer_tool.metadata = {"kyvvu": {"verb": "DELETE"}}`. Check in the trace that each tool has the kind and verb you expect.
 
 See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/custom-template.md) for loading a custom template and for template loading and match fields.
 
-## 4. Show a blocked step
+## 5. Show a blocked step
 
-Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key.
+Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key. It uses the callback handler, which works without `langchain`.
 
 ```python
 """Real LangChain tools, no model or network: block deleting without an approval."""
 from importlib.resources import files
 
-from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig, RunnableLambda
+from langchain_core.tools import tool
 
 from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu_langchain import KyvvuLangChainHandler
+
 
 def run() -> list[str]:
     executed: list[str] = []
 
     @tool
-    def read_record() -> str:
-        """Read a local record."""
-        executed.append("read_record")
-        return "local record"
+    def lookup_customer(customer_id: str) -> str:
+        """Look up a customer."""
+        executed.append("lookup_customer")
+        return f"{customer_id}: 2 open orders"
 
     @tool
-    def delete_record() -> str:
-        """Delete a local record."""
-        executed.append("delete_record")
-        return "deleted"
+    def delete_customer(customer_id: str) -> str:
+        """Delete a customer."""
+        executed.append("delete_customer")
+        return f"{customer_id} is deleted"
 
     client = Kyvvu(
         framework="langchain",
@@ -110,34 +122,48 @@ def run() -> list[str]:
         policy_file=str(files("kyvvu_langchain") / "manifests/example.yaml"),
     )
     handler = KyvvuLangChainHandler(client)
-    def workflow(value: None, config: RunnableConfig) -> str:
-        read_record.invoke({}, config=config)
-        return delete_record.invoke({}, config=config)
+
+    def workflow(customer_id: str, config: RunnableConfig) -> str:
+        lookup_customer.invoke({"customer_id": customer_id}, config=config)
+        return delete_customer.invoke({"customer_id": customer_id}, config=config)
 
     try:
         try:
-            RunnableLambda(workflow).invoke(None, config={"callbacks": [handler]})
-        except KyvvuBlockedError:
-            print("ALLOWED: read_record")
-            print("BLOCKED: delete_record (body did not run)")
+            RunnableLambda(workflow).invoke("c-1", config={"callbacks": [handler]})
+        except KyvvuBlockedError as exc:
+            print("ALLOWED: lookup_customer")
+            print(f"BLOCKED: {exc.step_name} (body did not run)")
         else:
             raise AssertionError("the example manifest must block deleting without an approval")
-        if executed != ["read_record"]:
+        if executed != ["lookup_customer"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
     finally:
         client.runner.stop()
     return executed
 
+
 if __name__ == "__main__":
     run()
 ```
 
-With a policy that blocks sending personal data to an outside address, make the agent read a customer and then email the summary out. The engine finds the earlier read in the task history, the policy fails, and the handler raises `KyvvuBlockedError` inside `on_tool_start`.
+The example manifest requires an approval before a tool deletes something, so `delete_customer` is blocked before its body runs. Then run the project's own agent with the option from section 1 and make it call a tool that deletes something. With the middleware, a blocked call raises `KyvvuBlockedError` from `agent.invoke`. With the callback handler, the handler raises it inside `on_tool_start`.
 
-See the [langchain integration](https://docs.kyvvu.com/integrations/langchain/#human-approval) for approval, block recovery and input enforcement.
+See the [langchain integration](https://docs.kyvvu.com/integrations/langchain/#human-approval) for approval, block recovery and input enforcement. `KyvvuMiddleware(on_block="ask")` asks a person to approve such a call, and so does `KyvvuLangChainHandler(kv, on_block="ask")`; see [what happens on a block](https://docs.kyvvu.com/integrations/langchain/#what-happens-on-a-block).
 
-## 5. Check
+## 6. Check
 
-With the optional platform CLI installed in the same environment, run `kyvvu doctor`. The offline probe works with the integration alone.
+Run `kyvvu doctor` in the same environment. The offline probe works with the integration alone.
 
-See the [langchain example](https://docs.kyvvu.com/integrations/langchain/#example) and confirm one step was blocked with the policy that blocked it.
+Policies load when the first task starts, not when the client is created. Check a run's output for `Loaded N policies from the local policy source`, and confirm that one step was blocked with the policy that blocked it. See the [langchain example](https://docs.kyvvu.com/integrations/langchain/#example).
+
+## 7. Connect to the platform
+
+Do this after the local run shows a blocked step.
+
+1. Run `kyvvu connect` in the project directory. It gets the API key and writes `KV_API_KEY`, `KV_API_URL` and `KV_AGENT_KEY` to `.env`; see https://docs.kyvvu.com/getting-started/connect/.
+2. Remove a local `policy_file`, `policies`, `agent_id` or `api_key=""` if the code passes one to `Kyvvu()`. An argument in the code outranks `.env`, so with one of these the agent stays local.
+3. With the middleware, change nothing else: `KyvvuMiddleware()` registers the agent when it is created. With the callback handler, create the client as `Kyvvu(settings=KyvvuSettings(), framework="langchain")`, with `KyvvuSettings` imported from `kyvvu_engine`, and call `kv.register_agent(name=..., purpose=..., owner_id=..., declared_tools=[...])` once before the first run. `owner_id` is the email of a verified member of the workspace; any other value is refused.
+4. Assign a manifest to the agent on the platform. Registration assigns none.
+5. Run the agent again. The output shows `Policies loaded: N policies` with the policies of the assigned manifest.
+
+See [With the platform](https://docs.kyvvu.com/integrations/langchain/#with-the-platform) for the complete code.

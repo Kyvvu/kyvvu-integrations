@@ -20,6 +20,16 @@
 
 ## [2.1.0] - 2026-12-24
 
+- The example manifest is the file that every integration ships. Its two approval policies have `gate_kind: human`
+  and no `bind: action`, so an approval also covers a later call in the task that needs the same gate. Add
+  `bind: action` to an approval policy in your own manifest when each call needs its own approval.
+- **Changed:** a run that pauses with LangGraph's `interrupt()` keeps its task open, and the run that resumes it
+  with `Command(resume=...)` continues that task. Policies still see the steps from before the pause. It was a new
+  task. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
+  A run that resumes with `None` after `interrupt_before`, `interrupt_after` or an error is still a new task, and
+  the handler logs a warning that says so. So is the resume of a graph that runs inside another runnable. Only an
+  interrupt that ends a direct child of the top-level run pauses the task: a graph with its own checkpointer that a
+  tool starts pauses by itself, and the answer of the outer run is checked as before.
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
@@ -39,11 +49,44 @@
 - Fix `KyvvuLangChainHandler` with LangSmith tracing on: tool, model and retriever calls inside
   an agent's middleware, or inside a `@traceable` function that the agent calls, are recorded in
   the agent's task.
+- Fix `KyvvuLangChainHandler` with LangSmith tracing on: an agent that starts inside a `@traceable`
+  function is no longer refused. It opens its own task, as it does with tracing off. A trace header
+  alone still opens no task.
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- The README, the docs page and the skill show both ways to add Kyvvu, the middleware and the callback handler, with
+  a table for choosing one and a quickstart for each. Approval, recovery after a block and the limits of the
+  middleware moved from the README to the docs page.
+- **Changed:** `KyvvuMiddleware` checks each call that reaches the model before it runs and records it as
+  `step.model`, with the same fields as the callback handler. A call that another middleware repeats, or makes with
+  a fallback model, is a step of its own. A blocked model call ends the run, with every value of `on_block`. A
+  policy on `step.model`, or one that counts steps, now applies to an agent with the middleware. The middleware also
+  records a model that another middleware calls with the callbacks of the model or tool node.
+- Add `KyvvuMiddleware(on_block="ask")`. When a passed gate is all that a tool call is missing, the middleware
+  pauses the run with LangGraph's `interrupt()` before the call is recorded as blocked. Resume with
+  `Command(resume=approval_answer(item.value, approved))`. The answer is recorded as the human gate of this call,
+  also for a policy with `bind: action`. After an approval the tool runs once. After a rejection it does not run and
+  the model gets an error message. Without a checkpointer the call is blocked, and the message says that one is
+  needed. Every other block still ends the run, and the default stays `"error"`.
+- `KyvvuLangChainHandler(kv, on_block="ask")` asks in the same way, and with the same answer. After a rejection a
+  callback handler raises `KyvvuBlockedError`, because a callback cannot return a message to the model.
+- The question shows the arguments that the tool receives, after every other middleware has changed them.
+- A tool can state its own verb and kind: `metadata={"kyvvu": {"verb": "DELETE"}}` on the tool, and optionally
+  `"kind": "step.message"`. They win over the rules that look at the tool's name, in the new template rules
+  `tool_declared` and `tool_declared_exec`, and they are not also recorded as properties. A verb alone is a
+  `step.resource` call. A tool in the client's `write_tools` is still never recorded as `GET`. An unknown verb
+  or kind raises `KyvvuConfigError` with the allowed values. Only the tool's own metadata counts: `verb` and
+  `kind` in the metadata of a run config or a trace header are ignored, with a warning. A custom template reads
+  them from the new context key `declared`.
+- **Fixed:** `KyvvuLangChainHandler` checks a default value that only a tool's `_run` or `_arun` has. The value was not in the
+  arguments that policies see, so the tool could run with it unchecked. A tool whose sync and async functions
+  have different defaults is refused with `KyvvuConfigError`.
 - A caught block that only needs a passed human gate no longer fails the run. If the agent
   never passes the gate, the run now ends with `task.end`; the blocked step stays in the trace.
+- `KyvvuMiddleware()` also works with an API key, for example after `kyvvu connect`. It registers the
+  agent when it is created and uses the policies of the platform. A wrong key or an unreachable platform
+  without a cached registration raises there. It raised `KyvvuConfigError` before.
 - Add `KyvvuMiddleware(on_block="continue")`, which returns such a block to the model as an
   error message. By default a block still ends the run.
 - A run whose task was evicted before it finished raises `KyvvuConfigError` instead of

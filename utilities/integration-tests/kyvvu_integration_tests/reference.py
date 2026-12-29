@@ -69,6 +69,13 @@ def callbacks(case: dict[str, Any], path: Path, *, graph: bool = False) -> list[
             if event == "on_chain_error":
                 args = [RuntimeError("local failure")]
             getattr(handler, event)(*args, run_id=root)
+        elif "tool" in case["input"]:
+            # A real tool, because only the tool's own metadata states its verb and kind.
+            tool = import_module("langchain_core.tools").Tool(
+                func=lambda value: "local", description="Local operation", **case["input"]["tool"],
+            )
+            manager = import_module("langchain_core.callbacks").CallbackManager([handler], parent_run_id=root)
+            tool.invoke(args[0], config={"callbacks": manager})
         elif event != "on_chain_start":
             getattr(handler, event)(*args, run_id=child, parent_run_id=root, **case["input"].get("kwargs", {}))
         return recorded(client) + [call.args[0] for call in client._runner.evaluate.call_args_list]

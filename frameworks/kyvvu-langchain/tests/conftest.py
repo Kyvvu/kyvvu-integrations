@@ -12,7 +12,9 @@ from kyvvu._task_context import _active_tools, _current_task_id
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 # The middleware extra is optional, and other packages collect this suite without it.
-collect_ignore = [] if find_spec("langchain") else ["test_middleware.py", "test_tracing.py"]
+collect_ignore = [] if find_spec("langchain") else [
+    "test_middleware.py", "test_middleware_conformance.py", "test_middleware_platform.py", "test_tracing.py",
+]
 
 
 @pytest.fixture(autouse=True)

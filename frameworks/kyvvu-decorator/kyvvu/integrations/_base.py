@@ -378,7 +378,7 @@ class FrameworkAdapter:
                 open (``TaskClosedError`` when it has ended). Nothing is
                 recorded for it.
         """
-        behavior = self._build_step(context, input_data, step_run_id)
+        behavior = self.build_step(context, input_data, step_run_id)
         agent_id, task_id, kind = behavior.agent_id, behavior.task_id, behavior.kind
         if not evaluate:
             self.pending_steps[step_run_id] = behavior
@@ -428,10 +428,20 @@ class FrameworkAdapter:
             self._tool_contexts[step_run_id] = context
         self.start_times[step_run_id] = time.monotonic()
 
-    def _build_step(
+    def build_step(
         self, context: Dict[str, Any], input_data: Optional[Dict[str, Any]], step_run_id: str,
     ) -> Behavior:
-        """Map a framework event to the Behavior that policies evaluate. See :meth:`emit_step`."""
+        """Map a framework event to the Behavior that policies evaluate, and change nothing.
+
+        :meth:`emit_step` evaluates and stores what this returns. An integration
+        calls it directly to ask the policies about a step with
+        :meth:`Kyvvu.peek_step` before the step is evaluated, so that the step
+        it asks about and the step it records are the same.
+
+        Raises:
+            KyvvuConfigError: If ``context["task_id"]`` is not a task open in
+                this client, or a tool lacks a required declaration.
+        """
         matched = self.match(context)
         if matched is None:
             # A callback this adapter already treats as a step, which the
@@ -524,7 +534,7 @@ class FrameworkAdapter:
         context = self._tool_contexts.get(step_run_id)
         arguments = to_ijson_capture(arguments)
         if context is not None and arguments is not None and arguments != context.get("input"):
-            mapped = self._build_step({**context, "input": arguments}, input_data, step_run_id)
+            mapped = self.build_step({**context, "input": arguments}, input_data, step_run_id)
             intended = intended.model_copy(update={
                 "kind": mapped.kind, "verb": mapped.verb, "properties": mapped.properties,
             })

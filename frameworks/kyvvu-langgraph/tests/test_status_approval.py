@@ -59,10 +59,12 @@ def test_interrupt_records_a_pending_gate_before_the_answer():
         assert not any((gate.output or {}).get('decision') == 'pass' for gate in gates)
         app.invoke(Command(resume=approval_answer(paused['__interrupt__'][0].value, True)), config)
         gates = [action for action in recorded if action.kind.value == 'step.gate']
-        assert gates[-1].output['decision'] == 'pass'
+        # The resumed run continues the task, so the gate of the pause itself is settled after the answer.
+        [passed] = [gate for gate in gates if (gate.output or {}).get('decision') == 'pass']
         action = next(action for action in recorded if action.kind.value == 'step.resource')
-        assert gates[-1].task_id == action.task_id
-        assert gates[-1].properties['approved_run_id'] == action.action_id
+        assert passed.task_id == action.task_id
+        assert passed.properties['approved_run_id'] == action.action_id
+        assert len({gate.task_id for gate in gates}) == 1
     finally:
         client.runner.stop()
 

@@ -23,6 +23,7 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 """
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from contextvars import ContextVar
@@ -35,7 +36,8 @@ from kyvvu import (
     ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError, KyvvuConfigError,
     default_template,
 )
-from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, harness_decision, to_ijson_capture
+from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, EvalResult, harness_decision, to_ijson_capture
+from pydantic import ValidationError
 
 try:
     from langchain_core.agents import AgentFinish
@@ -49,6 +51,8 @@ except ImportError as exc:
         "Install with: pip install kyvvu-langchain"
     ) from exc
 
+from ._tools import TOOL_KINDS, body_defaults, own_declaration, without_injected
+
 logger: logging.Logger = logging.getLogger(__name__)
 
 __all__ = ["KyvvuLangChainHandler"]
@@ -57,23 +61,54 @@ __all__ = ["KyvvuLangChainHandler"]
 class _PolicyBlockFilter(logging.Filter):
     """LangChain logs every callback exception before propagating it.
 
-    Expected policy blocks already have engine trace evidence. Keep all
-    unrelated callback warnings, including faults in Kyvvu callbacks.
+    Expected policy blocks already have engine trace evidence, and a pause
+    for an answer is not an error. Keep all unrelated callback warnings,
+    including faults in Kyvvu callbacks.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
+        raised = sys.exception()
         return not (
             record.msg == "Error in %s.%s callback: %s"
-            and isinstance(sys.exception(), KyvvuBlockedError)
+            # A pause for an answer is LangGraph's interrupt, raised from the callback that asks.
+            and (isinstance(raised, KyvvuBlockedError) or _is_interrupt(raised))
         )
 
 
 logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilter())
 
 
-def needs_only_approval(exc: KyvvuBlockedError) -> bool:
-    """Whether a passed gate is all that the blocked step was missing."""
-    return harness_decision(exc.result.action, exc.result.policies, can_show_warning=True) == "ask"
+NEW_TASK_WARNING = (
+    "This run continues an earlier run in a new task. Policies that look at earlier steps do not "
+    "see the steps from before the pause. Use interrupt() or KyvvuMiddleware to keep them."
+)
+
+
+def _is_interrupt(error: Optional[BaseException]) -> bool:
+    """Whether *error* is LangGraph's ``GraphInterrupt`` or a subclass of it, such as ``NodeInterrupt``."""
+    return any(base.__name__ == "GraphInterrupt" for base in type(error).__mro__)
+
+
+def _thread_id(metadata: Any) -> Optional[str]:
+    """Return the checkpointer thread that LangGraph copies into a run's metadata, if any."""
+    value = metadata.get("thread_id") if isinstance(metadata, dict) else None
+    return str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value) else None
+
+
+def _can_pause() -> bool:
+    """Whether the run that this callback belongs to has a checkpointer, which a pause needs."""
+    try:
+        from langgraph.constants import CONFIG_KEY_CHECKPOINTER
+    except ImportError:
+        return False
+    config = var_child_runnable_config.get() or {}
+    return bool(config.get("configurable", {}).get(CONFIG_KEY_CHECKPOINTER))
+
+
+def needs_only_approval(blocked: KyvvuBlockedError | EvalResult) -> bool:
+    """Whether a passed gate is all that the blocked step is missing."""
+    result = blocked.result if isinstance(blocked, KyvvuBlockedError) else blocked
+    return harness_decision(result.action, result.policies, can_show_warning=True) == "ask"
 
 
 @dataclass
@@ -144,10 +179,28 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self,
         kyvvu: "Kyvvu",
         template: object = default_template,
+        *,
+        on_block: str = "error",
     ) -> None:
-        """Bind LangChain callbacks to the client and behavior template."""
+        """Bind LangChain callbacks to the client and behavior template.
+
+        Args:
+            kyvvu: The client.
+            template: The behavior template.
+            on_block: ``"error"`` raises every block. ``"ask"`` first asks a person, for a tool
+                call that is only missing a passed gate: the run pauses with LangGraph's
+                ``interrupt()``, and resumes with
+                ``Command(resume=approval_answer(item.value, approved))``. The answer is recorded
+                as the human gate of the call, and the policies then decide. This needs a
+                checkpointer and a ``thread_id``.
+        """
+        if on_block not in ("error", "ask"):
+            raise KyvvuConfigError(f'{type(self).__name__} on_block must be "error" or "ask", not {on_block!r}')
         FrameworkAdapter.__init__(self, kyvvu, template)
         BaseCallbackHandler.__init__(self)
+        self.on_block_mode = on_block
+        # Whether a person rejected the tool call that this context is checking.
+        self._rejected: ContextVar[bool] = ContextVar(f"kyvvu_rejected_{id(self)}", default=False)
         from ._dispatch import install
 
         install()
@@ -157,9 +210,6 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._answered_approval: ContextVar[Optional[_ApprovalAnswer]] = ContextVar(
             f"kyvvu_approval_{id(self)}", default=None,
         )
-        # Pending trace intents carry no permission. Tokens pair equal requests;
-        # a list keeps concurrent identical requests as separate intents.
-        self._pending_gates: dict[str, list[Behavior]] = {}
         # Gate completion and call preflight form one history transition.
         self._step_lock = RLock()
         from ._approval import ensure_positions
@@ -167,12 +217,15 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         ensure_positions()
         self._blocks: dict[str, KyvvuBlockedError] = {}
         self._last_block: Optional[KyvvuBlockedError] = None
+        # The checkpointer thread of each running root run, and the tasks whose run is pausing.
+        self._threads: dict[str, str] = {}
+        self._pausing: set[str] = set()
         # Dedupe set for per-conflict override warnings: (tool_name, dotted_path).
         self._warned_conflicts: set[tuple[Optional[str], str]] = set()
 
     def approval(
         self, question: str, *, name: str = "approval",
-        requested_call: Optional[Dict[str, Any]] = None,
+        requested_call: Optional[Dict[str, Any]] = None, approves: Optional[str] = None,
     ) -> bool:
         """Ask through LangChain's LangGraph interrupt/resume runtime.
 
@@ -185,6 +238,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         raise ValueError before approval. Supply JSON-compatible
         ``requested_call`` (tool name and arguments) to bind its fingerprint.
         Use bind: action and gate_kind: human for per-call policy scope.
+        Pass the ID of the call as ``approves`` to put it on the waiting gate.
         Install ``kyvvu-langchain[approval]`` for this runtime.
         """
         from importlib import import_module
@@ -203,7 +257,10 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             resume_value = runtime.interrupt(payload)
         except import_module("langgraph.errors").GraphInterrupt:
             with self._step_lock:
-                self._pending_gates.setdefault(payload["kyvvu_approval"], []).append(self._start_approval_gate(name))
+                # A question that is asked again, because another one was answered, keeps its gate.
+                # The client holds the waiting gate, so that a new handler finds it when the answer arrives.
+                if self.kv.waiting_gate(payload["kyvvu_approval"]) is None:
+                    self._start_approval_gate(name, approves, payload["kyvvu_approval"])
             raise
         answer = validate_answer(resume_value, payload)
         task_id = self.kv.current_task_id
@@ -212,18 +269,18 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         # Replayed answers authorise only this execution's next captured call.
         # Defer new intents until that call, so unused replayed answers cannot
         # leave pending steps in a per-call gate history window.
-        with self._step_lock:
-            pending = self._pending_gates.pop(payload["kyvvu_approval"], [])
-            intended = pending.pop() if pending else None
-            if pending:
-                self._pending_gates[payload["kyvvu_approval"]] = pending
+        intended = self.kv.waiting_gate(payload["kyvvu_approval"], task_id)
         self._answered_approval.set(_ApprovalAnswer(task_id, intended, name, answer))
         return answer
 
-    def _start_approval_gate(self, name: str) -> Behavior:
+    def _start_approval_gate(
+        self, name: str, approves: Optional[str] = None, request: Optional[str] = None,
+    ) -> Behavior:
         """Record an intent, retaining a policy block even if the host recovers."""
         try:
-            return self.kv.start_gate(name)
+            return self.kv.start_gate(
+                name, properties={"approves": approves} if approves else None, request=request,
+            )
         except KyvvuBlockedError as exc:
             task_id = self.kv.current_task_id
             if task_id is not None:
@@ -294,6 +351,28 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         running = str(getattr(config.get("callbacks"), "parent_run_id", None))
         task_runs = self.runs_by_root.get(self.root_run_ids.get(running, ""), set())
         return running if any(part[-36:] in task_runs for part in order.split(".")) else None
+
+    def opens_task(self, parent_run_id: Optional[UUID]) -> bool:
+        """Whether a chain with this parent is the first run of a new task.
+
+        With LangSmith tracing on, LangChain passes the run of a ``@traceable`` function as the
+        parent of a chain that has no LangChain parent. That chain opens a task, as it does with
+        tracing off. A run that a trace header set does not count, nor a trace that names a run
+        of an open task.
+        """
+        if parent_run_id is None:
+            return True
+        from langsmith.run_helpers import get_tracing_context
+
+        trace = get_tracing_context()
+        tree = trace["parent"]
+        if tree is None or tree.id != parent_run_id or tree.id == trace.get("distributed_parent_id"):
+            return False
+        # LangChain's own run decides; the trace only explains where the parent came from.
+        config = var_child_runnable_config.get() or {}
+        if getattr(config.get("callbacks"), "parent_run_id", None) is not None:
+            return False
+        return not any(part[-36:] in self.root_run_ids for part in tree.dotted_order.split("."))
 
     def resolve_root(
         self, run_id: str, parent_run_id: Optional[str], *, opening_root: bool = False
@@ -403,6 +482,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         meta = context.get("metadata")
         if isinstance(meta, dict) and isinstance(meta.get("kyvvu"), dict):
             declared = dict(meta["kyvvu"])
+            if context.get("event") == "on_tool_start":
+                # A tool's verb and kind are fields of the step; the template reads the tool's own.
+                stated = context.get("declared") or {}
+                for key in ("verb", "kind"):
+                    if key in declared and declared.pop(key) != stated.get(key):
+                        self._warn_ignored_declaration(context.get("name"), key)
             # Model identity comes from the invocation and the framework.
             if matched.get("kind") == "step.model":
                 protected = {
@@ -416,6 +501,16 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             props = self.kv.merge_properties(props, declared)
 
         return props
+
+    def _warn_ignored_declaration(self, tool_name: Optional[str], key: str) -> None:
+        """Log once per tool that a verb or kind from the run config or a trace header is not used."""
+        if (tool_name, f"run.{key}") in self._warned_conflicts:
+            return
+        self._warned_conflicts.add((tool_name, f"run.{key}"))
+        logger.warning(
+            "kyvvu: the run of tool %r has %r in metadata['kyvvu'], which the tool does not state itself; "
+            "ignored. Only the tool's own metadata sets its verb and kind.", tool_name, key,
+        )
 
     def _warn_property_conflicts(
         self,
@@ -467,6 +562,50 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     # Chain callbacks — task lifecycle
     # ------------------------------------------------------------------
 
+    def _note_pause(self, error: BaseException, run_id: UUID, parent_run_id: Optional[UUID]) -> None:
+        """Remember that the task of *run_id* pauses, when LangGraph's interrupt ends a child of the root run.
+
+        An interrupt deeper down does not count. A graph with its own checkpointer that a tool
+        starts pauses by itself: its ``invoke()`` returns and the root run goes on to its answer.
+        """
+        if _is_interrupt(error) and self._chain_depth.get(str(parent_run_id)) == 0:
+            task_id = self.root_run_ids.get(str(run_id))
+            if task_id is not None:
+                self._pausing.add(task_id)
+
+    def _continue_paused(self, run_id: str, inputs: Any, thread: str) -> bool:
+        """Continue the task that paused on *thread*, if this run resumes it.
+
+        A run resumes with ``Command(resume=...)``, or with ``None`` as its input. Any other input
+        is a new question: the paused task is closed and the run opens a task of its own.
+
+        Raises:
+            KyvvuConfigError: If the run resumes with ``Command(resume=...)`` and its task is gone.
+        """
+        answers = getattr(inputs, "resume", None) is not None
+        paused = self.kv.take_paused_task(thread)
+        if not answers and inputs is not None:
+            if paused is not None:
+                self.owned_tasks.add(paused)
+                context: Dict[str, Any] = {"event": self._event("on_chain_end"), "name": "chain", "outputs": {}}
+                self.safe_end_task(paused, lambda: self.emit_task_end(context, task_id=paused))
+            return False
+        if paused is None:
+            if answers:
+                raise KyvvuConfigError(
+                    f"The task of the paused run on thread {thread!r} is gone, so the run cannot continue. "
+                    f"Resume in the same process, with the same Kyvvu client, before the task expires."
+                )
+            logger.warning(NEW_TASK_WARNING)
+            return False
+        self.forget_root(run_id)
+        self.owned_tasks.add(paused)
+        self.root_run_ids[run_id] = paused
+        self.runs_by_root.setdefault(paused, set()).add(run_id)
+        self._threads[run_id] = thread
+        self.kv.resume_task(paused)
+        return True
+
     def on_chain_start(
         self,
         serialized: Dict[str, Any],
@@ -481,17 +620,20 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         Raises:
             KyvvuBlockedError: If the task.start is blocked by policy.
         """
-        is_top = parent_run_id is None
+        is_top = self.opens_task(parent_run_id)
         depth = 0 if is_top else (self._chain_depth.get(str(parent_run_id), 0) + 1)
         # Register root for nested callback resolution
         self.resolve_root(
             str(run_id),
-            str(parent_run_id) if parent_run_id else None,
+            None if is_top else str(parent_run_id),
             opening_root=is_top,
         )
         self._chain_depth[str(run_id)] = depth
 
         if not is_top:
+            if getattr(inputs, "resume", None) is not None:
+                # Only a top-level run continues a paused task: this resumed graph runs inside another runnable.
+                logger.warning(NEW_TASK_WARNING)
             return
 
         from ._approval import reset_positions
@@ -499,6 +641,17 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         reset_positions()
         self._last_block = None
         self._answered_approval.set(None)
+        thread = _thread_id(kwargs.get("metadata"))
+        if thread is not None:
+            try:
+                continued = self._continue_paused(str(run_id), inputs, thread)
+            except Exception:
+                self._chain_depth.pop(str(run_id), None)
+                self.forget_root(str(run_id))
+                raise
+            if continued:
+                return
+            self._threads[str(run_id)] = thread
         serialized = serialized or {}
         step_name = (
             serialized.get("name")
@@ -515,6 +668,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         except Exception:
             # Nothing was opened: forget the run so its end callback, if the
             # framework still sends one, finds nothing to close.
+            self._threads.pop(str(run_id), None)
             self._chain_depth.pop(str(run_id), None)
             self.forget_root(str(run_id))
             raise
@@ -532,6 +686,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         except KyvvuBlockedError as exc:
             # Raised out of on_chain_start, so LangChain never starts the run
             # and never calls on_chain_error: close the task here.
+            self._threads.pop(str(run_id), None)
             self._chain_depth.pop(str(run_id), None)
             self.close_after_block(task_id, exc)
             raise
@@ -550,11 +705,22 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         if not is_top:
             return
 
-        root_task_id = str(run_id)
+        root_task_id = self.root_run_ids.get(str(run_id), str(run_id))
+        thread = self._threads.pop(str(run_id), None)
+        pausing = root_task_id in self._pausing
+        self._pausing.discard(root_task_id)
         block = self._blocks.get(root_task_id)
         if block is not None:
             self.close_after_block(root_task_id, block)
             raise block
+
+        if pausing and thread is not None and self.task_is_open(root_task_id):
+            # The run waits for an answer: a later run on this thread continues the task.
+            self._answered_approval.set(None)
+            self.forget_root(root_task_id)
+            self.kv.clear_active_tools()
+            self.kv.pause_task(thread, root_task_id)
+            return
 
         ours = root_task_id in self.owned_tasks
         # The root chain end is the single outbound response path.
@@ -594,9 +760,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         is_top = self._chain_depth.pop(str(run_id), 0) == 0
 
         if not is_top:
+            self._note_pause(error, run_id, parent_run_id)
             return
 
-        root_task_id = str(run_id)
+        root_task_id = self.root_run_ids.get(str(run_id), str(run_id))
+        self._threads.pop(str(run_id), None)
+        self._pausing.discard(root_task_id)
         self._answered_approval.set(None)
         exc = self._blocks.pop(root_task_id, None) or (
             error if isinstance(error, Exception) else Exception(str(error))
@@ -795,26 +964,75 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         )
         serialized = serialized or {}
         tool_name = serialized.get("name") or "tool"
+        declared = own_declaration(str(tool_name), kwargs.get("metadata"))
         inputs = kwargs.get("inputs")
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
-            call_id=kwargs.get("tool_call_id"),
+            call_id=kwargs.get("tool_call_id"), declared=declared,
             # The template reads the arguments by name. A tool called with one text has no names.
             input=to_ijson_capture(inputs) if isinstance(inputs, dict) else input_str,
         )
         self.enter_tool(str(tool_name), str(run_id))
+        rejected = self._rejected.set(False)
         try:
-            self.emit_step(
-                context, input_data=self.tool_input(input_str, inputs), step_run_id=str(run_id),
-            )
+            try:
+                input_data = self.tool_input(input_str, inputs)
+                if self.on_block_mode == "ask":
+                    self._ask_first(context, input_data, str(run_id), inputs)
+                self.emit_step(context, input_data=input_data, step_run_id=str(run_id))
+            except KyvvuBlockedError as exc:
+                if self._rejected.get():
+                    setattr(exc, "rejected_by_person", True)
+                elif self.on_block_mode == "ask" and needs_only_approval(exc) and not _can_pause():
+                    exc.args = (f'{exc}. on_block="ask" needs a checkpointer to ask a person: build the agent or '
+                                f"graph with one, and pass a thread_id when you invoke it.",)
+                raise
+            except ValidationError as exc:
+                if not declared:
+                    raise
+                # A stated kind with the verb of the tool's name, such as step.message for delete_note.
+                verbs = ", ".join(TOOL_KINDS[declared.get("kind", "step.resource")])
+                raise KyvvuConfigError(
+                    f"Tool {tool_name!r} states {declared} in metadata['kyvvu'], and the verb of its name does not "
+                    f"go with that kind. State a verb too: {verbs}."
+                ) from exc
             from ._dispatch import watch
 
             watch(self, str(run_id))
-        except Exception:
+        except BaseException:
             # The tool will not run, so it is not "current".
             self.exit_tool(str(run_id))
             raise
+        finally:
+            self._rejected.reset(rejected)
+
+    def _ask_first(
+        self, context: Dict[str, Any], input_data: Dict[str, Any], step_run_id: str, arguments: Any,
+    ) -> None:
+        """Pause for a person's answer when a passed gate is all that this tool call is missing.
+
+        The step is the one that :meth:`emit_step` evaluates next. The answer permits nothing by
+        itself: it is recorded as a gate, and the policies then decide about the call.
+        """
+        call_id = str(context.get("call_id") or step_run_id)
+        intended = self.build_step({**context, "call_id": call_id}, input_data, step_run_id)
+        task_id = intended.task_id
+        if not needs_only_approval(self.kv.peek_step(intended, self.kv.make_eval_context(intended.agent_id, task_id))):
+            return
+        if not _can_pause():
+            return
+        name = str(context["name"])
+        shown = arguments if arguments is not None else context.get("input")
+        token = self.kv.push_task_context(task_id)
+        try:
+            approved = self.approval(
+                f"Approve the call {name}({shown})?", name=name, approves=call_id,
+                requested_call={"name": name, "args": json.loads(json.dumps(shown, default=str))},
+            )
+        finally:
+            self.kv.pop_task_context(token)
+        self._rejected.set(not approved)
 
     def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Return the step input for a tool callback's arguments, as text by default."""
@@ -823,10 +1041,16 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     def final_input(
         self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Return the step input for the validated arguments of a tool body, as text by default."""
-        if positional:
-            return {"input": str(positional[0] if len(positional) == 1 else positional)}
-        return {"input": str(named)}
+        """Return the step input for the arguments of a tool body, as text by default.
+
+        The text includes the default values that only the body has.
+        """
+        defaults = without_injected(tool, body_defaults(tool, positional, named))
+        if not positional:
+            return {"input": str(defaults | named)}
+        if defaults:
+            return {"input": str((*positional, defaults))}
+        return {"input": str(positional[0] if len(positional) == 1 else positional)}
 
     def final_arguments(self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any]) -> Any:
         """Return the validated arguments of a tool body as the template reads them, without injected ones."""
@@ -855,6 +1079,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Record failed tool step."""
+        self._note_pause(error, run_id, parent_run_id)
         self.exit_tool(str(run_id))
         exc = error if isinstance(error, Exception) else Exception(str(error))
         self.record_step(str(run_id), output={

@@ -4,6 +4,9 @@ context_keys:
 - classification
 - command
 - data
+- declared
+- declared_kind
+- declared_kind_stated
 - documents_retrieved
 - error
 - error_type
@@ -51,7 +54,13 @@ context:
   is_shell_tool: {$expr: "is_shell_tool(str(raw.get('name') or ''))"}
   is_code_tool: {$expr: "is_code_tool(str(raw.get('name') or ''))"}
   is_sql_tool: {$expr: "is_sql_tool(str(raw.get('name') or ''))"}
-  tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
+  tool_verb: {$expr: "(raw.get('declared') or {}).get('verb') or tool_verb(str(raw.get('name') or ''))"}
+  # A tool's own metadata["kyvvu"] states its kind and verb; a stated verb alone is a resource call.
+  declared_kind:
+    $expr: >-
+      str((raw.get('declared') or {}).get('kind')
+          or only_if((raw.get('declared') or {}).get('verb'), 'step.resource') or '')
+  declared_kind_stated: {$expr: "declared_kind != ''"}
   sql_verb: {$expr: "sql_verb(str(raw.get('input') or ''))"}
   # What a tool works on, by the names of its arguments. A tool with other names needs a rule of its own.
   arguments: {$expr: "mapping(raw.get('input'))"}
@@ -91,6 +100,7 @@ description: |
     inputs       — chain inputs dict (on_chain_start)
     outputs      — chain outputs dict (on_chain_end)
     input        — tool arguments by name, or the text of a tool with one text (on_tool_start)
+    declared     — the verb and kind in the tool's own metadata["kyvvu"] (on_tool_start)
   Rules are first-match-wins; order matters.
 
 finalize:
@@ -200,6 +210,30 @@ rules:
           resource_type: "retriever"
 
   # ── Tool calls ────────────────────────────────────────────────────────────
+
+  - id: tool_declared_exec
+    description: A tool that states kind step.exec in its own metadata
+    match:
+      event: "on_tool_start"
+      declared_kind: "step.exec"
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+      properties:
+        command: "{{ command }}"
+
+  - id: tool_declared
+    description: A tool that states its verb or kind in its own metadata — this wins over the tool's name
+    match:
+      event: "on_tool_start"
+      declared_kind_stated: true
+    behavior:
+      kind: "{{ declared_kind }}"
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "tool"
 
   - id: tool_shell_write
     description: Shell command that writes a file
