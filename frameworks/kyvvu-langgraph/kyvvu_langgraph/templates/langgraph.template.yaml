@@ -1,20 +1,38 @@
 name: langgraph
 context_keys:
+- arguments
+- classification
+- command
 - data
 - documents_retrieved
 - error
 - error_type
 - event
+- has_path
+- has_url
 - input
 - inputs
+- is_code_tool
+- is_shell_tool
+- is_sql_tool
+- is_tool_call
+- is_write_command
 - kind
 - metadata
 - name
 - outputs
+- path
+- secret_files
 - serialized
+- shell_command
+- source_path
+- sql_verb
 - status
 - tags
 - task_id
+- tool_verb
+- url
+- write_target
 format_version: 2
 context:
   kind:
@@ -29,8 +47,37 @@ context:
         'on_message_out': 'step.message',
         'on_interrupt': 'step.gate',
       }.get(raw.get('event'), raw.get('kind'))
+  # What a tool does, by its name. The names are in tool_names.py of kyvvu-templates.
+  is_shell_tool: {$expr: "is_shell_tool(str(raw.get('name') or ''))"}
+  is_code_tool: {$expr: "is_code_tool(str(raw.get('name') or ''))"}
+  is_sql_tool: {$expr: "is_sql_tool(str(raw.get('name') or ''))"}
   tool_verb: {$expr: "tool_verb(str(raw.get('name') or ''))"}
   sql_verb: {$expr: "sql_verb(str(raw.get('input') or ''))"}
+  # What a tool works on, by the names of its arguments. A tool with other names needs a rule of its own.
+  arguments: {$expr: "mapping(raw.get('input'))"}
+  command: {$expr: "command_text(raw.get('input'))"}
+  url:
+    $expr: first_argument(arguments, ['url', 'urls', 'uri', 'website_url', 'endpoint'])
+  path:
+    $expr: first_argument(arguments, ['destination_path', 'file_path', 'filepath', 'path', 'filename', 'file_name', 'file',
+      'dir_path', 'directory'])
+  source_path: {$expr: "first_argument(arguments, ['source_path'])"}
+  has_url: {$expr: "bool(url)"}
+  has_path: {$expr: "bool(path)"}
+  shell_command: {$expr: "only_if(is_shell_tool, command) or ''"}
+  write_target: {$expr: "shell_write_target(shell_command)"}
+  is_write_command: {$expr: "bool(write_target)"}
+  # Which files are a secret: regular expressions for their names, for .env.<name>, and for
+  # the templates of .env that are not; and the shell commands that read a file.
+  secret_files:
+    names: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+    env: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+    env_templates: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+    readers: [cat, less, more, head, tail, cp, mv, xxd, base64, od, strings, grep, egrep, fgrep, rg, ag, source, sed, awk, jq,
+      yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
+  classification:
+    $expr: secret_class([path, source_path], shell_command, secret_files)
+  is_tool_call: {$expr: "raw.get('event') == 'on_tool_start'"}
 version: "1.0"
 description: |
   Maps LangGraph callback events to Kyvvu atomic behaviors.
@@ -43,8 +90,12 @@ description: |
     serialized   — LangChain serialized object dict
     inputs       — chain inputs dict (on_chain_start)
     outputs      — chain outputs dict (on_chain_end)
-    input        — tool arguments as text (on_tool_start)
+    input        — tool arguments by name, or the text of a tool with one text (on_tool_start)
   Rules are first-match-wins; order matters.
+
+finalize:
+  properties:
+    $expr: merged(only_if(is_tool_call, optional('data', optional('classification', classification))), matched.get('properties'))
 
 rules:
 
@@ -96,6 +147,9 @@ rules:
       kind: "step.message"
       verb: "GET"
       step_name: "{{ name | default('user_input') }}"
+      properties:
+        message:
+          channel: "user"
 
   - id: message_out
     description: Response sent to user at chain end
@@ -105,6 +159,9 @@ rules:
       kind: "step.message"
       verb: "POST"
       step_name: "{{ name | default('agent_response') }}"
+      properties:
+        message:
+          channel: "user"
 
   # ── LLM / model inference ──────────────────────────────────────────────────
 
@@ -144,21 +201,42 @@ rules:
 
   # ── Tool calls ────────────────────────────────────────────────────────────
 
-  - id: tool_code
-    description: Code and shell tools
+  - id: tool_shell_write
+    description: Shell command that writes a file
     match:
       event: "on_tool_start"
-      name_pattern: >-
-        ^(bash|shell|terminal)(_tool)?$|^python_repl(_ast)?$|^(code|python)_interpreter$|^(execute|exec|run)(_(bash|code|command|commands|javascript|python|python_code|script|shell|shell_command))?$
+      is_shell_tool: true
+      is_write_command: true
     behavior:
       kind: "step.exec"
       step_name: "{{ name }}"
       properties:
-        # The command itself, not the text of the arguments around it: rm -rf / and not
-        # {'command': 'rm -rf /', 'timeout': 5}. A list of commands is joined with "; ".
-        # If a tool has two arguments that are text, command holds both of them.
-        command:
-          $expr: 'sub(r"[''\"],\s*[''\"]", ''; '', search(r"^\{(?:[''\"]\w+[''\"]:\s*(?:[\d.]+|True|False|None),\s*)*[''\"]\w+[''\"]:\s*\[?[''\"](.*)[''\"]\]?(?:,\s*[''\"]\w+[''\"]:\s*(?:[\d.]+|True|False|None))*\}$", input, 1) or input)'
+        command: "{{ command }}"
+        target:
+          resource_type: "file"
+          host: "{{ write_target }}"
+
+  - id: tool_shell
+    description: Shell command
+    match:
+      event: "on_tool_start"
+      is_shell_tool: true
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+      properties:
+        command: "{{ command }}"
+
+  - id: tool_code
+    description: Code in a programming language
+    match:
+      event: "on_tool_start"
+      is_code_tool: true
+    behavior:
+      kind: "step.exec"
+      step_name: "{{ name }}"
+      properties:
+        command: "{{ command }}"
 
   - id: tool_sql_schema
     description: Tools of LangChain's SQL toolkit that do not run the agent's query
@@ -177,7 +255,7 @@ rules:
     description: SQL query — the statement decides the verb
     match:
       event: "on_tool_start"
-      name_pattern: "^(sql_db_query|query_sql_db|(execute|run|query)_(sql|database|db)(_query)?)$"
+      is_sql_tool: true
     behavior:
       kind: "step.resource"
       verb: "{{ sql_verb }}"
@@ -195,6 +273,35 @@ rules:
       kind: "step.self"
       verb: "POST"
       step_name: "{{ name }}"
+
+  - id: tool_url
+    description: Tool that opens a web address
+    match:
+      event: "on_tool_start"
+      has_url: true
+    behavior:
+      kind: "step.resource"
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "url"
+          trust: "external"
+          host: "{{ url }}"
+
+  - id: tool_file
+    description: Tool that works on a file or folder. For a copy or move, host is the destination
+    match:
+      event: "on_tool_start"
+      has_path: true
+    behavior:
+      kind: "step.resource"
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      properties:
+        target:
+          resource_type: "file"
+          host: "{{ path }}"
 
   - id: tool_default
     description: Any other tool — the verb comes from the name; a name that does not say is a write

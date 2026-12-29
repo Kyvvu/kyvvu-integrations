@@ -18,8 +18,7 @@ EXAMPLE = files("kyvvu_langchain") / "manifests" / "example.yaml"
 
 
 def mapped(name: str, tool_input: Any = "") -> dict[str, Any]:
-    # LangChain passes the arguments of a tool as the text of a dict.
-    behavior = load("langchain").match({"event": "on_tool_start", "name": name, "input": str(tool_input)})
+    behavior = load("langchain").match({"event": "on_tool_start", "name": name, "input": tool_input})
     assert behavior is not None
     return behavior
 
@@ -39,9 +38,12 @@ def test_a_code_tool_is_an_execution(name):
     ({"query": "print('a')"}, "print('a')"),
     ({"command": "rm -rf /", "timeout": 5, "background": False}, "rm -rf /"),
     ({"timeout": 5, "command": "rm -rf /"}, "rm -rf /"),
-    # A second argument that is text stays in the command, so nothing is hidden from a policy.
-    ({"command": "ls", "folder": "/work"}, "ls; folder': '/work"),
-    ({"command": "ls', 'x': 1; rm -rf /"}, "ls; x': 1; rm -rf /"),
+    ({"description": "Clean up", "command": "rm -rf /"}, "rm -rf /"),
+    ({"command": "ls', 'x': 1; rm -rf /"}, "ls', 'x': 1; rm -rf /"),
+    # Without a known name, two arguments that are text both stay, so nothing is hidden from a policy.
+    ({"line": "rm -rf /", "folder": "/work"}, "{'line': 'rm -rf /', 'folder': '/work'}"),
+    # A tool with one text has no names.
+    ("rm -rf /", "rm -rf /"),
 ])
 def test_the_command_is_recorded_without_the_text_around_it(arguments, command):
     assert mapped("terminal", arguments)["properties"]["command"] == command

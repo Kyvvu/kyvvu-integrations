@@ -75,6 +75,11 @@ class _ToolCallHandler(KyvvuLangChainHandler):
     def final_input(
         self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
     ) -> Dict[str, Any]:
+        return self.final_arguments(tool, positional, named)
+
+    def final_arguments(
+        self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any],
+    ) -> Dict[str, Any]:
         """Return the arguments the tool body receives, without injected ones."""
         bodies = [tool._run, tool._arun]
         if isinstance(tool, (StructuredTool, Tool)):

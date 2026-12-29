@@ -70,7 +70,7 @@ def callbacks(case: dict[str, Any], path: Path, *, graph: bool = False) -> list[
                 args = [RuntimeError("local failure")]
             getattr(handler, event)(*args, run_id=root)
         elif event != "on_chain_start":
-            getattr(handler, event)(*args, run_id=child, parent_run_id=root)
+            getattr(handler, event)(*args, run_id=child, parent_run_id=root, **case["input"].get("kwargs", {}))
         return recorded(client) + [call.args[0] for call in client._runner.evaluate.call_args_list]
     finally:
         for run in list(handler.pending_steps):
