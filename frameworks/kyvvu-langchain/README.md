@@ -247,12 +247,12 @@ of each option. For a LangGraph graph, install
 ## Run the example and tests
 
 The examples are source files and are not included in wheels. With Python and pip, clone the
-repository and run the offline example:
+repository and run the offline example. The `middleware` extra is for the second example, below:
 
 ```sh
 git clone https://github.com/Kyvvu/kyvvu-integrations.git
 cd kyvvu-integrations
-python -m pip install kyvvu-langchain
+python -m pip install "kyvvu-langchain[middleware]"
 python frameworks/kyvvu-langchain/examples/offline.py
 ```
 

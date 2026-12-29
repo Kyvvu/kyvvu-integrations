@@ -35,11 +35,13 @@ in `kyvvu doctor` through entry-point metadata. Python 3.11+.
 
 Start a Guardian on a manifest, then drive it with the mock harness. The
 `kyvvu-acs serve` command comes with the installed package, but the mock harness
-is **not** shipped in the wheel — it runs from a checkout of the repository:
+is **not** shipped in the wheel — it runs from a checkout of the repository, with
+a Python that has `kyvvu-acs` and `httpx` (`uv tool install` does not provide one):
 
 ```bash
 git clone https://github.com/Kyvvu/kyvvu-integrations
 cd kyvvu-integrations
+python -m pip install kyvvu-acs httpx
 kyvvu-acs serve --policy-file harnesses/kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml --allow-unsigned
 python harnesses/kyvvu-acs/harness/mock_harness.py --url http://127.0.0.1:8787/acs --scenario full
 ```
@@ -48,7 +50,7 @@ The harness replays a whole session and exits 0; `rm -rf /` is denied and a
 benign file read is allowed. The Guardian binds `127.0.0.1:8787` and also serves
 a `GET /health` probe.
 
-[`examples/claude-code/`](examples/claude-code/) shows this Guardian governing
+[`examples/claude-code/`](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-acs/examples/claude-code/) shows this Guardian governing
 Claude Code **over ACS** — a stdlib-only hook that forwards each tool call and
 enforces the decision (deny, or an approval prompt under `--ask`). It is an
 ACS-interop example. To govern Claude Code in production, prefer the first-class
@@ -58,7 +60,7 @@ Claude Code's surface than a lifecycle-hook shim can.
 
 ## Manifests
 
-| Manifest in [`kyvvu_acs/manifests/`](kyvvu_acs/manifests/) | Used by default without an API key | What it does |
+| Manifest in [`kyvvu_acs/manifests/`](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-acs/kyvvu_acs/manifests/) | Used by default without an API key | What it does |
 |---|---|---|
 | `acs-guardian.yaml` | Yes | The rules of the stock ACS guardian, as Kyvvu policies. |
 | `acs-example-guardian.yaml` | No | The four refusals that the ACS-Core conformance suite checks. Use it together with `acs-guardian.yaml` to run that suite. |
@@ -82,7 +84,7 @@ per-rule mapping table, `ask` → `step.gate`, the example manifest and the know
 limitations — is at
 [docs.kyvvu.com → Integrations → ACS Guardian](https://docs.kyvvu.com/integrations/acs/).
 The wire protocol a harness must speak is in
-[`kyvvu_acs/acs/README.md`](kyvvu_acs/acs/README.md).
+[`kyvvu_acs/acs/README.md`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-acs/kyvvu_acs/acs/README.md).
 
 The bundled behavior template is `kyvvu_acs/templates/acs.template.yaml`.
 
@@ -94,7 +96,7 @@ pip, clone the repository and run the offline example (no uv or test extras need
 ```sh
 git clone https://github.com/Kyvvu/kyvvu-integrations.git
 cd kyvvu-integrations
-python -m pip install kyvvu-acs
+python -m pip install kyvvu-acs httpx httpx2  # the examples' HTTP clients
 python harnesses/kyvvu-acs/examples/offline.py
 ```
 
