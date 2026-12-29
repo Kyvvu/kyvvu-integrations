@@ -7,11 +7,7 @@
 
 name: claude-code
 context_keys:
-- bash_command_start
-- bash_read_commands
-- bash_secret_arg
-- bash_secret_read_pattern
-- bash_write_patterns
+- bash_command
 - boundary_properties
 - boundary_raw_properties
 - cache_creation_tokens
@@ -19,44 +15,39 @@ context_keys:
 - classification
 - command
 - description
-- env_file
-- env_template
 - event
-- file_args
 - file_path
+- file_values
 - filtered_task
 - glob_path
 - input_tokens
 - is_bash_write
 - is_mcp
+- is_tool_call
 - kind
 - llm
 - llm_call
-- max_safe_integer
-- mcp_parts
 - mcp_server
 - mcp_tool
 - mcp_verb
-- mcp_words
 - mcp_write_words
 - name
 - notebook_path
+- other_properties
 - output_tokens
 - pattern
 - properties
 - query
 - question
 - recipient
-- secret_file
-- secret_path
-- secret_path_pattern
+- secret_files
 - skill_name
-- task_props
 - tool_input
 - tool_name
+- tool_names
 - tool_output
+- tool_result
 - url
-- write_matches
 - write_target
 version: "1.1"
 format_version: 2
@@ -108,10 +99,9 @@ rules:
           cache_creation_tokens:
             $expr: cache_creation_tokens
           total_tokens:
-            $expr: min(input_tokens + output_tokens, max_safe_integer)
+            $expr: min(input_tokens + output_tokens, 9007199254740991)
       output:
-        $expr: 'dict({''stop_reason'': llm.get(''stop_reason'')}, proposed_tools=llm[''tool_names'']) if
-          isinstance(llm.get(''tool_names''), list) and llm.get(''tool_names'') else {''stop_reason'': llm.get(''stop_reason'')}'
+        $expr: "{'stop_reason': llm.get('stop_reason'), **optional('proposed_tools', tool_names)}"
 
 
   # ── Code execution ─────────────────────────────────────────────────────────
@@ -645,56 +635,27 @@ context:
     $expr: tool_input.get('command', '')
   question:
     $expr: str(tool_input.get('question', ''))[:200]
-  secret_file: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
-  env_file: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
-  env_template: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
-  secret_path:
-    $expr: '''(?:'' + secret_file + ''|(?!'' + env_template + '')'' + env_file + '')'''
-  secret_path_pattern:
-    $expr: secret_path + '(?:$|["\'])'
-  bash_read_commands: cat|less|more|head|tail|cp|mv|xxd|base64|od|strings|grep|egrep|fgrep|rg|ag|source|sed|awk|jq|yq|diff|cmp|sort|uniq|cut|tr|wc|nl|tac|rev|paste|column
-  bash_command_start: (?<![^\s;&|(`/])
-  bash_secret_arg:
-    $expr: '''[^\\s&|;<>]*'' + secret_path + ''(?=[\\s"\''`;&|()<>]|$)'''
-  bash_secret_read_pattern:
-    $expr: '''|''.join([bash_command_start + ''(?:'' + bash_read_commands + '')'' + ''(?=\\s)[^&|;]*?''
-      + bash_secret_arg, ''(?:^|[;&|(`])\\s*\\.(?=\\s)\\s*'' + bash_secret_arg, bash_command_start + ''dd(?=\\s)[^&|;]*?\\bif=''
-      + bash_secret_arg, ''(?<!<)<(?!<)\\s*'' + bash_secret_arg, ''(?<![^\\s&|;<>])'' + bash_secret_arg + ''.*\\|\\s*xargs\\s+(?:-\\S+\\s+)*(?:''
-      + bash_read_commands + '')(?=\\s|$)'', bash_command_start + ''(?:python[0-9.]*|node|ruby|perl)\\s+(?:\\S+\\s+)*?-\\w*[ce]\\s.*?''
-      + bash_secret_arg])'
-  bash_write_patterns:
-  - - '>>?\s*([^\s&|;>]+)'
-    - false
-  - - \btee\s+(?:-a\s+)?([^\s&|;>]+)
-    - false
-  - - \bdd\b.*?\bof=([^\s&|;]+)
-    - false
-  - - \bsed\s+(?:-\S+\s+)*-i\S*\s+(.+?)(?:\s*(?:[&|;]|$))
-    - true
-  - - \b(?:cp|mv)\s+(.+?)(?:\s*(?:[&|;]|$))
-    - true
-  write_matches:
-    $expr: '[search(p[0], command, 1) for p in bash_write_patterns] if tool_name == ''Bash'' else []'
+  # Which files are a secret: regular expressions for their names, for .env.<name>, and for
+  # the templates of .env that are not; and the shell commands that read a file.
+  secret_files:
+    names: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+    env: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+    env_templates: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+    readers: [cat, less, more, head, tail, cp, mv, xxd, base64, od, strings, grep, egrep, fgrep, rg, ag, source, sed, awk, jq,
+      yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
+  # The arguments of each file tool that name a file.
+  file_values:
+    $expr: "{'Read': [file_path], 'Edit': [file_path], 'Write': [file_path], 'Glob': [tool_input.get('path'), pattern],
+      'Grep': [tool_input.get('path'), tool_input.get('glob')]}.get(tool_name, [])"
+  bash_command:
+    $expr: only_if(tool_name == 'Bash', command) or ''
   write_target:
-    $expr: first([v.split()[-1] if bash_write_patterns[i][1] and v.split() else v for i, v in enumerate(write_matches)
-      if v], '')
+    $expr: shell_write_target(bash_command)
   is_bash_write:
     $expr: bool(write_target)
-  file_args:
-    $expr: '[''file_path''] if tool_name in [''Read'', ''Edit'', ''Write''] else [''path'', ''pattern'']
-      if tool_name == ''Glob'' else [''path'', ''glob''] if tool_name == ''Grep'' else []'
   classification:
-    $expr: '''secret'' if (any([bool(search(secret_path_pattern, tool_input.get(k, ''''))) for k in file_args
-      if isinstance(tool_input.get(k, ''''), str)]) or (tool_name == ''Bash'' and bool(search(bash_secret_read_pattern,
-      command, 0, 2)))) else '''''
-  is_mcp:
-    $expr: tool_name.startswith('mcp__')
-  mcp_parts:
-    $expr: tool_name.split('__', 2)
-  mcp_server:
-    $expr: mcp_parts[1] if len(mcp_parts) > 1 else 'unknown'
-  mcp_tool:
-    $expr: mcp_parts[2] if len(mcp_parts) > 2 else 'unknown'
+    $expr: secret_class(file_values, bash_command, secret_files)
+  # The first of these words in the name of an MCP tool decides its verb. Without one it is GET.
   mcp_write_words:
     delete: DELETE
     remove: DELETE
@@ -733,49 +694,50 @@ context:
     execute: POST
     run: POST
     trigger: POST
-  mcp_words:
-    $expr: split('[^a-z0-9]+', sub('(?<=[a-z0-9])(?=[A-Z])', '_', tool_name).lower())
+  is_mcp:
+    $expr: tool_name.startswith('mcp__')
+  mcp_server:
+    $expr: mcp_server(tool_name)
+  mcp_tool:
+    $expr: mcp_tool(tool_name)
   mcp_verb:
-    $expr: first([mcp_write_words[w] for w in mcp_words if w in mcp_write_words], 'GET')
+    $expr: mcp_verb(tool_name, mcp_write_words)
   llm:
     $expr: raw.get('llm_call', {})
-  max_safe_integer: 9007199254740991
+  tool_names:
+    $expr: items(llm.get('tool_names'))
   input_tokens:
-    $expr: llm.get('input_tokens', 0) if isinstance(llm.get('input_tokens', 0), int) and not isinstance(llm.get('input_tokens',
-      0), bool) and 0 <= llm.get('input_tokens', 0) <= max_safe_integer else 0
+    $expr: count(llm.get('input_tokens'))
   output_tokens:
-    $expr: llm.get('output_tokens', 0) if isinstance(llm.get('output_tokens', 0), int) and not isinstance(llm.get('output_tokens',
-      0), bool) and 0 <= llm.get('output_tokens', 0) <= max_safe_integer else 0
+    $expr: count(llm.get('output_tokens'))
   cache_read_tokens:
-    $expr: llm.get('cache_read_tokens', 0) if isinstance(llm.get('cache_read_tokens', 0), int) and not
-      isinstance(llm.get('cache_read_tokens', 0), bool) and 0 <= llm.get('cache_read_tokens', 0) <= max_safe_integer
-      else 0
+    $expr: count(llm.get('cache_read_tokens'))
   cache_creation_tokens:
-    $expr: llm.get('cache_creation_tokens', 0) if isinstance(llm.get('cache_creation_tokens', 0), int)
-      and not isinstance(llm.get('cache_creation_tokens', 0), bool) and 0 <= llm.get('cache_creation_tokens',
-      0) <= max_safe_integer else 0
+    $expr: count(llm.get('cache_creation_tokens'))
+  # The properties of a task boundary. The platform keeps status, name and description itself.
   boundary_raw_properties:
     $expr: dict(raw.get('properties') or {})
-  task_props:
-    $expr: boundary_raw_properties.get('task')
   filtered_task:
-    $expr: '{k: v for k, v in task_props.items() if k not in [''status'', ''name'', ''description'']}
-      if isinstance(task_props, dict) else task_props'
+    $expr: without_keys(boundary_raw_properties.get('task'), ['status', 'name', 'description'])
+  other_properties:
+    $expr: without_keys(boundary_raw_properties, ['task'])
   boundary_properties:
-    $expr: '{k: (filtered_task if k == ''task'' else v) for k, v in boundary_raw_properties.items() if
-      k != ''task'' or not isinstance(task_props, dict) or filtered_task}'
+    $expr: "{**other_properties, **optional('task', filtered_task)}"
+  # A tool call has no event name. These events are not a tool call.
+  is_tool_call:
+    $expr: raw.get('event') not in ['llm_call', 'task_boundary', 'native_gate', 'input_denial']
+  tool_result:
+    $expr: "only_if(raw.get('tool_output') is not None, {'raw': truncate(raw.get('tool_output'), 2000)})"
 finalize:
   aag_version:
-    $expr: '''0.7.0'' if matched.get(''kind'') == ''task.start'' else None'
+    $expr: "{'task.start': '0.7.0'}.get(matched.get('kind'))"
   input:
-    $expr: None if raw.get('event') in ['llm_call', 'task_boundary', 'native_gate', 'input_denial'] else tool_input
+    $expr: only_if(is_tool_call, tool_input)
   output:
-    $expr: 'matched.get(''output'') if raw.get(''event'') in [''llm_call'', ''task_boundary'', ''native_gate'', ''input_denial''] else {''raw'':
-      truncate(raw[''tool_output''], 2000)} if raw.get(''tool_output'') is not None else None'
+    $expr: only_if(is_tool_call, tool_result) or only_if(not is_tool_call, matched.get('output'))
   properties:
-    $expr: matched.get('properties', {}) if raw.get('event') in ['llm_call', 'task_boundary', 'native_gate', 'input_denial'] else dict(matched.get('properties',
-      {}), tool_name=tool_name)
+    $expr: "merged(matched.get('properties'), only_if(is_tool_call, {'tool_name': tool_name}))"
   step_name:
     $expr: matched.get('step_name') or tool_name or matched.get('kind', 'step.unknown')
   trusted_step_name:
-    $expr: None if raw.get('event') in ['llm_call', 'task_boundary', 'native_gate', 'input_denial'] else tool_name
+    $expr: only_if(is_tool_call, tool_name)
