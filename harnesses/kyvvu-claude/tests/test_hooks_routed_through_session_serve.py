@@ -510,11 +510,6 @@ def _write_install(
 @pytest.fixture()
 def install(tmp_path: Path) -> Iterator[Install]:
     """A registered install whose serve and exports the test observes and reaps."""
-    # The serve socket binds under the per-user runtime dir, shared across a
-    # host's sessions; point it at this test's own tmpdir so a leaked socket
-    # from another run (or a parallel test) is never read as this session's.
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "xdg-runtime"))
     platform = PlatformServer()
     try:
         manifest = tmp_path / "policies.yaml"
@@ -526,7 +521,6 @@ def install(tmp_path: Path) -> Iterator[Install]:
         for pid in _serve_pids(tmp_path / "claude-state"):
             _stop_serve(pid)
         platform.close()
-        monkeypatch.undo()
 
 
 def _assistant_entry(

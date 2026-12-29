@@ -149,7 +149,8 @@ def _await_http(sock: Path, token: str, timeout: float = 10.0) -> None:
 
 @pytest.fixture()
 def served(
-    tmp_path: Path, policy_file: Path, token_file: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, socket_dir: Path, policy_file: Path, token_file: Path,
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[Path]:
     """The socket of a running ``kyvvu-serve --policy-file ... --uds ...``.
 
@@ -159,7 +160,7 @@ def served(
     the command does. The server's lifespan (which stops the runner) runs on
     teardown.
     """
-    sock = tmp_path / "kyvvu.sock"
+    sock = socket_dir / "kyvvu.sock"
     token = token_file.read_text(encoding="utf-8").strip()
     app = KyvvuRunner.create_app(
         profile=AgentProfile(name="serve-client-tests"),
@@ -285,8 +286,8 @@ class TestRefusalsAreTyped:
 class TestUnreachableIsNotARefusal:
     """A dead server must not read as an answered request."""
 
-    def test_a_missing_socket_is_serve_unreachable_within_the_timeout(self, tmp_path: Path, token_file: Path) -> None:
-        absent = tmp_path / "no-such.sock"
+    def test_a_missing_socket_is_serve_unreachable_within_the_timeout(self, socket_dir: Path, token_file: Path) -> None:
+        absent = socket_dir / "no-such.sock"
         unreachable = ServeClient(absent, token_file)
         started = time.monotonic()
         with pytest.raises(ServeUnreachable):

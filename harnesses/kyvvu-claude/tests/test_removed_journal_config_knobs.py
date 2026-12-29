@@ -97,7 +97,7 @@ def test_a_hook_run_on_an_install_that_tuned_a_removed_knob_names_it_on_stderr(
     config_dir.mkdir(parents=True)
     _write_config(config_dir, enforcement_history_limit=50)
 
-    env = {**os.environ, "HOME": str(home), "XDG_RUNTIME_DIR": str(tmp_path / "run")}
+    env = {**os.environ, "HOME": str(home)}
     env.pop("PYTHONWARNINGS", None)
     event = {
         "hook_event_name": "PostToolUse",
