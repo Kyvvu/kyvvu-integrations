@@ -279,10 +279,11 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         if not self._handler.returns_to_model(exc):
             raise exc
         if getattr(exc, "rejected_by_person", False):
-            content = f"{name} was not approved by a person, so it did not run."
+            content = f"{exc.step_name} was not approved by a person, so it did not run."
         else:
             content = (
-                f"{name} was blocked because it needs an approval first. After the approval, make a new tool call."
+                f"{exc.step_name} was blocked because it needs an approval first. "
+                "After the approval, make a new tool call."
             )
         return ToolMessage(content, tool_call_id=request.tool_call["id"], name=name, status="error")
 

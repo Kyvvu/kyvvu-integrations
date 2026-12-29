@@ -1778,8 +1778,10 @@ def test_a_person_answers_for_a_call_of_a_subagent(govern, send_email, sent, app
     agent = _asking(kv, script(calls(("ask_subagent", {}))), [delegate])
     [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
     assert paused.value["name"] == "send_email" and sent == []
-    run(agent, async_call, Command(resume=approval_answer(paused.value, approved)), THREAD)
+    result = run(agent, async_call, Command(resume=approval_answer(paused.value, approved)), THREAD)
     assert sent == ([GOOD] if approved else [])
+    if not approved:
+        assert result["messages"][-2].content == "send_email was not approved by a person, so it did not run."
     assert sink.boundaries == ["task.start", "task.end"]
 
 
