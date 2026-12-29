@@ -129,9 +129,18 @@ class World:
             node.__annotations__["config"] = runnables.RunnableConfig
         builder = api.StateGraph(State)
         builder.add_node("read", read)
-        if ask == "subgraph":
+        if ask in ("subgraph", "approval in subgraph"):
             inner = api.StateGraph(State)
-            inner.add_node("wait", lambda state: {"value": str(types.interrupt("Continue?"))})
+            if ask == "subgraph":
+                inner.add_node("wait", lambda state: {"value": str(types.interrupt("Continue?"))})
+            else:
+                def approve(state: State, config: Any) -> State:
+                    if world.handler.approval("Delete the customer?", name="delete_customer"):
+                        delete_customer.invoke({}, config)
+                    return {"value": "decided"}
+
+                approve.__annotations__["config"] = runnables.RunnableConfig
+                inner.add_node("wait", approve)
             inner.add_edge(api.START, "wait")
             inner.add_edge("wait", api.END)
             builder.add_node("decide", inner.compile())
@@ -714,3 +723,41 @@ def check_subclass_of_the_interrupt_pauses(graph: bool, mode: str) -> None:
         kv.end_task(task_id=task_id)
     finally:
         kv.runner.stop()
+
+
+def check_own_question_records_no_interrupt_gate(how: str, mode: str) -> None:
+    """After an approval the trace has exactly one gate for the call: Kyvvu's own question is not a second one."""
+    if how == "on_block":
+        asking = Asking("langgraph handler", [("delete_customer", {"customer": "a"})])
+        try:
+            waiting_for = asking.run(mode, first=True)
+            asking.run(mode, asking.answers(waiting_for, lambda question: True))
+            asking.kv.runner.flush()
+            gates = [(step["step_name"], step["output"].get("decision") or step["output"]["status"])
+                     for step in asking.sink.steps if step["kind"] == "step.gate"]
+            assert gates == [("delete_customer", "pass")] and asking.ran == ["delete_customer a"]
+        finally:
+            asking.stop()
+        return
+    world = World(True, NEEDS_APPROVAL, ask=how)
+    try:
+        waiting_for = world.run(mode, first=True)
+        world.run(mode, world.answer(waiting_for, True))
+        world.kv.runner.flush()
+        gates = [(step["step_name"], step["output"].get("decision") or step["output"]["status"])
+                 for step in world.sink.steps if step["kind"] == "step.gate"]
+        assert gates == [("delete_customer", "pass")] and "delete_customer" in world.ran
+    finally:
+        world.stop()
+
+
+def check_other_interrupt_keeps_its_gate(mode: str) -> None:
+    """An interrupt that is not Kyvvu's question is still recorded as a gate by ``KyvvuLangGraphHandler``."""
+    world = World(True, ask="interrupt")
+    try:
+        waiting_for = world.run(mode, first=True)
+        world.run(mode, world.answer(waiting_for))
+        world.kv.runner.flush()
+        assert [step["step_name"] for step in world.sink.steps if step["kind"] == "step.gate"] == ["interrupt"]
+    finally:
+        world.stop()

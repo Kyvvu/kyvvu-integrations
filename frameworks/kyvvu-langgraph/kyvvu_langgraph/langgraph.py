@@ -88,6 +88,15 @@ def _extract_langgraph_node(
     return None
 
 
+def _is_own_question(error: BaseException) -> bool:
+    """Whether every interrupt in *error* is a question that ``approval()`` asked."""
+    interrupts = error.args[0] if error.args and isinstance(error.args[0], (list, tuple)) else ()
+    return bool(interrupts) and all(
+        isinstance(getattr(item, "value", None), dict) and item.value.get("kind") == "kyvvu.approval"
+        for item in interrupts
+    )
+
+
 def _extract_thread(
     metadata: Optional[Dict[str, Any]],
     kwargs: Dict[str, Any],
@@ -378,10 +387,15 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
     ) -> None:
         """Intercept ``GraphInterrupt`` and emit ``step.gate`` instead of ``task.error``.
 
-        All other errors delegate to the parent.
+        An interrupt that is Kyvvu's own question records no gate here: ``approval()`` has
+        started the gate that waits for its answer. All other errors delegate to the parent.
         """
         if _GRAPH_INTERRUPT_CLS is not None and isinstance(error, _GRAPH_INTERRUPT_CLS):
             self._note_pause(error, run_id, parent_run_id)
+            if _is_own_question(error):
+                # Kyvvu's own question already has its waiting gate, from approval().
+                self._chain_depth.pop(str(run_id), None)
+                return
             root_task_id = self.resolve_root(
                 str(run_id),
                 str(parent_run_id) if parent_run_id else None,

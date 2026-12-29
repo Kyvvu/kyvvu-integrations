@@ -125,3 +125,17 @@ def test_a_blocked_start_leaves_nothing_in_the_handler(mode):
 @sync_and_async
 def test_a_subclass_of_the_interrupt_pauses_the_task(mode):
     checks.check_subclass_of_the_interrupt_pauses(GRAPH, mode)
+
+
+# -- The gate that KyvvuLangGraphHandler records for an interrupt -----------------
+
+
+@sync_and_async
+@pytest.mark.parametrize("how", ["on_block", "approval", "approval in subgraph"])
+def test_kyvvu_s_own_question_is_one_gate_for_the_call(mode, how):
+    checks.check_own_question_records_no_interrupt_gate(how, mode)
+
+
+@sync_and_async
+def test_another_interrupt_keeps_its_gate(mode):
+    checks.check_other_interrupt_keeps_its_gate(mode)

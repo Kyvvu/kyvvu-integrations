@@ -116,7 +116,7 @@ The behavioral trace stays flat — there are no node-transition pseudo-steps. T
 | --- | --- |
 | Originating node | `properties.langgraph.node_name`, when callback metadata supplies it. |
 | Checkpointer identity | Root `task.start` properties include `thread_id` and `checkpoint_ns`, when provided. |
-| `GraphInterrupt` | A pending `step.gate` without `output.decision`; unanswered intent becomes `abandoned` at normal task closure. |
+| `GraphInterrupt` | A pending `step.gate` without `output.decision`; unanswered intent becomes `abandoned` at normal task closure. Kyvvu's own question, from `handler.approval()` or `on_block="ask"`, records only the gate of that question. |
 | Graph transitions and stream modes | No synthetic node-transition actions; stream modes are not subscribed to. |
 
 <!-- BEGIN GENERATED COVERAGE -->

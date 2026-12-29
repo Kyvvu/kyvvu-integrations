@@ -20,6 +20,9 @@
 
 ## [2.1.0] - 2026-12-24
 
+- `KyvvuLangGraphHandler` no longer records an `interrupt` gate for Kyvvu's own question, from `handler.approval()` or
+  `on_block="ask"`. That question has its own gate, so an approval left an extra gate with status `abandoned`, once
+  per graph level. Other interrupts are recorded as before.
 - `KyvvuLangGraphHandler(kv, on_block="ask")` asks a person before a tool call that is only missing a passed gate. The
   run pauses with `interrupt()` and resumes with `Command(resume=approval_answer(item.value, approved))`. The answer is
   recorded as the human gate of the call, and the policies then decide.
