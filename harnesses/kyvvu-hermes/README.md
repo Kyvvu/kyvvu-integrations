@@ -211,7 +211,7 @@ was for.
 | --- | --- |
 | allow | The tool runs. |
 | block | The tool does not run. The model gets `[kyvvu] blocked by policy: <policy names>` as the result. |
-| warn (`severity: high`) | Hermes shows its approval prompt with the warning, and Kyvvu records the answer in the trace. When no user is present, the tool runs and the warning is written to the log. |
+| warn (`severity: high`) | Hermes shows its approval prompt with the warning and the command, file or address, and Kyvvu records the answer in the trace. When no user is present, the tool runs and the warning is written to the log. |
 | approval required (a `step_requires_gate` policy for a human gate) | Hermes shows its approval prompt. The tool runs only when a person approves. Kyvvu records the answer in the trace. |
 
 A blocked call does not stop the agent. The model reads the reason and may try

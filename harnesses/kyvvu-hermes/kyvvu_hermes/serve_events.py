@@ -3,8 +3,8 @@
 ``kyvvu-serve --extension kyvvu_hermes.serve_events:install`` adds
 ``POST /hermes/event`` to the engine's server. The Hermes plugin sends every
 hook to it. This process alone maps events to actions, holds the task state
-of each Hermes session (``sessions.py``), and asks the engine for decisions
-on tool calls (``calls.py``).
+of each Hermes session (``sessions.py``), and asks the engine for decisions on
+tool calls (``calls.py``) and on model calls.
 """
 from __future__ import annotations
 

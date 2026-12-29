@@ -525,3 +525,11 @@ def test_the_platform_gets_tool_names_and_no_content(tmp_path: Path) -> None:
     assert [step["step_name"] for step in sent[4:]] == [
         "task.start", "terminal", "mcp__crm__get_customer", "step.resource", "step.message"]
     assert not any(word in str(sent) for word in ("private", "secret command", "mcp__other__get_thing"))
+
+
+def test_the_prompt_shows_what_the_user_approves(service: Recording) -> None:
+    long = "risky " + "x" * 400
+    for index, (command, shown) in enumerate((("risky one", "terminal: risky one"), (long, long[:297] + "..."))):
+        answer = service.send("pre_tool_call", **tool_call("terminal", {"command": command}, f"c{index}"))
+        assert answer["decision"] == "approve" and f"{WARN_POLICY['name']} (" in answer["message"]
+        assert shown in answer["message"] and len(answer["message"]) < 500

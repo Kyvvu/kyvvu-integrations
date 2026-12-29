@@ -23,6 +23,8 @@ HUMAN_YES = frozenset({"once", "session", "always"})
 FOR_THE_SESSION = frozenset({"session", "always"})
 # Hermes answers these itself. Its dispatcher reports their end without a pre_tool_call.
 CATALOG_TOOLS = frozenset({"tool_search", "tool_describe", "tool_call"})
+# Hermes shows the first 500 characters of a reason in a chat.
+PROMPT_LIMIT = 300
 NOT_RUN = frozenset({"blocked", "cancelled"})
 COMPLETION_FIELDS = ("status", "result", "result_chars", "error_type", "error_message", "duration_ms")
 
@@ -42,13 +44,13 @@ def policy_names(policies: frozenset[str]) -> str:
     return "; ".join(sorted(policies)) or "policy"
 
 
-def describe(behavior: Behavior) -> str:
-    """A short label of a call for the sidecar log: its name and command or target."""
+def describe(behavior: Behavior, limit: int = 80) -> str:
+    """A short label of a call for the sidecar log and the approval prompt: its name and command or target."""
     properties = behavior.properties
     target = properties.get("target")
     subject = properties.get("command") or (target.get("host") if isinstance(target, dict) else "") or ""
     subject = " ".join(str(subject).split())
-    return f"{behavior.step_name}: {subject[:77] + '...' if len(subject) > 80 else subject}".rstrip(": ")
+    return f"{behavior.step_name}: {subject[:limit - 3] + '...' if len(subject) > limit else subject}".rstrip(": ")
 
 
 class ToolCalls(Sessions):
@@ -138,6 +140,7 @@ class ToolCalls(Sessions):
         )
         session.calls[key] = call
         label = describe(behavior)
+        asked = describe(behavior, PROMPT_LIMIT)  # Hermes' own prompt names the tool and not the command
         if decision == "allow":
             logger.info("allow  %s", label)
             return self._answer("allow")
@@ -148,7 +151,7 @@ class ToolCalls(Sessions):
             call.state = "warned"
             if (can_ask if can_warn is None else can_warn) and self.cfg.enforce:
                 logger.info("ask    %s  (warning: %s)", label, names)
-                return self._answer("approve", f"policy warning: {names}", rule_key=RULE_KEY_PREFIX + key)
+                return self._answer("approve", f"policy warning: {names} ({asked})", rule_key=RULE_KEY_PREFIX + key)
             logger.warning("warn   %s  (%s)", label, names)
             return {"decision": "allow", "message": f"[kyvvu] policy warning: {names}"}
         if decision == "ask" and can_ask:
@@ -156,7 +159,8 @@ class ToolCalls(Sessions):
             call.state = "ask"
             if not self.cfg.enforce:
                 call.state = "allowed"
-            return self._answer("approve", f"approval required by policy: {names}", rule_key=RULE_KEY_PREFIX + key)
+            return self._answer(
+                "approve", f"approval required by policy: {names} ({asked})", rule_key=RULE_KEY_PREFIX + key)
         call.state = "denied" if self.cfg.enforce else "allowed"
         if self.cfg.enforce:
             session.hard_block = decision == "deny" or session.hard_block

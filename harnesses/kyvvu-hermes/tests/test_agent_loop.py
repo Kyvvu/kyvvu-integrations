@@ -50,7 +50,8 @@ def test_a_person_answers_the_gate(host: Host, answer: str, ran: list[str], gate
     host.setup([GATE_POLICY])
     host.start()
     outcome = host.agent(probe("first"), answer=answer)
-    assert len(outcome["prompts"]) == 1 and "Approve terminal commands" in outcome["prompts"][0]
+    assert "approval required by policy: Approve terminal commands (probe_exec: first)" in outcome["prompts"][0]
+    assert len(outcome["prompts"]) == 1
     assert commands(host) == ran
     steps = host.steps()
     assert [step["output"]["decision"] for step in by_kind(steps, "step.gate")] == [gate]
