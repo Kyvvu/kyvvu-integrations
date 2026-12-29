@@ -11,8 +11,8 @@ from langchain_core.tools import BaseTool
 _checks: ContextVar[tuple[tuple[Any, str, list[bool]], ...]] = ContextVar('kyvvu_langchain_dispatch', default=())
 
 
-# The tool whose run() is starting. A callback gets only the merged metadata of a run, and
-# the tool's own metadata is what states its verb and kind.
+# The tool whose run() is starting. A callback gets only the merged metadata and tags of a
+# run, and the tool's own are what state its verb, kind and tags.
 _running: ContextVar[BaseTool | None] = ContextVar('kyvvu_langchain_tool', default=None)
 
 

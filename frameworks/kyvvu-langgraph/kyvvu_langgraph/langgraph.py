@@ -452,8 +452,8 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
     ) -> Dict[str, Any]:
         """Inject ``langgraph.node_name`` into the step properties.
 
-        Composes with the LangChain base hook (which forwards framework tags
-        and a tool's ``metadata["kyvvu"]`` self-declaration) and then adds the
+        Composes with the LangChain base hook (which adds a tool's own tags
+        and its ``metadata["kyvvu"]`` self-declaration) and then adds the
         LangGraph node name, so all enrichments are present *before* policy
         evaluation (and therefore visible to policy rules).
         """

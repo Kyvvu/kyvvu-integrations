@@ -502,6 +502,34 @@ def check_declared_step(
         kv.runner.stop()
 
 
+def check_tool_tags(
+    graph: bool, async_call: bool, own: list[str] | None, metadata: dict[str, Any] | None, run: dict[str, Any],
+    expected: list[str] | None,
+) -> None:
+    """``properties.tags`` holds the tags that the tool itself has, and nothing from its run."""
+    kv, handler, sink = _body_default_setup(graph)
+    ran: list[str] = []
+    tool = declared_tool("customer_tool", metadata, ran)
+    tool.tags = own
+    RunnableLambda = import_module("langchain_core.runnables").RunnableLambda
+    config = {"callbacks": [handler], **run}
+
+    async def arun(value: Any) -> Any:
+        return await tool.ainvoke(value)
+
+    try:
+        if async_call:
+            import asyncio
+            asyncio.run(RunnableLambda(arun).ainvoke({}, config))
+        else:
+            RunnableLambda(lambda value: tool.invoke(value)).invoke({}, config)
+        assert ran == ["customer_tool"]
+        [step] = [step for step in sink.steps if step["step_name"] == "customer_tool"]
+        assert step["properties"].get("tags") == expected
+    finally:
+        kv.runner.stop()
+
+
 def check_declared_delete_is_gated(graph: bool, async_call: bool) -> None:
     """A stated ``DELETE`` meets the policy that requires a gate before ``DELETE``."""
     kyvvu = import_module("kyvvu")
@@ -534,8 +562,8 @@ def check_unknown_declaration(
         kv.runner.stop()
 
 
-def check_declaration_without_tool(graph: bool) -> None:
-    """A verb in a run's metadata is refused when Kyvvu cannot tell whether the tool states it."""
+def check_declaration_without_tool(graph: bool, **run: Any) -> None:
+    """A verb or tag of a run is refused when Kyvvu cannot tell whether the tool states it."""
     kyvvu = import_module("kyvvu")
     kv, handler, sink = _body_default_setup(graph)
     root = uuid4()
@@ -543,8 +571,7 @@ def check_declaration_without_tool(graph: bool) -> None:
         handler.on_chain_start({"name": "agent"}, {}, run_id=root)
         with pytest.raises(kyvvu.KyvvuConfigError, match="cannot tell whether the tool states it"):
             handler.on_tool_start(
-                {"name": "customer_tool"}, "x", run_id=uuid4(), parent_run_id=root,
-                metadata={"kyvvu": {"verb": "GET"}},
+                {"name": "customer_tool"}, "x", run_id=uuid4(), parent_run_id=root, **run,
             )
         handler.on_chain_end({}, run_id=root)
         assert [step["kind"] for step in sink.steps] == ["task.start", "step.message", "step.message", "task.end"]

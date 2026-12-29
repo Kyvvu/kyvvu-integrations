@@ -1,4 +1,4 @@
-"""Custom LangChain events retain governance metadata and framework tags."""
+"""Custom LangChain events retain governance metadata."""
 from __future__ import annotations
 
 import time
@@ -89,29 +89,17 @@ def test_metadata_classification_blocks_governed_resource_for_each_callback(hand
             handler.on_custom_event(name="fetch", data={}, run_id=uuid4(), parent_run_id=root, metadata=metadata)
 
 
-def test_custom_event_forwards_tags_into_step_properties(handler):
+def test_custom_event_does_not_record_run_tags(handler):
     root = uuid4()
     handler.on_chain_start(serialized={"name": "Agent"}, inputs={}, run_id=root)
     with patch.object(handler.kv.runner, "evaluate", wraps=handler.kv.runner.evaluate) as evaluate:
         handler.on_custom_event(
             name="fetch", data={}, run_id=uuid4(), parent_run_id=root,
-            tags=["sensitive", "seq:internal"],
-        )
-    assert evaluate.call_args.args[0].properties["tags"] == ["sensitive"]
-
-
-def test_custom_event_keeps_tags_alongside_metadata_properties(handler):
-    root = uuid4()
-    handler.on_chain_start(serialized={"name": "Agent"}, inputs={}, run_id=root)
-    with patch.object(handler.kv.runner, "evaluate", wraps=handler.kv.runner.evaluate) as evaluate:
-        handler.on_custom_event(
-            name="fetch", data={}, run_id=uuid4(), parent_run_id=root,
-            metadata={"kyvvu": {"data": {"class": "public"}}},
-            tags=["reviewed", "seq:internal"],
+            metadata={"kyvvu": {"data": {"class": "public"}}}, tags=["sensitive"],
         )
     properties = evaluate.call_args.args[0].properties
     assert properties["data"]["class"] == "public"
-    assert properties["tags"] == ["reviewed"]
+    assert "tags" not in properties
 
 
 def test_custom_event_excludes_metadata_outside_kyvvu_overlay(handler):

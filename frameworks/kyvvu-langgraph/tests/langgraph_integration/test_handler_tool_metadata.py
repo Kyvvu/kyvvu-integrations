@@ -2,7 +2,7 @@
 
 Proves that ``KyvvuLangGraphHandler.build_properties`` composes with the
 LangChain base hook via ``super()``: a tool's ``metadata['kyvvu']`` self-
-declaration and framework ``tags`` are forwarded (LangChain layer), and the
+declaration is forwarded (LangChain layer), and the
 ``langgraph.node_name`` is injected on top (LangGraph layer). Uses the mock-
 runner LangGraph ``handler`` fixture; asserts on the Behavior passed to
 ``runner.evaluate``.
@@ -124,17 +124,20 @@ rules:
     assert props["langgraph"]["node_name"] == "worker"
 
 
-def test_langgraph_tags_forwarded_and_filtered(handler) -> None:  # type: ignore[no-untyped-def]
-    """Tag filtering works through the LangGraph path, node name still injected."""
+def test_langgraph_internal_tags_are_not_recorded(handler) -> None:  # type: ignore[no-untyped-def]
+    """LangGraph's own tags are left out, node name still injected."""
     root = _open_task(handler)
     handler.on_tool_start(
         serialized={"name": "get_invoice"}, input_str="q",
         run_id=run_id(), parent_run_id=root,
-        tags=["finance", "seq:step:2", "graph:node", "langsmith:trace"],
+        tags=[
+            "seq:step:2", "graph:step:1", "langsmith:hidden", "map:key:a", "condition:1", "branch:default",
+            "retry:attempt:2",
+        ],
         metadata={"langgraph_node": "tools"},
     )
     props = _props(handler)
-    assert props["tags"] == ["finance"]
+    assert "tags" not in props
     assert props["langgraph"]["node_name"] == "tools"
 
 
