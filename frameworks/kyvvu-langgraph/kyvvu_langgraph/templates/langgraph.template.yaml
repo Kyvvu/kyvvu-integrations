@@ -59,7 +59,7 @@ context:
   declared_kind:
     $expr: >-
       str((raw.get('declared') or {}).get('kind')
-          or ('step.resource' if (raw.get('declared') or {}).get('verb') else ''))
+          or only_if((raw.get('declared') or {}).get('verb'), 'step.resource') or '')
   declared_kind_stated: {$expr: "declared_kind != ''"}
   sql_verb: {$expr: "sql_verb(str(raw.get('input') or ''))"}
   # What a tool works on, by the names of its arguments. A tool with other names needs a rule of its own.
