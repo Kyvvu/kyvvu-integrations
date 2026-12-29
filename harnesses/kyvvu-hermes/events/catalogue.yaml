@@ -104,7 +104,7 @@ events:
 - name: post_approval_response
   source: https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/user-guide/features/hooks.md
   description: Plugin hook. Fires after an approval prompt was answered, timed out or could not be delivered. Return value ignored.
-  not_capturable: The answer to an approval request of Kyvvu becomes the synthetic native_gate context. Answers to other requests are not forwarded.
+  not_capturable: The answer to a warning or a required approval of Kyvvu becomes the synthetic native_gate context. Answers to other requests are not forwarded.
   rules: []
   payload_fields:
   - command
@@ -205,11 +205,13 @@ events:
   - messages_removed
 - name: native_gate
   source: https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/user-guide/features/hooks.md
-  description: Synthetic context made by the sidecar, not a Hermes hook. Records what the person answered to an approval request of Kyvvu, taken
-    from post_approval_response.
+  description: Synthetic context made by the sidecar, not a Hermes hook. Records what the person answered to a warning or a required approval
+    of Kyvvu, taken from post_approval_response.
   payload_fields:
   - approves
   - decision
+  - scope
+  - policies
   rules:
   - native_gate
 - name: input_denial

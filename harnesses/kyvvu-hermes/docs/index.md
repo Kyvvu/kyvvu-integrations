@@ -151,9 +151,35 @@ The engine's decision is translated by the rule all harness integrations share
 | Engine decision | Answer to Hermes |
 | --- | --- |
 | allow | The tool runs. |
-| warn | Approve directive: Hermes asks the user, with the warning as the reason. "For this session" and "permanent" accept the violated policies for the rest of the task. When nobody can be asked, the tool runs and the warning is logged. |
+| warn | Approve directive: Hermes asks the user, with the warning as the reason. "For this session" and "permanent" accept the violated policies for the rest of the task. The sidecar records the answer as a `step.gate`. When nobody can be asked, the tool runs, the warning is logged and there is no gate. |
 | block where every violated policy only requires a human gate | Approve directive with a rule key unique to the call. When a person answers yes, the sidecar records a `step.gate` with `decision: pass` and `approves` set to the call, and evaluates the call again. The gate counts for this call only when the policy has `bind: action`, and else for the rest of the task. Any other outcome records `decision: deny`, and the tool does not run. |
 | any other block | Block directive. The model receives the policy names as the tool result. |
+
+The gate is the same for a warning and for a required approval:
+
+```json
+{
+  "kind": "step.gate",
+  "step_name": "approval",
+  "properties": {
+    "kind": "human",
+    "approves": "<call_id of the tool call>",
+    "scope": "once",
+    "policies": ["Ask before sudo"]
+  },
+  "output": {"decision": "pass"}
+}
+```
+
+- `scope` is `session` when the user accepted a warning "for this session" or
+  "permanently". There is one gate for that answer, and none for the later calls that
+  it covers.
+- When the user refuses, `decision` is `deny`, and the refused call is recorded with
+  `output.status: blocked`.
+- When nobody answers a warning in time, Hermes does not run the tool. The trace then
+  holds the refused call and no gate.
+- An accepted warning is a passed human gate. It therefore also satisfies a
+  `step_requires_gate` policy without `bind: action`.
 
 With `enforce: false` (`setup --monitor`) every call runs and the decisions are
 recorded only.
@@ -215,7 +241,7 @@ session: start and end with platform and model, and which steps a subagent made.
 | pre_tool_call | `terminal_write_secret` → step.exec; `terminal_write` → step.exec; `terminal_secret` → step.exec; `terminal` → step.exec; `execute_code` → step.exec; `process_manage` → step.exec; `browser_exec` → step.exec; `browser_cdp` → step.exec; `read_file_secret` → step.resource GET; `read_file` → step.resource GET; `search_files_secret` → step.resource GET; `search_files` → step.resource GET; `write_file_secret` → step.resource POST; `write_file` → step.resource POST; `patch_secret` → step.resource PATCH; `patch` → step.resource PATCH; `web_search` → step.resource GET; `web_extract` → step.resource GET; `x_search` → step.resource GET; `fetch_url` → step.resource GET; `browser_dialog` → step.resource POST; `drive_preview` → step.resource {{ action_verb }}; `browser_vault` → step.credential {{ action_verb }}; `computer_use` → step.resource {{ action_verb }}; `screen_read` → step.resource GET; `media_read` → step.resource GET; `media_generate` → step.resource POST; `agent_message` → step.message POST; `discord` → step.resource {{ action_verb }}; `clarify` → step.message POST; `react_to_message` → step.message POST; `delegate_task` → step.self POST; `cronjob_manage` → step.self POST; `extension` → step.self {{ action_verb }}; `memory` → step.self PATCH; `skill_manage` → step.self PATCH; `todo_list` → step.self PATCH; `tool_call` → step.self POST; `self_read` → step.self GET; `kanban` → step.self POST; `app_ui` → step.self PATCH; `mcp_dynamic` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
 | tool_execution | Ignored: Holds a call to the decision made at pre_tool_call; it has no meaning of its own. | Compares a call that pre_tool_call already decided with that decision and its arguments; changed arguments are evaluated again as a pre_tool_call context. In the agent loop no decision exists yet and it does nothing. |
 | post_tool_call | Ignored: Completes the action evaluated at pre_tool_call with its result; it has no meaning of its own. | Completion of an evaluated call. Its result is added to that action; it creates no separate template context. |
-| post_approval_response | Ignored: Subscribed. The answer to a Kyvvu approval request is recorded as native_gate. | The answer to an approval request of Kyvvu becomes the synthetic native_gate context. Answers to other requests are not forwarded. |
+| post_approval_response | Ignored: Subscribed. The answer to a warning or a required approval of Kyvvu is recorded as native_gate. | The answer to a warning or a required approval of Kyvvu becomes the synthetic native_gate context. Answers to other requests are not forwarded. |
 | on_session_start | `session_start` → task.start | Captured |
 | on_session_finalize | `session_finalize` → task.end | Captured |
 | post_api_request | `model_call` → step.model | Captured |

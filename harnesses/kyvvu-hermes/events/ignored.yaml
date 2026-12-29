@@ -1,7 +1,7 @@
 ignored:
   tool_execution: Holds a call to the decision made at pre_tool_call; it has no meaning of its own.
   post_tool_call: Completes the action evaluated at pre_tool_call with its result; it has no meaning of its own.
-  post_approval_response: Subscribed. The answer to a Kyvvu approval request is recorded as native_gate.
+  post_approval_response: Subscribed. The answer to a warning or a required approval of Kyvvu is recorded as native_gate.
   subagent_start: Subscribed. The child session works in its parent's task; the delegate_task call is checked as a tool call.
   subagent_stop: Subscribed. It ends the link to the parent's task; the child's own calls describe its work.
   post_compaction: Subscribed. When compaction moved the conversation to a new session id, the sidecar keeps the task; it has no meaning of its own.

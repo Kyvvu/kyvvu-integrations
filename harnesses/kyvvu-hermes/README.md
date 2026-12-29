@@ -206,7 +206,7 @@ everything.
 | --- | --- |
 | allow | The tool runs. |
 | block | The tool does not run. The model gets `[kyvvu] blocked by policy: <policy names>` as the result. |
-| warn (`severity: high`) | Hermes shows its approval prompt with the warning. When no user is present, the tool runs and the warning is written to the log. |
+| warn (`severity: high`) | Hermes shows its approval prompt with the warning, and Kyvvu records the answer in the trace. When no user is present, the tool runs and the warning is written to the log. |
 | approval required (a `step_requires_gate` policy for a human gate) | Hermes shows its approval prompt. The tool runs only when a person approves. Kyvvu records the answer in the trace. |
 
 A blocked call does not stop the agent. The model reads the reason and may try
@@ -222,6 +222,11 @@ covers depends on the policy:
 | Gives a warning (`severity: high`) | "Once" covers this call. "For this session" covers the policies named in the prompt for the rest of the session. "Permanent" does the same, and a new session asks again. |
 | Requires an approval, with `bind: action` | This call only, whichever answer you choose. |
 | Requires an approval, without `bind: action` | This call and the rest of the session, whichever answer you choose. |
+
+Kyvvu records every answer as a `step.gate`, also the answer to a warning, with the call,
+the policies and whether you accepted for one call or for the session. If you accept a
+warning, that also counts as an approval for policies that require one without
+`bind: action`.
 
 For the manifests in this package this means:
 

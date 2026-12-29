@@ -138,7 +138,8 @@ def test_warning_asks_and_runs_without_a_user(host: Host) -> None:
     assert len(asked["prompts"]) == 1 and "Careful with risky commands" in asked["prompts"][0]
     host.call("probe_exec", "risky two", call="call-2", answer="deny")
     assert commands(host) == ["risky one"]
-    assert not [step for step in host.steps() if step["kind"] == "step.gate"]
+    gates = [step for step in host.steps() if step["kind"] == "step.gate"]
+    assert [step["output"]["decision"] for step in gates] == ["pass", "deny"]
 
 
 def test_warning_without_a_user_runs(host: Host) -> None:

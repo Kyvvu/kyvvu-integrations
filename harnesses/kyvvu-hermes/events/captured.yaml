@@ -268,12 +268,18 @@ cases:
     event: native_gate
     approves: request-1.call-1
     decision: pass
+    scope: once
+    policies:
+    - Approve terminal commands
   expected:
     kind: step.gate
     step_name: approval
     properties:
       kind: human
       approves: request-1.call-1
+      scope: once
+      policies:
+      - Approve terminal commands
     output:
       decision: pass
     aag_version: null

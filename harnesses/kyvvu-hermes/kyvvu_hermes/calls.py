@@ -190,6 +190,9 @@ class ToolCalls(Sessions):
                 return
             passed = data.get("choice") in HUMAN_YES
             if call.state == "warned":
+                if passed or data.get("choice") == "deny":  # other answers are not from a person, such as "timeout"
+                    self._gate(session, call, "pass" if passed else "deny",
+                               scope="session" if data.get("choice") in FOR_THE_SESSION else "once")
                 outcome = "approved by the user" if passed else f"not approved ({data.get('choice')})"
                 if data.get("choice") in FOR_THE_SESSION:
                     session.accepted |= call.policies
@@ -216,8 +219,10 @@ class ToolCalls(Sessions):
                 session.hard_block = True
                 logger.warning("block  %s  (after approval: %s)", describe(approved), policy_names(violated))
 
-    def _gate(self, session: Session, call: Call, decision: str) -> None:
-        event = {"event": "native_gate", "approves": call.behavior.properties.get("call_id"), "decision": decision}
+    def _gate(self, session: Session, call: Call, decision: str, scope: str = "once") -> None:
+        """Record the answer of the user to a warning or to a required approval."""
+        event = {"event": "native_gate", "approves": call.behavior.properties.get("call_id"), "decision": decision,
+                 "scope": scope, "policies": sorted(call.policies)}
         self._record(self._capture(
             session, event,
             action_id=compliant_action_id(f"{call.behavior.action_id}.gate"), seq=session.next_seq(),
@@ -258,6 +263,11 @@ class ToolCalls(Sessions):
                 if call is not None and call.state == "ask":
                     self._gate(session, call, "deny")  # Hermes refused without putting it to anyone
                     logger.info("       %s  not approved", describe(call.behavior))
+                if call is not None and call.state == "warned":
+                    # The engine records a call that it blocks, and here the user or Hermes stopped it.
+                    self._record(call.behavior.model_copy(update={
+                        "output": {"status": data["status"]}, "seq": session.next_seq(),
+                    }))
                 return
             output = {name: data[name] for name in COMPLETION_FIELDS if data.get(name) is not None} or {"status": "ok"}
             if call is None:

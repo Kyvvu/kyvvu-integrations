@@ -13,6 +13,8 @@ This is the first version, for Hermes Agent 1.0.7 up to and including 1.1.
 - Hermes asks the user after a warning, and when a policy requires an approval. A warning can be accepted for the rest
   of the session. An approval that a policy requires covers one call when the policy has `bind: action`, and else the
   rest of the session.
+- The answer of the user to a warning or a required approval is recorded as a `step.gate` with the call, the policies and
+  the scope of the answer.
 - Four manifests: `hermes-safety.yaml`, which is the default without an account, `read-only.yaml`, `no-network.yaml` and
   `example.yaml`, which is the same file in every integration.
 - `hermes-safety.yaml` also sees a dangerous command on a second line, such as `ls` followed by `rm -rf /`. A line of

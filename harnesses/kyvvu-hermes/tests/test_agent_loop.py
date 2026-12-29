@@ -98,6 +98,9 @@ def test_a_warning_asks_or_runs(host: Host) -> None:
     assert len(outcome["prompts"]) == 1 and commands(host) == ["risky one"]
     host.agent(probe("risky two"), answer="deny", session="second")
     assert commands(host) == ["risky one"]
+    steps = [step for step in host.steps() if step["kind"] in {"step.gate", "step.exec"} and step.get("seq")]
+    assert [step["output"].get("decision") or step["output"]["status"] for step in steps] == [
+        "pass", "ok", "deny", "blocked"]
 
 
 def test_a_warning_accepted_for_the_session_is_not_asked_again(host: Host) -> None:

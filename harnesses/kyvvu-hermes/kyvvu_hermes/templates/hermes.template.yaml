@@ -128,7 +128,7 @@ rules:
   # ── Approval and refusals recorded by the sidecar (synthetic contexts) ─────
 
   - id: native_gate
-    description: The answer of Hermes' approval prompt to a Kyvvu approval request
+    description: The answer of the user to a warning or to a required approval of Kyvvu
     match: {event: native_gate}
     behavior:
       kind: step.gate
@@ -137,6 +137,10 @@ rules:
         kind: human
         approves:
           $expr: str(raw.get('approves') or '')
+        scope:
+          $expr: str(raw.get('scope') or 'once')
+        policies:
+          $expr: raw.get('policies')
       output:
         decision:
           $expr: str(raw.get('decision') or 'deny')

@@ -383,6 +383,63 @@ def test_a_warning_can_be_accepted_for_the_session(choice: str, asks_again: bool
         recording.close()
 
 
+@pytest.mark.parametrize(("choice", "gate"), [
+    ("once", ("pass", "once")), ("session", ("pass", "session")), ("always", ("pass", "session")),
+    ("deny", ("deny", "once")), ("timeout", None), ("none", None),
+])
+def test_the_answer_to_a_warning_is_recorded_as_a_gate(choice: str, gate: tuple[str, str] | None) -> None:
+    recording = Recording([WARN_POLICY])
+    call = tool_call("terminal", {"command": "risky"}, "c1")
+    runs = gate is not None and gate[0] == "pass"
+    try:
+        assert recording.send("pre_tool_call", **call)["decision"] == "approve"
+        recording.send("post_approval_response", **approval(call, choice))
+        recording.send("post_tool_call", **call, result="{}", status="ok" if runs else "blocked")
+        start, *steps = recording.recorded
+        if gate is not None:
+            answer = steps.pop(0)
+            assert (answer.kind.value, answer.output) == ("step.gate", {"decision": gate[0]})
+            assert answer.properties == {"kind": "human", "approves": "request-1.c1", "scope": gate[1],
+                                         "policies": [WARN_POLICY["name"]]}
+        assert [(step.kind.value, step.output["status"]) for step in steps] == [
+            ("step.exec", "ok" if runs else "blocked")]
+        assert start.kind.value == "task.start"
+    finally:
+        recording.close()
+
+
+def test_no_gate_is_recorded_when_nobody_is_asked() -> None:
+    recording = Recording([WARN_POLICY])
+    try:
+        accepted = tool_call("terminal", {"command": "risky"}, "c1")
+        recording.send("pre_tool_call", **accepted)
+        recording.send("post_approval_response", **approval(accepted, "session"))
+        for asked, call_id in ((True, "c2"), (False, "c3")):
+            call = tool_call("terminal", {"command": "risky"}, call_id)
+            assert recording.send("pre_tool_call", approval=asked, **call)["decision"] == "allow"
+            recording.send("post_tool_call", **call, result="{}", status="ok")
+        assert len([step for step in recording.recorded if step.kind.value == "step.gate"]) == 1
+    finally:
+        recording.close()
+
+
+@pytest.mark.parametrize("bind", [{}, {"bind": "action"}])
+def test_an_accepted_warning_counts_as_an_approval_without_bind(bind: dict[str, str]) -> None:
+    gate = {**GATE_POLICY, "params": {"target_kinds": ["step.exec"], "gate_kind": "human", **bind}}
+    write = {**regex_policy("Careful with files", "x", "high"), "params": {
+        "condition": {"rule_type": "current_is", "params": {"kind": "step.resource"}}}}
+    recording = Recording([gate, write])
+    try:
+        first = tool_call("write_file", {"path": "a.txt", "content": "x"}, "c1")
+        assert recording.send("pre_tool_call", **first)["decision"] == "approve"
+        recording.send("post_approval_response", **approval(first, "once"))
+        recording.send("post_tool_call", **first, result="{}", status="ok")
+        after = recording.send("pre_tool_call", **tool_call("terminal", {"command": "ls"}, "c2"))
+        assert after["decision"] == ("approve" if bind else "allow")
+    finally:
+        recording.close()
+
+
 def test_a_gate_is_never_passed_for_the_session() -> None:
     recording = Recording([GATE_POLICY])
     try:
