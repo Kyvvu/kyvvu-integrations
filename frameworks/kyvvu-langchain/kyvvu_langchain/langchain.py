@@ -23,6 +23,7 @@ Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
 """
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from contextvars import ContextVar
@@ -50,7 +51,7 @@ except ImportError as exc:
         "Install with: pip install kyvvu-langchain"
     ) from exc
 
-from ._tools import TOOL_KINDS, body_defaults, own_declaration, stated_by, without_injected
+from ._tools import TOOL_KINDS, body_defaults, own_declaration, without_injected
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -60,14 +61,17 @@ __all__ = ["KyvvuLangChainHandler"]
 class _PolicyBlockFilter(logging.Filter):
     """LangChain logs every callback exception before propagating it.
 
-    Expected policy blocks already have engine trace evidence. Keep all
-    unrelated callback warnings, including faults in Kyvvu callbacks.
+    Expected policy blocks already have engine trace evidence, and a pause
+    for an answer is not an error. Keep all unrelated callback warnings,
+    including faults in Kyvvu callbacks.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
+        raised = sys.exception()
         return not (
             record.msg == "Error in %s.%s callback: %s"
-            and isinstance(sys.exception(), KyvvuBlockedError)
+            # A pause for an answer is LangGraph's interrupt, raised from the callback that asks.
+            and (isinstance(raised, KyvvuBlockedError) or type(raised).__name__ == "GraphInterrupt")
         )
 
 
@@ -78,6 +82,16 @@ def _thread_id(metadata: Any) -> Optional[str]:
     """Return the checkpointer thread that LangGraph copies into a run's metadata, if any."""
     value = metadata.get("thread_id") if isinstance(metadata, dict) else None
     return str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value) else None
+
+
+def _can_pause() -> bool:
+    """Whether the run that this callback belongs to has a checkpointer, which a pause needs."""
+    try:
+        from langgraph.constants import CONFIG_KEY_CHECKPOINTER
+    except ImportError:
+        return False
+    config = var_child_runnable_config.get() or {}
+    return bool(config.get("configurable", {}).get(CONFIG_KEY_CHECKPOINTER))
 
 
 def needs_only_approval(blocked: KyvvuBlockedError | EvalResult) -> bool:
@@ -154,10 +168,28 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self,
         kyvvu: "Kyvvu",
         template: object = default_template,
+        *,
+        on_block: str = "error",
     ) -> None:
-        """Bind LangChain callbacks to the client and behavior template."""
+        """Bind LangChain callbacks to the client and behavior template.
+
+        Args:
+            kyvvu: The client.
+            template: The behavior template.
+            on_block: ``"error"`` raises every block. ``"ask"`` first asks a person, for a tool
+                call that is only missing a passed gate: the run pauses with LangGraph's
+                ``interrupt()``, and resumes with
+                ``Command(resume=approval_answer(item.value, approved))``. The answer is recorded
+                as the human gate of the call, and the policies then decide. This needs a
+                checkpointer and a ``thread_id``.
+        """
+        if on_block not in ("error", "ask"):
+            raise KyvvuConfigError(f'{type(self).__name__} on_block must be "error" or "ask", not {on_block!r}')
         FrameworkAdapter.__init__(self, kyvvu, template)
         BaseCallbackHandler.__init__(self)
+        self.on_block_mode = on_block
+        # Whether a person rejected the tool call that this context is checking.
+        self._rejected: ContextVar[bool] = ContextVar(f"kyvvu_rejected_{id(self)}", default=False)
         from ._dispatch import install
 
         install()
@@ -185,7 +217,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
 
     def approval(
         self, question: str, *, name: str = "approval",
-        requested_call: Optional[Dict[str, Any]] = None,
+        requested_call: Optional[Dict[str, Any]] = None, approves: Optional[str] = None,
     ) -> bool:
         """Ask through LangChain's LangGraph interrupt/resume runtime.
 
@@ -198,6 +230,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         raise ValueError before approval. Supply JSON-compatible
         ``requested_call`` (tool name and arguments) to bind its fingerprint.
         Use bind: action and gate_kind: human for per-call policy scope.
+        Pass the ID of the call as ``approves`` to put it on the waiting gate.
         Install ``kyvvu-langchain[approval]`` for this runtime.
         """
         from importlib import import_module
@@ -216,7 +249,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             resume_value = runtime.interrupt(payload)
         except import_module("langgraph.errors").GraphInterrupt:
             with self._step_lock:
-                self._pending_gates.setdefault(payload["kyvvu_approval"], []).append(self._start_approval_gate(name))
+                self._pending_gates.setdefault(payload["kyvvu_approval"], []).append(
+                    self._start_approval_gate(name, approves),
+                )
             raise
         answer = validate_answer(resume_value, payload)
         task_id = self.kv.current_task_id
@@ -233,10 +268,10 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._answered_approval.set(_ApprovalAnswer(task_id, intended, name, answer))
         return answer
 
-    def _start_approval_gate(self, name: str) -> Behavior:
+    def _start_approval_gate(self, name: str, approves: Optional[str] = None) -> Behavior:
         """Record an intent, retaining a policy block even if the host recovers."""
         try:
-            return self.kv.start_gate(name)
+            return self.kv.start_gate(name, properties={"approves": approves} if approves else None)
         except KyvvuBlockedError as exc:
             task_id = self.kv.current_task_id
             if task_id is not None:
@@ -921,11 +956,20 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             call_id=kwargs.get("tool_call_id"), input=input_str, declared=declared,
         )
         self.enter_tool(str(tool_name), str(run_id))
+        rejected = self._rejected.set(False)
         try:
             try:
-                self.emit_step(
-                    context, input_data=self.tool_input(input_str, kwargs.get("inputs")), step_run_id=str(run_id),
-                )
+                input_data = self.tool_input(input_str, kwargs.get("inputs"))
+                if self.on_block_mode == "ask":
+                    self._ask_first(context, input_data, str(run_id), kwargs.get("inputs"))
+                self.emit_step(context, input_data=input_data, step_run_id=str(run_id))
+            except KyvvuBlockedError as exc:
+                if self._rejected.get():
+                    setattr(exc, "rejected_by_person", True)
+                elif self.on_block_mode == "ask" and needs_only_approval(exc) and not _can_pause():
+                    exc.args = (f'{exc}. on_block="ask" needs a checkpointer to ask a person: build the agent or '
+                                f"graph with one, and pass a thread_id when you invoke it.",)
+                raise
             except ValidationError as exc:
                 if not declared:
                     raise
@@ -938,32 +982,39 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             from ._dispatch import watch
 
             watch(self, str(run_id))
-        except Exception:
+        except BaseException:
             # The tool will not run, so it is not "current".
             self.exit_tool(str(run_id))
             raise
+        finally:
+            self._rejected.reset(rejected)
 
-    def intended_tool_call(
-        self, tool: BaseTool, arguments: Dict[str, Any], *, task_id: str, call_id: str,
-        metadata: Optional[Dict[str, Any]] = None,
-    ) -> Behavior:
-        """Return the step that a call of *tool* would be, without evaluating or recording it.
+    def _ask_first(
+        self, context: Dict[str, Any], input_data: Dict[str, Any], step_run_id: str, arguments: Any,
+    ) -> None:
+        """Pause for a person's answer when a passed gate is all that this tool call is missing.
 
-        The step is built as :meth:`on_tool_start` builds it, from the arguments as given and
-        before the tool validates them. Use it with :meth:`kyvvu.Kyvvu.peek_step`.
+        The step is the one that :meth:`emit_step` evaluates next. The answer permits nothing by
+        itself: it is recorded as a gate, and the policies then decide about the call.
         """
-        visible = without_injected(tool, arguments)
-        context = self._context(
-            "on_tool_start", tool.name, task_id,
-            serialized={"name": tool.name, "description": tool.description},
-            metadata={**(metadata or {}), **(tool.metadata or {})}, tags=tool.tags,
-            call_id=call_id, input=str(visible), declared=stated_by(tool),
-        )
-        probe = f"{call_id}__intended_{uuid4().hex}"
-        # Built without evaluation, and taken back before anything can record it.
-        FrameworkAdapter.emit_step(self, context, self.tool_input(str(visible), visible), probe, evaluate=False)
-        self.start_times.pop(probe, None)
-        return self.pending_steps.pop(probe)
+        call_id = str(context.get("call_id") or step_run_id)
+        intended = self.build_step({**context, "call_id": call_id}, input_data, step_run_id)
+        task_id = intended.task_id
+        if not needs_only_approval(self.kv.peek_step(intended, self.kv.make_eval_context(intended.agent_id, task_id))):
+            return
+        if not _can_pause():
+            return
+        name = str(context["name"])
+        shown = arguments if arguments is not None else context.get("input")
+        token = self.kv.push_task_context(task_id)
+        try:
+            approved = self.approval(
+                f"Approve the call {name}({shown})?", name=name, approves=call_id,
+                requested_call={"name": name, "args": json.loads(json.dumps(shown, default=str))},
+            )
+        finally:
+            self.kv.pop_task_context(token)
+        self._rejected.set(not approved)
 
     def tool_input(self, input_str: str, inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Return the step input for a tool callback's arguments, as text by default."""

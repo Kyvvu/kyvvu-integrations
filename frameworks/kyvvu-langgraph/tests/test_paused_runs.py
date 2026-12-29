@@ -4,6 +4,7 @@ from kyvvu_integration_tests import paused_runs as checks
 
 GRAPH = True
 modes = pytest.mark.parametrize("mode", checks.MODES)
+HOWS = ("langgraph handler",)
 
 
 @modes
@@ -48,3 +49,40 @@ def test_none_continues_a_task_paused_by_interrupt(mode):
 @pytest.mark.parametrize("pause", ["interrupt_before", "interrupt_after", "error"])
 def test_none_without_a_paused_task_starts_a_new_task_and_warns(mode, pause, caplog):
     checks.check_none_without_a_paused_task_warns(GRAPH, mode, pause, caplog)
+
+
+# -- on_block="ask" --------------------------------------------------------------
+
+how = pytest.mark.parametrize("how", HOWS)
+
+
+@modes
+@how
+def test_ask_an_approved_call_runs_once(mode, how):
+    checks.check_ask_approved_call_runs_once(how, mode)
+
+
+@modes
+@how
+def test_ask_a_rejected_call_does_not_run(mode, how):
+    checks.check_ask_rejected_call_does_not_run(how, mode)
+
+
+@modes
+@how
+@pytest.mark.parametrize("approved", ["a", "b", "neither"])
+def test_ask_two_calls_in_one_turn_get_their_own_answer(mode, how, approved):
+    checks.check_ask_two_calls_get_their_own_answer(how, mode, approved)
+
+
+@modes
+@how
+def test_ask_without_a_checkpointer_blocks_and_says_why(mode, how):
+    checks.check_ask_without_a_checkpointer(how, mode)
+
+
+@modes
+@how
+@pytest.mark.parametrize("approved", [True, False], ids=["approved", "rejected"])
+def test_ask_a_policy_sees_the_steps_from_before_the_pause(mode, how, approved):
+    checks.check_ask_keeps_the_steps_before_the_pause(how, mode, approved)

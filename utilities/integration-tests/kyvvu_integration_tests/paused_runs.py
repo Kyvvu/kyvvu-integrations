@@ -319,3 +319,184 @@ def check_none_without_a_paused_task_warns(graph: bool, mode: str, pause: str, c
     finally:
         world.stop()
 
+
+
+# -- on_block="ask": the same behavior for the middleware and both callback handlers ---------------
+
+HOW = ("middleware", "langchain handler", "langgraph handler")
+NEEDS_APPROVAL = {
+    "name": "delete needs approval", "rule_type": "step_requires_gate", "severity": "critical",
+    "enforcement_point": "step_execution",
+    "params": {"target_kinds": ["step.resource"], "target_verb": "DELETE", "gate_kind": "human", "bind": "action"},
+}
+
+
+class Asking:
+    """An agent from ``create_agent`` whose model asks for the given tool calls, one list per turn."""
+
+    def __init__(self, how: str, *turns: list[tuple[str, dict[str, Any]]], policies: Any = (NEEDS_APPROVAL,),
+                 checkpointer: bool = True, on_block: str = "ask") -> None:
+        fake = import_module("langchain_core.language_models.fake_chat_models")
+        messages = import_module("langchain_core.messages")
+        tools = import_module("langchain_core.tools")
+        self.how = how
+        self.kv, self.sink = client(*policies)
+        self.ran: list[str] = []
+        asking = self
+
+        def body(name: str) -> Any:
+            def run(customer: str = "") -> str:
+                asking.ran.append(f"{name} {customer}".strip())
+                return name
+            run.__name__, run.__doc__ = name, f"Run {name}."
+            return tools.tool(run)
+
+        Model = type("Model", (fake.GenericFakeChatModel,), {"bind_tools": lambda self, tools, **kwargs: self})
+        script = [messages.AIMessage("", tool_calls=[
+            {"name": name, "args": args, "id": f"call-{turn}-{index}"} for index, (name, args) in enumerate(calls)
+        ]) for turn, calls in enumerate(turns)]
+        middleware = []
+        self.callbacks: list[Any] = []
+        if how == "middleware":
+            middleware.append(import_module("kyvvu_langchain.middleware").KyvvuMiddleware(self.kv, on_block=on_block))
+        else:
+            self.callbacks.append(handler_type(how == "langgraph handler")(self.kv, on_block=on_block))
+        saver = import_module("langgraph.checkpoint.memory").InMemorySaver() if checkpointer else None
+        self.app = import_module("langchain.agents").create_agent(
+            Model(messages=iter([*script, messages.AIMessage("done")])),
+            [body(name) for name in ("read_crm", "delete_customer", "send_email")],
+            middleware=middleware, checkpointer=saver,
+        )
+
+    def run(self, mode: str, value: Any = None, *, first: bool = False) -> list[Any]:
+        """Run once and return the interrupts that the thread now waits for."""
+        value = {"messages": [("user", "go")]} if first else value
+        config = {"configurable": {"thread_id": "thread"}, "callbacks": self.callbacks}
+        if mode == "invoke":
+            self.app.invoke(value, config)
+        elif mode == "ainvoke":
+            asyncio.run(self.app.ainvoke(value, config))
+        else:
+            list(self.app.stream(value, config, stream_mode="values"))
+        return list(self.app.get_state(config).interrupts)
+
+    def answers(self, waiting: list[Any], approve: Any) -> Any:
+        """Answer every waiting question; *approve* says for a question whether its call is approved."""
+        answer = import_module("kyvvu_langchain").approval_answer
+        return import_module("langgraph.types").Command(
+            resume={item.id: answer(item.value, bool(approve(item.value["question"]))) for item in waiting},
+        )
+
+    def gates(self) -> list[tuple[Any, str]]:
+        self.kv.runner.flush()
+        return [(step["properties"].get("approves"), step["output"].get("decision") or step["output"]["status"])
+                for step in self.sink.steps if step["kind"] == "step.gate" and step["step_name"] != "interrupt"]
+
+    def stop(self) -> None:
+        self.kv.runner.stop()
+
+
+def check_ask_approved_call_runs_once(how: str, mode: str) -> None:
+    asking = Asking(how, [("delete_customer", {"customer": "a"})])
+    try:
+        [waiting] = asking.run(mode, first=True)
+        assert asking.ran == [] and asking.sink.steps == []
+        assert waiting.value["name"] == "delete_customer" and "'customer': 'a'" in waiting.value["question"]
+        assert asking.run(mode, asking.answers([waiting], lambda question: True)) == []
+        assert asking.ran == ["delete_customer a"]
+        assert asking.gates() == [("call-0-0", "pass")]
+        assert len(asking.sink.tasks) == 1 and asking.sink.kinds[-1] == "task.end"
+        deleted = [step for step in asking.sink.steps if step["step_name"] == "delete_customer"]
+        assert [(s["kind"], s["output"].get("status")) for s in deleted] == [
+            ("step.gate", None), ("step.resource", "success"),
+        ]
+    finally:
+        asking.stop()
+
+
+def check_ask_rejected_call_does_not_run(how: str, mode: str) -> None:
+    """The model reads the rejection with the middleware; a callback handler raises the block."""
+    asking = Asking(how, [("delete_customer", {"customer": "a"})])
+    try:
+        waiting = asking.run(mode, first=True)
+        rejected = asking.answers(waiting, lambda question: False)
+        if how == "middleware":
+            assert asking.run(mode, rejected) == []
+        else:
+            with pytest.raises(import_module("kyvvu").KyvvuBlockedError, match="delete needs approval"):
+                asking.run(mode, rejected)
+        assert asking.ran == []
+        assert asking.gates() == [("call-0-0", "deny")]
+        blocked = [s for s in asking.sink.steps if s["kind"] == "step.resource"]
+        assert [(s["step_name"], s["output"]["status"]) for s in blocked] == [("delete_customer", "blocked")]
+        assert len(asking.sink.tasks) == 1
+        assert asking.sink.kinds[-1] == ("task.end" if how == "middleware" else "task.error")
+    finally:
+        asking.stop()
+
+
+def check_ask_two_calls_get_their_own_answer(how: str, mode: str, approved: str) -> None:
+    """Two deletes in one turn: only an approved call runs."""
+    asking = Asking(how, [("delete_customer", {"customer": "a"}), ("delete_customer", {"customer": "b"})])
+    try:
+        waiting = asking.run(mode, first=True)
+        assert len(waiting) == 2 and asking.ran == []
+        answers = asking.answers(waiting, lambda question: f"'customer': '{approved}'" in question)
+        if how == "middleware":
+            asking.run(mode, answers)
+        else:
+            with pytest.raises(import_module("kyvvu").KyvvuBlockedError):
+                asking.run(mode, answers)
+        only = [f"delete_customer {approved}"] if approved in "ab" else []
+        # A callback handler ends the run at the first rejection, so it may not reach the approved call.
+        assert asking.ran == only if how == "middleware" else asking.ran in (only, [])
+        if how == "middleware":
+            decisions = {"call-0-0": "pass" if approved == "a" else "deny",
+                         "call-0-1": "pass" if approved == "b" else "deny"}
+            assert dict(asking.gates()) == decisions and len(asking.gates()) == 2
+        assert all(decision in ("pass", "deny", "abandoned") for _, decision in asking.gates())
+        assert len(asking.sink.tasks) == 1
+    finally:
+        asking.stop()
+
+
+def check_ask_without_a_checkpointer(how: str, mode: str) -> None:
+    asking = Asking(how, [("delete_customer", {"customer": "a"})], checkpointer=False)
+    try:
+        with pytest.raises(import_module("kyvvu").KyvvuBlockedError, match="needs a checkpointer"):
+            _run_without_thread(asking, mode)
+        assert asking.ran == []
+    finally:
+        asking.stop()
+
+
+def _run_without_thread(asking: Asking, mode: str) -> None:
+    value, config = {"messages": [("user", "go")]}, {"callbacks": asking.callbacks}
+    if mode == "invoke":
+        asking.app.invoke(value, config)
+    elif mode == "ainvoke":
+        asyncio.run(asking.app.ainvoke(value, config))
+    else:
+        list(asking.app.stream(value, config, stream_mode="values"))
+
+
+def check_ask_keeps_the_steps_before_the_pause(how: str, mode: str, approved: bool) -> None:
+    """Read the CRM, ask for the delete, then send an email: the email is blocked after the pause."""
+    asking = Asking(
+        how, [("read_crm", {})], [("delete_customer", {"customer": "a"})], [("send_email", {})],
+        policies=(NEEDS_APPROVAL, NO_EMAIL_AFTER_CRM),
+    )
+    kyvvu = import_module("kyvvu")
+    try:
+        waiting = asking.run(mode, first=True)
+        assert asking.ran == ["read_crm"] and len(waiting) == 1
+        expected = "no email after customer data" if approved or how == "middleware" else "delete needs approval"
+        with pytest.raises(kyvvu.KyvvuBlockedError, match=expected):
+            asking.run(mode, asking.answers(waiting, lambda question: approved))
+        assert asking.ran == (["read_crm", "delete_customer a"] if approved else ["read_crm"])
+        asking.kv.runner.flush()
+        assert len(asking.sink.tasks) == 1
+        assert asking.sink.kinds.count("task.start") == 1 and asking.sink.kinds[-1] == "task.error"
+        assert not asking.kv.active_task_ids and asking.kv._paused_tasks == {}
+    finally:
+        asking.stop()

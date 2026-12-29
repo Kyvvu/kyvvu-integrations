@@ -187,9 +187,15 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         template: object = default_template,
         extract_tools: bool = False,
         graph: Any = None,
+        *,
+        on_block: str = "error",
     ) -> None:
-        """Bind graph callbacks and optionally extract the graph's declared tools."""
-        super().__init__(kyvvu, template)
+        """Bind graph callbacks and optionally extract the graph's declared tools.
+
+        ``on_block="ask"`` asks a person before a tool call that is only missing a passed gate,
+        as :class:`~kyvvu_langchain.KyvvuLangChainHandler` does.
+        """
+        super().__init__(kyvvu, template, on_block=on_block)
         self._node_for_run: Dict[str, str] = {}
         # Root run_id -> thread identifiers, held only while its task opens.
         self._thread_for_root: Dict[str, Dict[str, str]] = {}

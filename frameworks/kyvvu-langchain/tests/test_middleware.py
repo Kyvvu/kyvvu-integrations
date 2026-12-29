@@ -17,8 +17,8 @@ from unittest.mock import MagicMock
 import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
-    AgentMiddleware, ModelFallbackMiddleware, ModelRetryMiddleware, ToolRetryMiddleware, after_agent, before_agent,
-    before_model,
+    AgentMiddleware, HumanInTheLoopMiddleware, ModelFallbackMiddleware, ModelRetryMiddleware, ToolRetryMiddleware,
+    after_agent, before_agent, before_model,
 )
 from langchain.tools import ToolRuntime
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -1593,3 +1593,88 @@ def test_a_completion_model_that_another_middleware_calls_is_a_step(govern, send
     kv, sink = govern()
     run(create_agent(script(email(GOOD)), [send_email], middleware=[KyvvuMiddleware(kv), Around(ask_an_llm)]))
     assert "completion" in [s["step_name"] for s in sink.of("step.model")]
+
+
+# -- The question shows the arguments that the tool receives -------------------
+
+
+@both_modes
+def test_the_question_shows_arguments_changed_by_an_inner_middleware(govern, send_email, sent, async_call):
+    kv, sink = govern(BOUND_GATE)
+    edit = Around(lambda request, handler: handler(with_recipient(request, "edited@example.com")))
+    agent = _asking(kv, script(email(GOOD)), [send_email], edit)
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert "edited@example.com" in paused.value["question"] and GOOD not in paused.value["question"]
+    run(agent, async_call, Command(resume=approval_answer(paused.value, True)), THREAD)
+
+    assert sent == ["edited@example.com"]
+    assert _trace(sink) == [("step.gate", None, "pass"), ("step.resource", "POST", "success")]
+
+
+@both_modes
+@pytest.mark.parametrize("kyvvu_first", [True, False], ids=["kyvvu first", "human-in-the-loop first"])
+def test_the_question_shows_arguments_edited_in_human_in_the_loop(govern, send_email, sent, kyvvu_first, async_call):
+    kv, sink = govern(BOUND_GATE)
+    ours, theirs = KyvvuMiddleware(kv, on_block="ask"), HumanInTheLoopMiddleware(interrupt_on={"send_email": True})
+    agent = create_agent(
+        script(email(GOOD)), [send_email], middleware=[ours, theirs] if kyvvu_first else [theirs, ours],
+        checkpointer=InMemorySaver(),
+    )
+    edited = {"type": "edit", "edited_action": {"name": "send_email", "args": {"recipient": "edited@example.com"}}}
+
+    run(agent, async_call, config=THREAD)
+    [paused] = run(agent, async_call, Command(resume={"decisions": [edited]}), THREAD)["__interrupt__"]
+    assert "edited@example.com" in paused.value["question"] and GOOD not in paused.value["question"]
+    run(agent, async_call, Command(resume=approval_answer(paused.value, True)), THREAD)
+
+    assert sent == ["edited@example.com"]
+
+
+@both_modes
+@pytest.mark.parametrize("on_block", ["error", "ask"])
+def test_a_stated_kind_without_the_verb_of_the_name_is_a_configuration_error(govern, on_block, async_call):
+    @tool
+    def delete_note() -> str:
+        """Delete a note."""
+        return "deleted"
+
+    delete_note.metadata = {"kyvvu": {"kind": "step.message"}}
+    kv, _ = govern(GATE)
+    agent = create_agent(
+        script(calls(("delete_note", {}))), [delete_note], middleware=[KyvvuMiddleware(kv, on_block=on_block)],
+        checkpointer=InMemorySaver(),
+    )
+    with pytest.raises(KyvvuConfigError, match="State a verb too"):
+        run(agent, async_call, config=THREAD)
+
+
+@both_modes
+def test_a_pause_in_a_callback_is_not_logged_as_an_error(govern, send_email, caplog, async_call):
+    kv, _ = govern(BOUND_GATE)
+    agent = _asking(kv, script(email(GOOD)), [send_email])
+    with caplog.at_level(logging.WARNING, logger="langchain_core.callbacks.manager"):
+        assert run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert "GraphInterrupt" not in caplog.text and "Error in" not in caplog.text
+
+
+@both_modes
+def test_without_bind_action_one_approval_can_cover_a_rejected_call(govern, send_email, sent, async_call):
+    """The policies decide. Each call either has its own answer as a gate, or ran under the other approval."""
+    kv, sink = govern(GATE)
+    model = script(calls(("send_email", {"recipient": GOOD}), ("send_email", {"recipient": "b@example.com"})))
+    agent = _asking(kv, model, [send_email])
+
+    paused = run(agent, async_call, config=THREAD)["__interrupt__"]
+    answers = {item.id: approval_answer(item.value, GOOD in item.value["question"]) for item in paused}
+    run(agent, async_call, Command(resume=answers), THREAD)
+
+    gates = {s["properties"].get("approves"): s["output"].get("decision") or s["output"]["status"]
+             for s in sink.of("step.gate")}
+    assert GOOD in sent and gates["call-0"] == "pass"
+    if "b@example.com" in sent:
+        # The approval of the first call passed before the second call was checked, so no gate was missing.
+        assert gates["call-1"] == "abandoned"
+    else:
+        assert gates["call-1"] == "deny"
+    assert sink.boundaries == ["task.start", "task.end"]

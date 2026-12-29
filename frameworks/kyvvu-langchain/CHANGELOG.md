@@ -46,7 +46,9 @@
   also for a policy with `bind: action`. After an approval the tool runs once. After a rejection it does not run and
   the model gets an error message. Without a checkpointer the call is blocked, and the message says that one is
   needed. Every other block still ends the run, and the default stays `"error"`.
-- Add `KyvvuLangChainHandler.intended_tool_call()`, which builds the step of a tool call without evaluating it.
+- `KyvvuLangChainHandler(kv, on_block="ask")` asks in the same way, and with the same answer. After a rejection a
+  callback handler raises `KyvvuBlockedError`, because a callback cannot return a message to the model.
+- The question shows the arguments that the tool receives, after every other middleware has changed them.
 - A tool can state its own verb and kind: `metadata={"kyvvu": {"verb": "DELETE"}}` on the tool, and optionally
   `"kind": "step.message"`. They win over the rules that look at the tool's name, in the new template rules
   `tool_declared` and `tool_declared_exec`, and they are not also recorded as properties. A verb alone is a

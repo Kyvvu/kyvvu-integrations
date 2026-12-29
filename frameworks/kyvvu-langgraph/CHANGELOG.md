@@ -2,6 +2,9 @@
 
 ## [2.1.0] - 2026-12-24
 
+- `KyvvuLangGraphHandler(kv, on_block="ask")` asks a person before a tool call that is only missing a passed gate. The
+  run pauses with `interrupt()` and resumes with `Command(resume=approval_answer(item.value, approved))`. The answer is
+  recorded as the human gate of the call, and the policies then decide.
 - **Changed:** a run that pauses with LangGraph's `interrupt()` keeps its task open, and the run that resumes it
   with `Command(resume=...)` continues that task. Policies still see the steps from before the pause. It was a new
   task. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
