@@ -276,7 +276,7 @@ def test_the_blocked_variant_prints_what_the_page_shows(
     namespace["kv"].runner.stop()
 
     captured = capsys.readouterr()
-    assert captured.out.startswith("Policy blocked: Step 'delete_page' blocked")
+    assert captured.out == "Article 50 sets transparency obligations.\n"
     assert captured.out.strip() in page
     assert "Event pairing mismatch" not in captured.out + captured.err
     assert not [r for r in caplog.records if r.name.startswith("crewai") and r.levelno >= logging.ERROR]

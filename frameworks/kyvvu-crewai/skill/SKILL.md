@@ -63,7 +63,6 @@ os.environ["OTEL_SDK_DISABLED"] = "true"
 
 from crewai import Agent, Crew, Task
 from crewai.events.types.llm_events import LLMCallType
-from crewai.hooks import HookAborted
 from crewai.llms.base_llm import BaseLLM, llm_call_context
 from crewai.tools import tool
 
@@ -71,8 +70,13 @@ from kyvvu import Kyvvu
 from kyvvu_crewai import KyvvuCrewAIListener
 
 class LocalModel(BaseLLM):
-    """Choose two tools deterministically, without an external model account."""
+    """Read a record, try to delete it, and then answer, without an external model account."""
 
+    replies: list[str] = [
+        'Thought: read a record\nAction: read_record\nAction Input: {"query": "local"}',
+        'Thought: delete it\nAction: delete_record\nAction Input: {"query": "local"}',
+        "Thought: the delete needs an approval\nFinal Answer: I read the record and deleted nothing.",
+    ]
     calls: int = 0
 
     def call(self, messages: Any, **kwargs: Any) -> str:
@@ -80,9 +84,8 @@ class LocalModel(BaseLLM):
             self._emit_call_started_event(
                 messages, from_task=kwargs.get("from_task"), from_agent=kwargs.get("from_agent"),
             )
-            name = "read_record" if self.calls == 0 else "delete_record"
+            response = self.replies[min(self.calls, len(self.replies) - 1)]
             self.calls += 1
-            response = f'Thought: read a record\nAction: {name}\nAction Input: {{"query": "local"}}'
             self._emit_call_completed_event(
                 response, call_type=LLMCallType.LLM_CALL,
                 from_task=kwargs.get("from_task"), from_agent=kwargs.get("from_agent"),
@@ -120,16 +123,14 @@ def _run() -> list[str]:
     )
     listener = KyvvuCrewAIListener(client)
     try:
+        # A delete that only needs an approval does not end the run: the model reads why, and answers.
         listener.kickoff(crew)
-    except HookAborted:
-        print("ALLOWED: read_record")
-        print("BLOCKED: delete_record (body did not run)")
-    else:
-        raise AssertionError("the example manifest must block deleting without an approval")
     finally:
         client.runner.stop()
     if executed != ["read_record"]:
-        raise AssertionError(f"unexpected tool execution: {executed}")
+        raise AssertionError(f"the example manifest must block deleting without an approval: {executed}")
+    print("ALLOWED: read_record")
+    print("BLOCKED: delete_record (body did not run)")
     return executed
 
 def run() -> list[str]:
