@@ -244,17 +244,18 @@ Measured peak work/input ratios (the additive base is not subtracted):
 
 | Template | Maximum units per input byte |
 | --- | ---: |
-| ACS | 62.06 |
-| Claude Code | 577.01 |
-| CrewAI | 29.33 |
-| Decorator | 17.89 |
-| LangChain | 18.88 |
-| LangGraph | 19.34 |
-| Pydantic AI | 7.88 |
+| ACS | 104.06 |
+| Claude Code | 585.75 |
+| CrewAI | 253.53 |
+| Decorator | 22.93 |
+| Hermes | 133.00 |
+| LangChain | 174.01 |
+| LangGraph | 174.45 |
+| Pydantic AI | 60.42 |
 
-Claude's command used 40,412,252 units for 70,037 input units, including
-37,801,860 regex units; its allowance is 75,912,192. The coefficient provides
-about 1.77 times the measured worst slope, plus the base allowance. These
+Claude's command used 41,024,497 units for 70,037 input units, including
+37,801,733 regex units; its allowance is 75,912,192. The coefficient provides
+about 1.75 times the measured worst slope, plus the base allowance. These
 measurements establish headroom for the packaged cases, not a promise that an
 arbitrary user regex will finish. Small and large pathological equivalents can
 have different outcomes: the small one may classify, while the large one raises
