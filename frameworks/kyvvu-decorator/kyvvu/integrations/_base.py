@@ -329,52 +329,22 @@ class FrameworkAdapter:
         """
         return None
 
-    def emit_step(
+    def build_step(
         self,
         context: Dict[str, Any],
         input_data: Optional[Dict[str, Any]],
         step_run_id: str,
-        *,
-        evaluate: bool = True,
-    ) -> None:
-        """Evaluate a pre-execution step and store the pending Behavior.
+    ) -> Behavior:
+        """Build the Behavior of an event from the template, and change nothing.
 
-        The pending Behavior is keyed by *step_run_id* and completed
-        later by :meth:`record_step`. Framework-specific property injection
-        is delegated to :meth:`build_properties`; circuit-breaker behavior
-        on block is delegated to :meth:`on_block`. This single implementation
-        is shared by every adapter — subclasses override only the hooks.
-
-        Args:
-            context: Event context for template matching.
-            input_data: Captured input key-value pairs.
-            step_run_id: Run identifier used to pair with
-                :meth:`record_step`; it becomes the step's ``action_id``.
-                **Must be unique within the task**: reuse it only for the
-                completion of this same step. A duplicate is refused: the
-                engine raises ``ValueError``, which propagates and records
-                nothing.
-            evaluate: Whether to run policy evaluation. ``False`` is for an
-                event path that can only record, such as direct CrewAI kickoff.
-
-        An event the template has no rule for is recorded as ``step.unknown``
-        (named after the event's ``name``), not dropped. This is the same
-        outcome as the catch-all rule the shipped templates end with, so a
-        custom template behaves like them. The decorator differs: an unmatched
-        decorated call is built from the decorator's own arguments.
-
-        A blocked step is recorded by the engine, not here.
+        :meth:`emit_step` evaluates and stores what this returns. An integration
+        calls it directly to ask the policies about a step with
+        :meth:`Kyvvu.peek_step` before the step is evaluated, so that the step
+        it asks about and the step it records are the same.
 
         Raises:
-            KyvvuBlockedError: If the policy engine blocks this step.
             KyvvuConfigError: If ``context["task_id"]`` is not a task open in
-                this client.
-            ValueError: If the engine refuses the step itself (an
-                ``action_id`` already used in the task, a reserved ``kyvvu.``
-                meta key). Nothing is recorded for it.
-            TaskStateError: If the engine's runner does not have the task
-                open (``TaskClosedError`` when it has ended). Nothing is
-                recorded for it.
+                this client, or a tool lacks a required declaration.
         """
         matched = self.match(context)
         if matched is None:
@@ -451,7 +421,57 @@ class FrameworkAdapter:
             "on_message_in", "on_message_out", "tool_usage_started", "llm_call_started",
         }:
             behavior = behavior.with_trusted_step_name(capture_step_name(context.get("name")))
+        return behavior
 
+    def emit_step(
+        self,
+        context: Dict[str, Any],
+        input_data: Optional[Dict[str, Any]],
+        step_run_id: str,
+        *,
+        evaluate: bool = True,
+    ) -> None:
+        """Evaluate a pre-execution step and store the pending Behavior.
+
+        The pending Behavior is keyed by *step_run_id* and completed
+        later by :meth:`record_step`. Framework-specific property injection
+        is delegated to :meth:`build_properties`; circuit-breaker behavior
+        on block is delegated to :meth:`on_block`. This single implementation
+        is shared by every adapter — subclasses override only the hooks.
+
+        Args:
+            context: Event context for template matching.
+            input_data: Captured input key-value pairs.
+            step_run_id: Run identifier used to pair with
+                :meth:`record_step`; it becomes the step's ``action_id``.
+                **Must be unique within the task**: reuse it only for the
+                completion of this same step. A duplicate is refused: the
+                engine raises ``ValueError``, which propagates and records
+                nothing.
+            evaluate: Whether to run policy evaluation. ``False`` is for an
+                event path that can only record, such as direct CrewAI kickoff.
+
+        An event the template has no rule for is recorded as ``step.unknown``
+        (named after the event's ``name``), not dropped. This is the same
+        outcome as the catch-all rule the shipped templates end with, so a
+        custom template behaves like them. The decorator differs: an unmatched
+        decorated call is built from the decorator's own arguments.
+
+        A blocked step is recorded by the engine, not here.
+
+        Raises:
+            KyvvuBlockedError: If the policy engine blocks this step.
+            KyvvuConfigError: If ``context["task_id"]`` is not a task open in
+                this client.
+            ValueError: If the engine refuses the step itself (an
+                ``action_id`` already used in the task, a reserved ``kyvvu.``
+                meta key). Nothing is recorded for it.
+            TaskStateError: If the engine's runner does not have the task
+                open (``TaskClosedError`` when it has ended). Nothing is
+                recorded for it.
+        """
+        behavior = self.build_step(context, input_data, step_run_id)
+        agent_id, task_id, kind = behavior.agent_id, behavior.task_id, behavior.kind
         if not evaluate:
             self.pending_steps[step_run_id] = behavior
             self.start_times[step_run_id] = time.monotonic()
