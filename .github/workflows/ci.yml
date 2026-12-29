@@ -46,7 +46,10 @@ jobs:
       - name: Public integration names
         run: python3 scripts/check-naming.py
       - name: Gitleaks
-        run: docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro" zricethezav/gitleaks:v8.18.4 detect --no-git --source /repo --redact --exit-code 1
+        run: >-
+          docker run --rm -v "$RUNNER_TEMP/public-tree:/repo:ro"
+          zricethezav/gitleaks:v8.18.4@sha256:75bdb2b2f4db213cde0b8295f13a88d6b333091bbfbf3012a4e083d00d31caba
+          detect --no-git --source /repo --redact --exit-code 1
       - &uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
