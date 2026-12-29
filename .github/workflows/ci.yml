@@ -93,7 +93,7 @@ jobs:
           ))
           PYTHON
           uv lock
-      - run: python3 scripts/check-packages.py --package "$PACKAGE"
+      - run: python3 scripts/check-packages.py --parallel --package "$PACKAGE"
 
   # Interim: third-party floors only. Workspace siblings and the pinned engine
   # override published floors until the engine source moves to PyPI (2.1).
@@ -117,7 +117,7 @@ jobs:
       - *prepare
       - run: uv sync --all-packages --all-extras --group lint --resolution lowest-direct
       - if: matrix.package != '@scripts'
-        run: python3 scripts/check-packages.py --no-sync --package "$PACKAGE"
+        run: python3 scripts/check-packages.py --no-sync --parallel --package "$PACKAGE"
       - if: matrix.package == '@scripts'
         run: uv run --no-sync pytest scripts/tests/ -q
 
