@@ -54,6 +54,7 @@ def test_package_test_basetemp_ignores_long_tmpdir(tmp_path, monkeypatch):
     calls = []
 
     def run(command, *, check):
+        assert '-n' not in command
         directory = Path(next(arg.split("=", 1)[1] for arg in command if arg.startswith("--basetemp=")))
         assert directory.is_dir()
         assert directory.parent == Path("/tmp")
