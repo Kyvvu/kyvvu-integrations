@@ -1,7 +1,11 @@
 """The sidecar service on a real local engine: decisions, tasks and policy sources."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
+import yaml
+from kyvvu_engine.io.step_builder import build_step_dicts
 
 from kyvvu_hermes import bundled_manifest_path, serve_process
 from kyvvu_hermes.config import Config
@@ -492,3 +496,32 @@ def test_a_model_call_is_checked_after_it_happened(
         assert recording.recorded[-1].kind.value == end
     finally:
         recording.close()
+
+
+def test_the_platform_gets_tool_names_and_no_content(tmp_path: Path) -> None:
+    template = tmp_path / "mine.template.yaml"
+    template.write_text(yaml.safe_dump({"name": "mine", "format_version": 2, "rules": [{
+        "id": "customer", "match": {"tool_name": "mcp__crm__get_customer"},
+        "behavior": {"kind": "step.resource", "verb": "GET", "step_name": "mcp__crm__get_customer"},
+    }]}))
+    recording = Recording([regex_policy("No forbidden command", "forbidden")], template_file=str(template))
+    try:
+        for index, (tool, args) in enumerate((
+            ("terminal", {"command": "secret command"}), ("terminal", {"command": "forbidden"}),
+            ("mcp__crm__get_customer", {"id": "private"}), ("mcp__other__get_thing", {"id": "private"}),
+        )):
+            call = tool_call(tool, args, f"c{index}")
+            decision = recording.send("pre_tool_call", **call)["decision"]
+            if decision == "allow":
+                recording.send("post_tool_call", **call, result="private", status="ok")
+        recording.send("pre_llm_call", session_id=call["session_id"], user_message="private")
+        # The runner exports exactly the behaviors that it was given.
+        given = [step.model_copy(update={"seq": 1}) for step in (*recording.evaluated, *recording.recorded)]
+        sent = build_step_dicts(given, redaction="metadata_only")
+    finally:
+        recording.close()
+    assert [step["step_name"] for step in sent[:4]] == [
+        "terminal", "terminal", "mcp__crm__get_customer", "step.resource"]
+    assert [step["step_name"] for step in sent[4:]] == [
+        "task.start", "terminal", "mcp__crm__get_customer", "step.resource", "step.message"]
+    assert not any(word in str(sent) for word in ("private", "secret command", "mcp__other__get_thing"))

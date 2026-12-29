@@ -195,10 +195,15 @@ With an API key the policies come from the platform only, and a local manifest i
 not used. A change on the platform reaches running sessions without a restart.
 
 The trace also has the messages of the user and the final answer of the agent, as
-`step.message` with `message.channel: user`. What is sent to the platform holds
-messages, tool input and tool output as key lists and lengths, not as content. The fields that policies look at are sent as they are:
-commands, file paths, URLs and search queries. `log_full_content` sends
-everything.
+`step.message` with `message.channel: user`. By default the platform gets no content. It
+gets the kind of each step, whether it ran, whether the user approved or refused it, and
+the number of tokens. The name of a tool is sent when a behavior template has a rule for
+it: that is the case for Hermes' own tools, such as `terminal`, and you can
+[add a rule](#label-a-tool-that-reads-personal-data) for an MCP tool. Commands, file
+paths, URLs, messages and results are sent as key lists and lengths.
+
+`log_full_content` sends everything, including which call and which policies an approval
+was for.
 
 ## What the user sees
 

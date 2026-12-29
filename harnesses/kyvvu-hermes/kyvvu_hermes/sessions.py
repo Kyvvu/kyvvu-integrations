@@ -73,17 +73,16 @@ class Sessions:
     def _evaluate(self, behavior: Behavior) -> Any:
         from kyvvu_engine.serve import EvaluateRequest, evaluate
 
+        # The behavior goes in as it is: as JSON it would lose the mark that its step name may be sent to the platform.
         return evaluate(EvaluateRequest.model_validate({
-            "intended": behavior.model_dump(mode="json", exclude_none=True),
-            "context": self._context(behavior.task_id),
+            "intended": behavior, "context": self._context(behavior.task_id),
         }), runner=self.runner)
 
     def _record(self, behavior: Behavior) -> None:
         from kyvvu_engine.serve import RecordRequest, record
 
         record(RecordRequest.model_validate({
-            "step": behavior.model_dump(mode="json", exclude_none=True),
-            "context": self._context(behavior.task_id),
+            "step": behavior, "context": self._context(behavior.task_id),
         }), runner=self.runner)
 
     def _capture(self, session: Session, event: dict[str, Any], **envelope: Any) -> Behavior:
