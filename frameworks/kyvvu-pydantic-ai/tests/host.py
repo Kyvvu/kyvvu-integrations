@@ -44,7 +44,16 @@ def replay(case: dict[str, Any], path: Path) -> list[Behavior]:
     def run_sql_query(query: str) -> str:
         return query
 
-    for tool in (local_tool, run_python_code, run_sql_query):
+    def terminal(command: str) -> str:
+        return command
+
+    def fetch_page(url: str) -> str:
+        return url
+
+    def read_file(file_path: str) -> str:
+        return file_path
+
+    for tool in (local_tool, run_python_code, run_sql_query, terminal, fetch_page, read_file):
         agent.tool_plain(tool)
 
     from pydantic_ai.tools import DeferredToolResults

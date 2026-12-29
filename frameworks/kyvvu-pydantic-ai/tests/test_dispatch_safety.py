@@ -149,7 +149,7 @@ def test_mapping_failure_blocks_dispatch(tmp_path, target, failure, monkeypatch)
     else:
         rule['behavior']['input'] = {'$expr': "[a for a in 'abcdefghijklmnopqrstuvwxyz' for b in 'abcdefghijklmnopqrstuvwxyz' for c in 'abcdefghijklmnopqrstuvwxyz']"}
     path = tmp_path / 'template.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     called = []
     executed = []
 

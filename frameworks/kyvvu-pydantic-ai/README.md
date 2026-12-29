@@ -51,7 +51,7 @@ tool does not run in that case either.
 
 **Label a tool that reads personal data.** The policy on personal data only applies to tools that you label.
 Copy the packaged [behavior template](kyvvu_pydantic_ai/templates/pydantic-ai.template.yaml), add a rule
-before `tool-code`, and pass the file with `template_path=`:
+before `tool-shell-write`, and pass the file with `template_path=`:
 
 ```yaml
   - id: customer-data
@@ -65,7 +65,7 @@ before `tool-code`, and pass the file with `template_path=`:
         data: {classification: pii}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
         call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
 ```
 
 ## Run the example

@@ -91,7 +91,7 @@ def test_final_model_request_is_authorised(tmp_path, mutation, phase, streaming)
     model_rule['behavior']['input']['value'] = {'$expr': "raw['messages'][0]['parts'][0]['content'] if raw.get('messages') else ''"}
     model_rule['behavior']['input']['parameters'] = {'$expr': "raw.get('model_request_parameters', {})"}
     path = tmp_path / 'request.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     hooks = Hooks()
     called = []
 
@@ -149,7 +149,7 @@ def test_a_run_continues_after_a_gate_block(tmp_path):
         output={'$expr': "{'status': 'success'} if 'result' in raw else None"},
     )
     path = tmp_path / 'tools.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
 
     def run(runner, plan):
         def model_fn(messages, info):

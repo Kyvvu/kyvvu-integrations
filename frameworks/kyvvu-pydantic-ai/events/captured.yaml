@@ -10,6 +10,7 @@ cases:
     kind: task.start
     aag_version: '1.0'
     step_name: pydantic-ai
+    properties: {}
 - id: success-wrap_model_request
   event: wrap_model_request
   rule: model-request
@@ -29,6 +30,123 @@ cases:
     properties:
       model: 'function:model_fn:'
     output: null
+- id: tool-shell-write
+  event: wrap_tool_execute
+  rule: tool-shell-write
+  input: {}
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: terminal
+      args: &id002
+        command: echo done > out.txt
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: terminal
+      parameters_json_schema:
+        type: object
+        properties:
+          command:
+            type: string
+        required:
+        - command
+        additionalProperties: false
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args: *id002
+  expected:
+    kind: step.exec
+    step_name: terminal
+    input: *id002
+    properties:
+      command: echo done > out.txt
+      target:
+        resource_type: file
+        host: out.txt
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
+- id: tool-shell
+  event: wrap_tool_execute
+  rule: tool-shell
+  input: {}
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: terminal
+      args: &id003
+        command: cat .env
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: terminal
+      parameters_json_schema:
+        type: object
+        properties:
+          command:
+            type: string
+        required:
+        - command
+        additionalProperties: false
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args: *id003
+  expected:
+    kind: step.exec
+    step_name: terminal
+    input: *id003
+    properties:
+      data:
+        classification: secret
+      command: cat .env
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
 - id: tool-code
   event: wrap_tool_execute
   rule: tool-code
@@ -37,7 +155,7 @@ cases:
     event: wrap_tool_execute
     call:
       tool_name: run_python_code
-      args: &id002
+      args: &id004
         code: print(1)
       tool_call_id: call-1
       tool_kind: null
@@ -75,11 +193,11 @@ cases:
       include_return_schema: null
       toolset_id: <agent>
       capability_id: null
-    args: *id002
+    args: *id004
   expected:
     kind: step.exec
     step_name: run_python_code
-    input: *id002
+    input: *id004
     properties:
       command: print(1)
       tool_call_id: call-1
@@ -93,7 +211,7 @@ cases:
     event: wrap_tool_execute
     call:
       tool_name: run_sql_query
-      args: &id003
+      args: &id005
         query: SELECT 1
       tool_call_id: call-1
       tool_kind: null
@@ -131,15 +249,134 @@ cases:
       include_return_schema: null
       toolset_id: <agent>
       capability_id: null
-    args: *id003
+    args: *id005
   expected:
     kind: step.resource
     verb: GET
     step_name: run_sql_query
-    input: *id003
+    input: *id005
     properties:
       target:
         resource_type: database
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
+- id: tool-file
+  event: wrap_tool_execute
+  rule: tool-file
+  input: {}
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: read_file
+      args: &id006
+        file_path: notes.txt
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: read_file
+      parameters_json_schema:
+        type: object
+        properties:
+          file_path:
+            type: string
+        required:
+        - file_path
+        additionalProperties: false
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args: *id006
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read_file
+    input: *id006
+    properties:
+      target:
+        resource_type: file
+        host: notes.txt
+      tool_call_id: call-1
+      call_id: call-1
+    output: null
+- id: tool-url
+  event: wrap_tool_execute
+  rule: tool-url
+  input: {}
+  context:
+    event: wrap_tool_execute
+    call:
+      tool_name: fetch_page
+      args: &id007
+        url: https://example.test/page
+      tool_call_id: call-1
+      tool_kind: null
+      ui_visibility: null
+      id: null
+      provider_name: null
+      provider_details: null
+      part_kind: tool-call
+    tool_def:
+      name: fetch_page
+      parameters_json_schema:
+        type: object
+        properties:
+          url:
+            type: string
+        required:
+        - url
+        additionalProperties: false
+      description: null
+      outer_typed_dict_key: null
+      strict: null
+      sequential: false
+      kind: function
+      metadata: null
+      timeout: null
+      durable: null
+      ui_visibility: null
+      defer_loading: false
+      unless_native: null
+      with_native: null
+      tool_kind: null
+      unless_tool_kind: null
+      return_schema:
+        type: string
+      include_return_schema: null
+      toolset_id: <agent>
+      capability_id: null
+    args: *id007
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: fetch_page
+    input: *id007
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: https://example.test/page
       tool_call_id: call-1
       call_id: call-1
     output: null
@@ -189,13 +426,13 @@ cases:
       include_return_schema: null
       toolset_id: <agent>
       capability_id: null
-    args: &id004
+    args: &id008
       value: hello
   expected:
     kind: step.resource
     verb: POST
     step_name: local_tool
-    input: *id004
+    input: *id008
     properties:
       target:
         resource_type: tool
@@ -212,10 +449,11 @@ cases:
   expected:
     kind: task.end
     step_name: pydantic-ai
+    properties: {}
 - id: tool-failure-wrap_run
   event: wrap_run
   rule: run-start
-  input: &id005
+  input: &id009
     tool_error: true
   context:
     event: wrap_run
@@ -224,10 +462,11 @@ cases:
     kind: task.start
     aag_version: '1.0'
     step_name: pydantic-ai
+    properties: {}
 - id: tool-failure-wrap_model_request
   event: wrap_model_request
   rule: model-request
-  input: *id005
+  input: *id009
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
@@ -246,7 +485,7 @@ cases:
 - id: tool-failure-wrap_tool_execute
   event: wrap_tool_execute
   rule: tool-execute
-  input: *id005
+  input: *id009
   context:
     event: wrap_tool_execute
     call:
@@ -289,13 +528,13 @@ cases:
       include_return_schema: null
       toolset_id: <agent>
       capability_id: null
-    args: &id006
+    args: &id010
       value: hello
   expected:
     kind: step.resource
     verb: POST
     step_name: local_tool
-    input: *id006
+    input: *id010
     properties:
       target:
         resource_type: tool
@@ -305,7 +544,7 @@ cases:
 - id: tool-failure-run_failed
   event: run_failed
   rule: run-error
-  input: *id005
+  input: *id009
   context:
     event: run_failed
     error: tool failed
@@ -319,7 +558,7 @@ cases:
 - id: model-failure-wrap_run
   event: wrap_run
   rule: run-start
-  input: &id007
+  input: &id011
     model_error: true
   context:
     event: wrap_run
@@ -328,10 +567,11 @@ cases:
     kind: task.start
     aag_version: '1.0'
     step_name: pydantic-ai
+    properties: {}
 - id: model-failure-wrap_model_request
   event: wrap_model_request
   rule: model-request
-  input: *id007
+  input: *id011
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
@@ -350,7 +590,7 @@ cases:
 - id: model-failure-run_failed
   event: run_failed
   rule: run-error
-  input: *id007
+  input: *id011
   context:
     event: run_failed
     error: model failed
@@ -364,7 +604,7 @@ cases:
 - id: approval-wrap_run
   event: wrap_run
   rule: run-start
-  input: &id008
+  input: &id012
     approved: true
   context:
     event: wrap_run
@@ -373,10 +613,11 @@ cases:
     kind: task.start
     aag_version: '1.0'
     step_name: pydantic-ai
+    properties: {}
 - id: approval-tool_approval
   event: tool_approval
   rule: tool-approval
-  input: *id008
+  input: *id012
   context:
     event: tool_approval
     call:
@@ -402,7 +643,7 @@ cases:
 - id: approval-wrap_tool_execute
   event: wrap_tool_execute
   rule: tool-execute
-  input: *id008
+  input: *id012
   context:
     event: wrap_tool_execute
     call:
@@ -445,13 +686,13 @@ cases:
       include_return_schema: null
       toolset_id: <agent>
       capability_id: null
-    args: &id009
+    args: &id013
       value: hello
   expected:
     kind: step.resource
     verb: POST
     step_name: local_tool
-    input: *id009
+    input: *id013
     properties:
       target:
         resource_type: tool
@@ -461,7 +702,7 @@ cases:
 - id: approval-wrap_model_request
   event: wrap_model_request
   rule: model-request
-  input: *id008
+  input: *id012
   context:
     event: wrap_model_request
     model_name: 'function:model_fn:'
@@ -480,10 +721,11 @@ cases:
 - id: approval-run_finished
   event: run_finished
   rule: run-end
-  input: *id008
+  input: *id012
   context:
     event: run_finished
     result: done
   expected:
     kind: task.end
     step_name: pydantic-ai
+    properties: {}
