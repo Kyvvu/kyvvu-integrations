@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0] - 2026-12-29
 
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
@@ -28,9 +28,6 @@
   they are.
 - **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
   arguments. They described the arguments of the model.
-
-## [2.1.0] - 2026-12-24
-
 - The example manifest is the file that every integration ships. Its two approval policies have `gate_kind: human`
   and no `bind: action`, so an approval also covers a later call in the task that needs the same gate. Add
   `bind: action` to an approval policy in your own manifest when each call needs its own approval.

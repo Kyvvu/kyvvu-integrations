@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0] - 2026-12-29
 
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
@@ -18,9 +18,6 @@
 - **Changed:** the final answer to the user has `message.channel: user`, and so has the message of the user.
 - **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
   arguments. They described the arguments of the model.
-
-## [2.1.0] - 2026-12-24
-
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.
