@@ -98,8 +98,8 @@ Each Claude Code tool maps to one AAG action. The behavior template derives the 
 | `edit_secret` | Edit (secret file) | step.resource | PATCH | `target.host`, `target.resource_type=file`, `data.classification=secret` | template |
 | `edit` | Edit | step.resource | PATCH | `target.host`, `target.resource_type=file` | template |
 | `notebook_edit` | NotebookEdit | step.resource | PATCH | `target.host`, `target.resource_type=notebook` | template |
-| `web_fetch` | WebFetch | step.resource | GET | `target.host` (URL), `target.resource_type=url` | template |
-| `web_search` | WebSearch | step.resource | GET | `target.host` (query), `target.resource_type=search` | template |
+| `web_fetch` | WebFetch | step.resource | GET | `target.host` (URL), `target.resource_type=url`, `target.trust=external` | template |
+| `web_search` | WebSearch | step.resource | GET | `target.host` (query), `target.resource_type=search`, `target.trust=external` | template |
 | `agent` | Agent | step.self | POST | `target.resource_type=subagent`, `target.description` | template |
 | `send_message` | SendMessage | step.message | POST | `message.channel=subagent`, `message.recipient` | template |
 | `tool_search` | ToolSearch | step.self | GET | — | template |
@@ -117,9 +117,9 @@ Each Claude Code tool maps to one AAG action. The behavior template derives the 
 | `cron_create` | CronCreate | step.self | POST | `target.resource_type=cron` | template |
 | `cron_delete` | CronDelete | step.self | DELETE | `target.resource_type=cron` | template |
 | `cron_list` | CronList | step.self | GET | `target.resource_type=cron` | template |
-| `list_mcp_resources` | ListMcpResourcesTool | step.resource | GET | `target.resource_type=mcp_resource` | template |
-| `read_mcp_resource` | ReadMcpResourceTool | step.resource | GET | `target.resource_type=mcp_resource` | template |
-| `mcp_dynamic` | `mcp__server__tool` | step.resource | derived | `target.resource_type=mcp`, `target.mcp_server`, `target.mcp_tool` | template |
+| `list_mcp_resources` | ListMcpResourcesTool | step.resource | GET | `target.resource_type=mcp_resource`, `target.trust=external` | template |
+| `read_mcp_resource` | ReadMcpResourceTool | step.resource | GET | `target.resource_type=mcp_resource`, `target.trust=external` | template |
+| `mcp_dynamic` | `mcp__server__tool` | step.resource | derived | `target.resource_type=mcp`, `target.mcp_server`, `target.mcp_tool`; a read also `target.trust=external` | template |
 | `unknown` | any other tool | step.unknown | — | — | template |
 
 The verb for a dynamic `mcp__server__tool` is a heuristic over its name, from the write words declared in the behavior template. The name is split into words at `_`, `.`, `/`, `-`, `:` and camelCase boundaries, case-insensitively, and the first word on the list decides the verb: `delete` and `remove` give `DELETE`; `update`, `patch`, `set`, `edit`, `rename`, `move` and `put` give `PATCH`; `write`, `create`, `add`, `push`, `post`, `send`, `upload`, `comment`, `publish`, `merge`, `submit`, `share`, `reply`, `assign`, `invite`, `transfer`, `fork`, `star`, `append`, `insert`, `upsert`, `save`, `store`, `commit`, `deploy`, `execute`, `run` and `trigger` give `POST`. So `mcp__github__add_comment` and `mcp__slack__post_message` are writes. A name with no word on the list counts as a read (`GET`), so after a secret read an MCP tool that writes under some other name is allowed. To reclassify a specific tool, add a template rule for it before `mcp_dynamic`.
@@ -177,6 +177,30 @@ The behavior template (`kyvvu_claude/templates/claude-code.template.yaml`) is th
    ```
 
 The file **replaces** the built-in template; it does not extend it, so start from a copy and keep the rules you still need. Existing user templates retain the bundled template's derived context and capture defaults. Format 2 templates can override `context` and `finalize` as well as replacing rules. A template that cannot be loaded fails `setup` and `set` with the load error rather than on the first governed tool call. See [Writing a Custom Template](https://docs.kyvvu.com/how-to/custom-template/) for the rule grammar.
+
+## Manifests
+
+| Manifest in [`kyvvu_claude/manifests/`](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-claude/kyvvu_claude/manifests) | Used by default with `--local` | What it does |
+|---|---|---|
+| `claude-code-safety.yaml` | Yes | Blocks what is irreversible and what sends data out after a secret was read, and asks before risky commands. |
+| `read-only.yaml` | No | Claude Code may read and search, and change nothing. |
+| `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Claude Code then asks for every shell command and every delete, and after 25 tool calls for each next one, because it cannot show a warning. |
+
+The files are in the installed package. To use another one, copy it and give the path of the copy, which you can
+change:
+
+```bash
+cp "$(uv tool dir)"/kyvvu-claude/lib/python*/site-packages/kyvvu_claude/manifests/read-only.yaml .
+kyvvu-claude setup --local --manifest ./read-only.yaml
+```
+
+`kyvvu-claude setup --local` goes back to the default. Start a new session after each change.
+
+These manifests are examples and give no guarantee that an agent is secure. The
+[Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your agents did, and
+lets you change policies without touching this machine. With an API key, the manifests come from the
+platform only, and a local file is not used.
 
 ## Default policies
 

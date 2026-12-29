@@ -56,6 +56,25 @@ ACS-interop example. To govern Claude Code in production, prefer the first-class
 ([docs](https://docs.kyvvu.com/integrations/claude-code/)), which covers more of
 Claude Code's surface than a lifecycle-hook shim can.
 
+## Manifests
+
+| Manifest in [`kyvvu_acs/manifests/`](kyvvu_acs/manifests/) | Used by default without an API key | What it does |
+|---|---|---|
+| `acs-guardian.yaml` | Yes | The rules of the stock ACS guardian, as Kyvvu policies. |
+| `acs-example-guardian.yaml` | No | The four refusals that the ACS-Core conformance suite checks. Use it together with `acs-guardian.yaml` to run that suite. |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. |
+
+To use another one, give the path of the file:
+
+```bash
+kyvvu-acs serve --policy-file path/to/example.yaml
+```
+
+These manifests are examples and give no guarantee that an agent is secure. The
+[Kyvvu platform](https://docs.kyvvu.com/) has maintained manifests, shows what all your agents did, and
+lets you change policies without touching this machine. With an API key, the manifests come from the
+platform only, and a local file is not used.
+
 ## Documentation
 
 Full documentation — the three-layer architecture, signing and rotation, the

@@ -4,11 +4,9 @@ from __future__ import annotations
 from crewai.events import (  # type: ignore[import-untyped]
     CrewKickoffStartedEvent, ToolUsageFinishedEvent, ToolUsageStartedEvent,
 )
-from crewai.hooks import HookAborted  # type: ignore[import-untyped]
 import pytest
 
 from kyvvu import Kyvvu
-from kyvvu.exceptions import KyvvuConfigError
 from kyvvu_crewai import KyvvuCrewAIListener
 from kyvvu_engine.schemas import Action, EvalResult
 from kyvvu_templates import BehaviorTemplate
@@ -123,7 +121,7 @@ rules:
     assert _tool_verb(event_bus, listener, "search_web") == "POST"
 
 
-def test_crew_tool_with_untrusted_target_needs_a_verb_declaration(
+def test_a_template_that_sets_trust_also_sets_the_verb(
     event_bus: object, tmp_path,
 ) -> None:  # type: ignore[no-untyped-def]
     path = tmp_path / "untrusted_tool.yaml"
@@ -160,6 +158,6 @@ rules:
     kv._runner = runner
     KyvvuCrewAIListener(kv, template=BehaviorTemplate.from_path(path))
     event_bus.emit(CrewKickoffStartedEvent(crew_name="crew"))  # type: ignore[attr-defined]
-    with pytest.raises(HookAborted, match="search_web") as caught:
-        event_bus.emit(ToolUsageStartedEvent(tool_name="search_web"))  # type: ignore[attr-defined]
-    assert isinstance(caught.value.__cause__, KyvvuConfigError)
+    event_bus.emit(ToolUsageStartedEvent(tool_name="search_web"))  # type: ignore[attr-defined]
+    step = (runner.preview.call_args or runner.evaluate.call_args).args[0]
+    assert (step.verb, step.properties["target"]) == ("GET", {"trust": "untrusted"})

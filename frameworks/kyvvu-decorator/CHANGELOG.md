@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+- **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
+  need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
+  and an unclassified step give a warning.
+- **Changed:** when a framework changes the arguments of a tool before it runs, the template maps the call again, so the
+  properties and the verb describe the final arguments. A framework adapter passes them to `authorize_final_input()`.
+- **Changed:** a template that sets `data` or `target.trust` for a tool no longer needs `read_only_tools` or `write_tools`,
+  because the template also gives the verb. A tool that sets them in its own metadata still does.
+
 ## [2.1.0] - 2026-12-24
 
 - `Kyvvu.preview_step()` refuses a `call_id` that was blocked earlier in the task, before or after

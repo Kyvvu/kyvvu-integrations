@@ -17,6 +17,7 @@ cases:
   expected:
     kind: task.start
     step_name: workflow
+    properties: {}
 - id: chain_end
   event: on_chain_end
   rule: chain_end
@@ -33,6 +34,7 @@ cases:
   expected:
     kind: task.end
     step_name: chain
+    properties: {}
 - id: chain_error
   event: on_chain_error
   rule: chain_error
@@ -46,6 +48,7 @@ cases:
   expected:
     kind: task.error
     step_name: chain
+    properties: {}
 - id: message_in
   event: on_message_in
   rule: message_in
@@ -59,6 +62,9 @@ cases:
     kind: step.message
     verb: GET
     step_name: user_input
+    properties:
+      message:
+        channel: user
 - id: message_out
   event: on_message_out
   rule: message_out
@@ -73,6 +79,9 @@ cases:
     kind: step.message
     verb: POST
     step_name: agent_response
+    properties:
+      message:
+        channel: user
 - id: llm_start
   event: on_llm_start
   rule: llm_start
@@ -197,14 +206,17 @@ cases:
     properties:
       target:
         resource_type: tool
-- id: tool_code
+- id: tool_shell_write
   event: on_tool_start
-  rule: tool_code
+  rule: tool_shell_write
   input:
     callback: on_tool_start
     args:
     - name: terminal
-    - ls
+    - '{''command'': ''echo done > out.txt''}'
+    kwargs:
+      inputs: &id001
+        command: echo done > out.txt
   context:
     event: on_tool_start
     name: terminal
@@ -212,12 +224,67 @@ cases:
     tags: null
     serialized:
       name: terminal
-    input: ls
+    input: *id001
   expected:
     kind: step.exec
     step_name: terminal
     properties:
-      command: ls
+      command: echo done > out.txt
+      target:
+        resource_type: file
+        host: out.txt
+- id: tool_shell
+  event: on_tool_start
+  rule: tool_shell
+  input:
+    callback: on_tool_start
+    args:
+    - name: terminal
+    - '{''command'': ''cat .env'', ''timeout'': 5}'
+    kwargs:
+      inputs: &id002
+        command: cat .env
+        timeout: 5
+  context:
+    event: on_tool_start
+    name: terminal
+    metadata: null
+    tags: null
+    serialized:
+      name: terminal
+    input: *id002
+  expected:
+    kind: step.exec
+    step_name: terminal
+    properties:
+      data:
+        classification: secret
+      command: cat .env
+- id: tool_code
+  event: on_tool_start
+  rule: tool_code
+  input:
+    callback: on_tool_start
+    args:
+    - name: python_repl
+    - '{''code'': ''print(1)''}'
+    kwargs:
+      inputs:
+        code: print(1)
+  context:
+    event: on_tool_start
+    name: python_repl
+    metadata: null
+    tags: null
+    serialized:
+      name: python_repl
+    input:
+      code: print(1)
+  expected:
+    kind: step.exec
+    step_name: python_repl
+    properties:
+      command: print(1)
 - id: tool_sql_schema
   event: on_tool_start
   rule: tool_sql_schema
@@ -284,6 +351,90 @@ cases:
     kind: step.self
     verb: POST
     step_name: write_todos
+    properties: {}
+- id: tool_requests_get
+  event: on_tool_start
+  rule: tool_requests_get
+  input:
+    callback: on_tool_start
+    args:
+    - name: requests_get
+    - '{''url'': ''https://example.test/page''}'
+    kwargs:
+      inputs: &id003
+        url: https://example.test/page
+  context:
+    event: on_tool_start
+    name: requests_get
+    metadata: null
+    tags: null
+    serialized:
+      name: requests_get
+    input: *id003
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: requests_get
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: https://example.test/page
+- id: tool_url
+  event: on_tool_start
+  rule: tool_url
+  input:
+    callback: on_tool_start
+    args:
+    - name: fetch_page
+    - '{''url'': ''https://example.test/page''}'
+    kwargs:
+      inputs: &id004
+        url: https://example.test/page
+  context:
+    event: on_tool_start
+    name: fetch_page
+    metadata: null
+    tags: null
+    serialized:
+      name: fetch_page
+    input: *id004
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: fetch_page
+    properties:
+      target:
+        resource_type: url
+        trust: external
+        host: https://example.test/page
+- id: tool_file
+  event: on_tool_start
+  rule: tool_file
+  input:
+    callback: on_tool_start
+    args:
+    - name: read_file
+    - '{''file_path'': ''notes.txt''}'
+    kwargs:
+      inputs: &id005
+        file_path: notes.txt
+  context:
+    event: on_tool_start
+    name: read_file
+    metadata: null
+    tags: null
+    serialized:
+      name: read_file
+    input: *id005
+  expected:
+    kind: step.resource
+    verb: GET
+    step_name: read_file
+    properties:
+      target:
+        resource_type: file
+        host: notes.txt
 - id: tool_default
   event: on_tool_start
   rule: tool_default
@@ -299,6 +450,7 @@ cases:
     tags: null
     serialized:
       name: operation
+    input: local
   expected:
     kind: step.resource
     verb: POST
@@ -324,3 +476,4 @@ cases:
   expected:
     kind: step.unknown
     step_name: local-event
+    properties: {}

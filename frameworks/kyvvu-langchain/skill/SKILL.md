@@ -65,7 +65,7 @@ The LangChain template maps each tool call to an AAG step. By default a tool cal
 kyvvu template show langchain
 ```
 
-A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_code`, the first rule that looks at a tool's name, in a copy of the bundled template, then pass the complete template to the handler or the middleware as `template=`:
+A policy often depends on what a tool does. If a tool reads personal data, say so, so a policy can act on it. Add a rule for that tool before `tool_shell_write`, the first rule that looks at a tool's name, in a copy of the bundled template, then pass the complete template to the handler or the middleware as `template=`:
 
 ```yaml
 # Rule to prepend inside the copied template's rules list
@@ -82,7 +82,7 @@ A policy often depends on what a tool does. If a tool reads personal data, say s
         classification: personal
 ```
 
-Declare classified tools in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. If a tool's name does not say what the tool does, state the verb in the tool's own metadata, for example `customer_tool.metadata = {"kyvvu": {"verb": "DELETE"}}`. Check in the trace that each tool has the kind and verb you expect.
+Declare a tool that sets `data` or `target.trust` in its own metadata in `read_only_tools` or `write_tools` on the client. A tool in `read_only_tools` records `GET` and a tool in `write_tools` never does. For other tools the built-in template derives the kind and verb from the tool's name, and records code and shell tools as `step.exec`. If a tool's name does not say what the tool does, state the verb in the tool's own metadata, for example `customer_tool.metadata = {"kyvvu": {"verb": "DELETE"}}`. Check in the trace that each tool has the kind and verb you expect.
 
 See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/blob/main/frameworks/kyvvu-langchain/skill/references/custom-template.md) for loading a custom template and for template loading and match fields.
 
@@ -91,7 +91,7 @@ See [references/custom-template.md](https://github.com/Kyvvu/kyvvu-integrations/
 Save the complete probe below as a Python file and run it in the installed environment. It needs no model account or API key. It uses the callback handler, which works without `langchain`.
 
 ```python
-"""Real LangChain tools, no model or network: the example manifest blocks a destructive call."""
+"""Real LangChain tools, no model or network: block deleting without an approval."""
 from importlib.resources import files
 
 from langchain_core.runnables import RunnableConfig, RunnableLambda
@@ -120,7 +120,6 @@ def run() -> list[str]:
         framework="langchain",
         api_key="", agent_id="offline-langchain", log_location="none",
         policy_file=str(files("kyvvu_langchain") / "manifests/example.yaml"),
-        declared_tools=["lookup_customer", "delete_customer"],
     )
     handler = KyvvuLangChainHandler(client)
 
@@ -135,7 +134,7 @@ def run() -> list[str]:
             print("ALLOWED: lookup_customer")
             print(f"BLOCKED: {exc.step_name} (body did not run)")
         else:
-            raise AssertionError("the example manifest must block the destructive call")
+            raise AssertionError("the example manifest must block deleting without an approval")
         if executed != ["lookup_customer"]:
             raise AssertionError(f"unexpected tool execution: {executed}")
     finally:

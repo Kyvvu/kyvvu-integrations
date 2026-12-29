@@ -9,7 +9,7 @@ version: "1.0"
 format_version: 2
 context:
   kind:
-    $expr: "'step.gate' if raw.get('event') == 'native_gate' else 'step.model' if raw.get('event') == 'payload_probe' else raw.get('kind')"
+    $expr: "{'native_gate': 'step.gate', 'payload_probe': 'step.model'}.get(raw.get('event'), raw.get('kind'))"
 description: |
   Maps Python decorator annotations to Kyvvu atomic behaviors.
 

@@ -742,6 +742,7 @@ cases:
       target:
         host: https://example.test/record
         resource_type: url
+        trust: external
       tool_name: WebFetch
     aag_version: null
     input: *id017
@@ -785,6 +786,7 @@ cases:
       target:
         host: local
         resource_type: search
+        trust: external
       tool_name: WebSearch
     aag_version: null
     input: *id018
@@ -1531,6 +1533,7 @@ cases:
     properties:
       target:
         resource_type: mcp_resource
+        trust: external
       tool_name: ListMcpResourcesTool
     aag_version: null
     input: *id036
@@ -1573,6 +1576,7 @@ cases:
     properties:
       target:
         resource_type: mcp_resource
+        trust: external
       tool_name: ReadMcpResourceTool
     aag_version: null
     input: *id037
@@ -1615,6 +1619,7 @@ cases:
     properties:
       target:
         resource_type: mcp
+        trust: external
         mcp_server: local
         mcp_tool: read_record
       tool_name: mcp__local__read_record

@@ -2,18 +2,73 @@ name: pydantic-ai
 context_keys:
 - approved
 - args
+- arguments
 - call
+- classification
+- command
 - error
 - error_type
 - event
+- has_path
+- has_url
+- is_code_tool
+- is_shell_tool
+- is_sql_tool
+- is_tool_call
+- is_write_command
 - model_name
 - model_settings
+- name
+- path
 - prompt
 - result
+- secret_files
+- shell_command
+- source_path
+- sql_verb
 - streaming
 - tool_def
+- tool_verb
+- url
+- write_target
 version: '1.0'
 format_version: 2
+context:
+  name: {$expr: "str(raw.get('call', {}).get('tool_name', ''))"}
+  # What a tool does, by its name. The names are in tool_names.py of kyvvu-templates.
+  is_shell_tool: {$expr: "is_shell_tool(name)"}
+  is_code_tool: {$expr: "is_code_tool(name)"}
+  is_sql_tool: {$expr: "is_sql_tool(name)"}
+  tool_verb: {$expr: "tool_verb(name)"}
+  sql_verb: {$expr: "sql_verb(str(raw.get('args') or ''))"}
+  # What a tool works on, by the names of its arguments. A tool with other names needs a rule of its own.
+  arguments: {$expr: "mapping(raw.get('args'))"}
+  command: {$expr: "command_text(raw.get('args'))"}
+  url:
+    $expr: first_argument(arguments, ['url', 'urls', 'uri', 'website_url', 'endpoint'])
+  path:
+    $expr: first_argument(arguments, ['destination_path', 'file_path', 'filepath', 'path', 'filename', 'file_name', 'file',
+      'dir_path', 'directory'])
+  source_path: {$expr: "first_argument(arguments, ['source_path'])"}
+  has_url: {$expr: "bool(url)"}
+  has_path: {$expr: "bool(path)"}
+  shell_command: {$expr: "only_if(is_shell_tool, command) or ''"}
+  write_target: {$expr: "shell_write_target(shell_command)"}
+  is_write_command: {$expr: "bool(write_target)"}
+  # Which files are a secret: regular expressions for their names, for .env.<name>, and for
+  # the templates of .env that are not; and the shell commands that read a file.
+  secret_files:
+    names: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+    env: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+    env_templates: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+    readers: [cat, less, more, head, tail, cp, mv, xxd, base64, od, strings, grep, egrep, fgrep, rg, ag, source, sed, awk, jq,
+      yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
+  classification:
+    $expr: secret_class([path, source_path], shell_command, secret_files)
+  is_tool_call: {$expr: "raw.get('event') == 'wrap_tool_execute'"}
+finalize:
+  properties:
+    $expr: merged(only_if(is_tool_call, optional('data', optional('classification', classification))), matched.get('properties'))
 rules:
   - id: run-start
     match: {event: wrap_run}
@@ -43,17 +98,96 @@ rules:
         streaming: {$expr: "raw['streaming']"}
       properties:
         model: {$expr: "raw['model_name']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
-  - id: tool-execute
-    match: {event: wrap_tool_execute}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-shell-write
+    description: Shell command that writes a file
+    match: {event: wrap_tool_execute, is_shell_tool: true, is_write_command: true}
     behavior:
       kind: step.exec
-      step_name: "{{ call.tool_name }}"
+      step_name: "{{ name }}"
       input: {$expr: "raw['args']"}
       properties:
+        command: "{{ command }}"
+        target: {resource_type: file, host: "{{ write_target }}"}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
         call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'result': raw['result']} if 'result' in raw else ({'error': raw['error']} if 'error' in raw else None)"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-shell
+    description: Shell command
+    match: {event: wrap_tool_execute, is_shell_tool: true}
+    behavior:
+      kind: step.exec
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        command: "{{ command }}"
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-code
+    description: Code in a programming language
+    match: {event: wrap_tool_execute, is_code_tool: true}
+    behavior:
+      kind: step.exec
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        command: "{{ command }}"
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-sql
+    description: SQL query; the statement decides the verb
+    match: {event: wrap_tool_execute, is_sql_tool: true}
+    behavior:
+      kind: step.resource
+      verb: "{{ sql_verb }}"
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        target: {resource_type: database}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-url
+    description: Tool that opens a web address
+    match: {event: wrap_tool_execute, has_url: true}
+    behavior:
+      kind: step.resource
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        target: {resource_type: url, trust: external, host: "{{ url }}"}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-file
+    description: Tool that works on a file or folder. For a copy or move, host is the destination
+    match: {event: wrap_tool_execute, has_path: true}
+    behavior:
+      kind: step.resource
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        target: {resource_type: file, host: "{{ path }}"}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
+  - id: tool-execute
+    description: Any other tool; the verb comes from the name, and a name that does not say is a write
+    match: {event: wrap_tool_execute}
+    behavior:
+      kind: step.resource
+      verb: "{{ tool_verb }}"
+      step_name: "{{ name }}"
+      input: {$expr: "raw['args']"}
+      properties:
+        target: {resource_type: tool}
+        tool_call_id: {$expr: "raw['call']['tool_call_id']"}
+        call_id: {$expr: "raw['call']['tool_call_id']"}
+      output: {$expr: "first_key(raw, ['result', 'error'])"}
   - id: tool-approval
     match: {event: tool_approval}
     behavior:
@@ -63,4 +197,4 @@ rules:
         kind: human
         approves: {$expr: "raw['call']['tool_call_id']"}
         tool_call_id: {$expr: "raw['call']['tool_call_id']"}
-      output: {$expr: "{'decision': 'pass'} if raw.get('completed') else None"}
+      output: {$expr: "only_if(raw.get('completed'), {'decision': 'pass'})"}

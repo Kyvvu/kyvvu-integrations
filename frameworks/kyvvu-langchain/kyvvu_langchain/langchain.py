@@ -36,7 +36,7 @@ from kyvvu import (
     ActionKind, FrameworkAdapter, Kyvvu, KyvvuBlockedError, KyvvuConfigError,
     default_template,
 )
-from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, EvalResult, harness_decision
+from kyvvu_engine import MAX_COLLECTION_ITEMS, Behavior, EvalResult, harness_decision, to_ijson_capture
 from pydantic import ValidationError
 
 try:
@@ -965,18 +965,21 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         serialized = serialized or {}
         tool_name = serialized.get("name") or "tool"
         declared = own_declaration(str(tool_name), kwargs.get("metadata"))
+        inputs = kwargs.get("inputs")
         context = self._context(
             "on_tool_start", str(tool_name), root_task_id,
             serialized=serialized, metadata=kwargs.get("metadata"), tags=kwargs.get("tags"),
-            call_id=kwargs.get("tool_call_id"), input=input_str, declared=declared,
+            call_id=kwargs.get("tool_call_id"), declared=declared,
+            # The template reads the arguments by name. A tool called with one text has no names.
+            input=to_ijson_capture(inputs) if isinstance(inputs, dict) else input_str,
         )
         self.enter_tool(str(tool_name), str(run_id))
         rejected = self._rejected.set(False)
         try:
             try:
-                input_data = self.tool_input(input_str, kwargs.get("inputs"))
+                input_data = self.tool_input(input_str, inputs)
                 if self.on_block_mode == "ask":
-                    self._ask_first(context, input_data, str(run_id), kwargs.get("inputs"))
+                    self._ask_first(context, input_data, str(run_id), inputs)
                 self.emit_step(context, input_data=input_data, step_run_id=str(run_id))
             except KyvvuBlockedError as exc:
                 if self._rejected.get():
@@ -1048,6 +1051,12 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         if defaults:
             return {"input": str((*positional, defaults))}
         return {"input": str(positional[0] if len(positional) == 1 else positional)}
+
+    def final_arguments(self, tool: BaseTool, positional: tuple[Any, ...], named: Dict[str, Any]) -> Any:
+        """Return the validated arguments of a tool body as the template reads them, without injected ones."""
+        if positional:
+            return positional[0] if len(positional) == 1 else list(positional)
+        return tool._filter_injected_args(named)
 
     def on_tool_end(
         self,

@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def run_tests(package: Path) -> None:
-    # Claude's real subprocess tests bind AF_UNIX sockets beneath tmp_path.
+    # Hermes's real subprocess tests bind AF_UNIX sockets beneath tmp_path.
     # Keep these small fixtures short enough for the kernel's 104-byte limit.
     suites = ['tests/']
     if (package / 'stub_tests').is_dir():

@@ -1,4 +1,4 @@
-"""Run a real LangGraph graph locally; block a write before its body runs."""
+"""Run a real LangGraph graph locally; block deleting before its body runs."""
 from importlib import resources
 from typing import TypedDict
 
@@ -15,7 +15,7 @@ class State(TypedDict):
 
 
 def run() -> list[str]:
-    """Return executed tool names; the write must never appear."""
+    """Return executed tool names; the delete must never appear."""
     executed: list[str] = []
 
     @tool
@@ -25,38 +25,37 @@ def run() -> list[str]:
         return "local record"
 
     @tool
-    def write_record() -> str:
-        """Write a local record."""
-        executed.append("write_record")
-        return "written"
+    def delete_record() -> str:
+        """Delete a local record."""
+        executed.append("delete_record")
+        return "deleted"
 
     manifest = resources.files("kyvvu_langgraph") / "manifests/example.yaml"
     client = Kyvvu(
         api_key="", agent_id="offline-langgraph",
         policy_file=str(manifest), log_location="none",
-        read_only_tools=["read_record"], write_tools=["write_record"],
     )
     handler = KyvvuLangGraphHandler(client)
 
     def read(state: State, config: RunnableConfig) -> State:
         return {"value": read_record.invoke({}, config=config)}
 
-    def write(state: State, config: RunnableConfig) -> State:
-        return {"value": write_record.invoke({}, config=config)}
+    def delete(state: State, config: RunnableConfig) -> State:
+        return {"value": delete_record.invoke({}, config=config)}
 
     graph = StateGraph(State)
     graph.add_node("read", read)
-    graph.add_node("write", write)
+    graph.add_node("delete", delete)
     graph.add_edge(START, "read")
-    graph.add_edge("read", "write")
-    graph.add_edge("write", END)
+    graph.add_edge("read", "delete")
+    graph.add_edge("delete", END)
     try:
         graph.compile().invoke({"value": ""}, config={"callbacks": [handler]})
     except KyvvuBlockedError:
         print("ALLOWED: read_record")
-        print("BLOCKED: write_record (body did not run)")
+        print("BLOCKED: delete_record (body did not run)")
     else:
-        raise AssertionError("the example manifest must block the write")
+        raise AssertionError("the example manifest must block deleting without an approval")
     if executed != ["read_record"]:
         raise AssertionError(f"unexpected tool execution: {executed}")
     return executed

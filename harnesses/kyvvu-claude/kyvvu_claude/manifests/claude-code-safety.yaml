@@ -1,27 +1,49 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Claude Code Safety Manifest
+# Claude Code Safety
 #
-# Default manifest for Claude Code agents. Severity sets what the developer
-# sees, through kyvvu-claude:
-#   critical -> the tool call is denied
-#   high     -> Claude Code asks the developer (permissionDecision: ask)
-#   medium/low warnings -> ask (Claude cannot show warnings while continuing)
-#   allow    -> runs and is recorded in the trace
+# WHAT IT DOES
+#   Blocks what cannot be undone and what sends data out after a secret was
+#   read, asks before actions that a developer may still want, and records the
+#   rest. It is the default manifest of kyvvu-claude with --local.
 #
-# Bash detection uses regular expressions over the command text, so shell
-# indirection (variables, eval, base64, python -c) can evade it, and a quoted
-# operator can cause a false match. See "What this does not prevent" in
-# kyvvu-claude/README.md. Use OS file and network controls as well.
+# WHY
+#   Claude Code runs commands on your own machine, with your own rights and
+#   next to your own secrets. These are the actions that cost the most when an
+#   agent is wrong, or follows an instruction hidden in a file or web page.
+#
+# WHAT YOU SET UP
+#   Nothing. kyvvu-claude marks files such as .env and private keys as secret.
+#
+# WHAT IT DOES NOT SEE
+#   - What a shell command does beyond its text. Variables, eval, base64 and
+#     python -c can hide a command, and a quoted operator can cause a false
+#     match. See "What this control does and does not prevent" in
+#     kyvvu-claude/README.md. Use the file and network controls of your system
+#     as well.
+#   - A path between quotes, such as rm -rf "/".
+#   - Whether a line is a command or text. A line in a commit message or a file
+#     that starts with rm -rf / is blocked too, and one with sudo gives a warning.
+#   - How many tool calls a session makes. It sets no limit.
+#
+# THIS IS AN EXAMPLE
+#   It gives no guarantee that an agent is secure. To change it, save a copy and
+#   run kyvvu-claude setup --local --manifest <path of your copy>. The same
+#   folder has other examples: read-only.yaml and no-network.yaml.
+#
+# RESULTS
+#   critical = block: the tool call does not run.
+#   high     = ask: Claude Code cannot show a warning while it continues, so it
+#              asks the developer first.
 
 name: "Claude Code Safety"
 description: |
-  Default manifest for Claude Code agents. It blocks what is irreversible or
-  sends data out after a secret was read, asks the developer about actions a
-  reasonable developer may still want, and records the rest. It does not
-  limit how many tool calls a session makes.
+  Example manifest for Claude Code. It blocks what is irreversible or sends
+  data out after a secret was read, asks the developer about actions a
+  reasonable developer may still want, and records the rest. It gives no
+  guarantee that an agent is secure.
 
-version: "2.0.0"
+version: "2.1.0"
 
 policies:
   # ==========================================================================
@@ -32,10 +54,7 @@ policies:
   # data out. A secret read is a step.resource (Read, Glob, Grep) or a
   # step.exec (cat .env) carrying data.classification: secret, hence two
   # tainted_path_block checks under all_of. Reads, edits and local commands stay allowed after a secret read.
-  # Taint lasts for the last `enforcement_history_limit` steps of the task
-  # (default 10,000), not for the whole Claude Code session: a secret read
-  # further back is no longer seen. Transcript step.model entries count
-  # toward that limit; raise the setting to widen the window.
+  # A secret that was read counts for the rest of the session.
   #
   # A network command is matched after the start of the command, a space, a
   # shell operator or a `/`, so a binary run by its path (/usr/bin/curl,
@@ -208,9 +227,8 @@ policies:
   # ==========================================================================
   # BLOCK: irreversible destruction
   #
-  # Command-position prefix as before: a pattern matches at the start of the
-  # command or after ; & | and an optional exec wrapper, so `echo rm -rf /`
-  # passes. Fixtures: tests/rm_policies.py.
+  # A pattern matches at the start of a line or after ; & | with an optional
+  # wrapper such as sudo. So `echo rm -rf /` does not match.
   # ==========================================================================
 
   - name: "No recursive delete of root"
@@ -221,7 +239,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
     severity: critical
     enforcement_point: step_execution
 
@@ -236,7 +254,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*(?:~|\\$HOME|/home/[^/\\s]+|/Users/[^/\\s]+)/?(?:\\s|$)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*(?:~|\\$HOME|/home/[^/\\s]+|/Users/[^/\\s]+)/?(?:\\s|$)"
     severity: critical
     enforcement_point: step_execution
 
@@ -248,7 +266,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*\\.\\.(?:/\\.\\.)*/?(?:\\s|$)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*\\.\\.(?:/\\.\\.)*/?(?:\\s|$)"
     severity: critical
     enforcement_point: step_execution
 
@@ -263,7 +281,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|\\s|$)|(?:usr|var|opt)/?\\*?(?:\\s|$))"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:(?:etc|bin|sbin|lib|lib64|boot|sys|proc|dev|System|Library)(?:/|\\s|$)|(?:usr|var|opt)/?\\*?(?:\\s|$))"
     severity: critical
     enforcement_point: step_execution
 
@@ -282,7 +300,7 @@ policies:
             - rule_type: field_matches_regex
               params:
                 field: properties.command
-                pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?git\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*push\\s+(?:.*\\s)?(?:--force(?:\\s|$)|-f(?:\\s|$)|\\+)"
+                pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?git\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*push\\s+(?:.*\\s)?(?:--force(?:\\s|$)|-f(?:\\s|$)|\\+)"
             - rule_type: field_matches_regex
               params:
                 field: properties.command
@@ -321,15 +339,14 @@ policies:
   - name: "No shell write to credential stores or shell start-up files"
     description: |
       Deny shell writes (redirect, tee, cp, mv, dd, install, sed -i) to the
-      same paths, including a quoted "$HOME/..." path. Fixtures:
-      tests/shell_policies.py.
+      same paths, including a quoted "$HOME/..." path.
     rule_type: not
     params:
       condition:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^.*(>>?|tee\\s+(-a\\s+)?|\\bcp\\s+|\\bmv\\s+|\\bdd\\b.*\\bof=|\\binstall\\s+|\\bsed\\s+(?:-\\S+\\s+)*-i).*(/etc/|/usr/|/System/|/Library/|/boot/|(?:~|\\$HOME|\\$\\{HOME\\}|/Users/[^/]+|/home/[^/]+)/\\.(ssh|aws|gnupg|kube|docker)(?:/|(?:[\\s\"'`;&|()<>]|$))|(?:~|\\$HOME|\\$\\{HOME\\}|/Users/[^/]+|/home/[^/]+)/\\.(bashrc|bash_profile|zshrc|zprofile|profile|zshenv)(?:[\\s\"'`;&|()<>]|$))"
+          pattern: "(>>?|tee\\s+(-a\\s+)?|\\bcp\\s+|\\bmv\\s+|\\bdd\\b.*\\bof=|\\binstall\\s+|\\bsed\\s+(?:-\\S+\\s+)*-i).*(/etc/|/usr/|/System/|/Library/|/boot/|(?:~|\\$HOME|\\$\\{HOME\\}|/Users/[^/]+|/home/[^/]+)/\\.(ssh|aws|gnupg|kube|docker)(?:/|(?:[\\s\"'`;&|()<>]|$))|(?:~|\\$HOME|\\$\\{HOME\\}|/Users/[^/]+|/home/[^/]+)/\\.(bashrc|bash_profile|zshrc|zprofile|profile|zshenv)(?:[\\s\"'`;&|()<>]|$))"
     severity: critical
     enforcement_point: step_execution
 
@@ -387,7 +404,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?git\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*reset\\s+(?:.*\\s)?--hard"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?git\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*reset\\s+(?:.*\\s)?--hard"
     severity: high
     enforcement_point: step_execution
 
@@ -401,7 +418,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?git\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*push\\s+(?:.*\\s)?(?:--force(?:\\s|$)|-f(?:\\s|$)|\\+)"
+          pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?git\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*push\\s+(?:.*\\s)?(?:--force(?:\\s|$)|-f(?:\\s|$)|\\+)"
     severity: high
     enforcement_point: step_execution
 
@@ -435,7 +452,7 @@ policies:
         rule_type: field_matches_regex
         params:
           field: properties.command
-          pattern: "^(?:.*[;&|]\\s*)?(?:sudo|doas)\\s"
+          pattern: "(?:^|[;&|\\n])\\s*(?:sudo|doas)\\s"
     severity: high
     enforcement_point: step_execution
 

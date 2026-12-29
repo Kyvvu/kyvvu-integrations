@@ -27,8 +27,7 @@ Prove a local block with the packaged manifest and the framework's test model:
 """Run real Pydantic AI function tools locally, without credentials or network."""
 from importlib.resources import files
 
-from kyvvu_engine import KyvvuBlockedError
-from pydantic_ai import Agent
+from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.models.test import TestModel
 
 from kyvvu_pydantic_ai import Config, KyvvuCapability
@@ -44,25 +43,24 @@ def run() -> list[str]:
         allowed = Agent(TestModel(), capabilities=[capability])
 
         @allowed.tool_plain
-        def safe() -> str:
-            executed.append('safe')
+        def read_record() -> str:
+            executed.append('read_record')
             return 'local result'
 
         allowed.run_sync('Call the local tool')
-        print('ALLOWED: safe')
-        denied = Agent(TestModel(), capabilities=[capability])
+        print('ALLOWED: read_record')
+        # Without DeferredToolRequests, Pydantic AI cannot hand the request for approval to you.
+        gated = Agent(TestModel(), output_type=[str, DeferredToolRequests], capabilities=[capability])
 
-        @denied.tool_plain
-        def forbidden() -> str:
-            executed.append('forbidden')
+        @gated.tool_plain
+        def delete_record() -> str:
+            executed.append('delete_record')
             return 'must never run'
 
-        try:
-            denied.run_sync('Call the local tool')
-        except KyvvuBlockedError:
-            print('BLOCKED: forbidden before execution')
-        else:
-            raise AssertionError('Expected a policy block')
+        result = gated.run_sync('Call the local tool')
+        if not isinstance(result.output, DeferredToolRequests):
+            raise AssertionError('the example manifest must block deleting without an approval')
+        print('BLOCKED: delete_record (body did not run)')
         return executed
     finally:
         capability.close()
@@ -88,7 +86,7 @@ human answer and resumes with `DeferredToolResults`. Denial never executes the
 body. Approval provenance (`DeferredToolResults` supplied by the caller) is the
 application's responsibility; authenticate the human and bind the answer to
 the intended pending call. For per-call approval, use `step_requires_gate` with
-`target_kinds: [step.exec]`, `gate_kind: human`, and `bind: action`.
+`target_kinds: [step.resource, step.exec]`, `gate_kind: human`, and `bind: action`.
 The gate records `properties.approves` equal to the framework `tool_call_id`; the
 action records it as `properties.call_id`. The engine checks their equality
 under `bind: action`, so parallel calls cannot borrow another call's approval.

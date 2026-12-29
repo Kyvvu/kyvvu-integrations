@@ -3,7 +3,6 @@
 import json
 import os
 import signal
-import tempfile
 import time
 from unittest.mock import patch
 
@@ -19,7 +18,6 @@ from tests._manifest import TEST_MANIFEST
 @pytest.mark.parametrize('enforce', [False, True])
 @pytest.mark.parametrize('mode', ['open', 'closed'])
 def test_dead_serve_is_visible_and_never_restarted(tmp_path, monkeypatch, mode, enforce, source):
-    monkeypatch.setenv('XDG_RUNTIME_DIR', tempfile.gettempdir())
     monkeypatch.setattr(config, 'CONFIG_DIR', tmp_path)
     monkeypatch.setattr(config, 'CONFIG_FILE', tmp_path / 'config.json')
     monkeypatch.setattr(cli, '_uninstalled_hook_events', lambda: [])

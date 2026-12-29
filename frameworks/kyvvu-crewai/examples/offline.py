@@ -14,13 +14,17 @@ from crewai.llms.base_llm import BaseLLM, llm_call_context
 from crewai.tools import tool
 
 from kyvvu import Kyvvu
-from crewai.hooks import HookAborted
 from kyvvu_crewai import KyvvuCrewAIListener
 
 
 class LocalModel(BaseLLM):
-    """Choose two tools deterministically, without an external model account."""
+    """Read a record, try to delete it, and then answer, without an external model account."""
 
+    replies: list[str] = [
+        'Thought: read a record\nAction: read_record\nAction Input: {"query": "local"}',
+        'Thought: delete it\nAction: delete_record\nAction Input: {"query": "local"}',
+        "Thought: the delete needs an approval\nFinal Answer: I read the record and deleted nothing.",
+    ]
     calls: int = 0
 
     def call(self, messages: Any, **kwargs: Any) -> str:
@@ -28,9 +32,8 @@ class LocalModel(BaseLLM):
             self._emit_call_started_event(
                 messages, from_task=kwargs.get("from_task"), from_agent=kwargs.get("from_agent"),
             )
-            name = "read_record" if self.calls == 0 else "read_payroll"
+            response = self.replies[min(self.calls, len(self.replies) - 1)]
             self.calls += 1
-            response = f'Thought: read a record\nAction: {name}\nAction Input: {{"query": "local"}}'
             self._emit_call_completed_event(
                 response, call_type=LLMCallType.LLM_CALL,
                 from_task=kwargs.get("from_task"), from_agent=kwargs.get("from_agent"),
@@ -47,20 +50,19 @@ def _run() -> list[str]:
         executed.append("read_record")
         return "local record"
 
-    @tool("read_payroll")
-    def read_payroll(query: str) -> str:
-        """Read payroll."""
-        executed.append("read_payroll")
-        return "payroll"
+    @tool("delete_record")
+    def delete_record(query: str) -> str:
+        """Delete a local record."""
+        executed.append("delete_record")
+        return "deleted"
 
     client = Kyvvu(
         api_key="", agent_id="offline-crewai", log_location="none",
         policy_file=str(files("kyvvu_crewai") / "manifests/example.yaml"),
-        declared_tools=["read_record"], read_only_tools=["read_record", "read_payroll"],
     )
     agent = Agent(
         role="Reader", goal="Read local records", backstory="An offline example",
-        llm=LocalModel(model="local"), tools=[read_record, read_payroll],
+        llm=LocalModel(model="local"), tools=[read_record, delete_record],
         max_iter=3, verbose=False,
     )
     crew = Crew(
@@ -69,16 +71,14 @@ def _run() -> list[str]:
     )
     listener = KyvvuCrewAIListener(client)
     try:
+        # A delete that only needs an approval does not end the run: the model reads why, and answers.
         listener.kickoff(crew)
-    except HookAborted:
-        print("ALLOWED: read_record")
-        print("BLOCKED: read_payroll (body did not run)")
-    else:
-        raise AssertionError("the example manifest must block the undeclared tool")
     finally:
         client.runner.stop()
     if executed != ["read_record"]:
-        raise AssertionError(f"unexpected tool execution: {executed}")
+        raise AssertionError(f"the example manifest must block deleting without an approval: {executed}")
+    print("ALLOWED: read_record")
+    print("BLOCKED: delete_record (body did not run)")
     return executed
 
 

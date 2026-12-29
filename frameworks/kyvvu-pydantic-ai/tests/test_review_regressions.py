@@ -24,7 +24,7 @@ def test_large_history_preserves_request_metadata(tmp_path, streaming, blocked):
     rule = next(r for r in data['rules'] if r['id'] == 'model-request')
     rule['behavior']['input']['parameters'] = {'$expr': "raw['model_request_parameters']"}
     path = tmp_path / 'request.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     entered = []
     headers = {f'X-Header-{i}': 'ok' for i in range(16)}
     headers['X-Target'] = 'forbidden'
@@ -100,7 +100,7 @@ def test_oversized_metadata_classified_before_copying(tmp_path, metadata, blocke
     }
     rule['behavior']['input']['parameters'] = {'$expr': "raw['model_request_parameters']"}
     path = tmp_path / 'metadata.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     entered = []
     value = 'x' * 1_050_000 + 'forbidden'
 
@@ -194,7 +194,7 @@ def test_evaluation_exception_survives_recovery(tmp_path, recovery):
     rule = next(r for r in data['rules'] if r['id'] == ('tool-execute' if recovery == 'tool' else 'model-request'))
     rule['behavior']['meta'] = {'kyvvu.invalid': True}
     path = tmp_path / 'invalid.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     entered = []
     executed = []
     recovered = []
@@ -252,7 +252,7 @@ def test_blocked_start_records_attempt_and_terminal(tmp_path, streaming, rejecti
     if rejection == 'evaluation':
         start['behavior']['meta']['kyvvu.invalid'] = True
     path = tmp_path / 'start.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     entered = []
 
     async def model_fn(messages, info):
@@ -302,7 +302,7 @@ def test_uncapturable_start_does_not_end_an_unstarted_task(tmp_path):
     data = yaml.safe_load(template.read_text())
     next(r for r in data['rules'] if r['id'] == 'run-start')['match']['event'] = 'never'
     path = tmp_path / 'no-start.yaml'
-    path.write_text(yaml.safe_dump(data))
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
     entered = []
 
     async def model_fn(messages, info):

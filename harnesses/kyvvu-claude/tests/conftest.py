@@ -18,13 +18,20 @@ from kyvvu_claude import session_log
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 
+@pytest.fixture()
+def socket_dir() -> Iterator[Path]:
+    """A private directory per test for Unix sockets: ``tmp_path`` can be too deep for the AF_UNIX path limit."""
+    with tempfile.TemporaryDirectory(prefix="kvs-", dir="/tmp") as directory:  # noqa: S108 - short on every platform
+        yield Path(directory)
+
+
 @pytest.fixture(autouse=True)
-def _isolate_host_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _isolate_host_settings(tmp_path: Path, socket_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Host-hook inspection must not depend on the developer's hook config."""
     # Nested native suites still need the exact engine source in uv's cache.
     monkeypatch.setenv("UV_CACHE_DIR", os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")))
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("XDG_RUNTIME_DIR", tempfile.gettempdir())
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(socket_dir))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 

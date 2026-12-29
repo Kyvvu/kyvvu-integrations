@@ -14,7 +14,7 @@ policies:
       rule_type: field_matches_regex
       params:
         field: properties.command
-        pattern: "^(?:.*[;&|]\\s*)?(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
+        pattern: "(?:^|[;&|\\n])\\s*(?:(?:sudo|doas|env|xargs|time|nice)\\s+)?rm\\s+(?:-\\S+\\s+)*-\\S*[rR]\\S*\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"
   severity: critical
   enforcement_point: step_execution
 - name: "Egress restricted to approved domains"
@@ -36,6 +36,11 @@ policies:
             params:
               field: properties.target.trust
               pattern: "^external$"
+      # A call to an MCP server has no host. The connection to the server is not a step.
+      - rule_type: field_matches_regex
+        params:
+          field: properties.target.resource_type
+          pattern: "^mcp$"
       - rule_type: domain_allowlist
         params:
           allowed_domains:

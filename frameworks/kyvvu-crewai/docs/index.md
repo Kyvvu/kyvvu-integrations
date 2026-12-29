@@ -106,29 +106,23 @@ except HookAborted as exc:
 ```
 <!-- /sample -->
 
-`declared_tools` matters. In local mode the client uses the
-[example manifest](https://docs.kyvvu.com/concepts/manifests) of `kyvvu_crewai`, whose allowlist policy
-blocks every tool call whose name is not on that list, and blocks all of them
-when the list is empty. List the name of each tool your crew uses. A tool
-named with spaces or capitals is recorded under CrewAI's sanitized name
-(`"Search Web"` becomes `search_web`), and that is the name to declare. The
-example manifest also wants a `purpose` of at least 30 characters, and warns at
-registration without one. Registration assigns no manifest: in platform mode, assign the policies you want to this agent in your workspace.
+`declared_tools` matters for a manifest that only allows declared tools, such as
+`owasp-agentic-default.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests). It
+blocks every tool call whose name is not on that list, and blocks all of them when the list
+is empty. List the name of each tool your crew uses. A tool named with spaces or capitals is
+recorded under CrewAI's sanitized name (`"Search Web"` becomes `search_web`), and that is
+the name to declare. Registration assigns no manifest: in platform mode, assign the policies you want to this agent in your workspace.
 
-`owner_id` and `environment`. The example manifest also asks every agent to name an
-accountable owner: without `owner_id`, registration reports "Agent must have a
-designated owner" (a `medium` warning, risk 0.50, not a block) and the platform
-opens an incident for it, as
-[Your first agent](https://docs.kyvvu.com/getting-started/first-agent#why-the-demo-agent-shows-compliance-warnings)
-explains. The value is checked whether or not the platform stores it
-(`store_metadata`). The snippet uses the environment written by `kyvvu connect` through
-`KyvvuSettings()`.
+`owner_id` and `environment`. Some manifests also ask every agent to name an accountable
+owner, such as `eu-ai-act-minimal.yaml`: without `owner_id`, its policy "Agent must
+have a designated owner" warns at registration, and the platform opens an incident for it. The value is checked
+whether or not the platform stores it (`store_metadata`). The snippet uses the environment
+written by `kyvvu connect` through `KyvvuSettings()`.
 
 ## Offline, with no account
 
-No API key and no network are needed to enforce the example manifest. Declare
-the crew's tools. The script below also passes an `agent_id` and the example manifest,
-which are optional. It runs as written: a scripted model stands in for a real
+No API key and no network are needed to enforce the example manifest. The script
+below passes an `agent_id` and the example manifest, which are optional. It runs as written: a scripted model stands in for a real
 one, so it needs no provider key either.
 
 <!-- sample: crewai/offline -->
@@ -180,7 +174,6 @@ crew = Crew(agents=[researcher], tasks=[task])
 kv = Kyvvu(
     agent_id="research-crew",
     risk_classification=RiskClassification.LIMITED,
-    declared_tools=["search_web"],
     read_only_tools=["search_web"],
     policies=load_manifest_policies(str(files("kyvvu_crewai") / "manifests" / "example.yaml")),
     log_location="none",  # "stdout" (the offline default) prints the trace
@@ -199,25 +192,20 @@ Saved as `crew.py` and run with `python crew.py`, it prints (timestamps and warn
 
 <!-- sample: crewai/offline-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
-kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='crew_output' action=warn risk=0.75 (2 violations)
-UserWarning: Policy warning on 'crew_output': risk_score=0.75
+kyvvu_engine.io.runner INFO Loaded 6 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
 Article 50 sets transparency obligations.
 ```
 <!-- /sample -->
 
-The tool ran, because it is declared, and the crew's answer came back. The
-warning is explained [below](#why-every-run-warns-on-crew_output), and
-[a gate recorded from a task guardrail](#recording-a-gate-from-inside-the-crew)
-clears it.
+The tool ran, because the example manifest allows a read, and the crew's answer came back.
 
 - `agent_id` is optional offline. Without it, the agent key is the ID. Without platform
-  credentials nothing registers, so the example manifest's registration-time policies
-  are inert and its step policies still enforce.
+  credentials nothing registers, so policies that run at registration are inert, and
+  step policies still enforce.
 
-- `declared_tools=` can also come from `KV_DECLARED_TOOLS=search_web`, and the
-  trace location from `KV_LOG_LOCATION` (a file path keeps it).
+- For a manifest that only allows declared tools, pass `declared_tools=["search_web"]` or set
+  `KV_DECLARED_TOOLS=search_web`. The trace location can come from `KV_LOG_LOCATION` (a file path keeps it).
   Set `log_location="stdout"` or leave it out to see the trace.
 
 - Without `policies=`, the client uses the example manifest of `kyvvu_crewai` and logs a
@@ -226,24 +214,30 @@ clears it.
 
 ### When a policy blocks a call
 
-Run the same script with `search_web` taken out of the list
-(`declared_tools=[]`), and the example manifest's allowlist blocks the tool before its
-body runs. `listener.kickoff()` raises CrewAI’s `HookAborted`, which the script
-catches:
+Run the same script with a tool that deletes something: replace every `search_web` with
+`delete_page`, and leave out the `read_only_tools` line. The example manifest blocks the tool
+before its body runs, because nobody approved it. The run goes on, because the call only needs
+an approval, and the model reads that. A real model can then ask for the approval or say that
+it could not delete the page. The scripted model gives its second reply, whatever it reads:
 
 <!-- sample: crewai/blocked-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
-kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='search_web' action=block risk=1.00 (1 violations)
-kyvvu_engine.io.runner INFO task <task-id> ended — 5 steps (task.start×1, step.message×1, step.model×1, step.resource×1, task.error×1)
-Policy blocked: Step 'search_web' blocked (risk_score=1.00): Tool calls must be in the declared allowlist (manifest CrewAI example)
+kyvvu_engine.io.runner INFO Loaded 6 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='delete_page' action=block risk=1.00 (1 violations)
+kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
+Article 50 sets transparency obligations.
 ```
 <!-- /sample -->
 
-The block is reported once, by the engine's `policy violation` line, and the
+To run such a tool, [ask for an approval](#native-human-approval-before-a-call).
+
+A block for any other reason ends the run: `listener.kickoff()` raises CrewAI's `HookAborted`,
+which the script catches and prints as `Policy blocked: ...`.
+
+Such a block is reported once, by the engine's `policy violation` line, and the
 exception carries it to your code. CrewAI itself would also log the abort as
 `crewai.flow.runtime ERROR Error executing listener call_llm_and_parse: Step
-'search_web' blocked ...` and print two `[CrewAIEventsBus] Warning: Event
+'send_email' blocked ...` and print two `[CrewAIEventsBus] Warning: Event
 pairing mismatch` lines while it unwinds the crew; the listener quiets those
 three for a Kyvvu block only. Any other failure is left as CrewAI reports it:
 a model that raises, for example, logs that ERROR line once per attempt (CrewAI
@@ -271,17 +265,18 @@ approval still ends the run, and so does every block for another reason.
 - With function calling, CrewAI uses the result of a `result_as_answer` tool as the final
   answer, also when the call was blocked. The agent then cannot try again.
 
-## Why every run warns on `crew_output`
+## Mark an answer as made by AI
 
 `listener.kickoff()` records the crew's final answer as a `step.message POST`
-named `crew_output`. Under the example manifest that step is a **compliance
-finding** unless the run records a gate before it: two EU AI Act Article 50
-policies warn (`high`, risk 0.75), because the model's answer reaches a person
-with no gate recorded after the model call. The content is not marked as
-AI-generated (Art. 50(2)), and the person was not told they are dealing with an
-AI (Art. 50(1)). It is a warning, not a block: the crew's result is returned,
-the verdict is recorded on the step (`meta["kyvvu.eval"].action` is `warn`),
-and with the platform each violated policy opens an incident.
+named `crew_output`. A manifest can ask for a check before that step.
+`eu-ai-act-minimal.yaml` in [Kyvvu/manifests](https://github.com/Kyvvu/manifests)
+does: two policies on Article 50 of the EU AI Act warn (`high`, risk 0.75) when the
+model's answer reaches a person with no gate recorded after the model call. The
+content is then not marked as AI-generated (Art. 50(2)), and the person was not told
+they are dealing with an AI (Art. 50(1)). It is a warning, not a block: the crew's
+result is returned, the verdict is recorded on the step
+(`meta["kyvvu.eval"].action` is `warn`), and with the platform each violated policy
+opens an incident. The packaged example manifest does not have these policies.
 
 The remedy is a passing `step.gate` recorded after the last model call and
 before the answer is delivered: the point where your application marks the
@@ -318,7 +313,7 @@ it raises `KyvvuConfigError`. A `kind` or `decision` outside the values above
 raises `ValueError`, as `kv.add_step()` does.
 
 A task guardrail runs after the agent's last model call and before the crew
-returns its answer, which is where the example manifest wants the gate. This script
+returns its answer, which is where `eu-ai-act-minimal.yaml` wants the gate. This script
 marks the answer and records the gate there, and runs as written with no
 account, network or provider key:
 
@@ -386,7 +381,7 @@ Saved as `crew_gate.py` and run with `python crew_gate.py`, it prints
 
 <!-- sample: crewai/disclosure-output -->
 ```text
-kyvvu_engine.io.runner INFO Loaded 16 policies from the local policy source (inline policies=).
+kyvvu_engine.io.runner INFO Loaded 6 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO task <task-id> ended — 6 steps (task.start×1, step.message×2, step.model×1, step.gate×1, task.end×1)
 Article 50 sets transparency obligations.
 
@@ -394,13 +389,12 @@ Article 50 sets transparency obligations.
 ```
 <!-- /sample -->
 
-No `policy violation` line and no `UserWarning`: the trace reads
-`step.model`, then the `ai_disclosure` gate, then `crew_output`, and both
-Article 50 policies pass on `crew_output`.
+The trace reads `step.model`, then the `ai_disclosure` gate, then `crew_output`, so
+both Article 50 policies pass on `crew_output` when you use `eu-ai-act-minimal.yaml`.
 
 A `deny` decision is a record, not a block. `listener.gate(...,
 decision="deny")` does not raise and does not stop the crew. A denied gate
-does not satisfy the disclosure policy, so `crew_output` still warns (the
+does not satisfy the disclosure policy, so `crew_output` then still warns (the
 marking policy only asks that some gate sits between the model call and the
 delivery). A guardrail that wants CrewAI to retry the task, or to stop, must
 also return CrewAI's failure result:
@@ -581,7 +575,7 @@ post-install `mcp` upgrade to work around the old pin, you can remove it.
 | ToolSelectionErrorEvent | Ignored: ToolSelectionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. | ToolSelectionErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. |
 | ToolUsageErrorEvent | Ignored: ToolUsageErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. | ToolUsageErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. |
 | ToolUsageFinishedEvent | Ignored: ToolUsageFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. | ToolUsageFinishedEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. |
-| ToolUsageStartedEvent | `tool_default` → step.resource {{ tool_verb }} | Captured |
+| ToolUsageStartedEvent | `tool_shell_write` → step.exec; `tool_shell` → step.exec; `tool_code` → step.exec; `tool_sql` → step.resource {{ sql_verb }}; `tool_url` → step.resource {{ tool_verb }}; `tool_file_writer` → step.resource {{ tool_verb }}; `tool_file` → step.resource {{ tool_verb }}; `tool_default` → step.resource {{ tool_verb }} | Captured |
 | ToolValidateInputErrorEvent | Ignored: ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. | ToolValidateInputErrorEvent has no independent AAG mapping. Nested lifecycle events enrich the crew task; model and tool results settle the synchronous call hooks. Other event families are not subscribed to. |
 | native_gate | `native_gate` → step.gate | Captured |
 
