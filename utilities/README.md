@@ -419,7 +419,7 @@ failed evidence cannot grant verified status.
 Integrations retain hard blocks through upstream recovery and close the task with
 `task.error`. The decorator refuses successful closure after a caught hard block.
 The decorator, LangChain and LangGraph do not retain a block that only needs a passed human
-gate, so the agent can pass the gate and make a new call.
+gate, so the agent can pass the gate and make a new call. CrewAI does the same for a tool call.
 `kyvvu_integration_tests.recovery.check_gate_example` tests this.
 CrewAI's completion event bus cannot withhold a direct kickoff result;
 use `listener.kickoff()` to raise a final-response block to the caller.

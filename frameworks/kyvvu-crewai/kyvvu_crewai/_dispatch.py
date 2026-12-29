@@ -31,13 +31,13 @@ def _is_called(tool: Any, call: Any) -> bool:
 
 
 def _check(checks: tuple[tuple[Any, str, Any], ...], final: Any) -> None:
-    for listener, run_id, _ in checks:
+    for listener, run_id, call in checks:
         intended = listener.pending_steps.get(run_id)
         try:
-            listener.authorize_final_input(run_id, {'tool_args': final} if final else {}, final)
+            with listener._tool_check():
+                listener.authorize_final_input(run_id, {'tool_args': final} if final else {}, final)
         except Exception as exc:
-            listener._abort_call(intended.task_id, exc)
-            raise listener._abort(exc) from exc
+            raise listener._refuse_tool(intended.task_id, call.tool_name, exc) from exc
         if run_id not in listener.pending_steps:
             raise listener._abort(RuntimeError('the tool call was recorded before its arguments were checked'))
 

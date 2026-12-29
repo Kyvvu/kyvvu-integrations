@@ -54,7 +54,7 @@ def test_approval_is_adjacent_and_identifies_only_its_tool_call(listener_factory
         gate, action = steps[index:index + 2]
         assert action["kind"] == "step.resource"
         assert gate["properties"]["approved_run_id"] == action["action_id"]
-        assert steps[-1]["kind"] == "task.error"
+        assert steps[-1]["kind"] == "task.end"
     finally:
         kv.runner.stop()
 
@@ -157,13 +157,8 @@ def test_bound_approval_with_native_async_tasks(listener_factory, monkeypatch, a
     monkeypatch.setattr(listener, 'on_block', blocked)
     monkeypatch.setattr('builtins.input', lambda: 'approve')
     try:
-        if approve_second:
-            listener.kickoff(crew)
-            assert sorted(bodies) == ['first', 'second']
-        else:
-            with pytest.raises(HookAborted):
-                listener.kickoff(crew)
-            assert 'second' not in bodies
+        listener.kickoff(crew)
+        assert sorted(bodies) == (['first', 'second'] if approve_second else ['first'])
         assert prompts == (['first', 'second'] if approve_second else ['first'])
         assert crewai_event_bus.flush(timeout=10)
         kv.runner.flush()
@@ -174,7 +169,7 @@ def test_bound_approval_with_native_async_tasks(listener_factory, monkeypatch, a
         assert len({s['properties']['approves'] for s in passed}) == len(passed)
         for gate in passed:
             assert any(s['properties']['call_id'] == gate['properties']['approves'] for s in resources)
-        assert steps[-1]['kind'] == ('task.end' if approve_second else 'task.error')
+        assert steps[-1]['kind'] == 'task.end'
     finally:
         second_checked.set()
         kv.runner.stop()

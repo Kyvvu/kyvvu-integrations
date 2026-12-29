@@ -216,24 +216,28 @@ The tool ran, because the example manifest allows a read, and the crew's answer 
 
 Run the same script with a tool that deletes something: replace every `search_web` with
 `delete_page`, and leave out the `read_only_tools` line. The example manifest blocks the tool
-before its body runs, because nobody approved it. `listener.kickoff()` raises CrewAI’s
-`HookAborted`, which the script catches:
+before its body runs, because nobody approved it. The run goes on, because the call only needs
+an approval, and the model reads that. A real model can then ask for the approval or say that
+it could not delete the page. The scripted model gives its second reply, whatever it reads:
 
 <!-- sample: crewai/blocked-output -->
 ```text
 kyvvu_engine.io.runner INFO Loaded 6 policies from the local policy source (inline policies=).
 kyvvu_engine.io.runner INFO policy violation: task=<task-id> step='delete_page' action=block risk=1.00 (1 violations)
-kyvvu_engine.io.runner INFO task <task-id> ended — 5 steps (task.start×1, step.message×1, step.model×1, step.resource×1, task.error×1)
-Policy blocked: Step 'delete_page' blocked (risk_score=1.00): Deleting needs an approval (manifest Kyvvu example)
+kyvvu_engine.io.runner INFO task <task-id> ended — 7 steps (task.start×1, step.message×2, step.model×2, step.resource×1, task.end×1)
+Article 50 sets transparency obligations.
 ```
 <!-- /sample -->
 
 To run such a tool, [ask for an approval](#native-human-approval-before-a-call).
 
-The block is reported once, by the engine's `policy violation` line, and the
+A block for any other reason ends the run: `listener.kickoff()` raises CrewAI's `HookAborted`,
+which the script catches and prints as `Policy blocked: ...`.
+
+Such a block is reported once, by the engine's `policy violation` line, and the
 exception carries it to your code. CrewAI itself would also log the abort as
 `crewai.flow.runtime ERROR Error executing listener call_llm_and_parse: Step
-'delete_page' blocked ...` and print two `[CrewAIEventsBus] Warning: Event
+'send_email' blocked ...` and print two `[CrewAIEventsBus] Warning: Event
 pairing mismatch` lines while it unwinds the crew; the listener quiets those
 three for a Kyvvu block only. Any other failure is left as CrewAI reports it:
 a model that raises, for example, logs that ERROR line once per attempt (CrewAI
@@ -243,6 +247,23 @@ raises the model's own exception. On the
 [direct `crew.kickoff()` path](#calling-crewkickoff-directly) the ERROR line is
 quiet too, but the two pairing warnings still print, and CrewAI raises its own
 `HookAborted` with the same policy message.
+
+### When a tool call only needs an approval
+
+A tool call that only needs a passed human gate does not end the run. The tool does
+not run, the blocked step stays in the trace, and the model reads that the call needs an
+approval. A tool of the crew can record that approval with
+[`listener.gate()`](#recording-a-gate-from-inside-the-crew), and the agent can then make a
+new call. Without a passed gate, the new call is blocked too. If the agent gives up, the
+run ends normally with `task.end`.
+
+This is only for tool calls. A model call, the input or the final answer that needs an
+approval still ends the run, and so does every block for another reason.
+
+- With `bind: action` the gate must name the call, and the agent does not know the id of
+  its next call. Use [native human approval](#native-human-approval-before-a-call) for that.
+- With function calling, CrewAI uses the result of a `result_as_answer` tool as the final
+  answer, also when the call was blocked. The agent then cannot try again.
 
 ## Mark an answer as made by AI
 
@@ -421,7 +442,8 @@ returning the original CrewAI output. A blocked response is recorded once as a
 blocked step, closes the task as `task.error`, and raises
 CrewAI's `HookAborted`. Tool and model calls are enforced earlier by CrewAI's
 synchronous before-call hooks, and a blocked tool or model call also reaches
-the caller as CrewAI’s `HookAborted`, with the policy error as its cause.
+the caller as CrewAI’s `HookAborted`, with the policy error as its cause, unless a tool
+call [only needs an approval](#when-a-tool-call-only-needs-an-approval).
 
 ### Calling `crew.kickoff()` directly
 
@@ -587,7 +609,7 @@ Direct work inside tools and unsupported event families (including independent f
 
 Input above the engine's payload limit is denied before the action runs.
 
-Synchronous hooks abort blocked tool/model calls. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
+Synchronous hooks abort blocked tool/model calls. The run continues after a tool call that only needs a passed human gate. Visible Python warnings allow execution to continue. The event bus cannot stop a final response delivered by direct crew.kickoff(); use listener.kickoff(crew) to withhold it. Use listener.approval(context, question) from a preceding call hook for CrewAI’s native synchronous human prompt; only an explicit approve answer passes. Interrupted kickoffs have no persisted approval resume.
 
 For per-call approval, set `bind: action` in the `step_requires_gate`
 policy parameters with `gate_kind: human` and the protected `target_kinds`.
