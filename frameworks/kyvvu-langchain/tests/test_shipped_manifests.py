@@ -25,7 +25,7 @@ LABEL = {"format_version": 2, "rules": [{
 def run(manifest: str, *calls: tuple[str, dict[str, Any]], approve: bool = False) -> tuple[list[str], str]:
     """Run the calls in one chain. Return the tools whose body ran, and the policy that blocked."""
     ran: list[str] = []
-    kv = Kyvvu(api_key="", agent_id="manifests", log_location="none", read_only_tools=["read_customer"],
+    kv = Kyvvu(api_key="", agent_id="manifests", log_location="none",
                policy_file=str(MANIFESTS / manifest))
     handler = KyvvuLangChainHandler(kv, template=load("langchain").overlay(LABEL, extend=True))
 
@@ -55,6 +55,9 @@ DELETE, CODE = ("delete_customer", {"id": "1"}), ("terminal", {"commands": "ls"}
     ([("get_order", {"id": "1"}), SEND], ["get_order", "send_email"], ""),
     ([DELETE], [], "Deleting needs an approval"),
     ([CODE], [], "Running code needs an approval"),
+    ([("python_repl", {"code": "1"})], [], "Running code needs an approval"),
+    ([("sql_db_query", {"query": "SELECT 1"})], ["sql_db_query"], ""),
+    ([("sql_db_query", {"query": "DROP TABLE customers"})], [], "Deleting needs an approval"),
     ([READ, SEND], ["read_customer"], "No sending or creating after reading personal data"),
 ])
 def test_the_example(calls, ran, policy):

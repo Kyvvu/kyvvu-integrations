@@ -1,20 +1,11 @@
-"""The kind and verb of LangChain's tools, and what the example manifest does with them."""
+"""The kind, verb and properties of LangChain's tools."""
 from __future__ import annotations
 
-from contextlib import nullcontext
-from importlib.resources import files
 from typing import Any
-from uuid import uuid4
 
 import pytest
-from langchain_core.callbacks import CallbackManager
-from langchain_core.tools import StructuredTool
 
-from kyvvu import Kyvvu, KyvvuBlockedError
 from kyvvu.templates import load
-from kyvvu_langchain import KyvvuLangChainHandler
-
-EXAMPLE = files("kyvvu_langchain") / "manifests" / "example.yaml"
 
 
 def mapped(name: str, tool_input: Any = "") -> dict[str, Any]:
@@ -88,26 +79,18 @@ def test_the_todo_list_is_the_agents_own_state():
     assert mapped("write_todos")["kind"] == "step.self"
 
 
-@pytest.mark.parametrize(("name", "arguments", "policy"), [
-    ("lookup_customer", {"id": "1"}, None),
-    ("sql_db_query", {"query": "SELECT 1"}, None),
-    ("delete_customer", {"id": "1"}, "Deleting needs an approval"),
-    ("sql_db_query", {"query": "DROP TABLE customers"}, "Deleting needs an approval"),
-    ("python_repl", {"code": "1"}, "Running code needs an approval"),
-    ("terminal", {"commands": "ls"}, "Running code needs an approval"),
+@pytest.mark.parametrize(("name", "arguments", "properties"), [
+    ("read_file", {"file_path": "notes.txt"}, {"target": {"resource_type": "file", "host": "notes.txt"}}),
+    ("copy_file", {"source_path": "a.txt", "destination_path": "b.txt"},
+     {"target": {"resource_type": "file", "host": "b.txt"}}),
+    ("copy_file", {"source_path": ".env", "destination_path": "b.txt"},
+     {"target": {"resource_type": "file", "host": "b.txt"}, "data": {"classification": "secret"}}),
+    ("requests_get", {"url": "https://example.com/a"},
+     {"target": {"resource_type": "url", "trust": "external", "host": "https://example.com/a"}}),
+    ("terminal", {"commands": ["echo a > b.txt"]},
+     {"command": "echo a > b.txt", "target": {"resource_type": "file", "host": "b.txt"}}),
+    ("terminal", {"commands": "cat .env"}, {"command": "cat .env", "data": {"classification": "secret"}}),
+    ("get_order", {"id": "5"}, {"target": {"resource_type": "tool"}}),
 ])
-def test_the_example_manifest_blocks_before_the_body_runs(name, arguments, policy):
-    ran: list[dict[str, str]] = []
-    governed = StructuredTool(
-        name=name, description="Run.", func=lambda **values: ran.append(values),
-        args_schema={"type": "object", "properties": {key: {"type": "string"} for key in arguments}},
-    )
-    kv = Kyvvu(api_key="", agent_id="mapping", log_location="none", declared_tools=[name], policy_file=str(EXAMPLE))
-    handler, root = KyvvuLangChainHandler(kv), uuid4()
-    try:
-        handler.on_chain_start({}, {}, run_id=root)
-        with nullcontext() if policy is None else pytest.raises(KyvvuBlockedError, match=policy):
-            governed.invoke(arguments, {"callbacks": CallbackManager([handler], parent_run_id=root)})
-    finally:
-        kv.runner.stop()
-    assert ran == ([arguments] if policy is None else [])
+def test_the_properties_say_what_a_tool_works_on(name, arguments, properties):
+    assert mapped(name, arguments)["properties"] == properties
