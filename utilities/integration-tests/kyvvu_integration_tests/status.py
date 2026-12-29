@@ -151,13 +151,15 @@ def _inputs() -> tuple[argparse.Namespace, list[Path]]:
     packages = discover(args.root)
     if not packages:
         parser.error("no integrations found")
-    args.output = args.output or args.root / "STATUS.md"
-    args.conformance_output = args.conformance_output or args.root / "CONFORMANCE.md"
+    current = args.root / "STATUS.md"
+    conformance = args.root / "CONFORMANCE.md"
+    args.output = args.output or current
+    args.conformance_output = args.conformance_output or conformance
     if args.candidate:
         if not args.no_update_pages:
             parser.error("--candidate requires --no-update-pages and separate output paths")
-        if (args.output.resolve() == args.root / "STATUS.md"
-                or args.conformance_output.resolve() == args.root / "CONFORMANCE.md"):
+        reports = {args.output.resolve(), args.conformance_output.resolve()}
+        if len(reports) != 2 or reports.intersection({current.resolve(), conformance.resolve()}):
             parser.error("--candidate requires separate output paths")
     return args, packages
 

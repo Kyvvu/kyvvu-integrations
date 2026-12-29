@@ -246,28 +246,37 @@ def test_release_regression_updates_badges_while_candidate_stays_separate(tmp_pa
     assert json.loads(regressions.read_text()) == expected
 
 
-@pytest.mark.parametrize('omitted', ['--no-update-pages', '--output', '--conformance-output'])
-def test_parallel_candidate_requires_separate_reports_before_running(tmp_path, monkeypatch, omitted):
+@pytest.mark.parametrize('invalid', ['--no-update-pages', '--output', '--conformance-output', 'shared', 'swapped'])
+def test_parallel_candidate_requires_separate_reports_before_running(tmp_path, monkeypatch, invalid):
     import sys
     from kyvvu_integration_tests import status as runner
 
     package = tmp_path / 'frameworks/host'
     package.mkdir(parents=True)
     (package / 'integration.yaml').touch()
+    published = tmp_path / 'published'
+    published.write_text('current')
+    (tmp_path / 'STATUS.md').symlink_to(published)
     options = {
         '--no-update-pages': [],
         '--output': [str(tmp_path / 'candidate.md')],
         '--conformance-output': [str(tmp_path / 'candidate-conformance.md')],
     }
+    if invalid == 'shared':
+        options['--output'] = options['--conformance-output']
+    if invalid == 'swapped':
+        options['--output'] = [str(tmp_path / 'CONFORMANCE.md')]
+        options['--conformance-output'] = [str(tmp_path / 'STATUS.md')]
     args = ['status', str(tmp_path), '--candidate', '--parallel']
     for flag, values in options.items():
-        if flag != omitted:
+        if flag != invalid:
             args.extend([flag, *values])
     monkeypatch.setattr(sys, 'argv', args)
     with pytest.raises(SystemExit) as error:
         runner.main()
     assert error.value.code == 2
-    assert not list(tmp_path.glob('*.md'))
+    assert published.read_text() == 'current'
+    assert list(tmp_path.glob('*.md')) == [tmp_path / 'STATUS.md']
 
 
 def test_a_parametrized_step_passes_only_when_every_variant_passes():
