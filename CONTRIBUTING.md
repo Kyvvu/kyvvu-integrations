@@ -21,6 +21,19 @@ syncs its declared extras before ruff, strict mypy and pytest. `make test` runs
 all package suites plus the repository layout and dependency boundary checks.
 The shared contract suite is included in each integration's tests.
 
+CI runs once per pull request revision and again on each push to `main`.
+New revisions cancel older runs of the same pull request. Every main commit
+keeps its own run for release promotion. The required `checks` job waits for
+all package and repository jobs. A failure, cancellation or skipped job blocks
+the check.
+
+The package matrix reads the members of `uv.lock`. Each GitHub-hosted job has
+its own workspace and environment. To reproduce one job after preparation,
+run `UV_PYTHON=3.12 python3 scripts/check-packages.py --parallel --package kyvvu-hermes`.
+Long suites use pytest-xdist with work stealing. Set
+`PYTEST_XDIST_AUTO_NUM_WORKERS=2` to limit local workers, or omit `--parallel`
+for a serial run. Stub and example suites still run in separate processes.
+
 The workspace pins the public engine source repository in the root uv source
 table. No engine source is copied here. At engine release the pin may switch to
 PyPI. Package checks use the pinned engine. Published status, on pull requests
@@ -29,6 +42,12 @@ integration's engine requirement. Before a compatible release exists, it uses
 the pin and labels the result "checked against engine <sha> (unreleased)". An
 index or installation failure fails the status run. Scheduled pre-release
 results remain separate and do not update published badges.
+
+The status runner's `--parallel` option distributes verification steps within
+one integration. The largest native test batches also use two workers. The
+controller checks the full test inventory and collects evidence before the
+next engine install. The status job uses the Linux Claude Code binary locked
+in `.github/claude-code/` with the local test provider.
 
 CI checkouts use `persist-credentials: false` and do not require repository
 tokens for the public engine source. Do not put credentials in the source URL or
@@ -242,7 +261,8 @@ left before publication and with publication completed before a later step
 failed, keeping the same run ID and retained build artifact. Local injected tests
 cover these states; the operator must also exercise them on GitHub before G3.
 
-CI's interim `lowest-direct` job checks third-party floors only. Workspace
-siblings and the engine source pin override published sibling/engine floors;
-move to installed-package floor testing when the engine source moves to PyPI
-(2.1).
+CI's interim `lowest-direct` matrix checks third-party floors only. Each job
+syncs all packages with `--resolution lowest-direct` and keeps that environment
+for its package or the repository tests. Workspace siblings and the engine
+source pin override the published sibling and engine floors. Move to
+installed-package floor testing when the engine source moves to PyPI (2.1).
