@@ -1,7 +1,7 @@
 name: hermes
 kind: harness
 supported_versions:
-  hermes-agent: ">=1.0.7,<1.1"
+  hermes-agent: ">=1.0.7,<1.2"
 certified: false
 harness: Hermes Agent
 recognition:

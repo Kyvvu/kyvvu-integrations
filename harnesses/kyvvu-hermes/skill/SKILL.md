@@ -23,7 +23,8 @@ needed to connect Kyvvu.
 
 ## 1. Install
 
-`hermes --version` must show 1.0.7 or newer; Hermes 0.x is not supported.
+`hermes --version` must show 1.0.7 or newer, up to and including 1.1; Hermes 0.x is
+not supported.
 `kyvvu-hermes` is not on PyPI yet. Install it from source in an environment of its
 own, not in Hermes' Python environment, because Hermes pins its dependencies to
 exact versions.

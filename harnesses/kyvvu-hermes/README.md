@@ -26,7 +26,7 @@ Two commands set it up. Hermes itself is not changed or forked.
 
 ## Requirements
 
-- Hermes Agent 1.0.7 or 1.0.8. `hermes --version` shows yours.
+- Hermes Agent 1.0.7 or newer, up to and including 1.1. `hermes --version` shows yours.
 - macOS or Linux. Windows is not supported.
 - Python 3.11 or newer for `kyvvu-hermes`.
 
@@ -286,9 +286,9 @@ uv run --no-sync --directory harnesses/kyvvu-hermes python examples/offline.py
 uv run --no-sync --directory harnesses/kyvvu-hermes pytest tests/ -q
 ```
 
-The example needs no Hermes. The tests run a real Hermes 1.0.8 with a local
-stand-in for the model. They check it out and install it in
+The example needs no Hermes. The tests run a real Hermes 1.1.2 and 1.0.8 with a
+local stand-in for the model. They check both out and install them in
 `~/.cache/kyvvu-hermes-tests` on first use; `KYVVU_HERMES_TEST_PYTHON` points them
-at the Python of an existing install.
+at the Python of an existing install instead.
 
 [Documentation](https://docs.kyvvu.com/)

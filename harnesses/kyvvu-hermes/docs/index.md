@@ -25,7 +25,7 @@ uv tool install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.
 kyvvu-hermes setup --local
 ```
 
-Requires Hermes Agent 1.0.7 or 1.0.8, Python 3.11+, and macOS or Linux. Hermes
+Requires Hermes Agent 1.0.7 up to and including 1.1, Python 3.11+, and macOS or Linux. Hermes
 0.x is not supported; the `hermes-agent` package on PyPI is still 0.19.0, and
 Hermes 1.x comes from its installer, Docker image or Nix. Install `kyvvu-hermes`
 in an environment of its own, not in Hermes' Python environment; `uv tool install`
@@ -251,18 +251,20 @@ session: start and end with platform and model, and which steps a subagent made.
 | pre_command | Ignored: Not subscribed. Slash commands come from the user and are not agent actions. | The plugin does not subscribe to this hook. |
 | pre_transcription | Ignored: Not subscribed. Transcription of incoming audio is not an agent action. | The plugin does not subscribe to this hook. |
 | transform_api_error_classification | Ignored: Not subscribed. Kyvvu does not change error handling. | The plugin does not subscribe to this hook. |
+| on_steer_drained | Ignored: Not subscribed. User messages are not recorded as steps in this release. | The plugin does not subscribe to this hook. |
+| llm_http_response | Ignored: Not subscribed. The completed model call is recorded from post_api_request. | The plugin does not subscribe to this hook. |
 
 Catalogue sources:
-- [hermes-agent v1.0.8: VALID_HOOKS in hermes_cli/plugins.py and VALID_MIDDLEWARE in hermes_cli/middleware.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins.py)
-- [Hermes hooks documentation at v1.0.8](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/features/hooks.md)
-- [Hermes middleware documentation at v1.0.8](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/developer-guide/middleware.md)
+- [hermes-agent v1.1.2: VALID_HOOKS in hermes_cli/plugins.py and VALID_MIDDLEWARE in hermes_cli/middleware.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins.py)
+- [Hermes hooks documentation at v1.1.2](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/user-guide/features/hooks.md)
+- [Hermes middleware documentation at v1.1.2](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/developer-guide/middleware.md)
 
 <!-- END GENERATED COVERAGE -->
 
 ## Version support
 
-`integration.yaml` declares `hermes-agent >=1.0.7,<1.1`. The tests run on 1.0.8 in
-CI and were run on 1.0.7 for this release. Hermes 1.x runs its hooks and its
+`integration.yaml` declares `hermes-agent >=1.0.7,<1.2`. The tests run on 1.1.2 and
+1.0.8 in CI. Hermes 1.x runs its hooks and its
 middleware in another order than 0.x, so 0.x is not supported.
 
 The plugin asks Hermes whether a person can be reached for an approval, through
@@ -286,7 +288,7 @@ responses are not recorded.
 The plugin subscribes to `pre_tool_call`, `post_tool_call`,
 `post_approval_response`, `post_api_request`, `on_session_start`,
 `on_session_finalize`, `subagent_start`, `subagent_stop`, `post_compaction` and
-the `tool_execution` middleware. Every other hook of Hermes 1.0.8 is listed in the
+the `tool_execution` middleware. Every other hook of Hermes 1.1.2 is listed in the
 table above with the reason it is not used.
 
 ### Operations with no event

@@ -39,7 +39,8 @@ def test_allow_and_block_are_recorded_once(host: Host) -> None:
     host.start()
     results = host.agent(probe("safe"), probe("forbidden"))["results"]
     assert json.loads(results[0]) == {"output": "local result"}
-    assert json.loads(results[1]) == {"error": "[kyvvu] blocked by policy: No forbidden command"}
+    # Hermes 1.1 adds "executed": false.
+    assert json.loads(results[1])["error"] == "[kyvvu] blocked by policy: No forbidden command"
     assert commands(host) == ["safe"]
     assert [step["output"]["status"] for step in by_kind(host.steps(), "step.exec")] == ["ok", "blocked"]
 

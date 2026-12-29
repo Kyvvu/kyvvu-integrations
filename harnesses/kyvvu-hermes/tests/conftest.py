@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.hermes_env import resolve_hermes_python
+from tests.hermes_env import EXPLICIT, HERMES_COMMITS, resolve_hermes_python
 
 TESTS = Path(__file__).parent
 PROBE_TEMPLATE = {
@@ -39,9 +39,10 @@ def pytest_configure(config: pytest.Config) -> None:
         config.option.basetemp = Path("/tmp/kh")  # noqa: S108 - the default of macOS is too long
 
 
-@pytest.fixture(scope="session")
-def hermes_python() -> str:
-    return resolve_hermes_python()
+@pytest.fixture(scope="session", params=["installed"] if os.environ.get(EXPLICIT) else HERMES_COMMITS)
+def hermes_python(request: pytest.FixtureRequest) -> str:
+    """Each supported Hermes in turn, or only the one that KYVVU_HERMES_TEST_PYTHON names."""
+    return resolve_hermes_python(request.param)
 
 
 class Host:

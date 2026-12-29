@@ -1,9 +1,9 @@
 # Event evidence
 
 `catalogue.yaml` lists the plugin hooks and middleware kinds of Hermes Agent
-1.0.8, taken from `VALID_HOOKS` in `hermes_cli/plugins.py` and
+1.1.2, taken from `VALID_HOOKS` in `hermes_cli/plugins.py` and
 `VALID_MIDDLEWARE` in `hermes_cli/middleware.py` at the
-[v1.0.8 tag](https://github.com/NousResearch/hermes-agent/tree/v1.0.8), and
+[v1.1.2 tag](https://github.com/NousResearch/hermes-agent/tree/v1.1.2), and
 described from the hooks and middleware documentation at the same tag. Gateway event hooks (`HOOK.yaml`) and shell hooks are other ways to
 receive the same events and are not used.
 

@@ -51,3 +51,5 @@ ignored:
   pre_command: Not subscribed. Slash commands come from the user and are not agent actions.
   pre_transcription: Not subscribed. Transcription of incoming audio is not an agent action.
   transform_api_error_classification: Not subscribed. Kyvvu does not change error handling.
+  on_steer_drained: Not subscribed. User messages are not recorded as steps in this release.
+  llm_http_response: Not subscribed. The completed model call is recorded from post_api_request.
