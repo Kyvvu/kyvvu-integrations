@@ -112,7 +112,6 @@ class Install:
     """A setup-shaped install under a temporary HOME, exporting to a mock platform."""
 
     home: Path
-    runtime_dir: Path
     platform: PlatformServer
 
     @property
@@ -165,7 +164,6 @@ class Install:
             if not name.startswith("KV_") and name != "KYVVU_CLAUDE_SERVICE"
         }
         env["HOME"] = str(self.home)
-        env["XDG_RUNTIME_DIR"] = str(self.runtime_dir)
         return env
 
     def hook(self, name: str, session_id: str, **fields: Any) -> dict[str, Any]:
@@ -264,10 +262,8 @@ class Install:
 def install(tmp_path: Path) -> Iterator[Install]:
     home = tmp_path / "home"
     home.mkdir()
-    runtime_dir = tmp_path / "run"
-    runtime_dir.mkdir(mode=0o700)
     platform = PlatformServer()
-    installed = Install(home=home, runtime_dir=runtime_dir, platform=platform)
+    installed = Install(home=home, platform=platform)
     try:
         manifest = tmp_path / "policies.yaml"
         manifest.write_text(_MANIFEST, encoding="utf-8")

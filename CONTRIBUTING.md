@@ -53,7 +53,7 @@ The docs site remains separate; package pages are the sources to consume here.
 
 For sandboxed local runs, set `XDG_RUNTIME_DIR` to a short writable directory
 with mode 0700 and `XDG_DATA_HOME` to a writable data directory. Claude's socket
-fixtures use short temporary paths through the test runner. CrewAI's transitive
+fixtures use short temporary paths of their own. CrewAI's transitive
 Python `uv` dependency can differ from our tool version; scripts inherit the
 calling tool's `UV` path so nested commands keep using uv 0.12.5.
 

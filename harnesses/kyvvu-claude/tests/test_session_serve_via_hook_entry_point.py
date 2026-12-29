@@ -108,7 +108,6 @@ class Install:
     """A ``kyvvu claude setup --local``-shaped install under a temporary HOME."""
 
     home: Path
-    runtime_dir: Path
 
     @property
     def config_dir(self) -> Path:
@@ -147,7 +146,6 @@ class Install:
             if not name.startswith("KV_") and name != "KYVVU_CLAUDE_SERVICE"
         }
         env["HOME"] = str(self.home)
-        env["XDG_RUNTIME_DIR"] = str(self.runtime_dir)
         return env
 
     def event(self, name: str, session_id: str, **fields: Any) -> dict[str, Any]:
@@ -246,9 +244,7 @@ class Install:
 def install(tmp_path: Path) -> Iterator[Install]:
     home = tmp_path / "home"
     home.mkdir()
-    runtime_dir = tmp_path / "run"
-    runtime_dir.mkdir(mode=0o700)
-    installed = Install(home=home, runtime_dir=runtime_dir)
+    installed = Install(home=home)
     installed.write_config()
     try:
         yield installed

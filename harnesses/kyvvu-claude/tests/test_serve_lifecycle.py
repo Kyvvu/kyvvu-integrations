@@ -2,7 +2,6 @@
 
 import json
 import os
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -15,7 +14,6 @@ from tests._manifest import TEST_MANIFEST
 
 @pytest.fixture
 def installed(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", tempfile.gettempdir())
     config.save(
         config.Config(
             agent_id="agent",

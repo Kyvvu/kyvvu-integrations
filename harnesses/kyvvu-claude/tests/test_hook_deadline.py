@@ -12,14 +12,14 @@ from kyvvu_claude.serve_client import ServeClient
 
 
 @pytest.mark.parametrize('stall', ['rpc', 'startup-then-rpc', 'concurrent-start'])
-def test_total_deadline_returns_closed_denial(tmp_path, monkeypatch, stall):
+def test_total_deadline_returns_closed_denial(tmp_path, socket_dir, monkeypatch, stall):
     config.save(config.Config(agent_id='agent', fail_mode='closed', enforce=True), tmp_path)
     # Scale the installed timeout; production uses the same shared constant.
     monkeypatch.setattr(hooks, 'HOOK_TIMEOUTS', {'PreToolUse': 0.3})
     results = []
     event = json.dumps({'hook_event_name': 'PreToolUse', 'session_id': 'session'})
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock = tmp_path / 'stalled.sock'
+    sock = socket_dir / 'stalled.sock'
     server.bind(str(sock))
     server.listen(2)
     token = tmp_path / 'token'
@@ -60,7 +60,7 @@ def test_total_deadline_returns_closed_denial(tmp_path, monkeypatch, stall):
 
 
 @pytest.mark.parametrize('stall', ['rpc', 'concurrent-start'])
-def test_hook_command_emits_denial_json_and_exits_before_host_timeout(tmp_path, stall):
+def test_hook_command_emits_denial_json_and_exits_before_host_timeout(tmp_path, socket_dir, stall):
     import os
     import subprocess
     import sys
@@ -78,7 +78,7 @@ hooks.HOOK_TIMEOUTS['PreToolUse'] = 0.3
 hooks.config.CONFIG_DIR = root
 if sys.argv[2] == 'rpc':
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    path = root / 'stall.sock'
+    path = Path(sys.argv[3]) / 'stall.sock'
     server.bind(str(path))
     server.listen(1)
     token = root / 'token'
@@ -94,7 +94,7 @@ else:
 main()
 '''
     result = subprocess.run(  # noqa: S603 - fixed interpreter probe in an isolated test directory
-        [sys.executable, '-c', probe, str(tmp_path), stall],
+        [sys.executable, '-c', probe, str(tmp_path), stall, str(socket_dir)],
         input=json.dumps({'hook_event_name': 'PreToolUse', 'session_id': 'session'}),
         capture_output=True, text=True, timeout=2, check=False,
         env={**os.environ, 'HOME': str(tmp_path)},

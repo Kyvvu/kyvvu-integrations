@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import os
-import shutil
 import socket
 import stat
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -92,14 +90,14 @@ def _bind_socket(path: Path) -> socket.socket:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX modes required")
-def test_the_sidecar_socket_is_private_and_the_only_socket_accepted() -> None:
+def test_the_sidecar_socket_is_private_and_the_only_socket_accepted(socket_dir: Path) -> None:
     """The tree holds the sidecar's socket; any other socket is refused.
 
     SessionStart hardens the config directory, where the sidecar binds. Its
     socket is made 0600 like a file; a socket under any other name is not
     something this integration put there, so it is refused like a FIFO.
     """
-    root = Path(tempfile.mkdtemp(dir="/tmp", prefix="kvs-"))  # noqa: S108 - AF_UNIX length cap
+    root = socket_dir
     listeners: list[socket.socket] = []
     try:
         listeners.append(_bind_socket(root / SIDECAR_SOCKET_NAME))
@@ -113,4 +111,3 @@ def test_the_sidecar_socket_is_private_and_the_only_socket_accepted() -> None:
     finally:
         for listener in listeners:
             listener.close()
-        shutil.rmtree(root)
