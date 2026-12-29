@@ -27,6 +27,7 @@ Two commands set it up. Hermes itself is not changed or forked.
 ## Requirements
 
 - Hermes Agent 1.0.7 or newer, up to and including 1.1. `hermes --version` shows yours.
+  `kyvvu-hermes setup` and `status` warn when the version is not supported.
 - macOS or Linux. Windows is not supported.
 - Python 3.11 or newer for `kyvvu-hermes`.
 
@@ -273,7 +274,7 @@ has the details, including how to run the Kyvvu process in a container of its ow
 | Command | What it does |
 | --- | --- |
 | `kyvvu-hermes setup` | Install and enable the plugin, save the settings, and register with the platform when a key is given. |
-| `kyvvu-hermes status` | Show the plugin, the mode, the source of the policies and whether the Kyvvu process runs. |
+| `kyvvu-hermes status` | Show the Hermes version, the plugin, the mode, the source of the policies and whether the Kyvvu process runs. |
 | `kyvvu-hermes stop` | Stop the Kyvvu process. The next tool call starts it again. |
 | `kyvvu-hermes uninstall` | Remove the plugin and restore `config.yaml`. `--purge` also deletes the settings. |
 

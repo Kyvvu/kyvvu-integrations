@@ -26,4 +26,5 @@
 - A warning can be accepted for the rest of the session. An approval that a policy
   requires covers one call.
 - The Hermes Safety example manifest.
-- The `kyvvu-hermes` command: `setup`, `status`, `stop`, `uninstall`, `serve`.
+- The `kyvvu-hermes` command: `setup`, `status`, `stop`, `uninstall`, `serve`. `setup` and `status` warn about a
+  Hermes version that is not supported.

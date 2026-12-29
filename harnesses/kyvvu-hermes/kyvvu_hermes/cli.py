@@ -11,8 +11,8 @@ from typing import Annotated, Any
 import typer
 
 from kyvvu_hermes import config as config_mod
+from kyvvu_hermes import hermes_version, serve_process
 from kyvvu_hermes import install as install_mod
-from kyvvu_hermes import serve_process
 from kyvvu_hermes.__version__ import __version__
 
 app = typer.Typer(
@@ -22,6 +22,11 @@ CONNECT_HINT = (
     "Get an API key with `kyvvu connect` (pip install kyvvu-cli), then run "
     "`kyvvu-hermes setup --api-key \"$KV_API_KEY\"`. To run without an account, use `kyvvu-hermes setup --local`."
 )
+
+
+def _warn_version(version: str) -> None:
+    if message := hermes_version.warning(version):
+        typer.echo(f"WARNING: {message}", err=True)
 
 
 def _plugin_settings(config: config_mod.Config) -> dict[str, Any]:
@@ -129,6 +134,7 @@ def setup(
     else:
         typer.echo(f"Platform mode: agent {config.agent_key} ({config.agent_id}) at {config.api_url}.")
         typer.echo("Assign manifests to this agent on the platform; until then its steps are recorded and nothing is blocked.")
+    _warn_version(hermes_version.installed(home))
     typer.echo("Start a new Hermes session to load the plugin. Check with `kyvvu-hermes status`.")
 
 
@@ -178,7 +184,8 @@ def status() -> None:
     installed = install_mod.plugin_installed(home)
     enabled = install_mod.plugin_enabled(home)
     typer.echo(f"kyvvu-hermes {__version__}")
-    typer.echo(f"Hermes home:  {home}")
+    version = hermes_version.installed(home)
+    typer.echo(f"Hermes:       {version or 'unknown version'}, home {home}")
     typer.echo(f"Plugin:       {'installed' if installed else 'missing or from another version (run setup)'}"
                f", {'enabled' if enabled else 'not enabled (run setup)'}")
     typer.echo(f"Mode:         {'enforce' if config.enforce else 'monitor'}, fail_mode={config.fail_mode}")
@@ -193,6 +200,7 @@ def status() -> None:
     else:
         typer.echo(f"Process:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
     typer.echo(f"Log:          {serve_process.log_path(directory)}")
+    _warn_version(version)
     if not (installed and enabled):
         raise typer.Exit(1)
 
