@@ -62,32 +62,6 @@ except ImportError:
 __all__ = ["KyvvuLangGraphHandler"]
 
 
-def _extract_langgraph_node(
-    metadata: Optional[Dict[str, Any]],
-    kwargs: Dict[str, Any],
-) -> Optional[str]:
-    """Extract the ``langgraph_node`` value from callback metadata.
-
-    LangGraph injects ``langgraph_node`` into the metadata dict passed to
-    callback methods. This function checks both the explicit ``metadata``
-    kwarg and the top-level ``kwargs`` dict.
-
-    Args:
-        metadata: Explicit metadata dict from callback signature.
-        kwargs: Additional keyword arguments from callback signature.
-
-    Returns:
-        Node name string, or ``None`` when not present.
-    """
-    if metadata and "langgraph_node" in metadata:
-        return str(metadata["langgraph_node"])
-    if "metadata" in kwargs and isinstance(kwargs["metadata"], dict):
-        inner = kwargs["metadata"]
-        if "langgraph_node" in inner:
-            return str(inner["langgraph_node"])
-    return None
-
-
 def _is_own_question(error: BaseException) -> bool:
     """Whether every interrupt in *error* is a question that ``approval()`` asked."""
     interrupts = error.args[0] if error.args and isinstance(error.args[0], (list, tuple)) else ()
@@ -203,7 +177,6 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         as :class:`~kyvvu_langchain.KyvvuLangChainHandler` does.
         """
         super().__init__(kyvvu, template, on_block=on_block)
-        self._node_for_run: Dict[str, str] = {}
         # Root run_id -> thread identifiers, held only while its task opens.
         self._thread_for_root: Dict[str, Dict[str, str]] = {}
         if extract_tools and graph is not None:
@@ -215,28 +188,7 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
                 )
 
     # ------------------------------------------------------------------
-    # Node metadata capture — store per run_id
-    # ------------------------------------------------------------------
-
-    def _capture_node(
-        self,
-        run_id: UUID,
-        metadata: Optional[Dict[str, Any]],
-        kwargs: Dict[str, Any],
-    ) -> None:
-        """Store the langgraph node name for a run_id.
-
-        Args:
-            run_id: Callback run identifier.
-            metadata: Explicit metadata dict from callback.
-            kwargs: Additional callback kwargs.
-        """
-        node = _extract_langgraph_node(metadata, kwargs)
-        if node is not None:
-            self._node_for_run[str(run_id)] = node
-
-    # ------------------------------------------------------------------
-    # Overridden callbacks — capture node metadata before delegating
+    # Task start — thread identifiers
     # ------------------------------------------------------------------
 
     def on_chain_start(
@@ -284,94 +236,6 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
             merged["langgraph"] = langgraph
             properties = merged
         return super().emit_task_start(context, task_id, properties=properties)
-
-    def on_llm_start(
-        self,
-        serialized: Dict[str, Any],
-        prompts: List[str],
-        *,
-        run_id: UUID,
-        parent_run_id: Optional[UUID] = None,
-        metadata: Optional[Dict[str, Any]] = None,
-        **kwargs: Any,
-    ) -> None:
-        """LLM start with node metadata capture.
-
-        Raises:
-            KyvvuBlockedError: If the policy engine blocks this LLM call.
-        """
-        self._capture_node(run_id, metadata, kwargs)
-        super().on_llm_start(
-            serialized, prompts,
-            run_id=run_id, parent_run_id=parent_run_id,
-            metadata=metadata, **kwargs,
-        )
-
-    def on_chat_model_start(
-        self,
-        serialized: Dict[str, Any],
-        messages: List[List[Any]],
-        *,
-        run_id: UUID,
-        parent_run_id: Optional[UUID] = None,
-        metadata: Optional[Dict[str, Any]] = None,
-        **kwargs: Any,
-    ) -> None:
-        """Chat model start with node metadata capture.
-
-        Raises:
-            KyvvuBlockedError: If the policy engine blocks this model call.
-        """
-        self._capture_node(run_id, metadata, kwargs)
-        super().on_chat_model_start(
-            serialized, messages,
-            run_id=run_id, parent_run_id=parent_run_id,
-            metadata=metadata, **kwargs,
-        )
-
-    def on_tool_start(
-        self,
-        serialized: Dict[str, Any],
-        input_str: str,
-        *,
-        run_id: UUID,
-        parent_run_id: Optional[UUID] = None,
-        metadata: Optional[Dict[str, Any]] = None,
-        **kwargs: Any,
-    ) -> None:
-        """Tool start with node metadata capture.
-
-        Raises:
-            KyvvuBlockedError: If the policy engine blocks this tool call.
-        """
-        self._capture_node(run_id, metadata, kwargs)
-        super().on_tool_start(
-            serialized, input_str,
-            run_id=run_id, parent_run_id=parent_run_id,
-            metadata=metadata, **kwargs,
-        )
-
-    def on_retriever_start(
-        self,
-        serialized: Dict[str, Any],
-        query: str,
-        *,
-        run_id: UUID,
-        parent_run_id: Optional[UUID] = None,
-        metadata: Optional[Dict[str, Any]] = None,
-        **kwargs: Any,
-    ) -> None:
-        """Retriever start with node metadata capture.
-
-        Raises:
-            KyvvuBlockedError: If the policy engine blocks this retrieval.
-        """
-        self._capture_node(run_id, metadata, kwargs)
-        super().on_retriever_start(
-            serialized, query,
-            run_id=run_id, parent_run_id=parent_run_id,
-            metadata=metadata, **kwargs,
-        )
 
     # ------------------------------------------------------------------
     # GraphInterrupt → step.gate
@@ -421,29 +285,6 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
     # Node metadata injection into emitted behaviors
     # ------------------------------------------------------------------
 
-    def _inject_node_properties(
-        self,
-        properties: Dict[str, Any],
-        step_run_id: str,
-    ) -> Dict[str, Any]:
-        """Inject ``langgraph.node_name`` into properties if available.
-
-        Args:
-            properties: Template-matched properties dict.
-            step_run_id: Run identifier to look up node name.
-
-        Returns:
-            Properties dict (possibly enriched with langgraph metadata).
-        """
-        node = self._node_for_run.get(step_run_id)
-        if node is None:
-            base = step_run_id.split("__")[0]
-            node = self._node_for_run.get(base)
-        if node is not None:
-            properties = dict(properties)
-            properties["langgraph"] = {"node_name": node}
-        return properties
-
     def build_properties(
         self,
         matched: Dict[str, Any],
@@ -458,4 +299,5 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         evaluation (and therefore visible to policy rules).
         """
         props = super().build_properties(matched, context, step_run_id)
-        return self._inject_node_properties(props, step_run_id)
+        node = (context.get("metadata") or {}).get("langgraph_node")
+        return props if node is None else {**props, "langgraph": {"node_name": str(node)}}
