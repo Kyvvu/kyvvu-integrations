@@ -1658,24 +1658,60 @@ def test_a_pause_in_a_callback_is_not_logged_as_an_error(govern, send_email, cap
 
 
 @both_modes
-def test_without_bind_action_one_approval_can_cover_a_rejected_call(govern, send_email, sent, async_call):
-    """The policies decide. Each call either has its own answer as a gate, or ran under the other approval."""
+@pytest.mark.parametrize("order, runs, gate", [
+    ("approved call first", True, "abandoned"),
+    ("approved call after the rejection is read", True, "deny"),
+    ("rejected call first", False, "deny"),
+])
+def test_without_bind_action_one_approval_can_cover_a_rejected_call(
+    govern, send_email, sent, monkeypatch, order, runs, gate, async_call,
+):
+    """The policies decide, so the rejected call runs if the other approval has passed when they are checked.
+
+    LangGraph resumes both calls at the same time. The test fixes the order, because the result depends on it.
+    """
     kv, sink = govern(GATE)
+    ours = KyvvuMiddleware(kv, on_block="ask")
+    resuming, rejection_read = threading.Event(), threading.Event()
+    finished = {"call-0": threading.Event(), "call-1": threading.Event()}
+    waits_for = {
+        "approved call first": {"call-1": finished["call-0"]},
+        "approved call after the rejection is read": {"call-0": rejection_read},
+        "rejected call first": {"call-0": finished["call-1"]},
+    }[order]
+
+    def in_order(request: Any, handler: Any) -> Any:
+        if not resuming.is_set():
+            return handler(request)
+        call = request.tool_call["id"]
+        assert call not in waits_for or waits_for[call].wait(10)
+        try:
+            return handler(request)
+        finally:
+            finished[call].set()
+
+    ask = ours._handler.approval
+
+    def answer(*args: Any, **kwargs: Any) -> bool:
+        approved = ask(*args, **kwargs)
+        if not approved:
+            rejection_read.set()
+            assert order != "approved call after the rejection is read" or finished["call-0"].wait(10)
+        return approved
+
+    monkeypatch.setattr(ours._handler, "approval", answer)
     model = script(calls(("send_email", {"recipient": GOOD}), ("send_email", {"recipient": "b@example.com"})))
-    agent = _asking(kv, model, [send_email])
+    agent = create_agent(model, [send_email], middleware=[ours, Around(in_order)], checkpointer=InMemorySaver())
 
     paused = run(agent, async_call, config=THREAD)["__interrupt__"]
     answers = {item.id: approval_answer(item.value, GOOD in item.value["question"]) for item in paused}
+    resuming.set()
     run(agent, async_call, Command(resume=answers), THREAD)
 
     gates = {s["properties"].get("approves"): s["output"].get("decision") or s["output"]["status"]
              for s in sink.of("step.gate")}
-    assert GOOD in sent and gates["call-0"] == "pass"
-    if "b@example.com" in sent:
-        # The approval of the first call passed before the second call was checked, so no gate was missing.
-        assert gates["call-1"] == "abandoned"
-    else:
-        assert gates["call-1"] == "deny"
+    assert sorted(sent) == ([GOOD, "b@example.com"] if runs else [GOOD])
+    assert gates == {"call-0": "pass", "call-1": gate}
     assert sink.boundaries == ["task.start", "task.end"]
 
 
