@@ -65,8 +65,13 @@ def config_dir() -> Path:
 
 
 def plugin_dir() -> Path:
-    """The part of the configuration directory this plugin needs: its settings, the socket and the token."""
+    """What setup wrote for this plugin: its settings and the token."""
     return config_dir() / "plugin"
+
+
+def run_dir() -> Path:
+    """What is written while Hermes runs: the socket, the lock, and the sidecar's pid and log."""
+    return config_dir() / "run"
 
 
 def settings() -> dict[str, Any]:
@@ -135,7 +140,7 @@ class _Connection(http.client.HTTPConnection):
 
 def _request(cfg: dict[str, Any], method: str, path: str, body: Any, timeout: float) -> tuple[int, Any]:
     token = (plugin_dir() / "serve.token").read_text(encoding="utf-8").strip()
-    connection = _Connection(str(plugin_dir() / "serve.sock"), timeout)
+    connection = _Connection(str(run_dir() / "serve.sock"), timeout)
     try:
         try:
             connection.connect()
@@ -173,12 +178,13 @@ def ensure_sidecar(cfg: dict[str, Any]) -> None:
         raise Unreachable("the external sidecar does not answer on its socket")
     directory = config_dir()
     deadline = time.monotonic() + float(cfg.get("start_timeout_seconds", 15))
-    with open(plugin_dir() / "serve.lock", "a", encoding="utf-8") as lock:
+    run_dir().mkdir(mode=0o700, exist_ok=True)
+    with open(run_dir() / "serve.lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             if _alive(cfg):
                 return
-            log = os.open(directory / "serve.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            log = os.open(run_dir() / "serve.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
             try:
                 # The command detaches and returns at once; waiting reaps it.
                 subprocess.run(  # noqa: S603 - argv written by kyvvu-hermes setup, no shell
@@ -196,7 +202,7 @@ def ensure_sidecar(cfg: dict[str, Any]) -> None:
                 time.sleep(0.1)
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
-    raise Unreachable(f"the sidecar did not answer within its start timeout; see {directory / 'serve.log'}")
+    raise Unreachable(f"the sidecar did not answer within its start timeout; see {run_dir() / 'serve.log'}")
 
 
 def forward(event: str, kwargs: dict[str, Any]) -> dict[str, Any]:

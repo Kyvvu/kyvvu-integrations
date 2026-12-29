@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Changed:** the socket, the lock, the process id and the log are now in `run/`, apart from the settings. A sandbox can
+  make everything else read-only, so that a command cannot change the settings of Kyvvu. Run `kyvvu-hermes stop` before
+  you update and `kyvvu-hermes setup` after it.
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
   and an unclassified step give a warning.

@@ -121,7 +121,7 @@ class Host:
         return self.send(op="agent", plan=plan, toolsets=toolsets, **extra)
 
     def log(self) -> str:
-        path = self.kyvvu / "serve.log"
+        path = self.kyvvu / "run" / "serve.log"
         return path.read_text() if path.exists() else ""
 
     def executed(self) -> list[dict[str, Any]]:
