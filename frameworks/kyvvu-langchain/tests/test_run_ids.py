@@ -1,6 +1,6 @@
 """LangChain lets a caller choose a run's id. The id never decides the task of a new run."""
 from contextvars import Context
-from threading import Barrier, BrokenBarrierError, Thread
+from threading import Barrier, BrokenBarrierError, Event, Thread
 from uuid import uuid4
 
 import pytest
@@ -101,6 +101,42 @@ def test_a_resumed_task_keeps_its_id(world):
     graph.invoke({}, {**config, "run_id": task})
     graph.invoke(Command(resume=True), config)
     assert sent == ["own"]
+
+
+def test_a_chain_cannot_take_the_id_of_a_run_that_resumes(world, monkeypatch):
+    kv, handler, send_email, sent = world
+    second, resuming, refused = uuid4(), Event(), []
+    forget_root = handler.forget_root
+
+    def agent(_, config: RunnableConfig):
+        interrupt("Continue?")
+        approve(kv)
+        send_email.invoke({"to": "own"}, config)
+        return {}
+
+    def other():
+        resuming.wait(5)
+        try:
+            RunnableLambda(lambda _: None).invoke(None, {"callbacks": [handler], "run_id": second})
+        except KyvvuConfigError as exc:
+            refused.append(str(exc))
+
+    def slow(root):
+        forget_root(root)
+        if root == str(second):
+            resuming.set()
+            thread.join(0.2)
+
+    graph = StateGraph(dict).add_node("agent", agent).add_edge(START, "agent").compile(checkpointer=InMemorySaver())
+    config = {"callbacks": [handler], "configurable": {"thread_id": "1"}}
+    graph.invoke({}, config)
+    thread = Thread(target=other)
+    thread.start()
+    monkeypatch.setattr(handler, "forget_root", slow)
+    graph.invoke(Command(resume=True), {**config, "run_id": second})
+    thread.join()
+    assert sent == ["own"]
+    assert len(refused) == 1
 
 
 def test_only_one_of_two_runs_that_start_together_gets_the_id(world, monkeypatch):

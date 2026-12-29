@@ -608,10 +608,11 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                 )
             logger.warning(NEW_TASK_WARNING)
             return False
-        self.forget_root(run_id)
         self.owned_tasks.add(paused)
-        self.root_run_ids[run_id] = paused
-        self.runs_by_root.setdefault(paused, set()).add(run_id)
+        with self._step_lock:
+            self.forget_root(run_id)
+            self.root_run_ids[run_id] = paused
+            self.runs_by_root.setdefault(paused, set()).add(run_id)
         self._threads[run_id] = thread
         self.kv.resume_task(paused)
         return True
