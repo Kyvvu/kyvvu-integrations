@@ -21,6 +21,7 @@ capture change, missing gate or failed replay is a required failure.
 - CrewAI conformance uses a real Crew, Agent and Task, a local BaseLLM and real
   tools. The public governed kickoff must raise CrewAI's `HookAborted`, with
   the engine policy error as its cause; unrelated upstream errors fail the case.
+  After a block that only needs an approval, the driver raises it itself.
   Tool and provider bodies mark execution; inbound callback completion and
   the governed call's return establish message receipt and delivery. Extra upstream model
   and lifecycle events still reach the engine and may change sequence policies.

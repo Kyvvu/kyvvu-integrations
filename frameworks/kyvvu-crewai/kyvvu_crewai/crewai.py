@@ -290,6 +290,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         self._llm_hook_runs: ContextVar[tuple[str, ...]] = ContextVar(
             f"kyvvu_crewai_llm_runs_{id(self)}", default=()
         )
+        self._checking_tool: ContextVar[bool] = ContextVar(f"kyvvu_crewai_checking_tool_{id(self)}", default=False)
 
         # Keep the original block for callers and reject any later calls.
         self._blocked: bool = False
@@ -584,7 +585,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 task_id=run.task_id,
             )
         except KyvvuBlockedError as exc:
-            self.on_block(run.task_id, exc)
+            with self._tool_check(False):
+                self.on_block(run.task_id, exc)
             self._abort_call(run.task_id, exc)
             raise self._abort(exc) from exc
 
@@ -917,8 +919,6 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         return context
 
     def _abort_call(self, task_id: str, error: Exception) -> None:
-        if isinstance(error, KyvvuBlockedError):
-            self._retain_block(task_id, error)
         with self._run_lock:
             run_id = self._task_runs.get(task_id)
             run = self._runs.get(run_id) if run_id else None
@@ -945,6 +945,15 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         if isinstance(error, KyvvuBlockedError):
             aborted._flow_listener_logged = True  # type: ignore[attr-defined]
         return aborted
+
+    @contextmanager
+    def _tool_check(self, checking: bool = True) -> Iterator[None]:
+        """Let :meth:`on_block` know whether a block inside belongs to a tool call."""
+        token = self._checking_tool.set(checking)
+        try:
+            yield
+        finally:
+            self._checking_tool.reset(token)
 
     def _refuse_tool(self, task_id: str, name: str, error: Exception) -> Exception:
         """End the run for a refused tool call, unless it only needs an approval."""
@@ -975,7 +984,8 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
         try:
             with self._run_lock:
                 self._record_approval(run, call, run_id)
-                self.emit_step(context, input_data=input_data, step_run_id=run_id)
+                with self._tool_check():
+                    self.emit_step(context, input_data=input_data, step_run_id=run_id)
                 from ._dispatch import watch
 
                 watch(self, run_id, call)
@@ -1074,7 +1084,7 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
                 # Handle the block — e.g. discard the result, alert, etc.
 
         Returns:
-            ``True`` if such a block happened during this task.
+            ``True`` if a step was blocked by policy during this task.
         """
         scope = self._scope.get()
         return scope.blocked_exception is not None if scope else self._blocked
@@ -1118,25 +1128,13 @@ class KyvvuCrewAIListener(FrameworkAdapter, BaseEventListener):  # type: ignore[
             properties["crewai"] = crewai_meta
         return properties
 
-    def emit_step(
-        self, context: Dict[str, Any], input_data: Optional[Dict[str, Any]],
-        step_run_id: str, *, evaluate: bool = True,
-    ) -> None:
-        """Retain every block except that of a tool call, for which :meth:`on_block` decides."""
-        try:
-            super().emit_step(context, input_data, step_run_id, evaluate=evaluate)
-        except KyvvuBlockedError as exc:
-            if context["event"] != "tool_usage_started":
-                self._retain_block(context["task_id"], exc)
-            raise
-
     def on_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
-        """Retain a block unless the step only needs an approval."""
-        if not _needs_only_approval(exc):
-            self._retain_block(task_id, exc)
+        """Retain the original policy block for callers and later hooks.
 
-    def _retain_block(self, task_id: str, exc: KyvvuBlockedError) -> None:
-        """Retain the original policy block for callers and later hooks."""
+        A tool call that only needs an approval is not retained.
+        """
+        if self._checking_tool.get() and _needs_only_approval(exc):
+            return
         with self._run_lock:
             run_id = self._task_runs.get(task_id)
             run = self._runs.get(run_id) if run_id else None

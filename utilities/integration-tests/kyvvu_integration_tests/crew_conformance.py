@@ -129,10 +129,7 @@ def execute(replay: Replay, steps: list[dict[str, Any]]) -> None:
         # its extra model calls would change the later decisions of the case.
         # The next model hook ends the run: CrewAI 1.15.21 swallows an abort raised here.
         nonlocal stopped
-        policy = replay.case['policy']
-        if (replay.observations[-1].decision == 'block' and policy['rule_type'] == 'step_requires_gate'
-                and policy['params'].get('gate_kind') in (None, 'human')):
-            stopped = True
+        stopped = replay.observations[-1].needs_only_approval
 
     import_module('crewai.hooks').register_before_llm_call_hook(prepare_model)
     import_module('crewai.hooks').register_before_tool_call_hook(approve_before_tool)

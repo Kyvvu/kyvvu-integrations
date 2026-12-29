@@ -261,6 +261,21 @@ def test_a_gate_that_needs_an_approval_ends_the_run(world, monkeypatch, native_a
     assert w.steps()[-1]["kind"] == "task.error"
 
 
+def test_a_gate_from_on_block_that_needs_an_approval_is_kept(world, monkeypatch):
+    w = world(needs_gate(target_kinds=["step.resource", "step.gate"], target_verb=None))
+    on_block = w.listener.on_block
+
+    def escalate(task, exc):
+        on_block(task, exc)
+        if exc.step_name == "send_email":
+            w.listener.gate("escalated", decision="deny")
+
+    monkeypatch.setattr(w.listener, "on_block", escalate)
+    with pytest.raises(HookAborted, match="escalated"):
+        w.listener.kickoff(make_crew([w.send_email], [("send_email", {})], "done"))
+    assert w.listener.is_blocked
+
+
 def test_a_block_for_another_reason_keeps_the_text_of_crewai(world):
     w = world(FORBIDDEN)
     w.send_email.result_as_answer = True

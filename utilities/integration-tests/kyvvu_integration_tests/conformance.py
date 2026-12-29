@@ -15,6 +15,7 @@ class Observation:
     decision: str
     body_executed: bool
     native_exception: str | None = None
+    needs_only_approval: bool = False
 
 
 @dataclass(frozen=True)

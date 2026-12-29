@@ -34,7 +34,8 @@ def _check(checks: tuple[tuple[Any, str, Any], ...], final: Any) -> None:
     for listener, run_id, call in checks:
         intended = listener.pending_steps.get(run_id)
         try:
-            listener.authorize_final_input(run_id, {'tool_args': final} if final else {})
+            with listener._tool_check():
+                listener.authorize_final_input(run_id, {'tool_args': final} if final else {})
         except Exception as exc:
             raise listener._refuse_tool(intended.task_id, call.tool_name, exc) from exc
         if run_id not in listener.pending_steps:
