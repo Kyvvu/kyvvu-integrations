@@ -236,11 +236,6 @@ def session_state(tmp_path: Path) -> Iterator[dict[str, Any]]:
     agent key as the agent id. The token guard the socket relies on comes
     with it, as a mode-0600 file any token-aware route requires.
     """
-    # The serve socket binds under the per-user runtime dir, shared across a
-    # host's sessions; point it at this test's own tmpdir so a leaked socket
-    # from another run (or a parallel test) is never read as this session's.
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "xdg-runtime"))
     config_dir = tmp_path / "claude-state"
     config_dir.mkdir()
     config = config_mod.Config(
@@ -264,7 +259,6 @@ def session_state(tmp_path: Path) -> Iterator[dict[str, Any]]:
     finally:
         for session_id in state["sessions"]:
             _SessionServe(config_dir, session_id).stop_leftover()
-        monkeypatch.undo()
 
 
 def _start_session(state: dict[str, Any], session_id: str) -> dict[str, Any]:
