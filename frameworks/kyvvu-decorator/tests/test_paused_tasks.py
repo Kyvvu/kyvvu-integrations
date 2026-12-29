@@ -68,3 +68,27 @@ def test_another_client_does_not_have_the_task(kv):
     finally:
         other.runner.stop()
         kv.end_task(task_id=task_id)
+
+
+def test_a_waiting_gate_is_found_by_its_request_until_it_is_answered(kv):
+    task_id = kv.start_task()
+    gate = kv.start_gate("delete_customer", properties={"approves": "call-1"}, request="request-1")
+
+    waiting = kv.waiting_gate("request-1")
+    assert waiting is not None and waiting.action_id == gate.action_id
+    assert waiting.properties["approves"] == "call-1"
+    assert kv.waiting_gate("another request") is None
+    assert kv.waiting_gate("request-1", "another-task") is None
+
+    kv.finish_gate(waiting, True)
+    assert kv.waiting_gate("request-1") is None and kv._gate_requests == {task_id: {}}
+    kv.end_task()
+    assert kv._gate_requests == {}
+
+
+def test_a_waiting_gate_goes_when_the_task_closes(kv):
+    kv.start_task()
+    kv.start_gate("delete_customer", request="request-1")
+    kv.end_task()
+
+    assert kv._gate_requests == {} and kv._pending_gate_intents == {}

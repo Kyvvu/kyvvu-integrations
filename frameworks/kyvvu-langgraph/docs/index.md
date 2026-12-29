@@ -106,7 +106,7 @@ provides it. Root `task.start` markers include checkpointer `thread_id` and
 without an `output.decision`. The engine records its unanswered intent as
 `output.status == "abandoned"` when the task closes.
 
-A run that pauses with `interrupt()` keeps its task open. The run that resumes it with `Command(resume=...)` on the same thread continues that task, in the same process and until the task expires, by default after an hour. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
+A run that pauses with `interrupt()` keeps its task open. The run that resumes it with `Command(resume=...)` on the same thread continues that task, in the same process and until the task expires, by default after an hour. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`. The graph has to be the top-level run, with the handler and the `thread_id` in its own config. When the graph runs inside another runnable and only the inner call has the `thread_id`, the resumed run is a new task, and the handler logs the warning described below.
 
 A callback cannot see a pause from `interrupt_before` or `interrupt_after`. The handler closes the task there, and the run that resumes with `None` opens a new task and logs a warning: policies that look at earlier steps do not see the steps from before the pause. The same holds for a run that is resumed with `None` after an error. Use `interrupt()` when the earlier steps have to count.
 

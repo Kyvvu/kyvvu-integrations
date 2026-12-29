@@ -9,7 +9,9 @@
   with `Command(resume=...)` continues that task. Policies still see the steps from before the pause. It was a new
   task. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
   A run that resumes with `None` after `interrupt_before`, `interrupt_after` or an error is still a new task, and
-  the handler logs a warning that says so.
+  the handler logs a warning that says so. So is the resume of a graph that runs inside another runnable. Only an
+  interrupt that ends a direct child of the top-level run pauses the task: a graph with its own checkpointer that a
+  tool starts pauses by itself, and the answer of the outer run is checked as before.
 - **Changed:** a tool call records the verb of the tool's name: `DELETE` for `delete_customer`, and `GET` for
   `lookup_customer` without a declaration, because the name starts with a read word. A name that does not say
   what the tool does, or that has the read word later, such as `tavily_search`, still records `POST`.

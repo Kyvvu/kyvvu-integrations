@@ -71,11 +71,22 @@ class _PolicyBlockFilter(logging.Filter):
         return not (
             record.msg == "Error in %s.%s callback: %s"
             # A pause for an answer is LangGraph's interrupt, raised from the callback that asks.
-            and (isinstance(raised, KyvvuBlockedError) or type(raised).__name__ == "GraphInterrupt")
+            and (isinstance(raised, KyvvuBlockedError) or _is_interrupt(raised))
         )
 
 
 logging.getLogger("langchain_core.callbacks.manager").addFilter(_PolicyBlockFilter())
+
+
+NEW_TASK_WARNING = (
+    "This run continues an earlier run in a new task. Policies that look at earlier steps do not "
+    "see the steps from before the pause. Use interrupt() or KyvvuMiddleware to keep them."
+)
+
+
+def _is_interrupt(error: Optional[BaseException]) -> bool:
+    """Whether *error* is LangGraph's ``GraphInterrupt`` or a subclass of it, such as ``NodeInterrupt``."""
+    return any(base.__name__ == "GraphInterrupt" for base in type(error).__mro__)
 
 
 def _thread_id(metadata: Any) -> Optional[str]:
@@ -199,9 +210,6 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._answered_approval: ContextVar[Optional[_ApprovalAnswer]] = ContextVar(
             f"kyvvu_approval_{id(self)}", default=None,
         )
-        # Pending trace intents carry no permission. Tokens pair equal requests;
-        # a list keeps concurrent identical requests as separate intents.
-        self._pending_gates: dict[str, list[Behavior]] = {}
         # Gate completion and call preflight form one history transition.
         self._step_lock = RLock()
         from ._approval import ensure_positions
@@ -250,8 +258,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         except import_module("langgraph.errors").GraphInterrupt:
             with self._step_lock:
                 # A question that is asked again, because another one was answered, keeps its gate.
-                if payload["kyvvu_approval"] not in self._pending_gates:
-                    self._pending_gates[payload["kyvvu_approval"]] = [self._start_approval_gate(name, approves)]
+                # The client holds the waiting gate, so that a new handler finds it when the answer arrives.
+                if self.kv.waiting_gate(payload["kyvvu_approval"]) is None:
+                    self._start_approval_gate(name, approves, payload["kyvvu_approval"])
             raise
         answer = validate_answer(resume_value, payload)
         task_id = self.kv.current_task_id
@@ -260,18 +269,18 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         # Replayed answers authorise only this execution's next captured call.
         # Defer new intents until that call, so unused replayed answers cannot
         # leave pending steps in a per-call gate history window.
-        with self._step_lock:
-            pending = self._pending_gates.pop(payload["kyvvu_approval"], [])
-            intended = pending.pop() if pending else None
-            if pending:
-                self._pending_gates[payload["kyvvu_approval"]] = pending
+        intended = self.kv.waiting_gate(payload["kyvvu_approval"], task_id)
         self._answered_approval.set(_ApprovalAnswer(task_id, intended, name, answer))
         return answer
 
-    def _start_approval_gate(self, name: str, approves: Optional[str] = None) -> Behavior:
+    def _start_approval_gate(
+        self, name: str, approves: Optional[str] = None, request: Optional[str] = None,
+    ) -> Behavior:
         """Record an intent, retaining a policy block even if the host recovers."""
         try:
-            return self.kv.start_gate(name, properties={"approves": approves} if approves else None)
+            return self.kv.start_gate(
+                name, properties={"approves": approves} if approves else None, request=request,
+            )
         except KyvvuBlockedError as exc:
             task_id = self.kv.current_task_id
             if task_id is not None:
@@ -553,9 +562,13 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
     # Chain callbacks — task lifecycle
     # ------------------------------------------------------------------
 
-    def _note_pause(self, error: BaseException, run_id: UUID) -> None:
-        """Remember that the task of *run_id* pauses, when *error* is LangGraph's interrupt."""
-        if type(error).__name__ == "GraphInterrupt":
+    def _note_pause(self, error: BaseException, run_id: UUID, parent_run_id: Optional[UUID]) -> None:
+        """Remember that the task of *run_id* pauses, when LangGraph's interrupt ends a child of the root run.
+
+        An interrupt deeper down does not count. A graph with its own checkpointer that a tool
+        starts pauses by itself: its ``invoke()`` returns and the root run goes on to its answer.
+        """
+        if _is_interrupt(error) and self._chain_depth.get(str(parent_run_id)) == 0:
             task_id = self.root_run_ids.get(str(run_id))
             if task_id is not None:
                 self._pausing.add(task_id)
@@ -583,10 +596,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                     f"The task of the paused run on thread {thread!r} is gone, so the run cannot continue. "
                     f"Resume in the same process, with the same Kyvvu client, before the task expires."
                 )
-            logger.warning(
-                "This run continues an earlier run in a new task. Policies that look at earlier steps do not "
-                "see the steps from before the pause. Use interrupt() or KyvvuMiddleware to keep them."
-            )
+            logger.warning(NEW_TASK_WARNING)
             return False
         self.forget_root(run_id)
         self.owned_tasks.add(paused)
@@ -621,6 +631,9 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self._chain_depth[str(run_id)] = depth
 
         if not is_top:
+            if getattr(inputs, "resume", None) is not None:
+                # Only a top-level run continues a paused task: this resumed graph runs inside another runnable.
+                logger.warning(NEW_TASK_WARNING)
             return
 
         from ._approval import reset_positions
@@ -655,6 +668,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         except Exception:
             # Nothing was opened: forget the run so its end callback, if the
             # framework still sends one, finds nothing to close.
+            self._threads.pop(str(run_id), None)
             self._chain_depth.pop(str(run_id), None)
             self.forget_root(str(run_id))
             raise
@@ -672,6 +686,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         except KyvvuBlockedError as exc:
             # Raised out of on_chain_start, so LangChain never starts the run
             # and never calls on_chain_error: close the task here.
+            self._threads.pop(str(run_id), None)
             self._chain_depth.pop(str(run_id), None)
             self.close_after_block(task_id, exc)
             raise
@@ -745,7 +760,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         is_top = self._chain_depth.pop(str(run_id), 0) == 0
 
         if not is_top:
-            self._note_pause(error, run_id)
+            self._note_pause(error, run_id, parent_run_id)
             return
 
         root_task_id = self.root_run_ids.get(str(run_id), str(run_id))
@@ -1055,7 +1070,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Record failed tool step."""
-        self._note_pause(error, run_id)
+        self._note_pause(error, run_id, parent_run_id)
         self.exit_tool(str(run_id))
         exc = error if isinstance(error, Exception) else Exception(str(error))
         self.record_step(str(run_id), output={

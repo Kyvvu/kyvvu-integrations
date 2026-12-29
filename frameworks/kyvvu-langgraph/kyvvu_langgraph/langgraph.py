@@ -381,7 +381,7 @@ class KyvvuLangGraphHandler(KyvvuLangChainHandler):
         All other errors delegate to the parent.
         """
         if _GRAPH_INTERRUPT_CLS is not None and isinstance(error, _GRAPH_INTERRUPT_CLS):
-            self._note_pause(error, run_id)
+            self._note_pause(error, run_id, parent_run_id)
             root_task_id = self.resolve_root(
                 str(run_id),
                 str(parent_run_id) if parent_run_id else None,

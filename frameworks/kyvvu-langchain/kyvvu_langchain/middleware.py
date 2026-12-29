@@ -54,9 +54,6 @@ def _client() -> Kyvvu:
     return kv
 
 
-# The person's answer for the tool call of this context: None when nobody was asked.
-
-
 class _ToolCallHandler(KyvvuLangChainHandler):
     """Records a tool's arguments by name instead of as one string."""
 

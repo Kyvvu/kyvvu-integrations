@@ -15,8 +15,8 @@ def test_a_policy_sees_the_steps_from_before_the_pause(mode, approved):
 
 @modes
 @pytest.mark.parametrize("ask", ["approval", "interrupt", "subgraph", "tool"])
-def test_a_paused_run_is_one_task(mode, ask):
-    checks.check_one_task_for_a_paused_run(GRAPH, mode, ask)
+def test_a_paused_run_is_one_task(mode, ask, caplog):
+    checks.check_one_task_for_a_paused_run(GRAPH, mode, ask, caplog=caplog)
 
 
 @modes
@@ -92,3 +92,36 @@ def test_ask_a_policy_sees_the_steps_from_before_the_pause(mode, how, approved):
 @how
 def test_ask_one_answer_for_two_waiting_calls_keeps_one_gate_per_call(mode, how):
     checks.check_ask_one_of_two_answers(how, mode)
+
+
+# -- A pause that does not pause the task, and what a handler keeps --------------
+
+sync_and_async = pytest.mark.parametrize("mode", ["invoke", "ainvoke"])
+
+
+@sync_and_async
+@pytest.mark.parametrize("outer", ["agent", "wrapper"])
+def test_a_pause_of_an_inner_graph_does_not_pause_the_task(mode, outer):
+    checks.check_inner_pause_does_not_pause_the_task(GRAPH, mode, outer)
+
+
+@sync_and_async
+@pytest.mark.parametrize("approved", [True, False], ids=["approved", "rejected"])
+@pytest.mark.parametrize("ask", ["on_block", "approval"])
+def test_a_new_handler_for_each_call_keeps_one_gate_for_the_call(mode, approved, ask):
+    checks.check_new_handler_for_each_call_keeps_one_gate(GRAPH, mode, approved, ask)
+
+
+@sync_and_async
+def test_a_resume_of_a_nested_graph_is_a_new_task_and_warns(mode, caplog):
+    checks.check_nested_resume_warns(GRAPH, mode, caplog)
+
+
+@sync_and_async
+def test_a_blocked_start_leaves_nothing_in_the_handler(mode):
+    checks.check_blocked_start_leaves_nothing(GRAPH, mode)
+
+
+@sync_and_async
+def test_a_subclass_of_the_interrupt_pauses_the_task(mode):
+    checks.check_subclass_of_the_interrupt_pauses(GRAPH, mode)

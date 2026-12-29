@@ -328,6 +328,8 @@ class Kyvvu:
         self._pending_gate_intents: Dict[str, Dict[str, Behavior]] = {}
         # A run that pauses leaves its task open under the key of its conversation.
         self._paused_tasks: Dict[str, str] = {}
+        # The waiting gate of each question, by task and by the request of the integration that asked.
+        self._gate_requests: Dict[str, Dict[str, str]] = {}
         # Ended or expired task ids (bounded, oldest forgotten first). A task_id is never
         # reused: start_task refuses these.
         # Value: whether this client ended the task.
@@ -1133,6 +1135,7 @@ class Kyvvu:
             self._hard_blocks.pop(task_id, None)
             self._call_ids.pop(task_id, None)
             self._pending_gate_intents.pop(task_id, None)
+            self._gate_requests.pop(task_id, None)
             for key in [key for key, paused in self._paused_tasks.items() if paused == task_id]:
                 del self._paused_tasks[key]
             self._closed_tasks[task_id] = ended
@@ -1587,8 +1590,14 @@ class Kyvvu:
     # Ad-hoc step recording
     # ------------------------------------------------------------------
 
-    def start_gate(self, name: str, *, properties: Optional[Dict[str, Any]] = None) -> Behavior:
-        """Evaluate a pending human gate before the host interrupts for an answer."""
+    def start_gate(
+        self, name: str, *, properties: Optional[Dict[str, Any]] = None, request: Optional[str] = None,
+    ) -> Behavior:
+        """Evaluate a pending human gate before the host interrupts for an answer.
+
+        With *request*, the waiting gate can be found again with :meth:`waiting_gate`, also by
+        another adapter object of the same client. It names the question, not the decision.
+        """
         task_id = self.current_task_id
         if task_id is None:
             raise KyvvuConfigError("Native approval requires an active task")
@@ -1604,7 +1613,20 @@ class Kyvvu:
         })
         intended.properties.setdefault("call_id", intended.action_id)
         result = self.evaluate_pending_gate(intended, self.make_eval_context(intended.agent_id, task_id))
+        if request is not None and result.action_id is not None:
+            with self._task_lock:
+                self._gate_requests.setdefault(task_id, {})[request] = result.action_id
         return intended.model_copy(update={"action_id": result.action_id})
+
+    def waiting_gate(self, request: str, task_id: Optional[str] = None) -> Optional[Behavior]:
+        """Return the gate that waits for the answer to *request* in the task, or ``None``.
+
+        The gate stops waiting when :meth:`finish_gate` settles it or the task closes.
+        """
+        task_id = task_id or self.current_task_id
+        with self._task_lock:
+            action_id = self._gate_requests.get(task_id or "", {}).get(request)
+            return self._pending_gate_intents.get(task_id or "", {}).get(action_id or "")
 
     def evaluate_pending_gate(self, intended: Behavior, context: EvalContext) -> EvalResult:
         """Check a question without putting an unanswered intent in rule history."""
@@ -1619,6 +1641,7 @@ class Kyvvu:
 
     def abandon_pending_gates(self, task_id: str) -> None:
         """Export unanswered questions only after the task's last evaluation."""
+        self._gate_requests.pop(task_id, None)
         for intended in self._pending_gate_intents.pop(task_id, {}).values():
             self.runner.record(intended.model_copy(update={"output": {"status": "abandoned"}}))
 
@@ -1627,7 +1650,11 @@ class Kyvvu:
         if type(approved) is not bool:
             raise ValueError("Native approval requires a boolean resume answer")
         output = {"decision": "pass" if approved else "deny"}
-        self._pending_gate_intents.get(intended.task_id, {}).pop(intended.action_id or "", None)
+        with self._task_lock:
+            self._pending_gate_intents.get(intended.task_id, {}).pop(intended.action_id or "", None)
+            requests = self._gate_requests.get(intended.task_id, {})
+            for request in [request for request, waiting in requests.items() if waiting == intended.action_id]:
+                del requests[request]
         if self.runner.is_task_open(intended.task_id):
             self.runner.record(intended.model_copy(update={"output": output}))
         else:

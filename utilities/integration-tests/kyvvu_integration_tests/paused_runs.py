@@ -202,10 +202,12 @@ def check_policy_sees_the_steps_before_the_pause(graph: bool, mode: str, approve
 
 
 def check_one_task_for_a_paused_run(graph: bool, mode: str, ask: str = "approval", *, fresh_handler: bool = False,
-                                    ) -> None:
+                                    caplog: Any = None) -> None:
     """The trace has one task, with one ``task.start``, one question, one answer and one ``task.end``."""
     world = World(graph, ask=ask)
     try:
+        if caplog is not None:
+            caplog.set_level(logging.WARNING)
         waiting = world.run(mode, first=True)
         assert len(waiting) == 1 and world.sink.steps == []
         if fresh_handler:
@@ -219,6 +221,7 @@ def check_one_task_for_a_paused_run(graph: bool, mode: str, ask: str = "approval
         assert names.count("user_input") == names.count("agent_response") == 1
         assert names.index("read_crm") < names.index("send_email") < names.index("agent_response")
         assert "send_email" in world.ran
+        assert caplog is None or NEW_TASK_WARNING not in caplog.text
         world.nothing_is_kept()
     finally:
         world.stop()
@@ -531,3 +534,183 @@ def check_ask_one_of_two_answers(how: str, mode: str) -> None:
         assert len(asking.sink.tasks) == 1 and asking.sink.kinds[-1] == "task.end"
     finally:
         asking.stop()
+
+
+# -- Second review: a pause that does not pause the task, and what a handler keeps ----------------
+
+NO_ANSWER = {
+    "name": "no final answer", "rule_type": "not", "severity": "critical", "enforcement_point": "step_execution",
+    "params": {"condition": {"rule_type": "current_is", "params": {"kind": "step.message", "verb": "POST"}}},
+}
+NO_INPUT = {
+    "name": "no input", "rule_type": "not", "severity": "critical", "enforcement_point": "step_execution",
+    "params": {"condition": {"rule_type": "current_is", "params": {"kind": "step.message", "verb": "GET"}}},
+}
+
+
+def _drive(app: Any, mode: str, value: Any, config: Any) -> Any:
+    if mode == "ainvoke":
+        return asyncio.run(app.ainvoke(value, config))
+    return app.invoke(value, config)
+
+
+def _pausing_graph() -> Any:
+    """A graph with its own checkpointer that pauses in its only node."""
+    api = import_module("langgraph.graph")
+    types = import_module("langgraph.types")
+    builder = api.StateGraph(State)
+    builder.add_node("wait", lambda state: {"value": str(types.interrupt("Continue?"))})
+    builder.add_edge(api.START, "wait")
+    builder.add_edge("wait", api.END)
+    return builder.compile(checkpointer=import_module("langgraph.checkpoint.memory").InMemorySaver())
+
+
+def check_inner_pause_does_not_pause_the_task(graph: bool, mode: str, outer: str) -> None:
+    """An inner graph pauses and returns, and the outer run finishes: its answer is still checked."""
+    api = import_module("langgraph.graph")
+    runnables = import_module("langchain_core.runnables")
+    tools = import_module("langchain_core.tools")
+    kyvvu = import_module("kyvvu")
+    kv, sink = client(NO_ANSWER)
+    handler = handler_type(graph)(kv)
+    inner = _pausing_graph()
+    paused: list[bool] = []
+
+    def start_inner(config: Any) -> str:
+        result = inner.invoke({"value": "go"}, {"configurable": {"thread_id": "inner"},
+                                                "callbacks": config.get("callbacks")})
+        paused.append("__interrupt__" in result)
+        return "started"
+
+    if outer == "agent":
+        def start_review() -> str:
+            """Start a review that waits for a person."""
+            return start_inner(import_module("langgraph.config").get_config())
+
+        review = tools.tool(start_review)
+
+        def work(state: State, config: Any) -> State:
+            review.invoke({}, config)
+            return {"value": "review started"}
+
+        work.__annotations__["config"] = runnables.RunnableConfig
+        builder = api.StateGraph(State)
+        builder.add_node("work", work)
+        builder.add_edge(api.START, "work")
+        builder.add_edge("work", api.END)
+        app = builder.compile(checkpointer=import_module("langgraph.checkpoint.memory").InMemorySaver())
+        config = {"configurable": {"thread_id": "outer"}, "callbacks": [handler]}
+    else:
+        def wrapper(value: Any, config: Any) -> str:
+            return start_inner(config)
+
+        wrapper.__annotations__["config"] = runnables.RunnableConfig
+        app = runnables.RunnableLambda(wrapper)
+        config = {"callbacks": [handler]}
+    try:
+        with pytest.raises(kyvvu.KyvvuBlockedError, match="no final answer"):
+            _drive(app, mode, {"value": "go"}, config)
+        assert paused == [True]
+        kv.runner.flush()
+        assert not kv.active_task_ids and kv._paused_tasks == {}
+        assert sink.kinds[-1] == "task.error"
+        assert [step["output"]["status"] for step in sink.steps if step["step_name"] == "agent_response"] == ["blocked"]
+        assert not any((handler._threads, handler._pausing, handler.root_run_ids, handler._chain_depth))
+    finally:
+        kv.runner.stop()
+
+
+def check_new_handler_for_each_call_keeps_one_gate(graph: bool, mode: str, approved: bool, ask: str) -> None:
+    """A pause and a resume with a new handler for each call: the trace has one gate for the call."""
+    kyvvu = import_module("kyvvu")
+    if ask == "on_block":
+        asking = Asking("langgraph handler" if graph else "langchain handler", [("delete_customer", {"customer": "a"})])
+        try:
+            waiting_for = asking.run(mode, first=True)
+            asking.callbacks[:] = [handler_type(graph)(asking.kv, on_block="ask")]
+            answers = asking.answers(waiting_for, lambda question: approved)
+            if approved:
+                asking.run(mode, answers)
+            else:
+                with pytest.raises(kyvvu.KyvvuBlockedError):
+                    asking.run(mode, answers)
+            assert asking.gates() == [("call-0-0", "pass" if approved else "deny")]
+        finally:
+            asking.stop()
+        return
+    world = World(graph, NEEDS_APPROVAL)
+    try:
+        waiting_for = world.run(mode, first=True)
+        world.handler = handler_type(graph)(world.kv)
+        world.run(mode, world.answer(waiting_for, approved))
+        world.kv.runner.flush()
+        gates = [step["output"].get("decision") or step["output"]["status"] for step in world.sink.steps
+                 if step["kind"] == "step.gate" and step["step_name"] == "delete_customer"]
+        # A rejection in the node is followed by no call, so that answer stands before no call
+        # and is not recorded as a decision. That is the same with one handler for both runs.
+        assert gates == (["pass"] if approved else ["abandoned"])
+    finally:
+        world.stop()
+
+
+def check_nested_resume_warns(graph: bool, mode: str, caplog: Any) -> None:
+    """A graph inside another runnable, where only the inner call has the thread: the resume is a new task."""
+    runnables = import_module("langchain_core.runnables")
+    command = import_module("langgraph.types").Command
+    kv, sink = client()
+    inner = _pausing_graph()
+
+    def wrapper(value: Any, config: Any) -> str:
+        inner.invoke(value, {"configurable": {"thread_id": "inner"}, "callbacks": config.get("callbacks")})
+        return "done"
+
+    wrapper.__annotations__["config"] = runnables.RunnableConfig
+    app = runnables.RunnableLambda(wrapper)
+    try:
+        with caplog.at_level(logging.WARNING):
+            _drive(app, mode, {"value": "go"}, {"callbacks": [handler_type(graph)(kv)]})
+            assert NEW_TASK_WARNING not in caplog.text
+            _drive(app, mode, command(resume="yes"), {"callbacks": [handler_type(graph)(kv)]})
+        assert caplog.text.count(NEW_TASK_WARNING) == 1
+        kv.runner.flush()
+        assert len(sink.tasks) == 2 and not kv.active_task_ids
+    finally:
+        kv.runner.stop()
+
+
+def check_blocked_start_leaves_nothing(graph: bool, mode: str) -> None:
+    world = World(graph, NO_INPUT)
+    try:
+        with pytest.raises(import_module("kyvvu").KyvvuBlockedError, match="no input"):
+            world.run(mode, first=True)
+        assert world.ran == []
+        world.nothing_is_kept()
+    finally:
+        world.stop()
+
+
+def check_subclass_of_the_interrupt_pauses(graph: bool, mode: str) -> None:
+    """An interrupt that subclasses ``GraphInterrupt``, such as ``NodeInterrupt``, pauses the task too."""
+    api = import_module("langgraph.graph")
+    errors = import_module("langgraph.errors")
+    kv, sink = client()
+    handler = handler_type(graph)(kv)
+
+    class ReviewNeeded(errors.GraphInterrupt):  # type: ignore[misc, name-defined]
+        pass
+
+    def wait(state: State) -> State:
+        raise ReviewNeeded((import_module("langgraph.types").Interrupt(value="Continue?"),))
+
+    builder = api.StateGraph(State)
+    builder.add_node("wait", wait)
+    builder.add_edge(api.START, "wait")
+    builder.add_edge("wait", api.END)
+    app = builder.compile(checkpointer=import_module("langgraph.checkpoint.memory").InMemorySaver())
+    try:
+        _drive(app, mode, {"value": "go"}, {"configurable": {"thread_id": "thread"}, "callbacks": [handler]})
+        [task_id] = kv.active_task_ids
+        assert kv._paused_tasks == {"thread": task_id} and sink.steps == []
+        kv.end_task(task_id=task_id)
+    finally:
+        kv.runner.stop()
