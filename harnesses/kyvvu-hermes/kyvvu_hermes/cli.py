@@ -29,6 +29,11 @@ def _warn_version(version: str) -> None:
         typer.echo(f"WARNING: {message}", err=True)
 
 
+def _warn_owner(home: Path) -> None:
+    if message := install_mod.owner_warning(home):
+        typer.echo(f"WARNING: {message}", err=True)
+
+
 def _plugin_settings(config: config_mod.Config) -> dict[str, Any]:
     return {
         "serve_command": [sys.executable, "-m", "kyvvu_hermes", "serve"],
@@ -135,6 +140,7 @@ def setup(
         typer.echo(f"Platform mode: agent {config.agent_key} ({config.agent_id}) at {config.api_url}.")
         typer.echo("Assign manifests to this agent on the platform; until then its steps are recorded and nothing is blocked.")
     _warn_version(hermes_version.installed(home))
+    _warn_owner(home)
     typer.echo("Start a new Hermes session to load the plugin. Check with `kyvvu-hermes status`.")
 
 
@@ -201,6 +207,7 @@ def status() -> None:
         typer.echo(f"Process:      {'running, pid ' + str(pid) if pid else 'not running (starts on the next Hermes event)'}")
     typer.echo(f"Log:          {serve_process.log_path(directory)}")
     _warn_version(version)
+    _warn_owner(home)
     if not (installed and enabled):
         raise typer.Exit(1)
 
