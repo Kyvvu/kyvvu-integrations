@@ -13,6 +13,12 @@ import pytest
 from kyvvu import Kyvvu
 
 
+@pytest.fixture(autouse=True)
+def isolate_kickoff_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep simultaneous CrewAI runs from updating the same task-output database."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+
 @pytest.fixture
 def listener_factory(
     monkeypatch: pytest.MonkeyPatch,
