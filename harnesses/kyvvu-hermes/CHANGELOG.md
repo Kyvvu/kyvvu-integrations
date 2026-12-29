@@ -25,6 +25,7 @@
   history of the session and its subagents.
 - A warning can be accepted for the rest of the session. An approval that a policy
   requires covers one call when the policy has `bind: action`, and else the rest of the session.
+- A behavior template of your own (`template_file`) can label a tool, for example as one that reads personal data.
 - The Hermes Safety example manifest.
 - The `kyvvu-hermes` command: `setup`, `status`, `stop`, `uninstall`, `serve`. `setup` and `status` warn about a
   Hermes version that is not supported.

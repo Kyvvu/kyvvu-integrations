@@ -76,3 +76,20 @@ def test_the_example_policy_for_an_mcp_tool(tmp_path: Path) -> None:
             assert recording.send("pre_tool_call", **tool_call(tool, {}, tool))["decision"] == decision
     finally:
         recording.close()
+
+
+@pytest.mark.parametrize("labelled", [True, False])
+def test_a_label_for_personal_data(labelled: bool, tmp_path: Path) -> None:
+    template = tmp_path / "my-hermes.template.yaml"
+    template.write_text(readme_yaml("my-hermes"))
+    recording = Recording(policies(MANIFESTS / "example.yaml"), template_file=str(template) if labelled else "")
+    send = "mcp__mail__send_message"
+    try:
+        assert not ask(recording, send, {"to": "a"}, "c1", "deny")
+        assert not ask(recording, "mcp__crm__get_customer", {"id": "1"}, "c2", "deny")
+        after = recording.send("pre_tool_call", **tool_call(send, {"to": "a"}, "c3"))
+        assert after["decision"] == ("block" if labelled else "allow")
+        assert ("No sending or creating after reading personal data" in after["message"]) == labelled
+        assert recording.evaluated[0].kind.value == recording.evaluated[-1].kind.value == "step.resource"
+    finally:
+        recording.close()

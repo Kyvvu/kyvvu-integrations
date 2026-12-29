@@ -17,6 +17,7 @@ Two commands set it up. Hermes itself is not changed or forked.
 - [Try it](#try-it)
 - [Manifests](#manifests)
 - [What the default manifest does](#what-the-default-manifest-does)
+- [Label a tool that reads personal data](#label-a-tool-that-reads-personal-data)
 - [Use the Kyvvu platform](#use-the-kyvvu-platform)
 - [What the user sees](#what-the-user-sees)
 - [Limits](#limits)
@@ -146,6 +147,34 @@ policies:
 ```
 
 `severity: critical` blocks the call and `severity: high` asks the user.
+
+## Label a tool that reads personal data
+
+`example.yaml` has the policy "No sending or creating after reading personal data". It
+applies only to tools that you label, because Kyvvu cannot see from the name of a tool
+that it reads personal data. A rule in a behavior template of your own sets the label.
+Save this as `~/my-hermes.template.yaml`:
+
+```yaml
+name: my-hermes
+format_version: 2
+rules:
+- id: customer_data
+  match: {tool_name: mcp__crm__get_customer}
+  behavior:
+    kind: step.resource
+    verb: GET
+    step_name: mcp__crm__get_customer
+    properties:
+      data:
+        classification: pii
+```
+
+Set `template_file` in `~/.kyvvu/integrations/hermes/config.json` to the full path of the
+file, and run `kyvvu-hermes setup` once more. After Hermes has used
+`mcp__crm__get_customer`, a tool that sends or creates something is blocked for the rest
+of the session. Your rules are tried before the built-in ones, and all other tools keep
+their meaning.
 
 ## Use the Kyvvu platform
 
@@ -282,7 +311,8 @@ lists every Hermes event and how Kyvvu treats it.
 
 The [behavior template](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/kyvvu_hermes/templates/hermes.template.yaml)
 gives each Hermes tool its meaning for the policies. To describe a tool of your
-own, write a template with a rule for it and set `template_file`.
+own, write a template with a rule for it and set `template_file`, as in
+[Label a tool that reads personal data](#label-a-tool-that-reads-personal-data).
 
 ## How it works
 
