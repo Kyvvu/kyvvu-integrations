@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0] - 2026-12-29
 
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
@@ -23,9 +23,6 @@
   refused. This comes with `kyvvu-langchain`, which describes the details.
 - **Changed:** when the tool changes its arguments before it runs, the properties and the verb now describe the final
   arguments. They described the arguments of the model.
-
-## [2.1.0] - 2026-12-24
-
 - `KyvvuLangGraphHandler` no longer records an `interrupt` gate for Kyvvu's own question, from `handler.approval()` or
   `on_block="ask"`. That question has its own gate, so an approval left an extra gate with status `abandoned`, once
   per graph level. Other interrupts are recorded as before.
