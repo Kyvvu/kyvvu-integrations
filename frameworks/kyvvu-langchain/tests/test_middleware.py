@@ -1741,10 +1741,14 @@ def _sub_email(recipient: str) -> AIMessage:
 
 
 @both_modes
-def test_a_subagent_records_its_steps_in_the_task_of_its_agent(govern, send_email, sent, async_call):
+@pytest.mark.parametrize("same_middleware", [False, True])
+def test_a_subagent_records_its_steps_in_the_task_of_its_agent(
+    govern, send_email, sent, same_middleware, async_call,
+):
     kv, sink = govern()
-    delegate = _subagent_tool(_sub_email(GOOD), tools=[send_email])
-    run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[KyvvuMiddleware(kv)]), async_call)
+    ours = KyvvuMiddleware(kv)
+    delegate = _subagent_tool(_sub_email(GOOD), tools=[send_email], middleware=[ours] if same_middleware else [])
+    run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[ours]), async_call)
     assert sent == [GOOD]
     assert sink.boundaries == ["task.start", "task.end"]
     assert len({step["task_id"] for step in sink.steps}) == 1
@@ -1755,11 +1759,13 @@ def test_a_subagent_records_its_steps_in_the_task_of_its_agent(govern, send_emai
 
 
 @both_modes
-def test_a_blocked_call_of_a_subagent_does_not_run(govern, send_email, sent, async_call):
+@pytest.mark.parametrize("same_middleware", [False, True])
+def test_a_blocked_call_of_a_subagent_does_not_run(govern, send_email, sent, same_middleware, async_call):
     kv, sink = govern(block_when("input.recipient", "evil"))
-    delegate = _subagent_tool(_sub_email(EVIL), tools=[send_email])
+    ours = KyvvuMiddleware(kv)
+    delegate = _subagent_tool(_sub_email(EVIL), tools=[send_email], middleware=[ours] if same_middleware else [])
     with pytest.raises(KyvvuBlockedError, match="send_email"):
-        run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[KyvvuMiddleware(kv)]), async_call)
+        run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[ours]), async_call)
     assert sent == []
     assert sink.boundaries == ["task.start", "task.error"]
 

@@ -42,6 +42,7 @@ _RELEASE_THRESHOLD = 256
 
 class KyvvuState(AgentState[Any]):
     kyvvu_task_id: NotRequired[Annotated[Optional[str], PrivateStateAttr]]
+    kyvvu_joined: NotRequired[Annotated[bool, PrivateStateAttr]]
 
 
 def _client() -> Kyvvu:
@@ -204,12 +205,15 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
         self._blocked: OrderedDict[str, KyvvuBlockedError] = OrderedDict()
 
     def before_agent(self, state: KyvvuState, runtime: Any) -> dict[str, Any]:
-        """Open a task and record the new user input."""
+        """Open a task and record the new user input. A sub-agent joins the task of its agent."""
+        outer = self.kv.current_task_id
+        if outer in self._running:
+            return {"kyvvu_task_id": outer, "kyvvu_joined": True}
         self._release_evicted()
         task_id = uuid4()
         new = list(takewhile(lambda message: not isinstance(message, AIMessage), reversed(state["messages"])))
         self._handler.on_chain_start({}, {"messages": new[::-1]}, run_id=task_id)
-        return {"kyvvu_task_id": str(task_id)}
+        return {"kyvvu_task_id": str(task_id), "kyvvu_joined": False}
 
     async def abefore_agent(self, state: KyvvuState, runtime: Any) -> dict[str, Any]:
         return self.before_agent(state, runtime)
@@ -217,7 +221,7 @@ class KyvvuMiddleware(AgentMiddleware[KyvvuState, Any, Any]):
     def after_agent(self, state: KyvvuState, runtime: Any) -> Optional[dict[str, Any]]:
         """Record the final answer and close the task, or raise a block that was swallowed."""
         task_id = state.get("kyvvu_task_id")
-        if task_id is None:
+        if task_id is None or state.get("kyvvu_joined"):
             return None
         self._raise_if_blocked(task_id)
         self.kv.require_open_task(task_id)

@@ -8,6 +8,7 @@
 - **Changed:** `KyvvuMiddleware` checks the calls of a sub-agent, and of a tool that another tool calls, and records them
   in the task of the agent. It did not see these calls before. A limit such as "at most 25 tool calls per task" now
   counts them too, so an agent with sub-agents reaches the limit sooner.
+- Allow the same `KyvvuMiddleware` object on an agent and its sub-agent. This raised `KyvvuConfigError`.
 - Add `sql-agent.yaml`, for an agent with the SQL toolkit or the requests tools of LangChain.
 - **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
   a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
