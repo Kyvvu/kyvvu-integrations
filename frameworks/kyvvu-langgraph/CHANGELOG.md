@@ -6,6 +6,9 @@
   need an approval, nothing is sent after reading personal data, and more than 25 tool or model calls in a task
   and an unclassified step give a warning.
 - Add `node-permissions.yaml`, an example of what each node of a graph may do.
+- **Fixed:** `KyvvuLangGraphHandler` reads the node name from the metadata of each call and no longer keeps an entry per
+  call in memory. A refused call no longer puts the name of its node on the final answer of the task. A custom event
+  that a node sends now has `langgraph.node_name` too.
 - **Breaking:** a tool that works on a file is recorded with `target.resource_type: file` and the path in `target.host`, and
   a tool that opens a web address with `target.resource_type: url`, `target.trust: external` and the address in
   `target.host`. Both had `target.resource_type: tool`. The template finds them by the names of the arguments.
