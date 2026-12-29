@@ -99,7 +99,10 @@ class Replay:
             try:
                 result = evaluate(behavior, context)
             except engine.KyvvuBlockedError as blocked:
-                self.observations.append(Observation(wire(behavior), blocked.result.action.value, False))
+                asks = engine.harness_decision(
+                    blocked.result.action, blocked.result.policies, can_show_warning=True) == "ask"
+                self.observations.append(Observation(
+                    wire(behavior), blocked.result.action.value, False, needs_only_approval=asks))
                 raise
             self.observations.append(Observation(wire(behavior), result.action.value, False))
             return result

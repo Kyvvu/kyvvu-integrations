@@ -4,6 +4,7 @@
 
 - Add `paused_runs`: a run that pauses with `interrupt()` continues in the same task when it resumes.
 - Add `check_gate_example`: an agent continues after a block that only needs a passed gate.
+- The CrewAI conformance replay ends itself at a block that only needs an approval, because the crew can now continue.
 - Check that a verb in a replacement template reaches the recorded action.
 
 ## [2.0.0] - Unreleased

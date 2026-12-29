@@ -9,6 +9,9 @@
 - **Fixed:** a tool could run with arguments that no policy had checked, when CrewAI filled in a default or
   changed an argument. The final arguments are now checked with function calling too, and a refused call stays
   refused when CrewAI tries it again.
+- **Changed:** a tool call that only needs a passed human gate no longer ends the run. The model is told that the
+  call needs an approval, and can then make a new call. If it never does, the run ends with `task.end`; the
+  blocked step stays in the trace. `listener.is_blocked` stays `False` for such a call.
 - Warn when a direct `crew.kickoff()` delivers its answer although its task was evicted.
 - A governed kickoff whose task was evicted before it finished raises `KyvvuConfigError`
   instead of `TaskClosedError`.
