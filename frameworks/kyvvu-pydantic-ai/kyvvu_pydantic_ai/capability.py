@@ -201,7 +201,7 @@ class KyvvuCapability(AbstractCapability[Any]):
     ) -> Any:
         context = {
             'event': 'wrap_tool_execute', 'call': asdict(call),
-            'tool_def': asdict(tool_def), 'args': args,
+            'tool_def': asdict(tool_def),
         }
         token = self._tool_context.set(context)
         try:

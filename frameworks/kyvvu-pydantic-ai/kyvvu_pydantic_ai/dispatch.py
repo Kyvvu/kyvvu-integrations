@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
+from kyvvu_engine import to_ijson_capture
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
 from pydantic_ai.messages import ModelMessage, ModelResponse
@@ -41,14 +42,16 @@ class GovernedToolset(WrapperToolset[Any]):
     async def call_tool(
         self, name: str, tool_args: dict[str, Any], ctx: RunContext[Any], tool: ToolsetTool[Any],
     ) -> Any:
-        context = deepcopy({**self.owner._tool_context.get(), 'args': tool_args})
+        final_args = deepcopy(tool_args)
+        # Validated arguments can be any Python object, and the template reads JSON values.
+        context = deepcopy({**self.owner._tool_context.get(), 'args': to_ijson_capture(final_args)})
         call = context['call']
         if (name != call['tool_name'] or tool.tool_def.name != name
                 or context['tool_def']['name'] != name or ctx.tool_call_id != call['tool_call_id']):
             self.owner._fail_closed('tool identity changed before dispatch')
         action = self.owner._authorize_tool(ctx, context)
         try:
-            result = await self.wrapped.call_tool(name, context['args'], ctx, tool)
+            result = await self.wrapped.call_tool(name, final_args, ctx, tool)
         except BaseException as error:
             self.owner._settle(action, context, error=str(error))
             raise
