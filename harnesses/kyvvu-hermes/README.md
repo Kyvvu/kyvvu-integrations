@@ -73,7 +73,7 @@ The tool result is `[kyvvu] blocked by policy: No force push to main or master`.
 The log has one line per decision:
 
 ```sh
-tail -f ~/.kyvvu/integrations/hermes/serve.log
+tail -f ~/.kyvvu/integrations/hermes/run/serve.log
 ```
 
 ```text

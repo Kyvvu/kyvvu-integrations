@@ -169,6 +169,21 @@ def test_the_session_ends_as_one_task(host: Host) -> None:
     assert kinds[0] == "task.start" and kinds[-1] == "task.end" and kinds.count("task.start") == 1
 
 
+def test_only_the_run_directory_changes_while_hermes_runs(host: Host) -> None:
+    """A sandbox can make everything outside ``run/`` read-only."""
+    def files() -> dict[str, tuple[bytes, int]]:
+        return {str(path.relative_to(host.kyvvu)): (path.read_bytes(), path.stat().st_mtime_ns)
+                for path in host.kyvvu.rglob("*") if path.is_file() and path.parent != host.kyvvu / "run"}
+
+    host.setup([BLOCK_POLICY])
+    before = files()
+    host.start()
+    assert "blocked by policy" in host.agent(probe("safe"), probe("forbidden"))["results"][1]
+    assert files() == before
+    assert {"serve.lock", "serve.log", "serve.pid", "serve.sock"} == {
+        path.name for path in (host.kyvvu / "run").iterdir()}
+
+
 def test_an_external_sidecar(host: Host) -> None:
     """The plugin uses a sidecar started separately, and never starts one itself."""
     host.setup([BLOCK_POLICY], "--external-sidecar")
@@ -178,7 +193,7 @@ def test_an_external_sidecar(host: Host) -> None:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 30
-        while not (host.kyvvu / "plugin" / "serve.sock").exists() and time.monotonic() < deadline:
+        while not (host.kyvvu / "run" / "serve.sock").exists() and time.monotonic() < deadline:
             time.sleep(0.1)
         results = host.agent(probe("safe"), probe("forbidden"))["results"]
         assert "local result" in results[0] and "blocked by policy" in results[1]

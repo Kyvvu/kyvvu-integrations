@@ -67,7 +67,9 @@ def test_second_setup_changes_nothing(home: Path, tmp_path: Path) -> None:
 def test_files_are_private_and_in_the_integration_directory(home: Path, tmp_path: Path) -> None:
     run("setup", "--local", "--hermes-home", str(home))
     directory = tmp_path / "kyvvu"
-    assert stat.S_IMODE(directory.stat().st_mode) == stat.S_IMODE((directory / "plugin").stat().st_mode) == 0o700
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    for name in ("plugin", "run"):
+        assert stat.S_IMODE((directory / name).stat().st_mode) == 0o700, name
     assert sorted(path.name for path in (directory / "plugin").iterdir()) == ["plugin.json", "serve.token"]
     for name in ("config.json", "plugin/plugin.json", "plugin/serve.token", "install.json"):
         assert stat.S_IMODE((directory / name).stat().st_mode) == 0o600, name
@@ -107,6 +109,16 @@ def test_uninstall_removes_a_config_file_setup_created(home: Path) -> None:
     assert (home / "config.yaml").exists()
     run("uninstall")
     assert not (home / "config.yaml").exists()
+
+
+def test_uninstall_keeps_the_log_until_purge(home: Path, tmp_path: Path) -> None:
+    run("setup", "--local", "--hermes-home", str(home))
+    log = tmp_path / "kyvvu/run/serve.log"
+    log.write_text("line\n")
+    run("uninstall")
+    assert log.read_text() == "line\n"
+    run("uninstall", "--purge")
+    assert not (tmp_path / "kyvvu").exists()
 
 
 def test_purge_deletes_the_configuration(home: Path, tmp_path: Path) -> None:
