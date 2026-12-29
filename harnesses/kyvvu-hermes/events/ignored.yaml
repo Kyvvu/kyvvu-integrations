@@ -1,15 +1,13 @@
 ignored:
   tool_execution: Holds a call to the decision made at pre_tool_call; it has no meaning of its own.
   post_tool_call: Completes the action evaluated at pre_tool_call with its result; it has no meaning of its own.
-  post_approval_response: Subscribed. The answer to a Kyvvu approval request is recorded as native_gate.
+  post_approval_response: Subscribed. The answer to a warning or a required approval of Kyvvu is recorded as native_gate.
   subagent_start: Subscribed. The child session works in its parent's task; the delegate_task call is checked as a tool call.
   subagent_stop: Subscribed. It ends the link to the parent's task; the child's own calls describe its work.
   post_compaction: Subscribed. When compaction moved the conversation to a new session id, the sidecar keeps the task; it has no meaning of its own.
   transform_terminal_output: Not subscribed. Kyvvu does not change tool output.
   transform_tool_result: Not subscribed. Kyvvu does not change tool results.
   transform_llm_output: Not subscribed. Kyvvu does not change model output.
-  pre_llm_call: Not subscribed. User messages are not recorded as steps in this release.
-  post_llm_call: Not subscribed. Final responses are not recorded as steps in this release.
   pre_verify: Not subscribed. It steers Hermes' verification loop and is not an agent action.
   pre_api_request: Not subscribed. Its return value is ignored, so the request cannot be stopped; the completed call is recorded from post_api_request.
   api_request_error: Not subscribed. Failed provider requests are not recorded in this release.
@@ -21,7 +19,7 @@ ignored:
   kanban_task_completed: Not subscribed. Kanban board state is not an agent action; the kanban_complete tool call is checked as a tool call.
   kanban_task_blocked: Not subscribed. Kanban board state is not an agent action; the kanban_block tool call is checked as a tool call.
   tool_request: Not subscribed. Kyvvu does not change tool arguments; pre_tool_call already receives the arguments this middleware produced.
-  llm_request: Not subscribed. Kyvvu does not change provider requests.
+  llm_request: Not subscribed. Kyvvu does not change provider requests, and only a plugin written with hermes_sdk can refuse one here.
   llm_execution: Not subscribed. A middleware that fails is skipped by Hermes, so it cannot refuse a model call reliably.
   agent_loop_stopped: Not subscribed. It reports an interruption and is not an agent action.
   gateway_platform_event: Not subscribed. Incoming platform events are not agent actions.
@@ -51,3 +49,4 @@ ignored:
   pre_command: Not subscribed. Slash commands come from the user and are not agent actions.
   pre_transcription: Not subscribed. Transcription of incoming audio is not an agent action.
   transform_api_error_classification: Not subscribed. Kyvvu does not change error handling.
+  llm_http_response: Not subscribed. The completed model call is recorded from post_api_request.

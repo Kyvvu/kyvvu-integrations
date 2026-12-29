@@ -1,7 +1,11 @@
 """The sidecar service on a real local engine: decisions, tasks and policy sources."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
+import yaml
+from kyvvu_engine.io.step_builder import build_step_dicts
 
 from kyvvu_hermes import bundled_manifest_path, serve_process
 from kyvvu_hermes.config import Config
@@ -383,6 +387,63 @@ def test_a_warning_can_be_accepted_for_the_session(choice: str, asks_again: bool
         recording.close()
 
 
+@pytest.mark.parametrize(("choice", "gate"), [
+    ("once", ("pass", "once")), ("session", ("pass", "session")), ("always", ("pass", "session")),
+    ("deny", ("deny", "once")), ("timeout", None), ("none", None),
+])
+def test_the_answer_to_a_warning_is_recorded_as_a_gate(choice: str, gate: tuple[str, str] | None) -> None:
+    recording = Recording([WARN_POLICY])
+    call = tool_call("terminal", {"command": "risky"}, "c1")
+    runs = gate is not None and gate[0] == "pass"
+    try:
+        assert recording.send("pre_tool_call", **call)["decision"] == "approve"
+        recording.send("post_approval_response", **approval(call, choice))
+        recording.send("post_tool_call", **call, result="{}", status="ok" if runs else "blocked")
+        start, *steps = recording.recorded
+        if gate is not None:
+            answer = steps.pop(0)
+            assert (answer.kind.value, answer.output) == ("step.gate", {"decision": gate[0]})
+            assert answer.properties == {"kind": "human", "approves": "request-1.c1", "scope": gate[1],
+                                         "policies": [WARN_POLICY["name"]]}
+        assert [(step.kind.value, step.output["status"]) for step in steps] == [
+            ("step.exec", "ok" if runs else "blocked")]
+        assert start.kind.value == "task.start"
+    finally:
+        recording.close()
+
+
+def test_no_gate_is_recorded_when_nobody_is_asked() -> None:
+    recording = Recording([WARN_POLICY])
+    try:
+        accepted = tool_call("terminal", {"command": "risky"}, "c1")
+        recording.send("pre_tool_call", **accepted)
+        recording.send("post_approval_response", **approval(accepted, "session"))
+        for asked, call_id in ((True, "c2"), (False, "c3")):
+            call = tool_call("terminal", {"command": "risky"}, call_id)
+            assert recording.send("pre_tool_call", approval=asked, **call)["decision"] == "allow"
+            recording.send("post_tool_call", **call, result="{}", status="ok")
+        assert len([step for step in recording.recorded if step.kind.value == "step.gate"]) == 1
+    finally:
+        recording.close()
+
+
+@pytest.mark.parametrize("bind", [{}, {"bind": "action"}])
+def test_an_accepted_warning_counts_as_an_approval_without_bind(bind: dict[str, str]) -> None:
+    gate = {**GATE_POLICY, "params": {"target_kinds": ["step.exec"], "gate_kind": "human", **bind}}
+    write = {**regex_policy("Careful with files", "x", "high"), "params": {
+        "condition": {"rule_type": "current_is", "params": {"kind": "step.resource"}}}}
+    recording = Recording([gate, write])
+    try:
+        first = tool_call("write_file", {"path": "a.txt", "content": "x"}, "c1")
+        assert recording.send("pre_tool_call", **first)["decision"] == "approve"
+        recording.send("post_approval_response", **approval(first, "once"))
+        recording.send("post_tool_call", **first, result="{}", status="ok")
+        after = recording.send("pre_tool_call", **tool_call("terminal", {"command": "ls"}, "c2"))
+        assert after["decision"] == ("approve" if bind else "allow")
+    finally:
+        recording.close()
+
+
 def test_a_gate_is_never_passed_for_the_session() -> None:
     recording = Recording([GATE_POLICY])
     try:
@@ -392,3 +453,83 @@ def test_a_gate_is_never_passed_for_the_session() -> None:
             recording.send("post_approval_response", **approval(call, "session"))
     finally:
         recording.close()
+
+
+def test_messages_are_recorded_and_not_evaluated() -> None:
+    recording = Recording([{**regex_policy("No messages", "x"), "params": {
+        "condition": {"rule_type": "current_is", "params": {"kind": "step.message"}}}}])
+    try:
+        for event, field in (("pre_llm_call", "user_message"), ("on_steer_drained", "text"),
+                             ("post_llm_call", "assistant_response")):
+            answer = recording.send(event, session_id="s", **{field: event})
+            assert answer["decision"] == "allow"
+        messages = [step for step in recording.recorded if step.kind.value == "step.message"]
+        assert [(step.verb.value, step.step_name, step.input) for step in messages if step.verb] == [
+            ("GET", "user_input", {"text": "pre_llm_call"}), ("GET", "user_input", {"text": "on_steer_drained"}),
+            ("POST", "agent_response", {"text": "post_llm_call"})]
+        assert {step.properties["message"]["channel"] for step in messages} == {"user"} and not recording.evaluated
+        # The policy itself works: a question of the agent to the user is a message too.
+        assert recording.send("pre_tool_call", **tool_call("clarify", {"question": "?"}))["decision"] == "block"
+    finally:
+        recording.close()
+
+
+@pytest.mark.parametrize(("severity", "enforce", "end"), [
+    ("high", True, "task.end"), ("critical", True, "task.error"), ("critical", False, "task.end"),
+])
+def test_a_model_call_is_checked_after_it_happened(
+    severity: str, enforce: bool, end: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    recording = Recording([{
+        "name": "One model call", "rule_type": "execution_max_steps", "severity": severity,
+        "params": {"kind": "step.model", "max_steps": 1}, "enforcement_point": "step_execution",
+    }], enforce=enforce)
+    try:
+        for _ in range(2):
+            answer = recording.send("post_api_request", session_id="s", model="m", finish_reason="stop")
+            assert answer == {"decision": "allow", "message": ""}
+        assert [step.kind.value for step in recording.evaluated] == ["step.model"] * 2
+        calls = [step for step in recording.recorded if step.kind.value == "step.model"]
+        assert [step.output for step in calls] == [{"finish_reason": "stop", "proposed_tool_calls": 0}] * 2
+        assert ["One model call" in line for line in caplog.messages].count(True) == 1
+        recording.send("on_session_finalize", session_id="s")
+        assert recording.recorded[-1].kind.value == end
+    finally:
+        recording.close()
+
+
+def test_the_platform_gets_tool_names_and_no_content(tmp_path: Path) -> None:
+    template = tmp_path / "mine.template.yaml"
+    template.write_text(yaml.safe_dump({"name": "mine", "format_version": 2, "rules": [{
+        "id": "customer", "match": {"tool_name": "mcp__crm__get_customer"},
+        "behavior": {"kind": "step.resource", "verb": "GET", "step_name": "mcp__crm__get_customer"},
+    }]}))
+    recording = Recording([regex_policy("No forbidden command", "forbidden")], template_file=str(template))
+    try:
+        for index, (tool, args) in enumerate((
+            ("terminal", {"command": "secret command"}), ("terminal", {"command": "forbidden"}),
+            ("mcp__crm__get_customer", {"id": "private"}), ("mcp__other__get_thing", {"id": "private"}),
+        )):
+            call = tool_call(tool, args, f"c{index}")
+            decision = recording.send("pre_tool_call", **call)["decision"]
+            if decision == "allow":
+                recording.send("post_tool_call", **call, result="private", status="ok")
+        recording.send("pre_llm_call", session_id=call["session_id"], user_message="private")
+        # The runner exports exactly the behaviors that it was given.
+        given = [step.model_copy(update={"seq": 1}) for step in (*recording.evaluated, *recording.recorded)]
+        sent = build_step_dicts(given, redaction="metadata_only")
+    finally:
+        recording.close()
+    assert [step["step_name"] for step in sent[:4]] == [
+        "terminal", "terminal", "mcp__crm__get_customer", "step.resource"]
+    assert [step["step_name"] for step in sent[4:]] == [
+        "task.start", "terminal", "mcp__crm__get_customer", "step.resource", "step.message"]
+    assert not any(word in str(sent) for word in ("private", "secret command", "mcp__other__get_thing"))
+
+
+def test_the_prompt_shows_what_the_user_approves(service: Recording) -> None:
+    long = "risky " + "x" * 400
+    for index, (command, shown) in enumerate((("risky one", "terminal: risky one"), (long, long[:297] + "..."))):
+        answer = service.send("pre_tool_call", **tool_call("terminal", {"command": command}, f"c{index}"))
+        assert answer["decision"] == "approve" and f"{WARN_POLICY['name']} (" in answer["message"]
+        assert shown in answer["message"] and len(answer["message"]) < 500

@@ -21,15 +21,15 @@ The `kind` field identifies the AAG action: `task.*` marks task boundaries, and
 ## Install
 
 ```sh
-uv tool install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=harnesses/kyvvu-hermes"
+uv tool install kyvvu-hermes
 kyvvu-hermes setup --local
 ```
 
-Requires Hermes Agent 1.0.7 or 1.0.8, Python 3.11+, and macOS or Linux. Hermes
+Requires Hermes Agent 1.0.7 up to and including 1.1, Python 3.11+, and macOS or Linux. Hermes
 0.x is not supported; the `hermes-agent` package on PyPI is still 0.19.0, and
 Hermes 1.x comes from its installer, Docker image or Nix. Install `kyvvu-hermes`
 in an environment of its own, not in Hermes' Python environment; `uv tool install`
-and `pipx install` do that.
+does that.
 
 `setup` copies the plugin to `<hermes home>/plugins/kyvvu`, adds `kyvvu` to
 `plugins.enabled` in `<hermes home>/config.yaml`, and saves its configuration
@@ -124,6 +124,34 @@ still reach the socket, and the plugin itself is still in the Hermes home.
 Our tests cover two separate processes on one machine. We have not tested a setup
 with two containers.
 
+### Model calls and the new plugin API of Hermes 1.1
+
+The hooks that this plugin uses cannot stop a model call: Hermes ignores what
+`pre_api_request` returns, and sends the request also when an `llm_request`
+middleware of such a plugin fails.
+
+The plugin therefore asks the engine to check a model call after it happened, from
+`post_api_request`:
+
+| Engine decision | What happens |
+| --- | --- |
+| allow | The call is recorded. |
+| warn | The call is recorded, and the sidecar's log has the warning with the names of the policies. |
+| block, or approval required | The engine records the call as `blocked`. The sidecar logs an error and records the call once more, with `.executed` after its action id, because it did run. The task ends as `task.error`. |
+
+Hermes 1.1 has a second way to write a plugin, with
+[`hermes_sdk`](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/developer-guide/plugins/sdk-guide.md),
+which is in beta. A plugin of that kind can refuse a model call before it is sent, by
+returning `BlockRequest` from its `llm_request` middleware. `kyvvu-hermes` does not
+use `hermes_sdk`, for these reasons:
+
+- A plugin is written for the hooks or for `hermes_sdk`. When it has both, Hermes loads
+  the hooks and ignores the other part, so `hermes_sdk` cannot be used for model calls
+  only.
+- `hermes_sdk` does not tell a plugin whether a person can answer an approval. The
+  plugin needs to know that, to block a call when nobody can approve it.
+- Hermes 1.0 does not have `hermes_sdk`.
+
 ## Decisions
 
 The engine's decision is translated by the rule all harness integrations share
@@ -132,9 +160,35 @@ The engine's decision is translated by the rule all harness integrations share
 | Engine decision | Answer to Hermes |
 | --- | --- |
 | allow | The tool runs. |
-| warn | Approve directive: Hermes asks the user, with the warning as the reason. "For this session" and "permanent" accept the violated policies for the rest of the task. When nobody can be asked, the tool runs and the warning is logged. |
-| block where every violated policy only requires a human gate | Approve directive with a rule key unique to the call. When a person answers yes, the sidecar records a `step.gate` with `decision: pass` and `approves` set to the call, and evaluates the call again. Any other outcome records `decision: deny`, and the tool does not run. |
+| warn | Approve directive: Hermes asks the user, with the warning as the reason. "For this session" and "permanent" accept the violated policies for the rest of the task. The sidecar records the answer as a `step.gate`. When nobody can be asked, the tool runs, the warning is logged and there is no gate. |
+| block where every violated policy only requires a human gate | Approve directive with a rule key unique to the call. When a person answers yes, the sidecar records a `step.gate` with `decision: pass` and `approves` set to the call, and evaluates the call again. The gate counts for this call only when the policy has `bind: action`, and else for the rest of the task. Any other outcome records `decision: deny`, and the tool does not run. |
 | any other block | Block directive. The model receives the policy names as the tool result. |
+
+The gate is the same for a warning and for a required approval:
+
+```json
+{
+  "kind": "step.gate",
+  "step_name": "approval",
+  "properties": {
+    "kind": "human",
+    "approves": "<call_id of the tool call>",
+    "scope": "once",
+    "policies": ["Ask before sudo"]
+  },
+  "output": {"decision": "pass"}
+}
+```
+
+- `scope` is `session` when the user accepted a warning "for this session" or
+  "permanently". There is one gate for that answer, and none for the later calls that
+  it covers.
+- When the user refuses, `decision` is `deny`, and the refused call is recorded with
+  `output.status: blocked`.
+- When nobody answers a warning in time, Hermes does not run the tool. The trace then
+  holds the refused call and no gate.
+- An accepted warning is a passed human gate. It therefore also satisfies a
+  `step_requires_gate` policy without `bind: action`.
 
 With `enforce: false` (`setup --monitor`) every call runs and the decisions are
 recorded only.
@@ -196,7 +250,7 @@ session: start and end with platform and model, and which steps a subagent made.
 | pre_tool_call | `terminal_write_secret` → step.exec; `terminal_write` → step.exec; `terminal_secret` → step.exec; `terminal` → step.exec; `execute_code` → step.exec; `process_manage` → step.exec; `browser_exec` → step.exec; `browser_cdp` → step.exec; `read_file_secret` → step.resource GET; `read_file` → step.resource GET; `search_files_secret` → step.resource GET; `search_files` → step.resource GET; `write_file_secret` → step.resource POST; `write_file` → step.resource POST; `patch_secret` → step.resource PATCH; `patch` → step.resource PATCH; `web_search` → step.resource GET; `web_extract` → step.resource GET; `x_search` → step.resource GET; `fetch_url` → step.resource GET; `browser_dialog` → step.resource POST; `drive_preview` → step.resource {{ action_verb }}; `browser_vault` → step.credential {{ action_verb }}; `computer_use` → step.resource {{ action_verb }}; `screen_read` → step.resource GET; `media_read` → step.resource GET; `media_generate` → step.resource POST; `agent_message` → step.message POST; `discord` → step.resource {{ action_verb }}; `clarify` → step.message POST; `react_to_message` → step.message POST; `delegate_task` → step.self POST; `cronjob_manage` → step.self POST; `extension` → step.self {{ action_verb }}; `memory` → step.self PATCH; `skill_manage` → step.self PATCH; `todo_list` → step.self PATCH; `tool_call` → step.self POST; `self_read` → step.self GET; `kanban` → step.self POST; `app_ui` → step.self PATCH; `mcp_dynamic` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
 | tool_execution | Ignored: Holds a call to the decision made at pre_tool_call; it has no meaning of its own. | Compares a call that pre_tool_call already decided with that decision and its arguments; changed arguments are evaluated again as a pre_tool_call context. In the agent loop no decision exists yet and it does nothing. |
 | post_tool_call | Ignored: Completes the action evaluated at pre_tool_call with its result; it has no meaning of its own. | Completion of an evaluated call. Its result is added to that action; it creates no separate template context. |
-| post_approval_response | Ignored: Subscribed. The answer to a Kyvvu approval request is recorded as native_gate. | The answer to an approval request of Kyvvu becomes the synthetic native_gate context. Answers to other requests are not forwarded. |
+| post_approval_response | Ignored: Subscribed. The answer to a warning or a required approval of Kyvvu is recorded as native_gate. | The answer to a warning or a required approval of Kyvvu becomes the synthetic native_gate context. Answers to other requests are not forwarded. |
 | on_session_start | `session_start` → task.start | Captured |
 | on_session_finalize | `session_finalize` → task.end | Captured |
 | post_api_request | `model_call` → step.model | Captured |
@@ -208,8 +262,8 @@ session: start and end with platform and model, and which steps a subagent made.
 | transform_terminal_output | Ignored: Not subscribed. Kyvvu does not change tool output. | The plugin does not subscribe to this hook. |
 | transform_tool_result | Ignored: Not subscribed. Kyvvu does not change tool results. | The plugin does not subscribe to this hook. |
 | transform_llm_output | Ignored: Not subscribed. Kyvvu does not change model output. | The plugin does not subscribe to this hook. |
-| pre_llm_call | Ignored: Not subscribed. User messages are not recorded as steps in this release. | The plugin does not subscribe to this hook. |
-| post_llm_call | Ignored: Not subscribed. Final responses are not recorded as steps in this release. | The plugin does not subscribe to this hook. |
+| pre_llm_call | `message_in` → step.message GET | Captured |
+| post_llm_call | `message_out` → step.message POST | Captured |
 | pre_verify | Ignored: Not subscribed. It steers Hermes' verification loop and is not an agent action. | The plugin does not subscribe to this hook. |
 | pre_api_request | Ignored: Not subscribed. Its return value is ignored, so the request cannot be stopped; the completed call is recorded from post_api_request. | The plugin does not subscribe to this hook. |
 | api_request_error | Ignored: Not subscribed. Failed provider requests are not recorded in this release. | The plugin does not subscribe to this hook. |
@@ -221,7 +275,7 @@ session: start and end with platform and model, and which steps a subagent made.
 | kanban_task_completed | Ignored: Not subscribed. Kanban board state is not an agent action; the kanban_complete tool call is checked as a tool call. | The plugin does not subscribe to this hook. |
 | kanban_task_blocked | Ignored: Not subscribed. Kanban board state is not an agent action; the kanban_block tool call is checked as a tool call. | The plugin does not subscribe to this hook. |
 | tool_request | Ignored: Not subscribed. Kyvvu does not change tool arguments; pre_tool_call already receives the arguments this middleware produced. | The plugin does not subscribe to this hook. |
-| llm_request | Ignored: Not subscribed. Kyvvu does not change provider requests. | The plugin does not subscribe to this hook. |
+| llm_request | Ignored: Not subscribed. Kyvvu does not change provider requests, and only a plugin written with hermes_sdk can refuse one here. | The plugin does not subscribe to this hook. |
 | llm_execution | Ignored: Not subscribed. A middleware that fails is skipped by Hermes, so it cannot refuse a model call reliably. | The plugin does not subscribe to this hook. |
 | agent_loop_stopped | Ignored: Not subscribed. It reports an interruption and is not an agent action. | The plugin does not subscribe to this hook. |
 | gateway_platform_event | Ignored: Not subscribed. Incoming platform events are not agent actions. | The plugin does not subscribe to this hook. |
@@ -251,18 +305,20 @@ session: start and end with platform and model, and which steps a subagent made.
 | pre_command | Ignored: Not subscribed. Slash commands come from the user and are not agent actions. | The plugin does not subscribe to this hook. |
 | pre_transcription | Ignored: Not subscribed. Transcription of incoming audio is not an agent action. | The plugin does not subscribe to this hook. |
 | transform_api_error_classification | Ignored: Not subscribed. Kyvvu does not change error handling. | The plugin does not subscribe to this hook. |
+| on_steer_drained | `message_in_turn` → step.message GET | Captured |
+| llm_http_response | Ignored: Not subscribed. The completed model call is recorded from post_api_request. | The plugin does not subscribe to this hook. |
 
 Catalogue sources:
-- [hermes-agent v1.0.8: VALID_HOOKS in hermes_cli/plugins.py and VALID_MIDDLEWARE in hermes_cli/middleware.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins.py)
-- [Hermes hooks documentation at v1.0.8](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/features/hooks.md)
-- [Hermes middleware documentation at v1.0.8](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/developer-guide/middleware.md)
+- [hermes-agent v1.1.2: VALID_HOOKS in hermes_cli/plugins.py and VALID_MIDDLEWARE in hermes_cli/middleware.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/plugins.py)
+- [Hermes hooks documentation at v1.1.2](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/user-guide/features/hooks.md)
+- [Hermes middleware documentation at v1.1.2](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/apps/docs/content/en/developer-guide/middleware.md)
 
 <!-- END GENERATED COVERAGE -->
 
 ## Version support
 
-`integration.yaml` declares `hermes-agent >=1.0.7,<1.1`. The tests run on 1.0.8 in
-CI and were run on 1.0.7 for this release. Hermes 1.x runs its hooks and its
+`integration.yaml` declares `hermes-agent >=1.0.7,<1.2`. The tests run on 1.1.2 and
+1.0.8 in CI. Hermes 1.x runs its hooks and its
 middleware in another order than 0.x, so 0.x is not supported.
 
 The plugin asks Hermes whether a person can be reached for an approval, through
@@ -277,16 +333,17 @@ that need approval are blocked.
 `task.idle` is emitted by the engine only, for a task that expired or was open
 when the sidecar stopped. `DELETE` is emitted for MCP and connector tools whose
 name contains `delete` or `remove`, and for the actions `remove` and
-`delete_message` of Hermes' own tools. `step.message` is emitted for questions to
-the user, reactions and messages to remote agents; user messages and final
-responses are not recorded.
+`delete_message` of Hermes' own tools. `step.message` is emitted for the messages of
+the user, the final answer of each turn, questions to the user, reactions and
+messages to remote agents.
 
 ### Captured but ignored events and reasons
 
 The plugin subscribes to `pre_tool_call`, `post_tool_call`,
-`post_approval_response`, `post_api_request`, `on_session_start`,
+`post_approval_response`, `post_api_request`, `pre_llm_call`, `post_llm_call`,
+`on_steer_drained` (Hermes 1.1 and newer), `on_session_start`,
 `on_session_finalize`, `subagent_start`, `subagent_stop`, `post_compaction` and
-the `tool_execution` middleware. Every other hook of Hermes 1.0.8 is listed in the
+the `tool_execution` middleware. Every other hook of Hermes 1.1.2 is listed in the
 table above with the reason it is not used.
 
 ### Operations with no event
@@ -298,14 +355,25 @@ table above with the reason it is not used.
   work of an MCP server. Python run by `execute_code` and `browser_exec` is seen as
   one call; the Hermes tools that an `execute_code` script calls are checked
   one by one.
-- Gateway messages, slash commands, context compression and auxiliary model calls
-  (titles, summaries, vision) are not recorded.
+- Slash commands, context compression and auxiliary model calls (titles, summaries,
+  vision) are not recorded. A message is recorded when it starts a turn, so a message
+  that Hermes itself refuses or drops is not in the trace.
+- A message that the user types while the agent is working changes the running turn
+  ("Redirected current turn"). Hermes has no event for that message, so it is not
+  recorded. What the agent does with it is checked and recorded as usual. A message
+  sent with `/steer` is recorded on Hermes 1.1 and newer.
+- The answer of a turn that was interrupted or failed is not recorded. An image or
+  another attachment of a message is recorded as its type.
+- The task that a subagent gets and its answer are not recorded as messages of the
+  user: they are the input and the result of the `delegate_task` call.
 - When the sidecar was restarted during a session, the session's next event opens
   a new task with an empty history; policies over the task history start again.
 
 ### Decisions that cannot be enforced and fallback behavior
 
-- Model calls are recorded after the provider answered and cannot be blocked.
+- Model calls are checked after the provider answered, so a policy cannot stop one; see
+  [Model calls and the new plugin API of Hermes 1.1](#model-calls-and-the-new-plugin-api-of-hermes-11).
+- Messages of the user and final answers are recorded, and no policy is checked on them.
 - Warnings are shown as Hermes' approval prompt. When nobody can be asked, the
   tool runs and the warning is written to the sidecar's log.
 - A gate passes only when a person answers Hermes' prompt. Under `--yolo` or

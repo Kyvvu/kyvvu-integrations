@@ -17,6 +17,7 @@ Two commands set it up. Hermes itself is not changed or forked.
 - [Try it](#try-it)
 - [Manifests](#manifests)
 - [What the default manifest does](#what-the-default-manifest-does)
+- [Label a tool that reads personal data](#label-a-tool-that-reads-personal-data)
 - [Use the Kyvvu platform](#use-the-kyvvu-platform)
 - [What the user sees](#what-the-user-sees)
 - [Limits](#limits)
@@ -26,7 +27,8 @@ Two commands set it up. Hermes itself is not changed or forked.
 
 ## Requirements
 
-- Hermes Agent 1.0.7 or 1.0.8. `hermes --version` shows yours.
+- Hermes Agent 1.0.7 or newer, up to and including 1.1. `hermes --version` shows yours.
+  `kyvvu-hermes setup` and `status` warn when the version is not supported.
 - macOS or Linux. Windows is not supported.
 - Python 3.11 or newer for `kyvvu-hermes`.
 
@@ -36,11 +38,11 @@ Hermes 1.x comes from the
 
 ## Install
 
-`kyvvu-hermes` is not on PyPI yet. Install it from source, in an environment of
-its own and not in Hermes' Python environment:
+Install `kyvvu-hermes` in an environment of its own and not in Hermes' Python
+environment. `uv tool install` does that:
 
 ```sh
-uv tool install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=harnesses/kyvvu-hermes"
+uv tool install kyvvu-hermes
 kyvvu-hermes setup --local
 ```
 
@@ -51,7 +53,7 @@ account and sends nothing anywhere.
 `setup` copies a plugin to `~/.hermes/plugins/kyvvu`, enables it in
 `~/.hermes/config.yaml` and keeps its own settings in
 `~/.kyvvu/integrations/hermes/`. If your Hermes home is elsewhere, set `HERMES_HOME`
-or pass `--hermes-home`. `pipx install` takes the same address as `uv tool install`.
+or pass `--hermes-home`.
 
 To check the install:
 
@@ -90,7 +92,7 @@ tail -f ~/.kyvvu/integrations/hermes/run/serve.log
 | `hermes-safety.yaml` | Yes | Blocks what is irreversible and what sends data out after a secret was read, and asks before risky actions. |
 | `read-only.yaml` | No | Hermes may read and search, and change nothing. |
 | `no-network.yaml` | No | No web, no MCP, and no shell command that uses the network. |
-| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. Hermes then asks for every command and every delete. |
+| `example.yaml` | No | Six policies that every integration ships: deleting and running code need an approval, no sending after reading personal data, at most 25 tool calls and 25 model calls, and a warning on steps that Kyvvu does not recognise. The limit on model calls gives a warning in the log, because [model calls are checked after they happened](#limits). Hermes asks for an approval at the first command or delete; [that approval counts for the rest of the session](#what-an-approval-covers). |
 
 The files are in the installed package. To use another one, copy it and give the path of the copy, which you can
 change:
@@ -146,6 +148,34 @@ policies:
 
 `severity: critical` blocks the call and `severity: high` asks the user.
 
+## Label a tool that reads personal data
+
+`example.yaml` has the policy "No sending or creating after reading personal data". It
+applies only to tools that you label, because Kyvvu cannot see from the name of a tool
+that it reads personal data. A rule in a behavior template of your own sets the label.
+Save this as `~/my-hermes.template.yaml`:
+
+```yaml
+name: my-hermes
+format_version: 2
+rules:
+- id: customer_data
+  match: {tool_name: mcp__crm__get_customer}
+  behavior:
+    kind: step.resource
+    verb: GET
+    step_name: mcp__crm__get_customer
+    properties:
+      data:
+        classification: pii
+```
+
+Set `template_file` in `~/.kyvvu/integrations/hermes/config.json` to the full path of the
+file, and run `kyvvu-hermes setup` once more. After Hermes has used
+`mcp__crm__get_customer`, a tool that sends or creates something is blocked for the rest
+of the session. Your rules are tried before the built-in ones, and all other tools keep
+their meaning.
+
 ## Use the Kyvvu platform
 
 On the platform you assign manifests to the agent, see every step of every
@@ -164,10 +194,16 @@ session and get incidents for blocked steps.
 With an API key the policies come from the platform only, and a local manifest is
 not used. A change on the platform reaches running sessions without a restart.
 
-The trace sent to the platform holds tool input and output as key lists and
-lengths, not as content. The fields that policies look at are sent as they are:
-commands, file paths, URLs and search queries. `log_full_content` sends
-everything.
+The trace also has the messages of the user and the final answer of the agent, as
+`step.message` with `message.channel: user`. By default the platform gets no content. It
+gets the kind of each step, whether it ran, whether the user approved or refused it, and
+the number of tokens. The name of a tool is sent when a behavior template has a rule for
+it: that is the case for Hermes' own tools, such as `terminal`, and you can
+[add a rule](#label-a-tool-that-reads-personal-data) for an MCP tool. Commands, file
+paths, URLs, messages and results are sent as key lists and lengths.
+
+`log_full_content` sends everything, including which call and which policies an approval
+was for.
 
 ## What the user sees
 
@@ -175,18 +211,52 @@ everything.
 | --- | --- |
 | allow | The tool runs. |
 | block | The tool does not run. The model gets `[kyvvu] blocked by policy: <policy names>` as the result. |
-| warn (`severity: high`) | Hermes shows its approval prompt with the warning. When no user is present, the tool runs and the warning is written to the log. |
-| approval required (a `step_requires_gate` policy for a human gate) | Hermes shows its approval prompt. The tool runs only when a person approves this call. Kyvvu records the answer in the trace. |
+| warn (`severity: high`) | Hermes shows its approval prompt with the warning and the command, file or address, and Kyvvu records the answer in the trace. When no user is present, the tool runs and the warning is written to the log. |
+| approval required (a `step_requires_gate` policy for a human gate) | Hermes shows its approval prompt. The tool runs only when a person approves. Kyvvu records the answer in the trace. |
 
 A blocked call does not stop the agent. The model reads the reason and may try
 something else, which is checked as well. The session is recorded as `task.error`.
 
-Hermes offers to approve once, for this session or permanently:
+### What an approval covers
 
-- After a **warning**, "for this session" accepts the policies named in the prompt for
-  the rest of the session, and Kyvvu does not ask about them again. "Permanent" does
-  the same. A new session asks again.
-- When a policy **requires approval**, every answer covers one call.
+Hermes offers to approve once, for this session or permanently. What your answer
+covers depends on the policy:
+
+| The policy | Your answer covers |
+| --- | --- |
+| Gives a warning (`severity: high`) | "Once" covers this call. "For this session" covers the policies named in the prompt for the rest of the session. "Permanent" does the same, and a new session asks again. |
+| Requires an approval, with `bind: action` | This call only, whichever answer you choose. |
+| Requires an approval, without `bind: action` | This call and the rest of the session, whichever answer you choose. |
+
+Kyvvu records every answer as a `step.gate`, also the answer to a warning, with the call,
+the policies and whether you accepted for one call or for the session. If you accept a
+warning, that also counts as an approval for policies that require one without
+`bind: action`.
+
+For the manifests in this package this means:
+
+- **`hermes-safety.yaml`** only has policies that block or warn. Hermes asks about
+  each call with a warning, until you accept that warning for the session.
+- **`example.yaml`** has two policies that require an approval, for running code and for
+  deleting, without `bind: action`. After you approve one of these calls, all later
+  commands and deletes in the session run without a question. For example, after you
+  approve `ls`, `rm -r build` runs too.
+
+To be asked for every call, add `bind: action` to the policy in your own manifest:
+
+```yaml
+name: My approvals
+version: 1.0.0
+policies:
+- name: Every command needs its own approval
+  rule_type: step_requires_gate
+  params:
+    target_kinds: [step.exec]
+    gate_kind: human
+    bind: action
+  severity: critical
+  enforcement_point: step_execution
+```
 
 ## Limits
 
@@ -208,8 +278,13 @@ Hermes offers to approve once, for this session or permanently:
 - Kyvvu checks the call of a tool, not what happens inside it: commands in a shell
   script, the network traffic of a program, the work of an MCP server. Tool calls
   that a script makes from `execute_code` are checked one by one.
-- Model calls are recorded after the provider answered and cannot be blocked.
-  Messages of the user and answers of the agent are not recorded.
+- Model calls are checked after the provider answered, so a policy cannot stop one
+  ([why](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/docs/index.md#model-calls-and-the-new-plugin-api-of-hermes-11)).
+  A violated policy is written to the log and recorded. When it is a blocking policy,
+  the session is recorded as `task.error`.
+- The messages of the user and the final answers of the agent are recorded too, and
+  no policy is checked on them. A message that you type while the agent is working is
+  not recorded.
 - Another plugin can change the arguments of a call at the same moment Kyvvu
   checks them. The trace then holds the arguments that ran, and the log warns.
 
@@ -252,7 +327,8 @@ lists every Hermes event and how Kyvvu treats it.
 
 The [behavior template](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-hermes/kyvvu_hermes/templates/hermes.template.yaml)
 gives each Hermes tool its meaning for the policies. To describe a tool of your
-own, write a template with a rule for it and set `template_file`.
+own, write a template with a rule for it and set `template_file`, as in
+[Label a tool that reads personal data](#label-a-tool-that-reads-personal-data).
 
 ## How it works
 
@@ -273,7 +349,7 @@ has the details, including how to run the Kyvvu process in a container of its ow
 | Command | What it does |
 | --- | --- |
 | `kyvvu-hermes setup` | Install and enable the plugin, save the settings, and register with the platform when a key is given. |
-| `kyvvu-hermes status` | Show the plugin, the mode, the source of the policies and whether the Kyvvu process runs. |
+| `kyvvu-hermes status` | Show the Hermes version, the plugin, the mode, the source of the policies and whether the Kyvvu process runs. |
 | `kyvvu-hermes stop` | Stop the Kyvvu process. The next tool call starts it again. |
 | `kyvvu-hermes uninstall` | Remove the plugin and restore `config.yaml`. `--purge` also deletes the settings. |
 
@@ -286,9 +362,9 @@ uv run --no-sync --directory harnesses/kyvvu-hermes python examples/offline.py
 uv run --no-sync --directory harnesses/kyvvu-hermes pytest tests/ -q
 ```
 
-The example needs no Hermes. The tests run a real Hermes 1.0.8 with a local
-stand-in for the model. They check it out and install it in
+The example needs no Hermes. The tests run a real Hermes 1.1.2 and 1.0.8 with a
+local stand-in for the model. They check both out and install them in
 `~/.cache/kyvvu-hermes-tests` on first use; `KYVVU_HERMES_TEST_PYTHON` points them
-at the Python of an existing install.
+at the Python of an existing install instead.
 
 [Documentation](https://docs.kyvvu.com/)

@@ -13,7 +13,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from kyvvu_hermes import cli, install, plugin_source_path
+from kyvvu_hermes import cli, hermes_version, install, plugin_source_path
 from kyvvu_hermes.config import Config, load
 
 ORIGINAL = "# my settings\nmodel:\n  default: local-model   # a comment\n"
@@ -28,7 +28,17 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     hermes = tmp_path / "hermes"
     hermes.mkdir()
     (hermes / "config.yaml").write_text(ORIGINAL)
+    hermes_on_path(tmp_path, monkeypatch, "Hermes Agent v1.1.2 (2026.9.24)")
     return hermes
+
+
+def hermes_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str) -> None:
+    """Put a `hermes` command first on PATH that prints this answer."""
+    command = tmp_path / "bin" / "hermes"
+    command.parent.mkdir(exist_ok=True)
+    command.write_text(f"#!/bin/sh\necho '{answer}'\n")
+    command.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{command.parent}:/usr/bin:/bin")
 
 
 def run(*args: str) -> object:
@@ -162,6 +172,36 @@ def test_status_reports_the_install(home: Path) -> None:
     assert status.exit_code == 0 and "installed, enabled" in status.output and "monitor" in status.output
     (home / "plugins/kyvvu/__init__.py").write_text("# changed\n")
     assert run("status").exit_code == 1
+
+
+@pytest.mark.parametrize(("answer", "shown", "warned"), [
+    ("Hermes Agent v1.0.7 (x)", "1.0.7", ""), ("Hermes Agent v1.1.9 (x)", "1.1.9", ""),
+    ("Hermes Agent v1.0.6 (x)", "1.0.6", "not tested with Hermes Agent 1.0.6"),
+    ("Hermes Agent v0.19.0 (x)", "0.19.0", "not tested with Hermes Agent 0.19.0"),
+    ("Hermes Agent v1.2.0 (x)", "1.2.0", "not tested with Hermes Agent 1.2.0"),
+    ("something else", "unknown version", "could not read the version of Hermes"),
+])
+def test_setup_and_status_warn_about_an_unsupported_hermes(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, shown: str, warned: str,
+) -> None:
+    hermes_on_path(tmp_path, monkeypatch, answer)
+    for result in (run("setup", "--local", "--hermes-home", str(home)), run("status")):
+        assert result.exit_code == 0
+        assert warned in result.output
+        assert ("WARNING" in result.output) == bool(warned)
+    assert f"Hermes:       {shown}," in run("status").output
+
+
+def test_a_missing_hermes_command_gives_a_warning(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", "/nonexistent")
+    result = run("setup", "--local", "--hermes-home", str(home))
+    assert result.exit_code == 0 and "could not read the version of Hermes" in result.output
+
+
+def test_the_supported_range_is_the_one_of_the_integration() -> None:
+    declared = yaml.safe_load((Path(__file__).parents[1] / "integration.yaml").read_text())["supported_versions"]
+    low, high = (".".join(map(str, version)).removesuffix(".0") for version in hermes_version.SUPPORTED)
+    assert declared == {"hermes-agent": f">={low},<{high}"}
 
 
 def test_repeated_setup_keeps_the_mode_and_applies_an_edited_configuration(home: Path, tmp_path: Path) -> None:

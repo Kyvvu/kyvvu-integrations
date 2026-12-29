@@ -60,7 +60,8 @@ def test_plugin_version_matches_the_package(plugin: Any) -> None:
 
 @pytest.mark.parametrize("event", ["pre_tool_call", "tool_execution", "post_tool_call", "post_api_request",
                                    "on_session_start", "on_session_finalize", "post_approval_response",
-                                   "subagent_start", "subagent_stop", "post_compaction"])
+                                   "subagent_start", "subagent_stop", "post_compaction",
+                                   "pre_llm_call", "post_llm_call", "on_steer_drained"])
 def test_forwards_the_event_unchanged(plugin: Any, monkeypatch: pytest.MonkeyPatch, event: str) -> None:
     sent = answering(plugin, monkeypatch, {"decision": "allow", "message": ""})
     kwargs = {**CALL, "result": "{}", "status": "ok", "model": "m", "platform": "cli", "reason": "shutdown",
@@ -160,9 +161,23 @@ def test_observer_hooks_never_raise(plugin: Any) -> None:
 
 def test_long_results_are_bounded_for_transport(plugin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     sent = answering(plugin, monkeypatch, {"decision": "allow", "message": ""})
-    plugin.forward("post_tool_call", {**CALL, "result": "x" * (plugin.RESULT_LIMIT + 5)})
+    plugin.forward("post_tool_call", {**CALL, "result": "x" * (plugin.TEXT_LIMIT + 5)})
     data = sent[0]["body"]["data"]
-    assert len(data["result"]) == plugin.RESULT_LIMIT and data["result_chars"] == plugin.RESULT_LIMIT + 5
+    assert len(data["result"]) == plugin.TEXT_LIMIT and data["result_chars"] == plugin.TEXT_LIMIT + 5
+
+
+def test_messages_are_sent_as_text(plugin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = answering(plugin, monkeypatch, {"decision": "allow", "message": ""})
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,private"}}
+    history = [{"role": "user", "content": "private"}]
+    plugin.on_pre_llm_call(session_id="s", user_message=[{"type": "text", "text": "What is this?"}, image],
+                           conversation_history=history)
+    plugin.on_post_llm_call(session_id="s", assistant_response="A cat.", user_message="private")
+    plugin.on_post_llm_call(session_id="s", assistant_response="x" * (plugin.TEXT_LIMIT + 5))
+    first, second, third = (item["body"]["data"] for item in sent)
+    assert first == {"session_id": "s", "user_message": "What is this?\n[image_url]"}
+    assert second == {"session_id": "s", "assistant_response": "A cat."}
+    assert third["assistant_response_chars"] == plugin.TEXT_LIMIT + 5
 
 
 def test_approval_is_unavailable_outside_hermes(plugin: Any) -> None:

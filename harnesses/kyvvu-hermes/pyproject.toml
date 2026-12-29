@@ -1,10 +1,11 @@
 [build-system]
-requires = ["setuptools>=84", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["setuptools>=84.2.1", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
 
 [project]
 name = "kyvvu-hermes"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Kyvvu policy enforcement for Hermes Agent, through a Hermes plugin and a kyvvu-serve sidecar"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -32,11 +33,19 @@ hermes = "kyvvu_hermes.templates:template"
 Documentation = "https://docs.kyvvu.com/"
 Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
 
+[tool.uv]
+# The version is read from __version__.py, which uv does not watch by default:
+# without this an editable install keeps its old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "kyvvu_hermes/__version__.py" }]
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_hermes.__version__.__version__"}
+
 [tool.setuptools.packages.find]
 include = ["kyvvu_hermes", "kyvvu_hermes.*"]
 
 [tool.setuptools.package-data]
-kyvvu_hermes = ["py.typed", "templates/*.yaml", "manifests/*.yaml", "hermes_plugin/plugin.yaml"]
+kyvvu_hermes = ["py.typed", "_build_info.json", "templates/*.yaml", "manifests/*.yaml", "hermes_plugin/plugin.yaml"]
 
 [tool.uv.sources]
 kyvvu-templates = { workspace = true }

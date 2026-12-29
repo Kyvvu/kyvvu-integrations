@@ -23,13 +23,15 @@ from typing import Any
 
 PLUGIN_VERSION = "0.1.0"
 EVENT_PATH = "/hermes/event"
-RESULT_LIMIT = 20000
+TEXT_LIMIT = 20000
+# Text that is cut at TEXT_LIMIT; its full length is sent as ``<name>_chars``.
+LONG_TEXTS = ("result", "user_message", "assistant_response", "text")
 # Hermes' name for an approval request that carries one of the sidecar's rule keys.
 APPROVAL_PREFIX = "plugin_rule:kyvvu:"
 logger = logging.getLogger("kyvvu.hermes")
 
-# Keyword arguments forwarded per hook. Conversation text, request bodies and
-# provider response objects stay in Hermes.
+# Keyword arguments forwarded per hook. The conversation history, request bodies
+# and provider response objects stay in Hermes.
 FIELDS: dict[str, tuple[str, ...]] = {
     "pre_tool_call": ("tool_name", "args", "session_id", "task_id", "tool_call_id", "turn_id", "api_request_id"),
     "tool_execution": ("tool_name", "args", "session_id", "task_id", "tool_call_id", "turn_id", "api_request_id"),
@@ -43,6 +45,9 @@ FIELDS: dict[str, tuple[str, ...]] = {
         "api_call_count", "api_duration", "finish_reason", "message_count", "response_model", "usage",
         "assistant_content_chars", "assistant_tool_call_count",
     ),
+    "pre_llm_call": ("session_id", "task_id", "turn_id", "platform", "user_message"),
+    "on_steer_drained": ("session_id", "turn_id", "platform", "text"),
+    "post_llm_call": ("session_id", "task_id", "turn_id", "platform", "assistant_response"),
     "on_session_start": ("session_id", "model", "platform"),
     "on_session_finalize": ("session_id", "platform", "reason"),
     "subagent_start": ("parent_session_id", "child_session_id"),
@@ -94,6 +99,14 @@ def plain(value: Any, depth: int = 0) -> Any:
     if depth < 64 and isinstance(value, (list, tuple)):
         return [plain(item, depth + 1) for item in value]
     return str(value)
+
+
+def message_text(value: Any) -> Any:
+    """The text of a message; an image or another attachment is named, not sent."""
+    if not isinstance(value, list):
+        return value
+    parts = [part if isinstance(part, dict) else {"text": str(part)} for part in value]
+    return "\n".join(str(part["text"] if "text" in part else f"[{part.get('type')}]") for part in parts)
 
 
 def approval_state() -> dict[str, Any]:
@@ -209,10 +222,10 @@ def forward(event: str, kwargs: dict[str, Any]) -> dict[str, Any]:
     """Send one event to the sidecar and return its answer."""
     cfg = settings()
     data = {key: plain(kwargs.get(key)) for key in FIELDS[event] if key in kwargs}
-    result = data.get("result")
-    if isinstance(result, str) and len(result) > RESULT_LIMIT:
-        data["result"] = result[:RESULT_LIMIT]
-        data["result_chars"] = len(result)
+    for name in LONG_TEXTS:
+        text = data.get(name)
+        if isinstance(text, str) and len(text) > TEXT_LIMIT:
+            data[name], data[f"{name}_chars"] = text[:TEXT_LIMIT], len(text)
     body: dict[str, Any] = {"event": event, "data": data, "plugin_version": PLUGIN_VERSION, "pid": os.getpid()}
     if event == "pre_tool_call":
         body["approval"] = approval_state()
@@ -292,6 +305,18 @@ def on_post_api_request(**kwargs: Any) -> None:
     observe("post_api_request", kwargs)
 
 
+def on_pre_llm_call(user_message: Any = None, **kwargs: Any) -> None:
+    observe("pre_llm_call", {**kwargs, "user_message": message_text(user_message)})
+
+
+def on_steer_drained(**kwargs: Any) -> None:
+    observe("on_steer_drained", kwargs)
+
+
+def on_post_llm_call(assistant_response: Any = None, **kwargs: Any) -> None:
+    observe("post_llm_call", {**kwargs, "assistant_response": message_text(assistant_response)})
+
+
 def on_post_approval_response(**kwargs: Any) -> None:
     if str(kwargs.get("pattern_key") or "").startswith(APPROVAL_PREFIX):
         observe("post_approval_response", kwargs)
@@ -324,6 +349,11 @@ def register(ctx: Any) -> None:
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("post_approval_response", on_post_approval_response)
     ctx.register_hook("post_api_request", on_post_api_request)
+    ctx.register_hook("pre_llm_call", on_pre_llm_call)
+    ctx.register_hook("post_llm_call", on_post_llm_call)
+    known = getattr(sys.modules.get("hermes_cli.plugins"), "VALID_HOOKS", ())
+    if "on_steer_drained" in known:  # new in Hermes 1.1; 1.0 warns about a hook it does not know
+        ctx.register_hook("on_steer_drained", on_steer_drained)
     ctx.register_hook("on_session_start", on_session_start)
     ctx.register_hook("on_session_finalize", on_session_finalize)
     ctx.register_hook("subagent_start", on_subagent_start)

@@ -1,14 +1,14 @@
 # Event evidence
 
 `catalogue.yaml` lists the plugin hooks and middleware kinds of Hermes Agent
-1.0.8, taken from `VALID_HOOKS` in `hermes_cli/plugins.py` and
+1.1.2, taken from `VALID_HOOKS` in `hermes_cli/plugins.py` and
 `VALID_MIDDLEWARE` in `hermes_cli/middleware.py` at the
-[v1.0.8 tag](https://github.com/NousResearch/hermes-agent/tree/v1.0.8), and
+[v1.1.2 tag](https://github.com/NousResearch/hermes-agent/tree/v1.1.2), and
 described from the hooks and middleware documentation at the same tag. Gateway event hooks (`HOOK.yaml`) and shell hooks are other ways to
 receive the same events and are not used.
 
 The Hermes plugin forwards the keyword arguments of each hook it subscribes to.
-It leaves out conversation text, request bodies and provider response objects
+It leaves out the conversation history, request bodies and provider response objects
 (see `FIELDS` in `kyvvu_hermes/hermes_plugin/__init__.py`). The sidecar adds
 `event` (the hook name) and, for a tool call, `call_id`: the `api_request_id`
 and `tool_call_id` of the call joined by a dot. A call of a subagent also gets

@@ -39,7 +39,8 @@ def test_allow_and_block_are_recorded_once(host: Host) -> None:
     host.start()
     results = host.agent(probe("safe"), probe("forbidden"))["results"]
     assert json.loads(results[0]) == {"output": "local result"}
-    assert json.loads(results[1]) == {"error": "[kyvvu] blocked by policy: No forbidden command"}
+    # Hermes 1.1 adds "executed": false.
+    assert json.loads(results[1])["error"] == "[kyvvu] blocked by policy: No forbidden command"
     assert commands(host) == ["safe"]
     assert [step["output"]["status"] for step in by_kind(host.steps(), "step.exec")] == ["ok", "blocked"]
 
@@ -49,7 +50,8 @@ def test_a_person_answers_the_gate(host: Host, answer: str, ran: list[str], gate
     host.setup([GATE_POLICY])
     host.start()
     outcome = host.agent(probe("first"), answer=answer)
-    assert len(outcome["prompts"]) == 1 and "Approve terminal commands" in outcome["prompts"][0]
+    assert "approval required by policy: Approve terminal commands (probe_exec: first)" in outcome["prompts"][0]
+    assert len(outcome["prompts"]) == 1
     assert commands(host) == ran
     steps = host.steps()
     assert [step["output"]["decision"] for step in by_kind(steps, "step.gate")] == [gate]
@@ -97,6 +99,9 @@ def test_a_warning_asks_or_runs(host: Host) -> None:
     assert len(outcome["prompts"]) == 1 and commands(host) == ["risky one"]
     host.agent(probe("risky two"), answer="deny", session="second")
     assert commands(host) == ["risky one"]
+    steps = [step for step in host.steps() if step["kind"] in {"step.gate", "step.exec"} and step.get("seq")]
+    assert [step["output"].get("decision") or step["output"]["status"] for step in steps] == [
+        "pass", "ok", "deny", "blocked"]
 
 
 def test_a_warning_accepted_for_the_session_is_not_asked_again(host: Host) -> None:
@@ -157,6 +162,38 @@ def test_a_subagent_inherits_the_secret_its_parent_read(host: Host) -> None:
     refused = [step for step in by_kind(steps, "step.exec") if step["output"]["status"] == "blocked"]
     assert len(refused) == 1 and refused[0]["properties"]["subagent"]
     assert len({step["task_id"] for step in steps}) == 1
+
+
+def test_the_messages_of_the_user_are_recorded_and_not_those_of_a_subagent(host: Host) -> None:
+    host.setup([BLOCK_POLICY])
+    host.start()
+    way = json.dumps([["probe_exec", {"command": "from the subagent"}]])
+    task = {"goal": f"PLAN{way}ENDPLAN", "context": "local"}
+    host.agent(probe("first"), ("delegate_task", {"tasks": [task]}), toolsets=TOOLS)
+    deadline = time.monotonic() + 60  # the subagent works in the background
+    while "from the subagent" not in commands(host) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    time.sleep(1)
+    steps = host.steps()
+    messages = by_kind(steps, "step.message")
+    assert [(step["verb"], step["step_name"]) for step in messages] == [
+        ("GET", "user_input"), ("POST", "agent_response")]
+    assert messages[0]["input"]["text"].startswith("PLAN") and messages[1]["input"]["text"] == "All done."
+    assert [step["kind"] for step in steps if step.get("seq")][:2] == ["task.start", "step.message"]
+
+
+def test_a_model_call_against_a_policy_is_in_the_trace(host: Host) -> None:
+    host.setup([{
+        "name": "One model call", "rule_type": "execution_max_steps", "severity": "critical",
+        "params": {"kind": "step.model", "max_steps": 1}, "enforcement_point": "step_execution",
+    }])
+    host.start()
+    host.agent(probe("first"))  # one model call asks for the tool, and the next one answers
+    assert "ran against policy, after the fact: llm_call  (One model call)" in host.log()
+    calls = [step for step in host.steps() if step["kind"] == "step.model" and step.get("seq")]
+    assert [step["output"].get("status") or step["output"]["finish_reason"] for step in calls] == [
+        "tool_calls", "blocked", "stop"]
+    assert calls[2]["action_id"] == f"{calls[1]['action_id']}.executed" and commands(host) == ["first"]
 
 
 def test_the_session_ends_as_one_task(host: Host) -> None:

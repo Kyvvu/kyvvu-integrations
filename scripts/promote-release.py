@@ -18,7 +18,7 @@ from typing import Any
 from release_support import GitHub, REPOSITORY, ROOT, git, parse_tag, project_identity, validate_files
 
 APPROVAL_SCHEMA = 1
-RELEASE_PREFIX_ORDER = ('templates', 'sdk', 'claude', 'acs', 'langchain', 'langgraph', 'crewai')
+RELEASE_PREFIX_ORDER = ('templates', 'sdk', 'claude', 'acs', 'langchain', 'langgraph', 'crewai', 'hermes')
 
 
 def authorize(ref: str, actor: str, approvers: str, enabled: str, rehearsal: bool) -> None:

@@ -25,6 +25,7 @@ context_keys:
 - mcp_trust
 - mcp_verb
 - mcp_write_words
+- message_text
 - name
 - path
 - pattern
@@ -63,6 +64,44 @@ rules:
         reason:
           $expr: str(raw.get('reason') or '')
 
+  # ── Messages between the user and the agent ────────────────────────────────
+
+  - id: message_in
+    description: The message of the user that starts a turn
+    match: {event: pre_llm_call}
+    behavior:
+      kind: step.message
+      verb: GET
+      step_name: user_input
+      properties:
+        message:
+          channel: user
+      output: {status: ok}
+
+  - id: message_in_turn
+    description: A message that the user sent while the agent was working
+    match: {event: on_steer_drained}
+    behavior:
+      kind: step.message
+      verb: GET
+      step_name: user_input
+      properties:
+        message:
+          channel: user
+      output: {status: ok}
+
+  - id: message_out
+    description: The final answer of a turn
+    match: {event: post_llm_call}
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: agent_response
+      properties:
+        message:
+          channel: user
+      output: {status: ok}
+
   # ── Model calls (recorded after the provider answered) ─────────────────────
 
   - id: model_call
@@ -89,7 +128,7 @@ rules:
   # ── Approval and refusals recorded by the sidecar (synthetic contexts) ─────
 
   - id: native_gate
-    description: The answer of Hermes' approval prompt to a Kyvvu approval request
+    description: The answer of the user to a warning or to a required approval of Kyvvu
     match: {event: native_gate}
     behavior:
       kind: step.gate
@@ -98,6 +137,10 @@ rules:
         kind: human
         approves:
           $expr: str(raw.get('approves') or '')
+        scope:
+          $expr: str(raw.get('scope') or 'once')
+        policies:
+          $expr: raw.get('policies')
       output:
         decision:
           $expr: str(raw.get('decision') or 'deny')
@@ -640,6 +683,8 @@ context:
     $expr: str(raw.get('tool_name') or '')
   name:
     $expr: tool_name
+  message_text:
+    $expr: str(raw.get('user_message') or raw.get('assistant_response') or raw.get('text') or '')
   args:
     $expr: mapping(raw.get('args'))
   command:
@@ -768,9 +813,9 @@ finalize:
   aag_version:
     $expr: "{'task.start': '0.7.0'}.get(matched.get('kind'))"
   input:
-    $expr: only_if(is_tool_call, args)
+    $expr: "only_if(message_text, {'text': message_text}) or only_if(is_tool_call, args)"
   output:
-    $expr: only_if(event in ['post_api_request', 'native_gate'], matched.get('output'))
+    $expr: only_if(not is_tool_call, matched.get('output'))
   properties:
     $expr: merged(matched.get('properties'), only_if(is_recorded_call, call_properties))
   step_name:
