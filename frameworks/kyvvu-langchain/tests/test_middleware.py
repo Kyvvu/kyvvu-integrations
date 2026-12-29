@@ -1785,6 +1785,26 @@ def test_a_person_answers_for_a_call_of_a_subagent(govern, send_email, sent, app
     assert sink.boundaries == ["task.start", "task.end"]
 
 
+def test_the_same_middleware_refuses_an_unobservable_tool_of_a_subagent(govern):
+    ran = []
+
+    class OverridesInvoke(StructuredTool):
+        def invoke(self, *args: Any, **kwargs: Any) -> Any:
+            ran.append(True)
+
+    def lookup() -> str:
+        """Look something up."""
+        return "found"
+
+    kv, _ = govern()
+    ours = KyvvuMiddleware(kv)
+    requested = AIMessage("", tool_calls=[{"name": "lookup", "args": {}, "id": "sub-call"}])
+    delegate = _subagent_tool(requested, tools=[OverridesInvoke.from_function(lookup)], middleware=[ours])
+    with pytest.raises(KyvvuConfigError, match="overrides invoke"):
+        run(create_agent(script(calls(("ask_subagent", {}))), [delegate], middleware=[ours]))
+    assert ran == []
+
+
 @both_modes
 def test_two_subagents_in_one_turn_share_the_task(govern, send_email, sent, async_call):
     kv, sink = govern()
