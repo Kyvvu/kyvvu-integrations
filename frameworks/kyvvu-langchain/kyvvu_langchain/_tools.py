@@ -5,15 +5,16 @@ from inspect import Parameter, signature
 from typing import Any, Dict, Mapping, Sequence
 
 from kyvvu import KyvvuConfigError
+from kyvvu_engine import VALID_COMBINATIONS, ActionKind, Verb
 from langchain_core.tools import BaseTool, StructuredTool, Tool
 
-#: The kinds a tool can state in its own ``metadata["kyvvu"]``, with the verbs that each takes.
+#: The kinds a tool can state in its own ``metadata["kyvvu"]``.
+_STATED_KINDS = ("step.resource", "step.message", "step.self", "step.credential", "step.exec")
+
+#: Those kinds with the verbs that the engine accepts for each.
 TOOL_KINDS: Mapping[str, Sequence[str]] = {
-    "step.resource": ("GET", "POST", "PATCH", "DELETE"),
-    "step.message": ("GET", "POST"),
-    "step.self": ("GET", "POST", "PATCH", "DELETE"),
-    "step.credential": ("GET", "POST", "PATCH", "DELETE"),
-    "step.exec": (),
+    kind: tuple(verb.value for verb in Verb if (ActionKind(kind), verb) in VALID_COMBINATIONS)
+    for kind in _STATED_KINDS
 }
 
 
