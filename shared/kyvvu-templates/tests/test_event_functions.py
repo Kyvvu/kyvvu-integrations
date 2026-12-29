@@ -60,6 +60,8 @@ def test_first_argument(values: Any, names: list[str] | None, expected: str) -> 
     ({"command": "rm -rf /", "timeout": 5}, "rm -rf /"),
     ({"commands": ["cd app", "ls"]}, "cd app; ls"),
     ({"command": ["rm", "-rf", "/"]}, "rm -rf /"),
+    ({"command": "rm", "args": ["-rf", "/"]}, "rm -rf /"),
+    ({"command": "rm", "args": "-rf /", "cwd": "/srv"}, "rm -rf /"),
     ({"code": "print(1)", "description": "Print a number"}, "print(1)"),
     ({"description": "Clean up", "command": "rm -rf /"}, "rm -rf /"),
     ({"command": "bash", "script": "rm -rf /"}, "bash; rm -rf /"),

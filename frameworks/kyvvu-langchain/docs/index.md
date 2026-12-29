@@ -286,7 +286,7 @@ The template finds the command, file or web address by the name of the argument:
 
 | Property | Names |
 |---|---|
-| `command` | `command`, `commands`, `cmd`, `code`, `python_code`, `script`, `query`; for another name, the only argument that is text, or the text of all arguments |
+| `command` | `command`, `commands`, `cmd`, `code`, `python_code`, `script`, `query`, with the words in `args` or `arguments` after it; for another name, the only argument that is text, or the text of all arguments |
 | `target.host` of a web address | `url`, `urls`, `uri`, `website_url`, `endpoint` |
 | `target.host` of a file | `destination_path`, `file_path`, `filepath`, `path`, `filename`, `file_name`, `file`, `dir_path`, `directory` |
 

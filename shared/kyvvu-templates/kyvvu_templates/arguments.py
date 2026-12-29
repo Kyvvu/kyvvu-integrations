@@ -112,6 +112,10 @@ def command_text(arguments: Any) -> str:
         return _command("", arguments) if isinstance(arguments, str | list) else limits.stringify(arguments)
     usable = {name: value for name, value in arguments.items() if value and isinstance(value, str | list)}
     named = [_command(name, usable[name]) for name in _COMMAND_ARGUMENTS if name in usable]
+    # run(command="rm", args=["-rf", "/"]) gives the words after the command in another argument.
+    rest = [_command("command", usable[name]) for name in ("args", "arguments") if name in usable]
+    if named and rest:
+        named = [_join(" ", [named[0], *rest]), *named[1:]]
     if not named and len(usable) == 1:
         named = [_command(name, value) for name, value in usable.items()]
     return _join("; ", named) if named else limits.stringify(arguments)
