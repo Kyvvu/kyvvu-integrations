@@ -1844,6 +1844,37 @@ def test_with_bind_action_only_an_approved_delete_runs(govern, approved, async_c
     assert gates == {"call-0": "pass" if approved == "a" else "deny", "call-1": "pass" if approved == "b" else "deny"}
 
 
+@both_modes
+@pytest.mark.parametrize("approved", [True, False])
+def test_with_bind_action_an_answer_names_the_call_of_a_subagent(govern, approved, async_call):
+    """The question is asked inside the sub-agent. After the resume, the gate names the same call."""
+    deleted = []
+
+    @tool
+    def delete_customer(customer: str) -> str:
+        """Delete a customer."""
+        deleted.append(customer)
+        return "deleted"
+
+    kv, sink = govern(policy_file=APPROVAL_PER_CALL)
+    requested = {"name": "delete_customer", "args": {"customer": "a"}, "id": "sub-call"}
+    delegate = _subagent_tool(AIMessage("", tool_calls=[requested]), tools=[delete_customer])
+    agent = _asking(kv, script(calls(("ask_subagent", {}))), [delegate])
+
+    [paused] = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert paused.value["name"] == "delete_customer" and deleted == []
+    run(agent, async_call, Command(resume=approval_answer(paused.value, approved)), THREAD)
+
+    assert deleted == (["a"] if approved else [])
+    [gate] = sink.of("step.gate")
+    assert gate["properties"]["approves"] == "sub-call"
+    assert gate["output"]["decision"] == ("pass" if approved else "deny")
+    [call] = [step for step in sink.tools if step["step_name"] == "delete_customer"]
+    assert call["properties"]["call_id"] == "sub-call"
+    assert call["output"]["status"] == ("success" if approved else "blocked")
+    assert sink.boundaries == ["task.start", "task.end"]
+
+
 # -- A model that another middleware calls outside the agent's model call -------
 
 
