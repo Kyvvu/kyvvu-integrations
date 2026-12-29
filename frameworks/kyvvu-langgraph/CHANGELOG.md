@@ -46,6 +46,8 @@
   the graph's task. This needs the matching `kyvvu-langchain` release.
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also comes with `kyvvu-langchain`.
+- **Fixed:** a call whose config sets `run_id` to the id of a run in another open task no longer joins or disturbs
+  that task; the call is refused. This also comes with `kyvvu-langchain`.
 - Fix `KyvvuLangGraphHandler` with LangSmith tracing on: a graph that starts inside a `@traceable`
   function is no longer refused. It opens its own task, as it does with tracing off, and records its
   thread on `task.start`. This needs the matching `kyvvu-langchain` release.

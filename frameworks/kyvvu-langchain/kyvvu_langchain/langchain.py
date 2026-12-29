@@ -390,6 +390,16 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
             parent_run_id = running
         return super().resolve_root(run_id, parent_run_id, opening_root=opening_root)
 
+    def _start_run(self, run_id: str, parent_run_id: Optional[str], *, opening_root: bool = False) -> str:
+        """Resolve the root task of a new run, whose id the caller may have chosen."""
+        with self._step_lock:
+            # A resumed task keeps the id of its first run.
+            known = run_id if run_id in self.runs_by_root else self.root_run_ids.get(run_id)
+            parent = self._untraced_parent(parent_run_id) if parent_run_id else None
+            if known is not None and (parent is None or known != self.root_run_ids.get(parent)):
+                raise KyvvuConfigError(f"LangChain run {run_id!r} already belongs to another call; use a new run_id")
+            return self.resolve_root(run_id, parent_run_id, opening_root=opening_root)
+
     # ------------------------------------------------------------------
     # Property enrichment — forward framework tags + tool self-declaration
     # ------------------------------------------------------------------
@@ -598,10 +608,11 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
                 )
             logger.warning(NEW_TASK_WARNING)
             return False
-        self.forget_root(run_id)
         self.owned_tasks.add(paused)
-        self.root_run_ids[run_id] = paused
-        self.runs_by_root.setdefault(paused, set()).add(run_id)
+        with self._step_lock:
+            self.forget_root(run_id)
+            self.root_run_ids[run_id] = paused
+            self.runs_by_root.setdefault(paused, set()).add(run_id)
         self._threads[run_id] = thread
         self.kv.resume_task(paused)
         return True
@@ -623,7 +634,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         is_top = self.opens_task(parent_run_id)
         depth = 0 if is_top else (self._chain_depth.get(str(parent_run_id), 0) + 1)
         # Register root for nested callback resolution
-        self.resolve_root(
+        self._start_run(
             str(run_id),
             None if is_top else str(parent_run_id),
             opening_root=is_top,
@@ -799,7 +810,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         self, event: str, serialized: Dict[str, Any], prompts: List[str],
         run_id: UUID, parent_run_id: Optional[UUID], **kwargs: Any,
     ) -> None:
-        root_task_id = self.resolve_root(
+        root_task_id = self._start_run(
             str(run_id),
             str(parent_run_id) if parent_run_id else None,
         )
@@ -897,7 +908,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         Raises:
             KyvvuBlockedError: If the policy engine blocks this retrieval.
         """
-        root_task_id = self.resolve_root(
+        root_task_id = self._start_run(
             str(run_id),
             str(parent_run_id) if parent_run_id else None,
         )
@@ -958,7 +969,7 @@ class KyvvuLangChainHandler(FrameworkAdapter, BaseCallbackHandler):
         Raises:
             KyvvuBlockedError: If the policy engine blocks this tool call.
         """
-        root_task_id = self.resolve_root(
+        root_task_id = self._start_run(
             str(run_id),
             str(parent_run_id) if parent_run_id else None,
         )

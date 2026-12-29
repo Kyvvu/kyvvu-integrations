@@ -186,6 +186,17 @@ def test_call_in_a_traceable_tool_is_in_the_agents_task(observe, traced):
     assert sink.kinds == {task_id: START + TOOL * 2 + END}
 
 
+@tracing_on_and_off
+def test_a_run_id_can_be_used_again_in_a_traceable_function(observe, traced):
+    run_id = uuid4()
+    chain = RunnableLambda(lambda _: echo.invoke({"text": "chain"})).with_config(run_id=run_id)
+
+    handler, sink = observe()
+    task_id = run(agent(Outer(traceable(lambda: [chain.invoke({}) for _ in range(2)]))), handler)
+
+    assert sink.kinds == {task_id: START + TOOL * 3 + END}
+
+
 @pytest.mark.parametrize("traced", [False], indirect=True)
 def test_call_is_in_the_agents_task_when_tracing_starts_during_the_run(observe, traced):
     def call() -> None:

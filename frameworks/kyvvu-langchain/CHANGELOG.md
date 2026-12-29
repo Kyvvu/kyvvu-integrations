@@ -55,6 +55,8 @@
 - **Fixed:** a LangSmith trace header that names a run of an open task no longer puts a new call in that
   task; the call is refused. This also refuses a call in a new thread that only gets
   `tracing_context(parent=...)`: run it in a copy of the agent's context instead.
+- **Fixed:** a call whose config sets `run_id` to the id of a run in another open task no longer joins or disturbs
+  that task; the call is refused.
 - The README, the docs page and the skill show both ways to add Kyvvu, the middleware and the callback handler, with
   a table for choosing one and a quickstart for each. Approval, recovery after a block and the limits of the
   middleware moved from the README to the docs page.

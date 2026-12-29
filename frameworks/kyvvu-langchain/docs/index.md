@@ -782,8 +782,9 @@ LangChain agents often produce deeply nested chain callbacks. The handler resolv
 
 A call belongs to the task of the LangChain run that started it. A LangSmith trace alone, for
 example one continued from a request header, does not put a call in a task, and the call is
-refused. To call a tool in a new thread, run it in a copy of the agent's context with
-`contextvars.copy_context().run(...)`.
+refused. The `run_id` in a call's config does not put it in a task either: a call with the id of
+a run in another open task is refused. To call a tool in a new thread, run it in a copy of the
+agent's context with `contextvars.copy_context().run(...)`.
 
 ## Block propagation
 
