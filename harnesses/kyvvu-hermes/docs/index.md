@@ -29,7 +29,7 @@ Requires Hermes Agent 1.0.7 up to and including 1.1, Python 3.11+, and macOS or 
 0.x is not supported; the `hermes-agent` package on PyPI is still 0.19.0, and
 Hermes 1.x comes from its installer, Docker image or Nix. Install `kyvvu-hermes`
 in an environment of its own, not in Hermes' Python environment; `uv tool install`
-and `pipx install` do that.
+does that.
 
 `setup` copies the plugin to `<hermes home>/plugins/kyvvu`, adds `kyvvu` to
 `plugins.enabled` in `<hermes home>/config.yaml`, and saves its configuration

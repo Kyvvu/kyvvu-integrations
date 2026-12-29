@@ -53,7 +53,7 @@ account and sends nothing anywhere.
 `setup` copies a plugin to `~/.hermes/plugins/kyvvu`, enables it in
 `~/.hermes/config.yaml` and keeps its own settings in
 `~/.kyvvu/integrations/hermes/`. If your Hermes home is elsewhere, set `HERMES_HOME`
-or pass `--hermes-home`. `pipx install` takes the same address as `uv tool install`.
+or pass `--hermes-home`.
 
 To check the install:
 
