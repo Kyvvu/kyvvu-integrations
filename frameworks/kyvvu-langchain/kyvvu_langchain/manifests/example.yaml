@@ -123,6 +123,8 @@ policies:
     target_kinds:
     - step.resource
     target_verb: DELETE
+    gate_kind: human
+    bind: action
   severity: critical
   enforcement_point: step_execution
 - name: 'External content taint: high-impact actions require a fresh gate'

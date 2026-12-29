@@ -1678,3 +1678,32 @@ def test_without_bind_action_one_approval_can_cover_a_rejected_call(govern, send
     else:
         assert gates["call-1"] == "deny"
     assert sink.boundaries == ["task.start", "task.end"]
+
+
+# -- The packaged example manifest ---------------------------------------------
+
+
+@both_modes
+@pytest.mark.parametrize("approved", ["a", "b", "neither"])
+def test_with_the_example_manifest_only_an_approved_delete_runs(govern, approved, async_call):
+    deleted = []
+
+    @tool
+    def delete_customer(customer: str) -> str:
+        """Delete a customer."""
+        deleted.append(customer)
+        return "deleted"
+
+    kv, sink = govern(policy_file=EXAMPLE, declared_tools=["delete_customer"])
+    model = script(calls(("delete_customer", {"customer": "a"}), ("delete_customer", {"customer": "b"})))
+    agent = _asking(kv, model, [delete_customer])
+
+    paused = run(agent, async_call, config=THREAD)["__interrupt__"]
+    assert len(paused) == 2 and deleted == []
+    answers = {item.id: approval_answer(item.value, f"'customer': '{approved}'" in item.value["question"])
+               for item in paused}
+    run(agent, async_call, Command(resume=answers), THREAD)
+
+    assert deleted == ([approved] if approved in "ab" else [])
+    gates = {s["properties"]["approves"]: s["output"]["decision"] for s in sink.of("step.gate")}
+    assert gates == {"call-0": "pass" if approved == "a" else "deny", "call-1": "pass" if approved == "b" else "deny"}

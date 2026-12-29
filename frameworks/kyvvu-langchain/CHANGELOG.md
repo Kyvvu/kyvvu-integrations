@@ -2,6 +2,9 @@
 
 ## [2.1.0] - 2026-12-24
 
+- **Changed:** in the example manifest, the policy "Destructive resource operations require a preceding gate" now has
+  `gate_kind: human` and `bind: action`. Each delete needs the approval of a person for that call. An approval for
+  one call no longer covers another, and a gate that the agent passes itself no longer satisfies the policy.
 - **Changed:** a run that pauses with LangGraph's `interrupt()` keeps its task open, and the run that resumes it
   with `Command(resume=...)` continues that task. Policies still see the steps from before the pause. It was a new
   task. A resume in another process, with another `Kyvvu` client or after the task expired raises `KyvvuConfigError`.
