@@ -118,18 +118,18 @@ def command_text(arguments: Any) -> str:
 
 
 def wrapped_values(arguments: dict[str, Any]) -> dict[str, Any]:
-    """Return ``{name: value}`` for arguments that ACS wraps as ``{name: {"value": value}}``."""
+    """Return ``{name: value}`` for arguments that an event wraps as ``{name: {"value": value}}``."""
     return {name: item["value"] if isinstance(item, dict) and "value" in item else item
             for name, item in arguments.items()}
 
 
 def wrapped_origins(arguments: dict[str, Any]) -> list[str]:
-    """Return where the values of ACS arguments came from, by ``provenance.origin``, sorted."""
+    """Return where the values of wrapped arguments came from, by ``provenance.origin``, sorted."""
     origins = {text(mapping(mapping(item).get("provenance")).get("origin")) for item in arguments.values()}
     return sorted(origins - {""})
 
 
 def wrapped_text(outputs: list[Any]) -> str:
-    """Return the outputs of an ACS tool as lines of text."""
+    """Return the outputs of a tool, wrapped or plain, as lines of text."""
     return _join("\n", (item["value"] if isinstance(item, dict) else item
                         for item in outputs if isinstance(item, str) or "value" in mapping(item)))
