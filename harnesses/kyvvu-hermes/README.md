@@ -38,11 +38,11 @@ Hermes 1.x comes from the
 
 ## Install
 
-`kyvvu-hermes` is not on PyPI yet. Install it from source, in an environment of
-its own and not in Hermes' Python environment:
+Install `kyvvu-hermes` in an environment of its own and not in Hermes' Python
+environment. `uv tool install` does that:
 
 ```sh
-uv tool install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=harnesses/kyvvu-hermes"
+uv tool install kyvvu-hermes
 kyvvu-hermes setup --local
 ```
 

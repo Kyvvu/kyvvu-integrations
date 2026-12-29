@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-29
 
 This is the first version, for Hermes Agent 1.0.7 up to and including 1.1.
 

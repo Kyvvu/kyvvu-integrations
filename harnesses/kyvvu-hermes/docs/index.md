@@ -21,7 +21,7 @@ The `kind` field identifies the AAG action: `task.*` marks task boundaries, and
 ## Install
 
 ```sh
-uv tool install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=harnesses/kyvvu-hermes"
+uv tool install kyvvu-hermes
 kyvvu-hermes setup --local
 ```
 

@@ -11,7 +11,8 @@ versions = dict(line.split('=', 1) for line in (root / 'VERSIONS').read_text().s
                 if line and not line.startswith('#'))
 keys = {'kyvvu': 'SDK', 'kyvvu-engine': 'ENGINE', 'kyvvu-templates': 'TEMPLATES',
         'kyvvu-langchain': 'LANGCHAIN', 'kyvvu-langgraph': 'LANGGRAPH',
-        'kyvvu-crewai': 'CREWAI', 'kyvvu-claude': 'CLAUDE', 'kyvvu-acs': 'ACS'}
+        'kyvvu-crewai': 'CREWAI', 'kyvvu-claude': 'CLAUDE', 'kyvvu-acs': 'ACS',
+        'kyvvu-hermes': 'HERMES'}
 for project in sorted(root.glob('*/*/pyproject.toml')):
     config = tomllib.loads(project.read_text())
     metadata = config['project']

@@ -1498,7 +1498,6 @@ serve = [
 
 [[package]]
 name = "kyvvu-hermes"
-version = "0.1.0"
 source = { editable = "harnesses/kyvvu-hermes" }
 dependencies = [
     { name = "kyvvu-engine", extra = ["serve"] },

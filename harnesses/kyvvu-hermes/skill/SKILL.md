@@ -25,13 +25,13 @@ needed to connect Kyvvu.
 
 `hermes --version` must show 1.0.7 or newer, up to and including 1.1; Hermes 0.x is
 not supported.
-`kyvvu-hermes` is not on PyPI yet, so install it from source. Use an environment of
-its own and not Hermes' Python environment, because Hermes pins its dependencies to
-exact versions. On a user's machine, use `uv tool install` with the address below: it
-makes that environment. Inside an environment that you made yourself, run:
+Install `kyvvu-hermes` in an environment of its own and not in Hermes' Python
+environment, because Hermes pins its dependencies to exact versions. On a user's
+machine, `uv tool install kyvvu-hermes` makes that environment. Inside an environment
+that you made yourself, run:
 
 ```sh
-uv pip install "kyvvu-hermes @ git+https://github.com/Kyvvu/kyvvu-integrations.git#subdirectory=harnesses/kyvvu-hermes"
+uv pip install kyvvu-hermes==0.1.0
 ```
 
 ## 2. Connect locally

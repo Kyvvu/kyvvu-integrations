@@ -200,7 +200,7 @@ with no bypass.
 
 For 2.0 the platform publishes the engine and CLI first. Integration order
 is templates, sdk (distribution `kyvvu`), claude, acs, langchain, langgraph,
-crewai. Re-run platform docs publication afterwards to verify the published
+crewai, hermes. Re-run platform docs publication afterwards to verify the published
 integration bytes independently.
 
 ### Recovery and rehearsal
