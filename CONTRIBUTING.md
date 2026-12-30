@@ -1,8 +1,36 @@
 # Contributing
 
-Open a normal pull request here. Run the CI checks locally before requesting review. By contributing you accept [the CLA](CLA.md), copied from the manifests contribution agreement.
+Thank you for helping to improve Kyvvu. Bug reports, fixes, manifests and new integrations are all welcome.
 
-Follow CODE_OF_CONDUCT.md. Report vulnerabilities using SECURITY.md.
+## What goes where
+
+| What you have | Where it goes |
+| --- | --- |
+| A question, an idea, a proposal for a new integration or manifest, or something you built | [Kyvvu Discussions](https://github.com/orgs/Kyvvu/discussions) |
+| A bug in an integration or a behavior template, or a policy that blocks too much or too little | [Issues of kyvvu-integrations](https://github.com/Kyvvu/kyvvu-integrations/issues) |
+| A bug in the engine, a rule type or the `kyvvu` command | [Issues of kyvvu-engine](https://github.com/Kyvvu/kyvvu-engine/issues) |
+| A problem with the platform, your account or billing, or an idea for the platform | **Send feedback** on the [platform](https://platform.kyvvu.com), in the menu with your name. If you cannot sign in, mail support@kyvvu.com. |
+| A security problem | Mail security@kyvvu.com. Do not post it in public. |
+
+If you are not sure where something belongs, start a discussion. When it turns out to be a bug or a
+planned change, we open an issue and link it.
+
+Before you paste logs or traces, remove API keys, agent keys, prompts and customer data. For a bug, tell us
+the package version, the steps to reproduce it, what happened and what you expected.
+
+## Sending a change
+
+1. For a small fix, open a pull request here. For a larger change or a new integration, start a
+   [discussion](https://github.com/orgs/Kyvvu/discussions) first, so that we can agree on the approach before you do the work.
+2. Run the checks below before you ask for a review.
+3. By contributing you accept [the CLA](CLA.md), copied from the manifests contribution agreement.
+
+A new integration starts from a skeleton. See [Integration kinds and status](#integration-kinds-and-status).
+A new manifest goes to [Kyvvu/manifests](https://github.com/Kyvvu/manifests).
+
+Follow [the code of conduct](CODE_OF_CONDUCT.md), and report vulnerabilities as [SECURITY.md](SECURITY.md) says.
+
+## Setup and checks
 
 Use Python 3.13 and uv 0.12.5 (`.python-version` pins the workspace default).
 CI also checks package suites on Python 3.11, 3.12 and 3.14. CrewAI supports
