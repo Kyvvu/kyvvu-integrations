@@ -1,8 +1,12 @@
 # Changelog
 
-## [2.1.1] - 2026-12-30
+## [2.1.2] - 2026-12-30
 
-2.1.0 was not published to PyPI; its entries below apply to this release.
+2.1.0 and 2.1.1 were not published to PyPI; their entries below apply to this release.
+
+- **Fixed:** `setup --local --manifest FILE` no longer crashes on a manifest name with square brackets.
+
+## [2.1.1] - 2026-12-30
 
 - **Fixed:** `setup --local --manifest FILE` prints the name of that manifest, not "Claude Code Safety".
 
