@@ -28,6 +28,7 @@ from typing import Any, Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from kyvvu_claude import exit_codes
@@ -492,6 +493,8 @@ def _setup_local(
     the real file, so there is no second on-disk copy to go stale. No
     registration, no fetch, no upload.
     """
+    from kyvvu_engine.manifests import load_manifest
+
     from kyvvu_claude import bundled_manifest_path, evaluation, policy_cache
 
     config_dir = config_mod.CONFIG_DIR
@@ -527,8 +530,9 @@ def _setup_local(
     config_mod.save(cfg)
 
     console.print(
-        f"\n[green]Local mode configured.[/green] Enforcing the Claude Code "
-        f"Safety manifest ({len(policies)} policies) from {manifest_path}, "
+        f"\n[green]Local mode configured.[/green] Enforcing the "
+        f"{escape(load_manifest(manifest_path).name or 'local')} manifest "
+        f"({len(policies)} policies) from {escape(str(manifest_path))}, "
         f"no account."
     )
     console.print(f"  Trace: {trace_path}")

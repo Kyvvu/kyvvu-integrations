@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1] - 2026-12-30
+
+0.1.0 was not published to PyPI; its entries below apply to this release.
+
+- **Added:** `setup` and `status` warn when the Hermes home belongs to another user, because Hermes then blocks every
+  tool call. This happens with `docker exec` as `root` in the Hermes Docker image.
+- **Added:** the README says how to set up Kyvvu in the Hermes Docker image.
+
 ## [0.1.0] - 2026-12-29
 
 This is the first version, for Hermes Agent 1.0.7 up to and including 1.1.

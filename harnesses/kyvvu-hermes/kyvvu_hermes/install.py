@@ -31,6 +31,15 @@ def hermes_home(explicit: str = "") -> Path:
     return Path(explicit or os.environ.get("HERMES_HOME") or Path.home() / ".hermes").expanduser()
 
 
+def owner_warning(home: Path) -> str:
+    """Why Hermes would block every call when it runs as another user than this command, or ``""``."""
+    if not home.is_dir() or home.stat().st_uid == os.getuid():
+        return ""
+    return (f"{home} belongs to another user than the one running kyvvu-hermes. The settings of Kyvvu are saved "
+            "for the user who runs setup, so a Hermes that runs as another user cannot read them and blocks every "
+            "tool call. Run setup as the user that runs Hermes (Hermes Docker image: `docker exec -u hermes`).")
+
+
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.1.1"
 EVENT_PATH = "/hermes/event"
 TEXT_LIMIT = 20000
 # Text that is cut at TEXT_LIMIT; its full length is sent as ``<name>_chars``.

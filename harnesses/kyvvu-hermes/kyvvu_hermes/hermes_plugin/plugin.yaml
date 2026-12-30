@@ -1,5 +1,5 @@
 name: kyvvu
-version: "0.1.0"
+version: "0.1.1"
 description: Checks every tool call against Kyvvu policies before it runs.
 author: Kyvvu B.V.
 provides_hooks:

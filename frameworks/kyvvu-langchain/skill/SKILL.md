@@ -36,13 +36,13 @@ Install the integration and the CLI in the project environment, with the package
 
 | Option | With `uv` | With `pip` |
 |---|---|---|
-| Middleware | `uv pip install "kyvvu-langchain[middleware]==2.1.0" kyvvu-cli` | `pip install "kyvvu-langchain[middleware]==2.1.0" kyvvu-cli` |
-| Callback handler | `uv pip install kyvvu-langchain==2.1.0 kyvvu-cli` | `pip install kyvvu-langchain==2.1.0 kyvvu-cli` |
+| Middleware | `uv pip install "kyvvu-langchain[middleware]==2.1.1" kyvvu-cli` | `pip install "kyvvu-langchain[middleware]==2.1.1" kyvvu-cli` |
+| Callback handler | `uv pip install kyvvu-langchain==2.1.1 kyvvu-cli` | `pip install kyvvu-langchain==2.1.1 kyvvu-cli` |
 
 The probe in section 5 needs only the integration:
 
 ```sh
-uv pip install kyvvu-langchain==2.1.0
+uv pip install kyvvu-langchain==2.1.1
 ```
 
 ## 3. Add Kyvvu
