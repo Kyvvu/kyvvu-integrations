@@ -18,6 +18,19 @@ Kyvvu policies. The harness posts its lifecycle hooks as JSON-RPC to
 `POST /acs`; the Guardian maps each hook to an AAG behavior, evaluates it
 in-process, and answers with an ACS decision before the action runs. Apache-2.0.
 
+## Conformance with ACS
+
+We ran two suites from the ACS community against the published kyvvu-acs 1.1.1, with HMAC signing, on 30 December 2026:
+
+| Suite | Result |
+|---|---|
+| [ACS contract suite](https://github.com/Noctis-dev1/acs-conformance), commit `758b581` | All protocol checks pass, and the three scenarios with a spending limit stay within the limit. [`examples/acs-conformance/`](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-acs/examples/acs-conformance) describes how to run it. |
+| [ACS-Core suite](https://github.com/GenAI-Security-Project/agent-control-standard/tree/integration/adapters/tests/conformance), commit `fcc6f95` | 70 of 71 tests pass, with kyvvu-acs started in place of the example Guardian of ACS. 33 of the 71 tests send requests to the Guardian. The others check the adapters, schemas and specification of ACS itself. |
+
+The failing ACS-Core test, `test_guardian_actually_denies_what_policy_forbids`, reuses the session id of a subagent that an earlier test started. kyvvu-acs does not evaluate a second start of the same subagent. The test passes when it runs alone.
+
+The status "contributed" at the top of this page comes from the integration suite of this repository. The steps that fail in that suite are about the Claude Code hook in this package, and not about the decisions of the Guardian. The issue "kyvvu-acs is checked as a Claude Code integration instead of as an ACS Guardian", in the [issues of this repository](https://github.com/Kyvvu/kyvvu-integrations/issues), describes how we want to change the suite.
+
 For the `kyvvu` commands below, install the CLI separately with
 `pip install kyvvu-cli`.
 
