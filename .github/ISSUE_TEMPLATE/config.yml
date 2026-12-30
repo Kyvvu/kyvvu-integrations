@@ -1,0 +1,17 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/orgs/Kyvvu/discussions
+    about: Ask a question, share an idea or propose an integration or a manifest in Kyvvu Discussions.
+  - name: Bug in the engine, a rule type or the kyvvu command
+    url: https://github.com/Kyvvu/kyvvu-engine/issues
+    about: Open the issue in kyvvu-engine.
+  - name: Platform, account or billing
+    url: https://platform.kyvvu.com
+    about: Sign in, open the menu with your name and choose Send feedback.
+  - name: Security problem
+    url: https://github.com/Kyvvu/kyvvu-integrations/security/policy
+    about: Do not open a public issue. Mail security@kyvvu.com.
+  - name: Documentation
+    url: https://docs.kyvvu.com
+    about: Guides and reference for Kyvvu.
