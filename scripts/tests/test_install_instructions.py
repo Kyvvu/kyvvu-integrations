@@ -59,3 +59,12 @@ def test_an_unreleased_pin_is_caught():
     finally:
         del PACKAGES['kyvvu-example']
         UNRELEASED.remove('kyvvu-example')
+
+
+RELEASED_READMES = sorted(path for pattern in ('frameworks', 'harnesses', 'shared') for path in ROOT.glob(f'{pattern}/*/README.md')
+                          if PACKAGES.get(tomllib.loads((path.parent / 'pyproject.toml').read_text())['project']['name']))
+
+
+@pytest.mark.parametrize('page', RELEASED_READMES, ids=lambda p: str(p.relative_to(ROOT)))
+def test_readme_links_work_on_pypi(page):
+    assert re.findall(r'\]\((?!https?://|#|mailto:)[^)]*\)', page.read_text()) == []

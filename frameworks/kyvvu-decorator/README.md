@@ -86,9 +86,17 @@ The policy on personal data only applies to tools that you label. Set the label
 where you decorate the function:
 
 ```python
+from kyvvu import Kyvvu
+
+kv = Kyvvu()
+
 @kv.step(kind="step.resource", verb="GET", properties={"data": {"classification": "pii"}})
 def read_customer(customer_id: str) -> str:
-    ...
+    return f"record of {customer_id}"
+
+kv.start_task()  # steps run inside a task
+read_customer("c-1")
+kv.end_task()
 ```
 
 After `read_customer`, a step that sends or creates something is blocked for the rest of the task. To label
@@ -100,15 +108,23 @@ A policy that needs an approval blocks the step until a person has approved in t
 a step of its own, and it passes when the function returns:
 
 ```python
-from kyvvu import GateDenied
+from kyvvu import GateDenied, Kyvvu
+
+kv = Kyvvu()
+
+@kv.step(kind="step.resource", verb="DELETE")
+def delete_customer(customer_id: str) -> None:
+    print(f"Deleted {customer_id}")
 
 @kv.step(kind="step.gate")
 def approve_deletion(customer_id: str) -> None:
     if input(f"Delete {customer_id}? (yes/no) ") != "yes":
         raise GateDenied("not approved")
 
+kv.start_task()  # the approval and the delete belong to the same task
 approve_deletion("c-1")
 delete_customer("c-1")
+kv.end_task()
 ```
 
 ## Choose an integration

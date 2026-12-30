@@ -429,6 +429,7 @@ policies:
             assert cfg.policy_file == str(manifest.resolve())
             copies = list(config_dir.glob("*.yaml")) + list(config_dir.glob("*.yml"))
             assert copies == []
+            assert "Enforcing the Deny Read manifest (1 policies)" in " ".join(result.output.split())
 
             assert self._pre_read(config_dir) == "deny"
 
@@ -449,6 +450,7 @@ policies:
         ):
             result = runner.invoke(app, ["setup", "--local"])
             assert result.exit_code == 0, result.output
+            assert "Enforcing the Claude Code Safety manifest" in " ".join(result.output.split())
 
             cfg = config_mod.load(config_dir)
             assert cfg.policy_file == str(bundled_manifest_path().resolve())

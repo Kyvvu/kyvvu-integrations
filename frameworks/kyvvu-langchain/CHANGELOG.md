@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.1] - 2026-12-30
+
+2.1.0 was not published to PyPI; its entries below apply to this release.
+
+- **Fixed:** the README installs `kyvvu-langchain[middleware]`, which `examples/middleware.py` needs.
+
 ## [2.1.0] - 2026-12-29
 
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code

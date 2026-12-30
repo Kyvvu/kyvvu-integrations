@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1] - 2026-12-30
+
+1.1.0 was not published to PyPI; its entries below apply to this release.
+
+- **Fixed:** the README says to install `httpx` for the mock harness and `httpx` and `httpx2` for the offline example.
+- **Fixed:** the links in the README work on PyPI.
+
 ## [1.1.0] - 2026-12-29
 
 - **Changed:** `example.yaml` is now the same file in every integration, with six policies. Deleting and running code
