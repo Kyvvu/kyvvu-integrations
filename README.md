@@ -89,3 +89,5 @@ Integrations may depend on the engine and one another; the engine does not
 depend on integrations. Run `make check` before requesting review.
 
 [Documentation](https://docs.kyvvu.com/)
+
+Questions and ideas: [Kyvvu Discussions](https://github.com/orgs/Kyvvu/discussions).
