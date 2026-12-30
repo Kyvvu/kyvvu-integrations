@@ -55,6 +55,20 @@ account and sends nothing anywhere.
 `~/.kyvvu/integrations/hermes/`. If your Hermes home is elsewhere, set `HERMES_HOME`
 or pass `--hermes-home`.
 
+### Hermes in Docker
+
+Set up Kyvvu as the user that runs Hermes. In the official image that is `hermes`, and `docker exec` is `root`
+unless you pass `-u hermes`. A setup as `root` saves settings that Hermes cannot read, and every tool call is then
+blocked. The image has no `uv`; install in a virtual environment on the data volume:
+
+```sh
+docker exec -u hermes <container> sh -c 'python3 -m venv /opt/data/kyvvu-hermes &&
+  /opt/data/kyvvu-hermes/bin/pip install kyvvu-hermes &&
+  /opt/data/kyvvu-hermes/bin/kyvvu-hermes setup --local'
+```
+
+If you ran setup as `root`, first run `kyvvu-hermes uninstall` as `root`.
+
 To check the install:
 
 ```sh

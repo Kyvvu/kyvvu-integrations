@@ -429,8 +429,26 @@ policies:
             assert cfg.policy_file == str(manifest.resolve())
             copies = list(config_dir.glob("*.yaml")) + list(config_dir.glob("*.yml"))
             assert copies == []
+            assert "Enforcing the Deny Read manifest (1 policies)" in " ".join(result.output.split())
 
             assert self._pre_read(config_dir) == "deny"
+
+    def test_manifest_name_with_brackets_is_printed_as_written(self, tmp_path: Path) -> None:
+        """A name is text, not console markup."""
+        manifest = tmp_path / "odd.yaml"
+        manifest.write_text(
+            self._DENY_READ_MANIFEST.replace("Deny Read", "Deny [/] [Read]"), encoding="utf-8"
+        )
+
+        with (
+            patch("kyvvu_claude.cli.config_mod.CONFIG_DIR", tmp_path / ".kyvvu-claude"),
+            patch("kyvvu_claude.cli._ensure_sidecar_running"),
+            patch("kyvvu_claude.cli.Path.home", return_value=tmp_path),
+        ):
+            result = runner.invoke(app, ["setup", "--local", "--manifest", str(manifest)])
+
+        assert result.exit_code == 0, result.output
+        assert "Deny [/] [Read] manifest" in " ".join(result.output.split())
 
     @pytest.fixture(autouse=True)
     def _serve(self, bind_scripted_serve) -> None:
@@ -449,6 +467,7 @@ policies:
         ):
             result = runner.invoke(app, ["setup", "--local"])
             assert result.exit_code == 0, result.output
+            assert "Enforcing the Claude Code Safety manifest" in " ".join(result.output.split())
 
             cfg = config_mod.load(config_dir)
             assert cfg.policy_file == str(bundled_manifest_path().resolve())

@@ -248,3 +248,15 @@ def test_existing_foreign_directory_is_not_overwritten(home: Path) -> None:
 
 def test_default_agent_key_is_stable() -> None:
     assert Config().agent_key == Config().agent_key and Config().agent_key.startswith("hermes-")
+
+
+@pytest.mark.parametrize("foreign", [True, False])
+def test_setup_and_status_warn_about_a_hermes_home_of_another_user(
+    foreign: bool, home: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`docker exec` as root: Hermes runs as another user and cannot read root's settings."""
+    owner = home.stat().st_uid
+    monkeypatch.setattr(os, "getuid", lambda: owner + 1 if foreign else owner)
+    for result in (run("setup", "--local", "--hermes-home", str(home)), run("status")):
+        assert result.exit_code == 0, result.output
+        assert ("blocks every tool call" in result.output) == foreign, result.output
