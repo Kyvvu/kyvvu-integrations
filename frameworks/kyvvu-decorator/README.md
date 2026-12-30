@@ -99,7 +99,7 @@ read_customer("c-1")
 kv.end_task()
 ```
 
-After `read_customer`, a step that sends or creates something is blocked for the rest of the task. To label
+After `read_customer`, a tool (`step.resource`) that sends or creates something is blocked for the rest of the task. To label
 functions in one place, use a rule in a [behavior template](https://docs.kyvvu.com/concepts/templates).
 
 ### Give an approval

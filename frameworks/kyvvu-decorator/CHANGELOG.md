@@ -1,8 +1,12 @@
 # Changelog
 
-## [2.1.1] - 2026-12-30
+## [2.1.2] - 2026-12-30
 
-2.1.0 was not published to PyPI; its entries below apply to this release.
+2.1.0 and 2.1.1 were not published to PyPI; their entries below apply to this release.
+
+- **Fixed:** the README says that the personal-data label stops tool steps (`step.resource`), not every step.
+
+## [2.1.1] - 2026-12-30
 
 - **Fixed:** the README snippets for approvals and personal data run as written: they create the client and start a task.
 

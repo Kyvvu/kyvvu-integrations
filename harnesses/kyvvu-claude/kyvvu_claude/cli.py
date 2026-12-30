@@ -28,6 +28,7 @@ from typing import Any, Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from kyvvu_claude import exit_codes
@@ -530,7 +531,8 @@ def _setup_local(
 
     console.print(
         f"\n[green]Local mode configured.[/green] Enforcing the "
-        f"{load_manifest(manifest_path).name or 'local'} manifest ({len(policies)} policies) from {manifest_path}, "
+        f"{escape(load_manifest(manifest_path).name or 'local')} manifest "
+        f"({len(policies)} policies) from {escape(str(manifest_path))}, "
         f"no account."
     )
     console.print(f"  Trace: {trace_path}")
