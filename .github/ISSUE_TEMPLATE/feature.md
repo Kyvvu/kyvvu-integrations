@@ -1,6 +1,10 @@
 ---
 name: Feature
-about: Report a feature
+about: Ask for a concrete change to an integration
 ---
 
-Describe the behavior you need, steps to reproduce it, and the package version. Remove credentials and private data.
+**What do you want to do, and with which integration?**
+
+**What do you use today, or what have you tried?**
+
+**Why is that not enough?**
