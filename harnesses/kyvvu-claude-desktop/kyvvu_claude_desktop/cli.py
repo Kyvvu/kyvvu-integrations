@@ -97,6 +97,7 @@ def status() -> None:
     typer.echo("Log:      " + (str(config.log_location or directory / "trace.jsonl") if config.local
                                else f"{config.api_url}, agent {config.agent_key} ({config.agent_id})"))
     typer.echo(f"Process:  {f'running, pid {pid}' if pid else 'not running'}")
+    typer.echo(f"Lost:     {serve_process.undelivered(directory)} report(s) did not reach the platform")
     typer.echo(f"Messages: {serve_process.log_path(directory)} and {directory / 'hook.log'}")
 
 

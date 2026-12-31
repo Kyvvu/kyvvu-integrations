@@ -1,23 +1,28 @@
 """The plugin files, the API key and the packaged hook with a real Kyvvu process."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from kyvvu_engine import KyvvuSettings
 from typer.testing import CliRunner
 
-from kyvvu_claude_desktop import plugin_source_path
+from kyvvu_claude_desktop import plugin_source_path, serve_events
 from kyvvu_claude_desktop.__version__ import __version__
 from kyvvu_claude_desktop.cli import app
 from kyvvu_claude_desktop.config import Config, load, save
-from kyvvu_claude_desktop.serve_process import serve_command
+from kyvvu_claude_desktop.serve_process import add_undelivered, serve_command, undelivered
 from kyvvu_claude_desktop.sessions import HANDLERS
 
 HOOK = plugin_source_path() / "hooks" / "hook.py"
@@ -100,3 +105,58 @@ def test_the_engine_gets_the_same_fail_mode(tmp_path: Path, monkeypatch: pytest.
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     assert KyvvuSettings().fail_mode == fail_mode
+
+
+@pytest.mark.parametrize(("failed", "lost"), [(0, 0), (1, 1)])
+def test_the_end_of_a_turn_waits_for_delivery_and_counts_what_is_lost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: int, lost: int,
+) -> None:
+    monkeypatch.setenv("KYVVU_CLAUDE_DESKTOP_DIR", str(tmp_path))
+    runner = MagicMock()
+    runner.report_status.return_value = SimpleNamespace(failed=failed, dropped=0)
+    app = FastAPI()
+    app.state.kyvvu_runner = runner
+    serve_events.install(app)
+    client = TestClient(app)
+    client.post(serve_events.EVENT_PATH, json={"hook_event_name": "SessionStart", "session_id": "s"})
+    runner.flush.assert_not_called()
+    for _ in range(2):  # the same loss is counted once
+        assert client.post(serve_events.EVENT_PATH, json={"hook_event_name": "Stop", "session_id": "s"}).json() == {}
+    assert runner.flush.call_count == 2
+    assert undelivered(tmp_path) == lost
+
+
+@pytest.fixture
+def module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The packaged hook, imported to test its parts."""
+    monkeypatch.setenv("KYVVU_CLAUDE_DESKTOP_DIR", str(tmp_path))
+    spec = importlib.util.spec_from_file_location("packaged_hook", HOOK)
+    assert spec is not None and spec.loader is not None
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+def test_a_process_with_an_old_proxy_is_replaced(tmp_path: Path, module: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    stopped: list[bool] = []
+    monkeypatch.setattr(module, "alive", lambda: not stopped)
+    monkeypatch.setattr(module, "stop", lambda: stopped.append(True))
+    monkeypatch.setattr(module.subprocess, "Popen", MagicMock(side_effect=OSError("started again")))
+    (tmp_path / "run").mkdir()
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
+    (tmp_path / "run" / "network").write_text(module.network())
+    module.start()
+    assert not stopped
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:2")
+    with pytest.raises(OSError, match="started again"):
+        module.start()
+    assert stopped
+
+
+def test_a_loss_is_shown_once(tmp_path: Path, module: Any) -> None:
+    assert module.lost() == ""
+    add_undelivered(tmp_path, 1)
+    assert module.lost().startswith("1 report(s)")
+    assert module.lost() == ""
+    add_undelivered(tmp_path, 1)
+    assert module.lost().startswith("2 report(s)")

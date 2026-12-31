@@ -118,6 +118,14 @@ in a virtual machine on your computer. The plugin is loaded there.
 A task is one turn because the engine sends a task when it ends, and the machine of a
 conversation can disappear without notice.
 
+## When something is missing
+
+Kyvvu waits at the end of each turn until the platform has the log of that turn. When a
+log does not arrive, the conversation shows a message the next time it continues.
+`~/.kyvvu/integrations/claude-desktop/venv/bin/kyvvu-claude-desktop status` shows the number
+of lost reports, and `run/serve.log` in the same folder has the time of every event, task and
+failure, without content. You can ask Claude to show both.
+
 ## When nothing is logged
 
 When the start fails, the conversation shows

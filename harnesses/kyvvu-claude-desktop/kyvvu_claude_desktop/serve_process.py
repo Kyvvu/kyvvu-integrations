@@ -31,6 +31,22 @@ def pid_path(directory: Path) -> Path:
     return run_dir(directory) / "serve.pid"
 
 
+def undelivered_path(directory: Path) -> Path:
+    """How many reports of this machine did not reach the platform."""
+    return run_dir(directory) / "undelivered"
+
+
+def undelivered(directory: Path) -> int:
+    try:
+        return int(undelivered_path(directory).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+
+
+def add_undelivered(directory: Path, count: int) -> None:
+    secure_write(undelivered_path(directory), f"{undelivered(directory) + count}\n")
+
+
 def log_path(directory: Path) -> Path:
     return run_dir(directory) / "serve.log"
 

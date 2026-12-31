@@ -135,12 +135,22 @@ def stop() -> None:
         time.sleep(0.05)
 
 
+def network() -> str:
+    """A fingerprint of the proxy settings. Claude can get another proxy when a conversation continues."""
+    settings = sorted(item for item in os.environ.items() if item[0].lower().endswith("_proxy"))
+    return hashlib.sha256(json.dumps(settings).encode()).hexdigest()
+
+
 def start() -> None:
-    """Start the Kyvvu process and wait until it answers."""
+    """Start the Kyvvu process and wait until it answers. One with an old proxy cannot send, so it is replaced."""
+    started_with = HOME / "run" / "network"
     if alive():
-        return
+        if started_with.exists() and started_with.read_text(encoding="utf-8") == network():
+            return
+        stop()
     SOCKET.unlink(missing_ok=True)
     (HOME / "run").mkdir(mode=0o700, parents=True, exist_ok=True)
+    started_with.write_text(network(), encoding="utf-8")
     with open(HOME / "run" / "serve.log", "a", encoding="utf-8") as output:
         process = subprocess.Popen(  # noqa: S603 - the command that this plugin installed
             [str(COMMAND), "serve"], stdin=subprocess.DEVNULL, stdout=output, stderr=output, cwd=HOME,
@@ -172,7 +182,7 @@ def prepare(session_start: bool) -> str:
 
 def send(event: dict[str, Any]) -> dict[str, Any]:
     token = (HOME / "run" / "serve.token").read_text(encoding="utf-8").strip()
-    connection = Connection(55 if event.get("hook_event_name") == "PreToolUse" else 8)
+    connection = Connection(55 if event.get("hook_event_name") == "PreToolUse" else 9)
     connection.request("POST", EVENT_PATH, json.dumps(event), {
         "Authorization": "Bearer " + token, "Content-Type": "application/json"})
     response = connection.getresponse()
@@ -181,6 +191,19 @@ def send(event: dict[str, Any]) -> dict[str, Any]:
     if response.status != 200:
         raise KyvvuError(f"the Kyvvu process answered {response.status}: {body[:300]}")
     return dict(json.loads(body))
+
+
+def lost() -> str:
+    """A note about reports that did not reach the platform, once per loss."""
+    try:
+        count = int((HOME / "run" / "undelivered").read_text(encoding="utf-8"))
+        shown = HOME / "run" / "undelivered.shown"
+        if shown.exists() and shown.read_text(encoding="utf-8") == str(count):
+            return ""
+        shown.write_text(str(count), encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+    return f"{count} report(s) of this machine did not reach the platform; see {HOME / 'run' / 'serve.log'}"
 
 
 def fail_closed() -> bool:
@@ -206,6 +229,7 @@ def main() -> dict[str, Any]:
     session_start = event.get("hook_event_name") == "SessionStart"
     try:
         note = prepare(session_start) if session_start or not alive() else ""
+        note = note or (lost() if session_start else "")
         event["host"] = {name: os.environ[variable] for name, variable in HOST_FIELDS.items() if variable in os.environ}
         answer = send(event)
         return {"systemMessage": f"[kyvvu] {note}"} if note and session_start else answer

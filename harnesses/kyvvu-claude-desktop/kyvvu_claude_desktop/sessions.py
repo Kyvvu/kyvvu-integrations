@@ -124,6 +124,7 @@ class Conversations:
     def handle(self, event: dict[str, Any]) -> dict[str, Any]:
         """Record one hook event and return the answer to Claude; an empty one changes nothing."""
         conversation = self.conversations.setdefault(str(event.get("session_id") or "no-session"), Conversation())
+        logger.info("%s %s", event["hook_event_name"], event.get("tool_name") or event.get("reason") or "")
         if event["hook_event_name"] == "SessionStart":
             conversation.started = event
         self._read_transcript(conversation, event)
@@ -177,6 +178,7 @@ class Conversations:
             return
         name = str(event.get("session_id") or "no-session")
         conversation.task_id = compliant_task_id(f"{name}.{uuid4().hex[:8]}")
+        logger.info("task %s starts", conversation.task_id)
         self._record(conversation, {
             **conversation.started, "session_id": name, "hook_event_name": "turn_start", "host": event.get("host"),
             "transcript": conversation.transcript is not None and conversation.transcript.found,
@@ -189,6 +191,7 @@ class Conversations:
         self._finish_model_call(conversation)
         self._record(conversation, {"hook_event_name": event_name, "reason": reason})
         self.runner.end_task(conversation.task_id, agent_id=self.agent_id)
+        logger.info("task %s ends: %s", conversation.task_id, reason)
         conversation.task_id = ""
         conversation.asked.clear()
 
