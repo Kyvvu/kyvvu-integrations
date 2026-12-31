@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 from concurrent.futures import Future
 from dataclasses import dataclass, field
@@ -60,6 +61,13 @@ def _time(event: dict[str, Any]) -> datetime:
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
     duration = event.get("duration_ms")
     return _now() - timedelta(milliseconds=duration if isinstance(duration, (int, float)) else 0)
+
+
+def _split_message(event: dict[str, Any]) -> dict[str, Any]:
+    """Add what the user typed, and apart from it the blocks that the app put in the same message."""
+    text = str(event.get("prompt") or event.get("text") or "")
+    parts = re.split(r"(<system-reminder>.*?</system-reminder>)", text, flags=re.DOTALL)
+    return {**event, "typed": "".join(parts[::2]).strip(), "app_context": parts[1::2]}
 
 
 def _answer(decision: str, reason: str) -> dict[str, Any]:
@@ -202,7 +210,8 @@ class Conversations:
             entries = [entry for entry in entries if entry["hook_event_name"] == "model_call"]
         for entry in entries:
             self._open(conversation, event)
-            self._record(conversation, entry)
+            message = entry["hook_event_name"] == "transcript_message"
+            self._record(conversation, _split_message(entry) if message else entry)
 
     def _finish_model_call(self, conversation: Conversation) -> None:
         """Record the model call that led to this event, so that it comes first."""
@@ -218,7 +227,7 @@ class Conversations:
 
     def _prompted(self, conversation: Conversation, event: dict[str, Any]) -> None:
         conversation.said = ""
-        self._message(conversation, event)
+        self._message(conversation, _split_message(event))
 
     def _displayed(self, conversation: Conversation, event: dict[str, Any]) -> None:
         text = str(event.get("delta") or "").strip()

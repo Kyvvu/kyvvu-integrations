@@ -96,6 +96,9 @@ cases:
     hook_event_name: UserPromptSubmit
     session_id: contract-session
     prompt: "<system-reminder>Sent at 10:52.</system-reminder>\nHello"
+    typed: Hello
+    app_context:
+    - "<system-reminder>Sent at 10:52.</system-reminder>"
   expected:
     kind: step.message
     verb: GET
@@ -148,6 +151,7 @@ cases:
   context:
     hook_event_name: transcript_message
     text: First question
+    typed: First question
     timestamp: '2026-12-31T07:00:00Z'
     logged_later: true
   expected:
