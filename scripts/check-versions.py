@@ -12,7 +12,7 @@ versions = dict(line.split('=', 1) for line in (root / 'VERSIONS').read_text().s
 keys = {'kyvvu': 'SDK', 'kyvvu-engine': 'ENGINE', 'kyvvu-templates': 'TEMPLATES',
         'kyvvu-langchain': 'LANGCHAIN', 'kyvvu-langgraph': 'LANGGRAPH',
         'kyvvu-crewai': 'CREWAI', 'kyvvu-claude': 'CLAUDE', 'kyvvu-acs': 'ACS',
-        'kyvvu-hermes': 'HERMES'}
+        'kyvvu-hermes': 'HERMES', 'kyvvu-claude-desktop': 'CLAUDE_DESKTOP'}
 for project in sorted(root.glob('*/*/pyproject.toml')):
     config = tomllib.loads(project.read_text())
     metadata = config['project']

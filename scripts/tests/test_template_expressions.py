@@ -54,7 +54,7 @@ def test_expressions_hold_no_logic(path: Path) -> None:
 def test_every_template_has_the_same_secret_files() -> None:
     templates = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in TEMPLATES}
     found = {name: files for name, data in templates.items() if (files := data.get("context", {}).get("secret_files"))}
-    assert len(found) == 7
+    assert len(found) == 8
     assert len({str(files) for files in found.values()}) == 1, "Change the list in every template"
 
 
