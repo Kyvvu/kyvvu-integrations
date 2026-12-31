@@ -131,21 +131,6 @@ def test_a_model_call_in_several_lines_is_one_step(recording: Recording, tmp_pat
     assert recording.recorded[-1].step_name == "Bash"
 
 
-def test_a_refused_call_is_logged_as_refused_and_as_run() -> None:
-    policy = {"name": "No shell", "rule_type": "not", "severity": "critical", "enforcement_point": "step_execution",
-              "params": {"condition": {"rule_type": "current_is", "params": {"kind": "step.exec"}}}}
-    recording = Recording([policy])
-    try:
-        recording.send("UserPromptSubmit", prompt="Hello")
-        recording.tool("Bash", command="ls")
-        history = recording.runner._engine.get_history(recording.recorded[0].task_id)
-        calls = [step for step in history if step.kind.value == "step.exec"]
-        assert [str(step.action_id) for step in calls] == ["call-1", "call-1.executed"]
-        assert calls[1].output["status"] == "ok"
-    finally:
-        recording.close()
-
-
 def test_one_bad_event_does_not_stop_the_log(recording: Recording) -> None:
     recording.service.start()
     recording.service.submit({"hook_event_name": "PostToolUse", "session_id": 1, "tool_input": {1, 2}})

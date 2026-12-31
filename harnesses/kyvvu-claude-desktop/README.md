@@ -5,7 +5,8 @@
 
 Kyvvu for the Claude app on desktop, web and phone. It logs what Claude does in
 your conversations: your messages, Claude's answers, tool calls with their
-results, and model calls. This version logs and does not block.
+results, and model calls. It also checks each tool
+call against the policies that you assign to the agent.
 
 For Claude Code in a terminal or editor, use
 [kyvvu-claude](https://github.com/Kyvvu/kyvvu-integrations/tree/main/harnesses/kyvvu-claude).
@@ -54,6 +55,32 @@ By default the platform receives which kinds of steps were taken and when, witho
 content. Commands, messages, results, the names of connectors and the `conversation`
 property are then left out. To see them, switch on the content of steps for the agent on the platform. Everybody in your workspace can then read them.
 
+## Policies
+
+Without a manifest, everything is logged and nothing is blocked. When you assign a
+manifest to the agent `claude-desktop` on the platform, Kyvvu checks each tool call
+before it runs:
+
+| Result of the check | What happens |
+|---|---|
+| Allowed | The call runs. |
+| Warning (`severity: low`, `medium` or `high`) | Claude asks you, and shows the name of the policy. |
+| Block, and a human approval is all that is missing (`step_requires_gate`) | Claude asks you, and shows the name of the policy. |
+| Any other block (`severity: critical`) | The call does not run. Claude reads which policy blocked it, and goes on. |
+
+Your answer is logged as a `step.gate`, with the call and the policies that it is about.
+An approval also counts for the rest of the turn in policies without `bind: action`.
+A policy looks back to the start of the turn, not to the start of the conversation.
+
+An open conversation follows a change of manifest within about five minutes.
+
+`--fail-mode` of the `plugin` command decides about calls that cannot be checked, because
+the Kyvvu process does not answer or the policies cannot be loaded. `open` lets them run
+and is the default. `closed` refuses them, also when you have no manifest.
+
+To use policies without the platform, set `policy_file` in
+`~/.kyvvu/integrations/claude-desktop/config.json` to the path of a manifest.
+
 ## Change what a step means
 
 The [behavior template](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/templates/claude-desktop.template.yaml)
@@ -83,16 +110,16 @@ in a virtual machine on your computer. The plugin is loaded there.
 | Part | What it does |
 |---|---|
 | [`hook.py`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/plugin/hooks/hook.py) | Sends each hook event to the Kyvvu process. At the start of a conversation it installs this package and starts that process. |
-| [`sessions.py`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/sessions.py) | Decides when a task starts and ends, and hands every event to the engine. |
+| [`sessions.py`](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/sessions.py) | Decides when a task starts and ends, hands every event to the engine, and gives its verdict to Claude. |
 | [Behavior template](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/templates/claude-desktop.template.yaml) | Gives each event its meaning. |
-| `kyvvu-engine` | Holds the task and its steps, and sends them. |
+| `kyvvu-engine` | Checks the policies, holds the task and its steps, and sends them. |
 
 A task is one turn because the engine sends a task when it ends, and the machine of a
 conversation can disappear without notice.
 
 ## When nothing is logged
 
-Kyvvu never stops Claude. When the start fails, the conversation shows
+When the start fails, the conversation shows
 `[kyvvu] this conversation is not logged` with the reason. You can also ask Claude to
 show `~/.kyvvu/integrations/claude-desktop/hook.log`.
 

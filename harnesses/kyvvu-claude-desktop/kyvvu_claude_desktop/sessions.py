@@ -7,19 +7,30 @@ keeps everything up to the last answer. ``properties.conversation`` connects
 the turns.
 
 The engine holds the task: its steps, their order, and the tool calls that have
-started and not finished. This module only knows which task is open.
+started and not finished. It also decides about each tool call. This module only
+knows which task is open and which questions to the user are open.
 """
 from __future__ import annotations
 
 import logging
 import queue
 import threading
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-from kyvvu_engine import Behavior, EvalContext, KyvvuBlockedError, compliant_action_id, compliant_task_id
+from kyvvu_engine import (
+    Action,
+    Behavior,
+    EvalContext,
+    EvalResult,
+    KyvvuBlockedError,
+    compliant_action_id,
+    compliant_task_id,
+    harness_decision,
+)
 from kyvvu_templates import limits
 from kyvvu_templates.limits import MappingError
 
@@ -51,6 +62,13 @@ def _time(event: dict[str, Any]) -> datetime:
     return _now() - timedelta(milliseconds=duration if isinstance(duration, (int, float)) else 0)
 
 
+def _answer(decision: str, reason: str) -> dict[str, Any]:
+    """What a PreToolUse hook returns to Claude: ``ask`` the user, or ``deny`` the call."""
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": f"[kyvvu] {reason}",
+    }}
+
+
 @dataclass
 class Conversation:
     """Where one conversation is."""
@@ -58,6 +76,7 @@ class Conversation:
     task_id: str = ""  # the open task
     started: dict[str, Any] = field(default_factory=dict)  # the last SessionStart event
     transcript: Transcript | None = None  # None: not read yet
+    asked: dict[str, list[str]] = field(default_factory=dict)  # calls the user was asked about, and the policies
 
 
 class Conversations:
@@ -68,35 +87,40 @@ class Conversations:
         self.config = config
         self.agent_id = config.agent_id or runner.policy_status().agent_id or runner.settings.agent_key or "local-agent"
         self.conversations: dict[str, Conversation] = {}
-        self.events: queue.Queue[dict[str, Any]] = queue.Queue()
+        self.events: queue.Queue[tuple[dict[str, Any], Future[dict[str, Any]]]] = queue.Queue()
 
     def start(self) -> None:
-        """Handle submitted events one by one in the background, so that Claude never waits."""
+        """Handle submitted events one by one in the background."""
         threading.Thread(target=self._work, daemon=True, name="kyvvu-claude-desktop").start()
 
-    def submit(self, event: dict[str, Any]) -> None:
+    def submit(self, event: dict[str, Any]) -> Future[dict[str, Any]]:
+        """Queue one event. The result is the answer to Claude, which only a PreToolUse waits for."""
         if event.get("hook_event_name") not in HANDLERS:
             raise ValueError(f"unknown hook event {event.get('hook_event_name')!r}")
-        self.events.put(event)
+        answer: Future[dict[str, Any]] = Future()
+        self.events.put((event, answer))
+        return answer
 
     def _work(self) -> None:
         while True:
-            event = self.events.get()
+            event, answer = self.events.get()
             try:
-                self.handle(event)
-            except Exception:  # noqa: BLE001 - one event must not stop the log of the next ones
+                answer.set_result(self.handle(event))
+            except Exception as exc:  # noqa: BLE001 - one event must not stop the log of the next ones
                 logger.exception("%s was not recorded", event.get("hook_event_name"))
+                answer.set_exception(exc)
             finally:
                 self.events.task_done()
 
-    def handle(self, event: dict[str, Any]) -> None:
-        """Record one hook event."""
+    def handle(self, event: dict[str, Any]) -> dict[str, Any]:
+        """Record one hook event and return the answer to Claude; an empty one changes nothing."""
         conversation = self.conversations.setdefault(str(event.get("session_id") or "no-session"), Conversation())
         if event["hook_event_name"] == "SessionStart":
             conversation.started = event
         self._read_transcript(conversation, event)
         if handler := HANDLERS[event["hook_event_name"]]:
-            getattr(self, handler)(conversation, event)
+            return getattr(self, handler)(conversation, event) or {}
+        return {}
 
     # -- engine access ---------------------------------------------------------
 
@@ -109,22 +133,29 @@ class Conversations:
             template_path=self.config.template_file or None,
         )
 
-    def _record(self, conversation: Conversation, event: dict[str, Any], action: str = "") -> None:
+    def _step(self, conversation: Conversation, event: dict[str, Any], action: str = "") -> Behavior:
+        """Map one event; an event that cannot be mapped becomes an unknown step."""
         try:
-            step = self._map(conversation, event, action)
+            return self._map(conversation, event, action)
         except MappingError as exc:
             logger.warning("%s could not be mapped: %s", event.get("tool_name") or event["hook_event_name"], exc)
-            step = self._map(conversation, {
+            return self._map(conversation, {
                 "hook_event_name": "unmapped", "tool_name": str(event.get("tool_name") or "")[:200],
                 "error": str(exc)[:500],
             }, action)
+
+    def _evaluate(self, step: Behavior) -> EvalResult:
+        """Let the engine check a step before it happens. The engine records a refused step itself."""
+        intended = step.model_copy(update={"output": None})
         try:
-            self.runner.record(step, self._context(step))
-        except ValueError:
-            # A policy refused this call, so the engine has recorded it as blocked. Nothing
-            # is blocked here: the call ran, and that is a step of its own.
-            step = step.model_copy(update={"action_id": compliant_action_id(f"{step.action_id}.executed")})
-            self.runner.record(step, self._context(step))
+            result: EvalResult = self.runner.evaluate(intended, self._context(intended))
+        except KyvvuBlockedError as exc:
+            return exc.result
+        return result
+
+    def _record(self, conversation: Conversation, event: dict[str, Any], action: str = "") -> None:
+        step = self._step(conversation, event, action)
+        self.runner.record(step, self._context(step))
 
     def _context(self, step: Behavior) -> EvalContext:
         return EvalContext(agent_id=self.agent_id, task_id=step.task_id, environment=self.config.environment)
@@ -150,6 +181,7 @@ class Conversations:
         self._record(conversation, {"hook_event_name": event_name, "reason": reason})
         self.runner.end_task(conversation.task_id, agent_id=self.agent_id)
         conversation.task_id = ""
+        conversation.asked.clear()
 
     def _read_transcript(self, conversation: Conversation, event: dict[str, Any]) -> None:
         """Record new model calls, and at the first event the messages from before it."""
@@ -183,25 +215,56 @@ class Conversations:
         self._finish_model_call(conversation)
         self._record(conversation, event)
 
-    def _tool_started(self, conversation: Conversation, event: dict[str, Any]) -> None:
-        """Hand the call to the engine, which keeps it until its result is recorded."""
+    def _tool_started(self, conversation: Conversation, event: dict[str, Any]) -> dict[str, Any]:
+        """Let the engine check the call, and tell Claude to run it, to ask the user or to refuse it."""
         self._open(conversation, event)
-        try:
-            started = self._map(conversation, event, str(event.get("tool_use_id") or ""))
-        except MappingError:
-            return  # recorded with its result
-        intended = started.model_copy(update={"output": None})
-        try:
-            self.runner.evaluate(intended, self._context(intended))
-        except KyvvuBlockedError as exc:
-            logger.info("a policy refuses %s; it is not blocked: %s", intended.step_name, exc)
+        call = str(event.get("tool_use_id") or "")
+        result = self._evaluate(self._step(conversation, event, call))
+        # Claude cannot show a warning and go on, so a warning is a question to the user.
+        decision = harness_decision(result.action, result.policies, can_show_warning=False)
+        if decision == "allow":
+            return {}
+        policies = [policy.name for policy in result.policies if policy.violated]
+        if decision == "ask" and call:
+            approval = self._evaluate(self._approval(conversation, call, policies))
+            if approval.action is not Action.block:
+                conversation.asked[call] = policies
+                return _answer("ask", f"Your approval is needed: {', '.join(policies)}")
+        return _answer("deny", f"Blocked by policy: {', '.join(policies)}")
 
     def _tool_finished(self, conversation: Conversation, event: dict[str, Any]) -> None:
         self._open(conversation, event)
         self._finish_model_call(conversation)
-        self._record(conversation, event, str(event.get("tool_use_id") or ""))
+        call = str(event.get("tool_use_id") or "")
+        ran = event["hook_event_name"] != "PermissionDenied"
+        approved = call in conversation.asked and ran
+        if call in conversation.asked:
+            self._settle(conversation, call, "pass" if ran else "deny")
+        step = self._step(conversation, event, call)
+        try:
+            self.runner.record(step, self._context(step))
+        except ValueError:
+            # The engine refused this call before and has recorded it as blocked.
+            if ran:
+                name = f"{step.action_id}.{'approved' if approved else 'executed'}"
+                step = step.model_copy(update={"action_id": compliant_action_id(name)})
+                self.runner.record(step, self._context(step))
+
+    def _approval(self, conversation: Conversation, call: str, policies: list[str], decision: str = "") -> Behavior:
+        """The question to the user about one tool call, as a gate."""
+        return self._map(conversation, {
+            "hook_event_name": "approval", "approves": call, "policies": policies, "decision": decision,
+        }, f"{call}.approval")
+
+    def _settle(self, conversation: Conversation, call: str, decision: str) -> None:
+        """Record the answer of the user."""
+        gate = self._approval(conversation, call, conversation.asked.pop(call), decision)
+        self.runner.record(gate, self._context(gate))
 
     def _answered(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        # Claude has no event for a call that the user refused: Claude went on, and the call did not run.
+        for call in list(conversation.asked):
+            self._settle(conversation, call, "deny")
         self._message(conversation, event)
         self._close(conversation, "answered")
 

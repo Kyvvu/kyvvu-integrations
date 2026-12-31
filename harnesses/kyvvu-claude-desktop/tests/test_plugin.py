@@ -10,12 +10,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from kyvvu_engine import KyvvuSettings
 from typer.testing import CliRunner
 
 from kyvvu_claude_desktop import plugin_source_path
 from kyvvu_claude_desktop.__version__ import __version__
 from kyvvu_claude_desktop.cli import app
-from kyvvu_claude_desktop.config import load
+from kyvvu_claude_desktop.config import Config, load, save
+from kyvvu_claude_desktop.serve_process import serve_command
 from kyvvu_claude_desktop.sessions import HANDLERS
 
 HOOK = plugin_source_path() / "hooks" / "hook.py"
@@ -74,7 +76,7 @@ def test_a_failed_start_is_shown_and_never_stops_claude(tmp_path: Path) -> None:
     shown = hook(tmp_path, {"hook_event_name": "SessionStart", "session_id": "s"})
     assert "this conversation is not logged: the plugin has no wheels" in shown["systemMessage"]
     assert hook(tmp_path, {"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash"}) == {}
-    assert "PreToolUse: kyvvu-claude-desktop is not installed" in (tmp_path / "hook.log").read_text()
+    assert "PreToolUse: kyvvu-claude-desktop is not set up" in (tmp_path / "hook.log").read_text()
 
 
 def test_claude_code_in_a_terminal_is_left_alone(tmp_path: Path) -> None:
@@ -83,8 +85,18 @@ def test_claude_code_in_a_terminal_is_left_alone(tmp_path: Path) -> None:
     assert not directory.exists()
 
 
-def test_the_example_logs_one_complete_turn() -> None:
-    root = Path(__file__).resolve().parents[1]
-    done = subprocess.run([sys.executable, "examples/offline.py"], cwd=root, capture_output=True, text=True, check=True)
-    assert [line.split()[0] for line in done.stdout.splitlines()] == [
-        "task.start", "step.message", "step.exec", "step.message", "task.end"]
+@pytest.mark.parametrize("fail_mode", ["open", "closed"])
+def test_fail_mode_decides_when_there_is_no_answer(tmp_path: Path, fail_mode: str) -> None:
+    save(Config(fail_mode=fail_mode), tmp_path)
+    call = {"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash"}
+    answer = hook(tmp_path, call)
+    assert answer == {} if fail_mode == "open" else answer["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert hook(tmp_path, {**call, "hook_event_name": "PostToolUse"}) == {}
+
+
+@pytest.mark.parametrize("fail_mode", ["open", "closed"])
+def test_the_engine_gets_the_same_fail_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_mode: str) -> None:
+    _, environment = serve_command(Config(fail_mode=fail_mode), tmp_path)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    assert KyvvuSettings().fail_mode == fail_mode

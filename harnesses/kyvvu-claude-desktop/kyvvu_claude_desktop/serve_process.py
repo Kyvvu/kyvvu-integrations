@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from kyvvu_claude_desktop import bundled_manifest_path
+from kyvvu_claude_desktop import log_only_path
 from kyvvu_claude_desktop.config import Config, secure_dir, secure_write
 
 EXTENSION = "kyvvu_claude_desktop.serve_events:install"
@@ -53,16 +53,15 @@ def serve_command(config: Config, directory: Path) -> tuple[list[str], dict[str,
     argv = [
         serve_executable(), "--uds", str(socket_path(directory)), "--token-file", str(token_path(directory)),
         "--extension", EXTENSION, "--idle-exit", str(idle),
+        "--allow-ungoverned",  # without a manifest the process still starts, so that the steps are logged
     ]
     env = {key: value for key, value in os.environ.items() if not key.startswith("KV_")}
     env.update(KYVVU_CLAUDE_DESKTOP_DIR=str(directory), KV_ENVIRONMENT=config.environment,
-               KV_TASK_MAX_AGE_SECONDS=str(idle))
+               KV_POLICY_FAIL_MODE=config.fail_mode, KV_TASK_MAX_AGE_SECONDS=str(idle))
     if config.local:
-        argv += ["--policy-file", config.policy_file or str(bundled_manifest_path())]
+        argv += ["--policy-file", config.policy_file or str(log_only_path())]
         env["KV_LOG_LOCATION"] = config.log_location or str(directory / "trace.jsonl")
     else:
-        # Without an assigned manifest the process still starts, so that the steps are logged.
-        argv += ["--allow-ungoverned"]
         env.update(KV_API_URL=config.api_url, KV_API_KEY=config.api_key, KV_AGENT_KEY=config.agent_key)
         if config.log_location:
             env["KV_LOG_LOCATION"] = config.log_location

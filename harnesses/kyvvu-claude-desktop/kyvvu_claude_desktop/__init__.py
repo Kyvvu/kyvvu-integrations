@@ -6,9 +6,9 @@ from pathlib import Path
 from kyvvu_claude_desktop.__version__ import __version__
 
 
-def bundled_manifest_path() -> Path:
-    """Return the manifest that is used without an API key."""
-    return Path(str(resources.files("kyvvu_claude_desktop") / "manifests" / "claude-desktop.yaml"))
+def log_only_path() -> Path:
+    """Return the file without policies that is used without an API key."""
+    return Path(str(resources.files("kyvvu_claude_desktop") / "log-only.yaml"))
 
 
 def plugin_source_path() -> Path:
@@ -16,4 +16,4 @@ def plugin_source_path() -> Path:
     return Path(str(resources.files("kyvvu_claude_desktop") / "plugin"))
 
 
-__all__ = ["__version__", "bundled_manifest_path", "plugin_source_path"]
+__all__ = ["__version__", "log_only_path", "plugin_source_path"]

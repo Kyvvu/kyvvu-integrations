@@ -41,13 +41,18 @@ class Recording:
         self.runner.record = keep  # type: ignore[method-assign]
         self.service = Conversations(self.runner, Config(environment="development", **config))
 
-    def send(self, name: str, **fields: Any) -> None:
-        self.service.handle({"session_id": SESSION, "hook_event_name": name, **fields})
+    def send(self, name: str, **fields: Any) -> dict[str, Any]:
+        """Send one event; returns the answer to Claude."""
+        return self.service.handle({"session_id": SESSION, "hook_event_name": name, **fields})
 
     def tool(self, name: str, call: str = "call-1", **arguments: Any) -> None:
         fields = {"tool_name": name, "tool_input": arguments, "tool_use_id": call}
         self.send("PreToolUse", **fields)
         self.send("PostToolUse", **fields, tool_response="done")
+
+    def history(self) -> list[Behavior]:
+        """What the engine holds for the first task, including the calls that it refused."""
+        return list(self.runner._engine.get_history(self.recorded[0].task_id))
 
     def tasks(self) -> list[list[str]]:
         """The kinds of the steps, per task."""
@@ -63,7 +68,7 @@ class Recording:
 def replay(case: dict[str, Any], template_path: Path) -> list[Behavior]:
     """Send the captured hook events to the service and return the steps that the engine received."""
     with patch.object(mapper, "_TEMPLATE_PATH", template_path), patch.object(mapper, "_TEMPLATE_CACHE", {}):
-        recording = Recording()
+        recording = Recording(case["input"].get("policies"))
         try:
             for event in copy.deepcopy(case["input"]["events"]):
                 if event.pop("oversize", False):

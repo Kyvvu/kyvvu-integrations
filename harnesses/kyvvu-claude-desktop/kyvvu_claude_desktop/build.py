@@ -12,7 +12,7 @@ from pathlib import Path
 from kyvvu_claude_desktop import plugin_source_path
 from kyvvu_claude_desktop.config import Config, secure_dir
 
-KEY_FIELDS = ("api_key", "api_url", "agent_key", "environment")
+KEY_FIELDS = ("api_key", "api_url", "agent_key", "environment", "fail_mode")
 
 
 def build_plugin(output: Path, wheels: list[Path], config: Config) -> Path:

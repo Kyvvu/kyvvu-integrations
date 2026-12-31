@@ -150,6 +150,18 @@ rules:
       properties: {tool_name: "{{ tool_name }}", error: "{{ error }}"}
       output: {status: unmapped}
 
+  - id: approval
+    description: The answer of the user to a policy that asks for approval
+    match: {event: approval}
+    behavior:
+      kind: step.gate
+      step_name: approval
+      properties:
+        kind: human
+        approves: {$expr: "raw.get('approves') or ''"}
+        policies: {$expr: "items(raw.get('policies'))"}
+      output: {decision: {$expr: "raw.get('decision') or 'deny'"}}
+
   # ── Commands and code ──────────────────────────────────────────────────────
 
   - id: shell_write

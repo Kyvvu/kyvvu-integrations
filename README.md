@@ -16,7 +16,7 @@ capture agent events and enforce the engine's allow, warn, or block decisions.
 | CrewAI | Framework | `kyvvu-crewai` | [README](frameworks/kyvvu-crewai/README.md) |
 | Pydantic AI | Framework | `kyvvu-pydantic-ai` (not yet released; install from source) | [README](frameworks/kyvvu-pydantic-ai/README.md) |
 | Claude Code | Harness | `kyvvu-claude` | [README](harnesses/kyvvu-claude/README.md) |
-| Claude app (desktop, web, phone) | Harness | `kyvvu-claude-desktop` (not yet released; install from source; logs and does not block) | [README](harnesses/kyvvu-claude-desktop/README.md) |
+| Claude app (desktop, web, phone) | Harness | `kyvvu-claude-desktop` (not yet released; install from source) | [README](harnesses/kyvvu-claude-desktop/README.md) |
 | OWASP Agent Control Standard | Harness | `kyvvu-acs` | [README](harnesses/kyvvu-acs/README.md) |
 | Hermes Agent | Harness | `kyvvu-hermes` | [README](harnesses/kyvvu-hermes/README.md) |
 

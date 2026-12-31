@@ -12,6 +12,7 @@ from kyvvu_claude_desktop import config as config_mod
 from kyvvu_claude_desktop.sessions import Conversations, logger
 
 EVENT_PATH = "/claude-desktop/event"
+ANSWER_SECONDS = 50.0
 
 
 def install(app: Any) -> None:
@@ -30,9 +31,11 @@ def install(app: Any) -> None:
 
     def claude_event(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
         try:
-            conversations.submit(body)
+            answer = conversations.submit(body)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {}
+        if body["hook_event_name"] != "PreToolUse":
+            return {}  # Claude does not wait for these
+        return answer.result(timeout=ANSWER_SECONDS)
 
     app.add_api_route(EVENT_PATH, claude_event, methods=["POST"])

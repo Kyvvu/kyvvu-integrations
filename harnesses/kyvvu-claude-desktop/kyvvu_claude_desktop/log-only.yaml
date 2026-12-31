@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Used by kyvvu-claude-desktop without an API key. It has no policies, so
+# everything is logged, nothing is blocked and nobody is asked. To check tool
+# calls, give the path of a manifest as `policy_file` in config.json.
+# `manifests/example.yaml` is one to start from.
+name: Claude app log
+description: Has no policies. Everything is logged and nothing is blocked.
+version: "1.0.0"
+policies: []

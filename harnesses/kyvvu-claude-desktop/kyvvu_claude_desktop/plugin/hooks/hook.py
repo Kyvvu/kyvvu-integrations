@@ -5,8 +5,9 @@ other packages. It maps nothing, decides nothing and keeps no state. At
 ``SessionStart`` it installs ``kyvvu-claude-desktop`` when this machine is new,
 and starts the Kyvvu process.
 
-A failure never stops Claude. It is written to ``hook.log`` and shown at the
-start of a conversation.
+It passes the answer of the Kyvvu process to Claude. When that process does not
+answer, a tool call runs, or is refused when the setting ``fail_mode`` is ``closed``.
+A failure is written to ``hook.log`` and shown at the start of a conversation.
 """
 from __future__ import annotations
 
@@ -150,15 +151,15 @@ def prepare(session_start: bool) -> str:
         if session_start:
             install()
             note = configure()
-        elif not COMMAND.exists():
-            raise KyvvuError("kyvvu-claude-desktop is not installed on this machine")
+        elif not COMMAND.exists() or not (HOME / "config.json").exists():
+            raise KyvvuError("kyvvu-claude-desktop is not set up on this machine")
         start()
         return note
 
 
-def send(event: dict[str, Any]) -> None:
+def send(event: dict[str, Any]) -> dict[str, Any]:
     token = (HOME / "run" / "serve.token").read_text(encoding="utf-8").strip()
-    connection = Connection(8)
+    connection = Connection(55 if event.get("hook_event_name") == "PreToolUse" else 8)
     connection.request("POST", EVENT_PATH, json.dumps(event), {
         "Authorization": "Bearer " + token, "Content-Type": "application/json"})
     response = connection.getresponse()
@@ -166,9 +167,26 @@ def send(event: dict[str, Any]) -> None:
     connection.close()
     if response.status != 200:
         raise KyvvuError(f"the Kyvvu process answered {response.status}: {body[:300]}")
+    return dict(json.loads(body))
 
 
-def main() -> dict[str, str]:
+def fail_closed() -> bool:
+    for path in (HOME / "config.json", PLUGIN / "kyvvu-key.json"):
+        try:
+            return bool(json.loads(path.read_text(encoding="utf-8")).get("fail_mode") == "closed")
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def refuse(reason: str) -> dict[str, Any]:
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": f"[kyvvu] Refused, the policies could not be checked (fail_mode=closed): {reason}",
+    }}
+
+
+def main() -> dict[str, Any]:
     event = json.load(sys.stdin)
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT") in OTHER_SURFACES:
         return {}
@@ -176,11 +194,13 @@ def main() -> dict[str, str]:
     try:
         note = prepare(session_start) if session_start or not alive() else ""
         event["host"] = {name: os.environ[variable] for name, variable in HOST_FIELDS.items() if variable in os.environ}
-        send(event)
-    except (KyvvuError, OSError, subprocess.SubprocessError, http.client.HTTPException) as exc:
+        answer = send(event)
+        return {"systemMessage": f"[kyvvu] {note}"} if note and session_start else answer
+    except (KyvvuError, OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as exc:
         log(f"{event.get('hook_event_name')}: {exc}")
-        note = f"this conversation is not logged: {exc}"
-    return {"systemMessage": f"[kyvvu] {note}"} if note and session_start else {}
+        if event.get("hook_event_name") == "PreToolUse" and fail_closed():
+            return refuse(str(exc))
+        return {"systemMessage": f"[kyvvu] this conversation is not logged: {exc}"} if session_start else {}
 
 
 if __name__ == "__main__":

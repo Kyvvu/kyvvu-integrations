@@ -29,11 +29,16 @@ def plugin(
     agent_key: Annotated[str, typer.Option("--agent-key", help="Name of the agent on the platform.")] = config_mod.AGENT_KEY,
     api_url: Annotated[str, typer.Option("--api-url", help="Kyvvu platform URL.")] = config_mod.DEFAULT_API_URL,
     environment: Annotated[str, typer.Option("--environment", help="development, staging or production.")] = "production",
+    fail_mode: Annotated[str, typer.Option(
+        "--fail-mode", help="open or closed: whether a tool call that cannot be checked runs.")] = "open",
 ) -> None:
     """Build the plugin to upload to Claude. Its API key comes from KV_API_KEY or a prompt."""
+    if fail_mode not in {"open", "closed"}:
+        raise _fail("--fail-mode must be open or closed")
     value = "" if local else os.environ.get("KV_API_KEY") or typer.prompt("Kyvvu API key", hide_input=True)
     config = config_mod.Config(
-        api_key=value.strip(), agent_key=agent_key, api_url=api_url.rstrip("/"), environment=environment)
+        api_key=value.strip(), agent_key=agent_key, api_url=api_url.rstrip("/"), environment=environment,
+        fail_mode=fail_mode)
     typer.echo(f"Wrote {build.build_plugin(output, wheel, config)}."
                + ("" if config.local else " It holds your API key: upload it to your own Claude account and do not share it."))
 

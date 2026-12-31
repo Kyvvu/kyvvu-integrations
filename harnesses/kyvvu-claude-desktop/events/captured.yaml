@@ -1902,3 +1902,48 @@ cases:
     aag_version: null
     input: null
     trusted_step_name: null
+- id: approval
+  event: approval
+  rule: approval
+  input:
+    policies:
+    - name: No shell without approval
+      rule_type: step_requires_gate
+      severity: critical
+      enforcement_point: step_execution
+      params:
+        target_kinds: [step.exec]
+        gate_kind: human
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: ls
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: ls
+      tool_use_id: call-1
+      tool_response: notes.md
+  context:
+    hook_event_name: approval
+    approves: call-1
+    policies:
+    - No shell without approval
+    decision: pass
+  expected:
+    kind: step.gate
+    step_name: approval
+    properties:
+      kind: human
+      approves: call-1
+      policies:
+      - No shell without approval
+    output:
+      decision: pass
+    aag_version: null
+    input: null
+    trusted_step_name: null

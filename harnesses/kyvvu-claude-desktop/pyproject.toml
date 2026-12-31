@@ -6,7 +6,7 @@ backend-path = ["."]
 [project]
 name = "kyvvu-claude-desktop"
 dynamic = ["version"]
-description = "Kyvvu logging for the Claude app on desktop, web and phone, through a Claude plugin"
+description = "Kyvvu logging and policies for the Claude app on desktop, web and phone, through a Claude plugin"
 requires-python = ">=3.11"
 readme = "README.md"
 license = "Apache-2.0"
@@ -44,7 +44,7 @@ version = {attr = "kyvvu_claude_desktop.__version__.__version__"}
 include = ["kyvvu_claude_desktop", "kyvvu_claude_desktop.*"]
 
 [tool.setuptools.package-data]
-kyvvu_claude_desktop = ["py.typed", "_build_info.json", "templates/*.yaml", "manifests/*.yaml", "plugin/.claude-plugin/*.json", "plugin/hooks/*"]
+kyvvu_claude_desktop = ["py.typed", "_build_info.json", "log-only.yaml", "templates/*.yaml", "manifests/*.yaml", "plugin/.claude-plugin/*.json", "plugin/hooks/*"]
 
 [tool.uv.sources]
 kyvvu-templates = { workspace = true }

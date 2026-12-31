@@ -38,11 +38,14 @@ class Config:
             starts for this account is the same agent.
         agent_id: Identifier the platform returned at registration.
         environment: Deployment environment sent with every step.
-        policy_file: Manifest for local mode; empty selects the packaged one,
-            which blocks nothing.
+        policy_file: Manifest for local mode; empty means no policies, so
+            everything is logged and nothing is blocked.
         template_file: Behavior template whose rules are tried before the built-in ones.
         log_location: Trace destination in local mode (``none``, ``stdout`` or
             a file path); empty selects ``trace.jsonl`` in the configuration directory.
+        fail_mode: What happens to a tool call that cannot be checked, because the
+            Kyvvu process or the policies are not available: ``open`` lets it run,
+            ``closed`` refuses it.
         idle_seconds: The Kyvvu process stops after this long without an event.
     """
 
@@ -54,6 +57,7 @@ class Config:
     policy_file: str = ""
     template_file: str = ""
     log_location: str = ""
+    fail_mode: str = "open"
     idle_seconds: int = 86400
 
     @property

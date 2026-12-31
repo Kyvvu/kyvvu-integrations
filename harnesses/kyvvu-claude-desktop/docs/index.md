@@ -7,8 +7,8 @@
 
 `kyvvu-claude-desktop` logs conversations in the Claude app on desktop, web and phone:
 messages, tool calls and model calls. It is a harness integration. A Claude plugin
-sends the hook events to a `kyvvu-serve` process next to the conversation. This
-version logs and does not block.
+sends the hook events to a `kyvvu-serve` process next to the conversation. The
+engine checks each tool call, and Claude runs it, asks the user or refuses it.
 
 ## Install
 
@@ -23,7 +23,8 @@ has the commands.
 uv run --no-sync --directory harnesses/kyvvu-claude-desktop python examples/offline.py
 ```
 
-The example replays one turn through the packaged hook and prints the logged steps.
+The example replays one turn through the packaged hook with the example manifest. It
+prints one call that runs, and one that waits for an approval that nobody gives.
 It needs no account.
 
 ## What Kyvvu sees
@@ -40,7 +41,7 @@ It needs no account.
 | UserPromptExpansion | Ignored: It says nothing about what Claude did in the conversation; the plugin does not register this event. | It says nothing about what Claude did in the conversation; the plugin does not register this event. |
 | PreSkillShellCommand | Ignored: It says nothing about what Claude did in the conversation; the plugin does not register this event. | It says nothing about what Claude did in the conversation; the plugin does not register this event. |
 | MessageDisplay | Ignored: Text between tool calls is in the model call from the transcript, when there is one. | Text between tool calls is in the model call from the transcript, when there is one. |
-| PermissionRequest | Ignored: The integration does not ask for approvals; a refusal arrives as PermissionDenied. | The integration does not ask for approvals; a refusal arrives as PermissionDenied. |
+| PermissionRequest | Ignored: It says that the app asks the user. The gate is recorded from what happens next, see approval. | It says that the app asks the user. The gate is recorded from what happens next, see approval. |
 | PostToolUse | `shell_write` → step.exec; `shell` → step.exec; `browser_script` → step.exec; `skill` → step.exec; `read_file` → step.resource GET; `write_file` → step.resource POST; `edit_file` → step.resource PATCH; `edit_notebook` → step.resource PATCH; `find_files` → step.resource GET; `search_files` → step.resource GET; `device_files` → step.resource {{ device_verb }}; `desktop_control` → step.resource {{ desktop_verb }}; `web_fetch` → step.resource GET; `web_search` → step.resource GET; `browser_open` → step.resource GET; `browser_read` → step.resource GET; `browser_act` → step.resource POST; `show_user` → step.message POST; `show_card` → step.message POST; `ask_user` → step.gate; `ask_permission` → step.gate; `start_agent` → step.self POST; `message_agent` → step.message POST; `memory` → step.resource {{ mcp_verb }}; `past_conversations` → step.resource GET; `scheduled_task` → step.self {{ schedule_verb }}; `own_state_read` → step.self GET; `own_state_change` → step.self POST; `connector_resource` → step.resource GET; `connector` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
 | PostToolUseFailure | `shell` → step.exec | Captured |
 | PostToolBatch | Ignored: Each call in the batch is reported by its own event. | Each call in the batch is reported by its own event. |
@@ -71,6 +72,7 @@ It needs no account.
 | turn_end | `turn_end` → task.end | Captured |
 | turn_failed | `turn_failed` → task.error | Captured |
 | unmapped | `unmapped` → step.unknown | Captured |
+| approval | `approval` → step.gate | Captured |
 | transcript/user_message | `earlier_user_message` → step.message GET | Captured |
 | transcript/model_call | `model_call` → step.model | Captured |
 
@@ -106,7 +108,22 @@ The coverage table gives the reason for each other event.
 
 ### Decisions that cannot be enforced and fallback behavior
 
-This version returns no decision to Claude. A policy that refuses a call is recorded:
-the trace holds the refused step, and the call that ran as a step whose id ends in
-`.executed`. Warnings are recorded and not shown. When the Kyvvu process does not
-answer, Claude continues.
+| Verdict of the engine | Answer to Claude |
+| --- | --- |
+| allow | None, so the permission settings of Claude apply. |
+| warn | `ask`, because a hook cannot show a warning and let the call go on. |
+| block where every violated policy only requires a human gate | `ask` |
+| any other block | `deny` |
+
+- Only tool calls are checked before they happen. Messages and model calls are logged.
+- The integration sees that a call ran after the question, not who answered. Claude Code
+  sends the question to the app. Another plugin with a `PermissionRequest` hook can answer
+  it instead of the user, and that answer is also logged as a passed gate.
+- Claude Code has no event for a call that the user refused. The gate is logged as denied
+  when Claude finishes its answer. When the turn is interrupted, the gate is `abandoned`.
+- A call that needed an approval is logged twice: as `blocked`, and after the approval as a
+  step whose id ends in `.approved`.
+- Another plugin with a `PreToolUse` hook can change the input after the check. The logged
+  result holds the input that ran. An id that ends in `.executed` is a refused call that ran.
+- When a call cannot be checked, `fail_mode` decides. With `open`, the default, it runs.
+  A machine that starts while the platform cannot be reached has no policies.

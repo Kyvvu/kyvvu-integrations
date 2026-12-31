@@ -31,7 +31,7 @@ events:
   not_capturable: Text between tool calls is in the model call from the transcript, when there is one.
 - name: PermissionRequest
   rules: []
-  not_capturable: The integration does not ask for approvals; a refusal arrives as PermissionDenied.
+  not_capturable: It says that the app asks the user. The gate is recorded from what happens next, see approval.
 - name: PostToolUse
   rules:
   - shell_write
@@ -160,6 +160,10 @@ events:
   rules:
   - unmapped
   description: 'Synthetic: an event that is larger than the template limits.'
+- name: approval
+  rules:
+  - approval
+  description: 'Synthetic: the question to the user about a tool call, and the answer.'
 - name: transcript/user_message
   rules:
   - earlier_user_message

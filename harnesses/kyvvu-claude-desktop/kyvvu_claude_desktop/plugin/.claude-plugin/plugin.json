@@ -2,7 +2,7 @@
   "name": "kyvvu",
   "displayName": "Kyvvu",
   "version": "0.1.0",
-  "description": "Logs what Claude does in your conversations to Kyvvu: messages, tool calls and model calls.",
+  "description": "Logs what Claude does in your conversations to Kyvvu, and checks each tool call against your policies.",
   "author": {"name": "Kyvvu B.V.", "url": "https://kyvvu.com"},
   "homepage": "https://docs.kyvvu.com/",
   "repository": "https://github.com/Kyvvu/kyvvu-integrations",

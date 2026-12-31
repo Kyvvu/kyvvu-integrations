@@ -1,5 +1,5 @@
 {
-  "description": "Kyvvu: record what happens in the conversation",
+  "description": "Kyvvu: record what happens in the conversation, and check tool calls",
   "hooks": {
     "SessionStart": [
       {
@@ -29,7 +29,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/hook.py\"",
-            "timeout": 10
+            "timeout": 90
           }
         ]
       }

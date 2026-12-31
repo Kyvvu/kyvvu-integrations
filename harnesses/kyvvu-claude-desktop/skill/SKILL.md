@@ -15,8 +15,8 @@ recognition:
 # Log the Claude app to Kyvvu
 
 The Claude app is a harness the user runs, not an agent you write. Kyvvu connects
-through a Claude plugin that the user adds to their account. It logs and does not
-block. You cannot add the plugin for the user: they upload one file in Claude.
+through a Claude plugin that the user adds to their account. It logs the
+conversation and checks each tool call against the policies of the agent. You cannot add the plugin for the user: they upload one file in Claude.
 
 ## 1. Install the build command
 
@@ -42,7 +42,7 @@ In Claude: Customize, Plugins, Add, Upload plugin.
 
 ## 4. Check
 
-The offline example replays a short conversation and prints the logged steps:
+The offline example replays a short conversation with the example manifest:
 
 ```sh
 uv run --no-sync --directory harnesses/kyvvu-claude-desktop python examples/offline.py
@@ -57,5 +57,7 @@ uv run --no-sync --directory harnesses/kyvvu-claude-desktop pytest tests/ -q
 ## What to tell the user
 
 - A conversation is logged from the first moment that Claude uses a tool.
+- Without a manifest nothing is blocked. With one, Claude asks the user at a warning or a
+  required approval, and refuses a call that a policy blocks.
 - Whether the content of messages and results is sent is a setting of the agent
   on the platform.
