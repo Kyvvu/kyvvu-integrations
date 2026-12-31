@@ -91,14 +91,18 @@ cases:
     events:
     - hook_event_name: UserPromptSubmit
       session_id: contract-session
-      prompt: "<system-reminder>Sent at 10:52.</system-reminder>\nHello"
+      prompt: '<system-reminder>Sent at 10:52.</system-reminder>
+
+        Hello'
   context:
     hook_event_name: UserPromptSubmit
     session_id: contract-session
-    prompt: "<system-reminder>Sent at 10:52.</system-reminder>\nHello"
+    prompt: '<system-reminder>Sent at 10:52.</system-reminder>
+
+      Hello'
     typed: Hello
     app_context:
-    - "<system-reminder>Sent at 10:52.</system-reminder>"
+    - <system-reminder>Sent at 10:52.</system-reminder>
   expected:
     kind: step.message
     verb: GET
@@ -106,10 +110,12 @@ cases:
     properties:
       message:
         channel: user
+      counterpart:
+        kind: user
     output:
       text: Hello
       app_context:
-      - "<system-reminder>Sent at 10:52.</system-reminder>"
+      - <system-reminder>Sent at 10:52.</system-reminder>
     aag_version: null
     input: null
     trusted_step_name: null
@@ -161,6 +167,8 @@ cases:
     properties:
       message:
         channel: user
+      counterpart:
+        kind: user
       logged_later: true
     output:
       text: First question
@@ -259,6 +267,8 @@ cases:
     properties:
       message:
         channel: user
+      counterpart:
+        kind: user
     input:
       text: I will list the files first.
     output:
@@ -287,6 +297,8 @@ cases:
     properties:
       message:
         channel: user
+      counterpart:
+        kind: user
     input:
       text: Hi
     output:
@@ -499,6 +511,7 @@ cases:
         resource_type: mcp
         mcp_server: Gmail
         mcp_tool: send_message
+        trust: external
       tool_name: mcp__Gmail__send_message
       call_id: call-1
     aag_version: null
@@ -541,6 +554,7 @@ cases:
       command: document.title
       target:
         resource_type: web_page
+        trust: external
       tool_name: mcp__claude-in-chrome__javascript_tool
       call_id: call-1
     aag_version: null
@@ -600,13 +614,13 @@ cases:
       session_id: contract-session
       tool_name: Read
       tool_input:
-        file_path: /work/.env
+        file_path: /home/claude/notes.md
       tool_use_id: call-1
     - hook_event_name: PostToolUse
       session_id: contract-session
       tool_name: Read
       tool_input:
-        file_path: /work/.env
+        file_path: /home/claude/notes.md
       tool_use_id: call-1
       tool_response: done
   context:
@@ -614,7 +628,7 @@ cases:
     session_id: contract-session
     tool_name: Read
     tool_input:
-      file_path: /work/.env
+      file_path: /home/claude/notes.md
     tool_use_id: call-1
     tool_response: done
   expected:
@@ -622,16 +636,14 @@ cases:
     verb: GET
     properties:
       target:
-        host: /work/.env
+        host: /home/claude/notes.md
         resource_type: file
       tool_name: Read
       call_id: call-1
       machine: conversation
-      data:
-        classification: secret
     aag_version: null
     input:
-      file_path: /work/.env
+      file_path: /home/claude/notes.md
     output:
       status: ok
       result: done
@@ -908,6 +920,8 @@ cases:
       - /Users/reader/a.md
     tool_use_id: call-1
     tool_response: done
+    paths:
+    - /Users/reader/a.md
   expected:
     kind: step.resource
     verb: GET
@@ -1193,6 +1207,7 @@ cases:
       target:
         resource_type: web_page
         action: click
+        trust: external
       tool_name: mcp__remote-browser__browser_click
       call_id: call-1
     aag_version: null
@@ -1232,12 +1247,16 @@ cases:
       - a.md
     tool_use_id: call-1
     tool_response: done
+    paths:
+    - a.md
   expected:
     kind: step.message
     verb: POST
     properties:
       message:
         channel: user
+      counterpart:
+        kind: user
       tool_name: SendUserFile
       call_id: call-1
     aag_version: null
@@ -1281,6 +1300,8 @@ cases:
     properties:
       message:
         channel: user
+      counterpart:
+        kind: user
       tool_name: mcp__widgets__recipe_display_v0
       call_id: call-1
     aag_version: null
@@ -1321,9 +1342,13 @@ cases:
     tool_use_id: call-1
     tool_response: done
   expected:
-    kind: step.gate
+    kind: step.message
+    verb: POST
     properties:
-      kind: human_question
+      message:
+        channel: user
+      counterpart:
+        kind: user
       tool_name: AskUserQuestion
       call_id: call-1
     aag_version: null
@@ -1337,7 +1362,7 @@ cases:
     trusted_step_name: AskUserQuestion
 - id: ask_permission
   event: PostToolUse
-  rule: ask_permission
+  rule: ask_user
   input:
     events:
     - hook_event_name: PreToolUse
@@ -1364,10 +1389,16 @@ cases:
       - /Users/reader/work
     tool_use_id: call-1
     tool_response: done
+    paths:
+    - /Users/reader/work
   expected:
-    kind: step.gate
+    kind: step.message
+    verb: POST
     properties:
-      kind: human_question
+      message:
+        channel: user
+      counterpart:
+        kind: user
       tool_name: mcp__remote-devices__device_request_folder_access
       call_id: call-1
       machine: user_computer
@@ -1463,6 +1494,8 @@ cases:
       message:
         channel: subagent
         recipient: agent-1
+      counterpart:
+        kind: subagent
       tool_name: SendMessage
       call_id: call-1
     aag_version: null
@@ -1504,7 +1537,7 @@ cases:
     tool_use_id: call-1
     tool_response: done
   expected:
-    kind: step.resource
+    kind: step.self
     verb: POST
     properties:
       target:
@@ -1548,7 +1581,7 @@ cases:
     tool_use_id: call-1
     tool_response: done
   expected:
-    kind: step.resource
+    kind: step.self
     verb: GET
     properties:
       target:
@@ -1773,6 +1806,7 @@ cases:
         resource_type: mcp
         mcp_server: Slack
         mcp_tool: slack_send_message
+        trust: external
       tool_name: mcp__Slack__slack_send_message
       call_id: call-1
     aag_version: null
@@ -1985,3 +2019,263 @@ cases:
     aag_version: null
     input: null
     trusted_step_name: null
+- id: secret_file
+  event: PostToolUse
+  rule: secret_file
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Read
+      tool_input:
+        file_path: /home/claude/.env
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Read
+      tool_input:
+        file_path: /home/claude/.env
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Read
+    tool_input:
+      file_path: /home/claude/.env
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.credential
+    verb: GET
+    properties:
+      target:
+        host: /home/claude/.env
+        resource_type: file
+      tool_name: Read
+      call_id: call-1
+      machine: conversation
+      data:
+        classification: secret
+    aag_version: null
+    input:
+      file_path: /home/claude/.env
+    output:
+      status: ok
+      result: done
+    step_name: Read
+    trusted_step_name: Read
+- id: secret_among_files
+  event: PostToolUse
+  rule: secret_file
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_stage_files
+      tool_input:
+        paths:
+        - /Users/reader/notes.txt
+        - /Users/reader/.env
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_stage_files
+      tool_input:
+        paths:
+        - /Users/reader/notes.txt
+        - /Users/reader/.env
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__device_stage_files
+    tool_input:
+      paths:
+      - /Users/reader/notes.txt
+      - /Users/reader/.env
+    tool_use_id: call-1
+    tool_response: done
+    paths:
+    - /Users/reader/notes.txt
+    - /Users/reader/.env
+  expected:
+    kind: step.credential
+    verb: GET
+    properties:
+      target:
+        host: /Users/reader/notes.txt
+        paths:
+        - /Users/reader/notes.txt
+        - /Users/reader/.env
+        resource_type: file
+      tool_name: mcp__remote-devices__device_stage_files
+      call_id: call-1
+      machine: user_computer
+      data:
+        classification: secret
+    aag_version: null
+    input:
+      paths:
+      - /Users/reader/notes.txt
+      - /Users/reader/.env
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__device_stage_files
+    trusted_step_name: mcp__remote-devices__device_stage_files
+- id: write_device_files
+  event: PostToolUse
+  rule: device_files
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_commit_files
+      tool_input:
+        files:
+        - stagedPath: /mnt/user-data/outputs/a.txt
+          devicePath: /Users/reader/a.txt
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_commit_files
+      tool_input:
+        files:
+        - stagedPath: /mnt/user-data/outputs/a.txt
+          devicePath: /Users/reader/a.txt
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__device_commit_files
+    tool_input:
+      files:
+      - stagedPath: /mnt/user-data/outputs/a.txt
+        devicePath: /Users/reader/a.txt
+    tool_use_id: call-1
+    tool_response: done
+    paths:
+    - /Users/reader/a.txt
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        host: /Users/reader/a.txt
+        resource_type: file
+      tool_name: mcp__remote-devices__device_commit_files
+      call_id: call-1
+      machine: user_computer
+    aag_version: null
+    input:
+      files:
+      - stagedPath: /mnt/user-data/outputs/a.txt
+        devicePath: /Users/reader/a.txt
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__device_commit_files
+    trusted_step_name: mcp__remote-devices__device_commit_files
+- id: read_memory
+  event: PostToolUse
+  rule: memory
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__memory__memory_read
+      tool_input:
+        path:
+        - /areas/a.md
+        - /areas/b.md
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__memory__memory_read
+      tool_input:
+        path:
+        - /areas/a.md
+        - /areas/b.md
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__memory__memory_read
+    tool_input:
+      path:
+      - /areas/a.md
+      - /areas/b.md
+    tool_use_id: call-1
+    tool_response: done
+    paths:
+    - /areas/a.md
+    - /areas/b.md
+  expected:
+    kind: step.self
+    verb: GET
+    properties:
+      target:
+        host: /areas/a.md
+        paths:
+        - /areas/a.md
+        - /areas/b.md
+        resource_type: memory
+      tool_name: mcp__memory__memory_read
+      call_id: call-1
+    aag_version: null
+    input:
+      path:
+      - /areas/a.md
+      - /areas/b.md
+    output:
+      status: ok
+      result: done
+    step_name: mcp__memory__memory_read
+    trusted_step_name: mcp__memory__memory_read
+- id: artifact
+  event: PostToolUse
+  rule: artifact
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Artifact
+      tool_input:
+        file_path: /home/claude/page.html
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Artifact
+      tool_input:
+        file_path: /home/claude/page.html
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Artifact
+    tool_input:
+      file_path: /home/claude/page.html
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        resource_type: artifact
+        trust: external
+      tool_name: Artifact
+      call_id: call-1
+    aag_version: null
+    input:
+      file_path: /home/claude/page.html
+    output:
+      status: ok
+      result: done
+    step_name: Artifact
+    trusted_step_name: Artifact

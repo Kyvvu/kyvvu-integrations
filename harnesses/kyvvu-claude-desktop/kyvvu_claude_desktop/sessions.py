@@ -70,6 +70,16 @@ def _split_message(event: dict[str, Any]) -> dict[str, Any]:
     return {**event, "typed": "".join(parts[::2]).strip(), "app_context": parts[1::2]}
 
 
+def _list_files(event: dict[str, Any]) -> dict[str, Any]:
+    """Add the files of a tool that takes several in one call, in the three forms that the app's tools use."""
+    arguments = event.get("tool_input")
+    if not isinstance(arguments, dict):
+        return event
+    lists = [arguments[name] for name in ("path", "paths", "files") if isinstance(arguments.get(name), list)]
+    paths = [file.get("devicePath") if isinstance(file, dict) else file for files in lists for file in files]
+    return {**event, "paths": paths} if paths else event
+
+
 def _answer(decision: str, reason: str) -> dict[str, Any]:
     """What a PreToolUse hook returns to Claude: ``ask`` the user, or ``deny`` the call."""
     return {"hookSpecificOutput": {
@@ -138,7 +148,7 @@ class Conversations:
         """Apply the behavior template to one event."""
         limits.data_size(event.get("tool_input"))
         return capture_event(
-            event, task_id=conversation.task_id, agent_id=self.agent_id, timestamp=_time(event),
+            _list_files(event), task_id=conversation.task_id, agent_id=self.agent_id, timestamp=_time(event),
             action_id=compliant_action_id(action or f"{event['hook_event_name']}.{uuid4().hex[:12]}"),
             template_path=self.config.template_file or None,
         )

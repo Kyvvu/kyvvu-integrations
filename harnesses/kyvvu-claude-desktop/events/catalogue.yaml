@@ -38,6 +38,7 @@ events:
   - shell
   - browser_script
   - skill
+  - secret_file
   - read_file
   - write_file
   - edit_file
@@ -54,7 +55,6 @@ events:
   - show_user
   - show_card
   - ask_user
-  - ask_permission
   - start_agent
   - message_agent
   - memory
@@ -62,6 +62,7 @@ events:
   - scheduled_task
   - own_state_read
   - own_state_change
+  - artifact
   - connector_resource
   - connector
   - unknown

@@ -42,7 +42,7 @@ It needs no account.
 | PreSkillShellCommand | Ignored: It says nothing about what Claude did in the conversation; the plugin does not register this event. | It says nothing about what Claude did in the conversation; the plugin does not register this event. |
 | MessageDisplay | `claude_message` → step.message POST | Captured |
 | PermissionRequest | Ignored: It says that the app asks the user. The gate is recorded from what happens next, see approval. | It says that the app asks the user. The gate is recorded from what happens next, see approval. |
-| PostToolUse | `shell_write` → step.exec; `shell` → step.exec; `browser_script` → step.exec; `skill` → step.exec; `read_file` → step.resource GET; `write_file` → step.resource POST; `edit_file` → step.resource PATCH; `edit_notebook` → step.resource PATCH; `find_files` → step.resource GET; `search_files` → step.resource GET; `device_files` → step.resource {{ device_verb }}; `desktop_control` → step.resource {{ desktop_verb }}; `web_fetch` → step.resource GET; `web_search` → step.resource GET; `browser_open` → step.resource GET; `browser_read` → step.resource GET; `browser_act` → step.resource POST; `show_user` → step.message POST; `show_card` → step.message POST; `ask_user` → step.gate; `ask_permission` → step.gate; `start_agent` → step.self POST; `message_agent` → step.message POST; `memory` → step.resource {{ mcp_verb }}; `past_conversations` → step.resource GET; `scheduled_task` → step.self {{ schedule_verb }}; `own_state_read` → step.self GET; `own_state_change` → step.self POST; `connector_resource` → step.resource GET; `connector` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
+| PostToolUse | `shell_write` → step.exec; `shell` → step.exec; `browser_script` → step.exec; `skill` → step.exec; `secret_file` → step.credential {{ secret_verb }}; `read_file` → step.resource GET; `write_file` → step.resource POST; `edit_file` → step.resource PATCH; `edit_notebook` → step.resource PATCH; `find_files` → step.resource GET; `search_files` → step.resource GET; `device_files` → step.resource {{ device_verb }}; `desktop_control` → step.resource {{ desktop_verb }}; `web_fetch` → step.resource GET; `web_search` → step.resource GET; `browser_open` → step.resource GET; `browser_read` → step.resource GET; `browser_act` → step.resource POST; `show_user` → step.message POST; `show_card` → step.message POST; `ask_user` → step.message POST; `start_agent` → step.self POST; `message_agent` → step.message POST; `memory` → step.self {{ mcp_verb }}; `past_conversations` → step.self GET; `scheduled_task` → step.self {{ schedule_verb }}; `own_state_read` → step.self GET; `own_state_change` → step.self POST; `artifact` → step.resource POST; `connector_resource` → step.resource GET; `connector` → step.resource {{ mcp_verb }}; `unknown` → step.unknown | Captured |
 | PostToolUseFailure | `shell` → step.exec | Captured |
 | PostToolBatch | Ignored: Each call in the batch is reported by its own event. | Each call in the batch is reported by its own event. |
 | PermissionDenied | `connector` → step.resource {{ mcp_verb }} | Captured |
@@ -90,8 +90,10 @@ Claude app runs. The names of the app's own tools are from 31 December 2026.
 
 ### AAG action kinds and verbs never emitted
 
-`step.credential` is never emitted. `task.idle` is only recorded by the engine, when
-the process stops during a turn.
+`task.idle` is only recorded by the engine, when the process stops during a turn.
+
+A subagent has its own memory, so the AAG describes it as a task of its own. Its tool
+calls are now in the task of the conversation, with `properties.subagent`.
 
 ### Captured but ignored events and reasons
 

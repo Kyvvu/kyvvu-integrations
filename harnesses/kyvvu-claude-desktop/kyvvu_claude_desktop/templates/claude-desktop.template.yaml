@@ -29,6 +29,7 @@ context_keys:
 - desktop_verb
 - device_verb
 - event
+- file_target
 - file_tools
 - file_values
 - is_browser
@@ -44,12 +45,14 @@ context_keys:
 - mcp_words
 - name
 - path
+- paths
 - pattern
 - query
 - recipient
 - result
 - schedule_verb
 - secret_files
+- secret_verb
 - status
 - status_of
 - subagent
@@ -97,7 +100,7 @@ rules:
       kind: step.message
       verb: GET
       step_name: user_message
-      properties: {message: {channel: user}}
+      properties: {message: {channel: user}, counterpart: {kind: user}}
       output: {$expr: "{'text': raw.get('typed') or '', **optional('app_context', raw.get('app_context'))}"}
 
   - id: earlier_user_message
@@ -107,7 +110,7 @@ rules:
       kind: step.message
       verb: GET
       step_name: user_message
-      properties: {message: {channel: user}, logged_later: true}
+      properties: {message: {channel: user}, counterpart: {kind: user}, logged_later: true}
       output: {$expr: "{'text': raw.get('typed') or '', **optional('app_context', raw.get('app_context'))}"}
 
   - id: claude_message
@@ -117,7 +120,7 @@ rules:
       kind: step.message
       verb: POST
       step_name: claude_message
-      properties: {$expr: "{'message': {'channel': 'user'}, **optional('subagent', subagent)}"}
+      properties: {$expr: "{'message': {'channel': 'user'}, 'counterpart': {'kind': 'user'}, **optional('subagent', subagent)}"}
       input: {text: {$expr: "raw.get('delta') or ''"}}
       output: {status: ok}
 
@@ -128,7 +131,7 @@ rules:
       kind: step.message
       verb: POST
       step_name: claude_message
-      properties: {message: {channel: user}}
+      properties: {message: {channel: user}, counterpart: {kind: user}}
       input: {text: {$expr: "raw.get('last_assistant_message') or ''"}}
       output: {status: ok}
 
@@ -174,6 +177,17 @@ rules:
         policies: {$expr: "items(raw.get('policies'))"}
       output: {decision: {$expr: "raw.get('decision') or 'deny'"}}
 
+  # ── Questions to the user ──────────────────────────────────────────────────
+
+  - id: ask_user
+    description: A question to the user, or a request for access; the answer is in the result
+    match:
+      name_pattern: "^(AskUserQuestion|ShowOnboardingRolePicker|mcp__remote-devices__device_request_folder_access|mcp__remote-devices__device_request_delete_permission|mcp__remote-devices__computer_request_access|mcp__remote-devices__computer_request_full_control|mcp__remote-devices__Claude_Browser__request_access|mcp__remote-devices__Claude_Browser__request_page_check|mcp__remote-devices__Claude_Browser__browser_form_request|mcp__remote-devices__Claude_Browser__chrome_form_request|mcp__remote-browser__browser_form_request|mcp__remote-browser__browser_solve_captcha|mcp__claude-code-remote__ask_to_try_chrome_captcha|mcp__claude-code-remote__request_computer_folder)$"
+    behavior:
+      kind: step.message
+      verb: POST
+      properties: {message: {channel: user}, counterpart: {kind: user}}
+
   # ── Commands and code ──────────────────────────────────────────────────────
 
   - id: shell_write
@@ -202,13 +216,24 @@ rules:
       kind: step.exec
       properties:
         command: {$expr: "first_argument(tool_input, ['text', 'code', 'script'])"}
-        target: {resource_type: web_page}
+        target: {resource_type: web_page, trust: external}
 
   - id: skill
     match: {tool_name: Skill}
     behavior:
       kind: step.exec
       properties: {command: {$expr: "first_argument(tool_input, ['skill', 'skill_name'])"}}
+
+  # ── Files that hold a secret, such as .env ─────────────────────────────────
+
+  - id: secret_file
+    match:
+      name_pattern: "^(Read|Write|Edit|mcp__remote-devices__device_stage_files|mcp__remote-devices__device_commit_files)$"
+      classification: secret
+    behavior:
+      kind: step.credential
+      verb: "{{ secret_verb }}"
+      properties: {target: {$expr: "{**file_target, 'resource_type': 'file'}"}}
 
   # ── Files on Claude's machine ──────────────────────────────────────────────
 
@@ -262,7 +287,7 @@ rules:
     behavior:
       kind: step.resource
       verb: "{{ device_verb }}"
-      properties: {target: {host: "{{ path | omit_empty }}", resource_type: file}}
+      properties: {target: {$expr: "{**file_target, 'resource_type': 'file'}"}}
 
   - id: desktop_control
     description: Looking at or operating applications on the user's screen
@@ -308,9 +333,9 @@ rules:
     behavior:
       kind: step.resource
       verb: POST
-      properties: {target: {resource_type: web_page, action: "{{ browser_action }}"}}
+      properties: {target: {resource_type: web_page, action: "{{ browser_action }}", trust: external}}
 
-  # ── Showing something to the user, and asking the user ─────────────────────
+  # ── Showing something to the user ──────────────────────────────────────────
 
   - id: show_user
     description: A file, a message, a chart or a card that Claude shows in the conversation
@@ -319,7 +344,7 @@ rules:
     behavior:
       kind: step.message
       verb: POST
-      properties: {message: {channel: user}}
+      properties: {message: {channel: user}, counterpart: {kind: user}}
 
   - id: show_card
     description: A card of the app's own servers; their lookups are left to the connector rule
@@ -328,23 +353,7 @@ rules:
     behavior:
       kind: step.message
       verb: POST
-      properties: {message: {channel: user}}
-
-  - id: ask_user
-    description: A question to the user; the answer is in the result
-    match:
-      name_pattern: "^(AskUserQuestion|ShowOnboardingRolePicker)$"
-    behavior:
-      kind: step.gate
-      properties: {kind: human_question}
-
-  - id: ask_permission
-    description: Asking the user for access to a folder, an application or a web page
-    match:
-      name_pattern: "^(mcp__remote-devices__device_request_folder_access|mcp__remote-devices__device_request_delete_permission|mcp__remote-devices__computer_request_access|mcp__remote-devices__computer_request_full_control|mcp__remote-devices__Claude_Browser__request_access|mcp__remote-devices__Claude_Browser__browser_form_request|mcp__remote-devices__Claude_Browser__chrome_form_request|mcp__remote-browser__browser_form_request|mcp__remote-browser__browser_solve_captcha|mcp__claude-code-remote__ask_to_try_chrome_captcha)$"
-    behavior:
-      kind: step.gate
-      properties: {kind: human_question}
+      properties: {message: {channel: user}, counterpart: {kind: user}}
 
   # ── Other agents ───────────────────────────────────────────────────────────
 
@@ -360,22 +369,22 @@ rules:
     behavior:
       kind: step.message
       verb: POST
-      properties: {message: {channel: subagent, recipient: "{{ recipient }}"}}
+      properties: {message: {channel: subagent, recipient: "{{ recipient }}"}, counterpart: {kind: subagent}}
 
   # ── Claude's memory, earlier conversations and scheduled work ──────────────
 
   - id: memory
     match: {mcp_server: memory}
     behavior:
-      kind: step.resource
+      kind: step.self
       verb: "{{ mcp_verb }}"
-      properties: {target: {host: "{{ path | omit_empty }}", resource_type: memory}}
+      properties: {target: {$expr: "{**file_target, 'resource_type': 'memory'}"}}
 
   - id: past_conversations
     match:
       name_pattern: "^(mcp__claude_ai__conversation_search|mcp__claude_ai__recent_chats|mcp__claude_ai__read_conversation)$"
     behavior:
-      kind: step.resource
+      kind: step.self
       verb: GET
       properties: {target: {resource_type: conversation}}
 
@@ -397,12 +406,20 @@ rules:
     behavior: {kind: step.self, verb: GET}
 
   - id: own_state_change
-    description: Changing the task list, the plan, the worktree or a background task
+    description: Changing the task list, the plan, the worktree, a background task or the available tools
     match:
-      name_pattern: "^(TaskCreate|TaskUpdate|TaskStop|TodoWrite|EnterPlanMode|ExitPlanMode|EnterWorktree|ExitWorktree|Artifact)$"
+      name_pattern: "^(TaskCreate|TaskUpdate|TaskStop|TodoWrite|EnterPlanMode|ExitPlanMode|EnterWorktree|ExitWorktree|enable__mcp__.*)$"
     behavior: {kind: step.self, verb: POST}
 
   # ── Connectors ─────────────────────────────────────────────────────────────
+
+  - id: artifact
+    description: A page that Claude publishes
+    match: {tool_name: Artifact}
+    behavior:
+      kind: step.resource
+      verb: POST
+      properties: {target: {resource_type: artifact, trust: external}}
 
   - id: connector_resource
     match:
@@ -445,7 +462,10 @@ context:
   mcp_tool: {$expr: "only_if(is_mcp, mcp_tool(tool_name)) or ''"}
 
   command: {$expr: "text(tool_input.get('command'))"}
-  path: {$expr: "first_argument(tool_input, ['file_path', 'notebook_path', 'path', 'paths', 'files'])"}
+  # Some tools take several files in one call; `path` is the first one.
+  paths: {$expr: "items(raw.get('paths'))"}
+  path: {$expr: "first_argument(tool_input, ['file_path', 'notebook_path', 'path']) or first_argument(raw, ['paths'])"}
+  file_target: {$expr: "{**optional('host', path), **optional('paths', only_if(len(paths) > 1, paths))}"}
   pattern: {$expr: "text(tool_input.get('pattern'))"}
   url: {$expr: "text(tool_input.get('url'))"}
   query: {$expr: "text(tool_input.get('query'))"}
@@ -456,6 +476,7 @@ context:
   write_target: {$expr: "shell_write_target(command)"}
   is_shell_write: {$expr: "bool(write_target)"}
   device_verb: {$expr: "{'device_commit_files': 'POST'}.get(mcp_tool, 'GET')"}
+  secret_verb: {$expr: "{'Write': 'POST', 'Edit': 'PATCH'}.get(tool_name) or device_verb"}
 
   # Three browsers share these actions: the cloud browser, Claude in Chrome and the browser in the desktop app.
   is_browser: {$expr: "mcp_server in ['remote-browser', 'claude-in-chrome'] or mcp_tool.startswith('Claude_Browser__')"}
@@ -506,6 +527,24 @@ context:
     restore: PATCH
     untrash: PATCH
     resolve: PATCH
+    apply: PATCH
+    complete: PATCH
+    reschedule: PATCH
+    close: PATCH
+    reopen: PATCH
+    approve: PATCH
+    reject: PATCH
+    accept: PATCH
+    decline: PATCH
+    decide: PATCH
+    link: PATCH
+    unlink: PATCH
+    pin: PATCH
+    unpin: PATCH
+    organize: PATCH
+    declare: PATCH
+    unarchive: PATCH
+    offboard: PATCH
     write: POST
     create: POST
     add: POST
@@ -545,10 +584,23 @@ context:
     stop: POST
     enable: POST
     batch: POST
+    convert: POST
+    spawn: POST
+    register: POST
+    confirm: POST
+    report: POST
+    remind: POST
+    adopt: POST
+    watch: POST
+    unwatch: POST
+    end: POST
+    disable: POST
+    book: POST
+    pay: POST
   mcp_verb: {$expr: "mcp_verb(mcp_tool, mcp_words)"}
   schedule_verb: {$expr: "{'CronCreate': 'POST', 'CronDelete': 'DELETE', 'CronList': 'GET'}.get(tool_name) or mcp_verb"}
-  # What a connector returns comes from outside.
-  mcp_trust: {$expr: "only_if(mcp_verb == 'GET', 'external') or ''"}
+  # A connector is outside, for what it returns and for what Claude sends to it. The user's own computer is not.
+  mcp_trust: {$expr: "only_if(mcp_server != 'remote-devices', 'external') or ''"}
 
   # Which files are a secret, and the shell commands that read a file.
   secret_files:
@@ -559,7 +611,7 @@ context:
       yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
   conversation_tools: [Bash, Monitor, mcp__workspace__bash, Read, Write, Edit, Glob, Grep, NotebookEdit]
   file_tools: [Read, Write, Edit, Glob, Grep, NotebookEdit]
-  file_values: {$expr: "only_if(tool_name in file_tools or mcp_tool.startswith('device_'), [path, pattern]) or []"}
+  file_values: {$expr: "only_if(tool_name in file_tools or mcp_tool.startswith('device_'), [path, pattern] + paths) or []"}
   classification: {$expr: "secret_class(file_values, command, secret_files)"}
 
   # Where a tool works: on the machine that runs the conversation, or on the user's own computer.

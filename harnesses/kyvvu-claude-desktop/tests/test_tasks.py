@@ -161,3 +161,23 @@ def test_one_bad_event_does_not_stop_the_log(recording: Recording) -> None:
     assert recording.recorded[-1].step_name == "user_message"
     with pytest.raises(ValueError, match="unknown hook event"):
         recording.service.submit({"hook_event_name": "Other"})
+
+
+@pytest.mark.parametrize(("name", "arguments", "kind", "verb"), [
+    ("mcp__memory__memory_read", {"path": ["/a.md", "/b.md"]}, "step.self", "GET"),
+    ("mcp__claude_ai__conversation_search", {"query": "house"}, "step.self", "GET"),
+    ("Edit", {"file_path": "/work/.env"}, "step.credential", "PATCH"),
+    ("mcp__remote-devices__device_stage_files", {"paths": ["/a.txt", "/.env"]}, "step.credential", "GET"),
+    ("mcp__remote-browser__browser_form_request", {}, "step.message", "POST"),
+    ("mcp__Kyvvu_ROS__complete_task", {}, "step.resource", "PATCH"),
+    ("mcp__Notion__notion-spawn-session", {}, "step.resource", "POST"),
+    ("mcp__claude_ai__read_research_report", {}, "step.resource", "GET"),
+])
+def test_what_a_tool_call_is(
+    recording: Recording, name: str, arguments: dict[str, Any], kind: str, verb: str,
+) -> None:
+    recording.tool(name, **arguments)
+    step = recording.recorded[-1]
+    assert (step.kind.value, step.verb and step.verb.value) == (kind, verb)
+    files = arguments.get("path") or arguments.get("paths")
+    assert step.properties.get("target", {}).get("paths") == files
