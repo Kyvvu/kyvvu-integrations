@@ -29,11 +29,17 @@ conversation, on every device.
 The Claude app has no field for the settings of a plugin. That is why the key is
 a file of its own. When we update the plugin, your key stays where it is.
 
-1. On the [Kyvvu platform](https://platform.kyvvu.com), create an API key and allow it
-   for the agent `claude-desktop` only.
-2. Build both files in a clone of this repository. The second command asks for the key.
+1. Create an API key that works for the agent `claude-desktop` only. The command signs you in
+   to the [Kyvvu platform](https://platform.kyvvu.com) and writes the key to `.env` in the current folder.
 
    ```sh
+   uvx --from kyvvu-cli kyvvu connect --agent-key claude-desktop
+   ```
+
+2. Build both files in a clone of this repository. The first line reads the key from `.env`.
+
+   ```sh
+   set -a; . ./.env; set +a
    uv build --wheel --package kyvvu-claude-desktop --out-dir dist
    uv run --package kyvvu-claude-desktop kyvvu-claude-desktop key
    uv run --package kyvvu-claude-desktop kyvvu-claude-desktop plugin --wheel dist/kyvvu_claude_desktop-0.1.0-py3-none-any.whl
