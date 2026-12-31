@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=84.2.1", "wheel"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "kyvvu-claude-desktop"
+dynamic = ["version"]
+description = "Kyvvu logging for the Claude app on desktop, web and phone, through a Claude plugin"
+requires-python = ">=3.11"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Kyvvu B.V.", email = "info@kyvvu.com"}]
+dependencies = [
+    "kyvvu-engine[serve]>=2.0.0,<3.0.0",
+    "kyvvu-templates>=1.4.0,<2.0.0",
+    "typer>=0.15.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "mypy>=1", "ruff>=0.16", "types-PyYAML>=6"]
+test = ["kyvvu-integration-tests>=0.1,<0.2"]
+
+[project.scripts]
+kyvvu-claude-desktop = "kyvvu_claude_desktop.cli:app"
+
+[project.entry-points."kyvvu.templates"]
+claude-desktop = "kyvvu_claude_desktop.templates:template"
+
+[project.urls]
+Documentation = "https://docs.kyvvu.com/"
+Issues = "https://github.com/Kyvvu/kyvvu-integrations/issues"
+
+[tool.uv]
+# The version is read from __version__.py, which uv does not watch by default:
+# without this an editable install keeps its old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "kyvvu_claude_desktop/__version__.py" }]
+
+[tool.setuptools.dynamic]
+version = {attr = "kyvvu_claude_desktop.__version__.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["kyvvu_claude_desktop", "kyvvu_claude_desktop.*"]
+
+[tool.setuptools.package-data]
+kyvvu_claude_desktop = ["py.typed", "_build_info.json", "templates/*.yaml", "manifests/*.yaml", "plugin/.claude-plugin/*.json", "plugin/hooks/*"]
+
+[tool.uv.sources]
+kyvvu-templates = { workspace = true }
+kyvvu-integration-tests = { workspace = true }
+
+[tool.pytest.ini_options]
+timeout = 180
+timeout_func_only = true  # starts real server processes
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+mypy_path = ["../../shared/kyvvu-templates"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "typer.*"
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S607"]
+"examples/**" = ["S101"]
+# Option help texts are single-line strings.
+"kyvvu_claude_desktop/cli.py" = ["E501"]

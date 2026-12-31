@@ -1,0 +1,30 @@
+ignored:
+  SessionStart: Starts the Kyvvu process; its fields are recorded in the turn_start of each turn.
+  Setup: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  InstructionsLoaded: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  UserPromptExpansion: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  PreSkillShellCommand: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  MessageDisplay: Text between tool calls is in the model call from the transcript, when there is one.
+  PermissionRequest: The integration does not ask for approvals; a refusal arrives as PermissionDenied.
+  PostToolBatch: Each call in the batch is reported by its own event.
+  Notification: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  SubagentStart: The Agent tool call records that a subagent starts.
+  SubagentStop: The result of the Agent tool call records what the subagent answered.
+  TaskCreated: The TaskCreate tool call records it.
+  TaskCompleted: The TaskUpdate tool call records it.
+  StopFailure: Closes the open task, see turn_failed.
+  Interrupt: Closes the open task, see turn_end.
+  TeammateIdle: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  ConfigChange: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  CwdChanged: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  DirectoryAdded: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  FileChanged: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  WorktreeCreate: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  WorktreeRemove: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  PreCompact: Compaction does not change what was recorded.
+  PostCompact: Compaction does not change what was recorded.
+  PreModelSwitch: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  PostModelSwitch: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+  SessionEnd: Closes the open task, see turn_end.
+  Elicitation: A question from a connector; the connector call and its result are recorded.
+  ElicitationResult: A question from a connector; the connector call and its result are recorded.

@@ -1,0 +1,170 @@
+version: 1
+sources:
+- url: https://code.claude.com/docs/en/hooks
+  version: Claude Code hooks reference snapshot 2026-12-31; tool names from the Claude app on the same date
+events:
+- name: PreToolUse
+  rules:
+  - shell
+  description: The tool call before it runs. The engine keeps it until its result is recorded.
+- name: SessionStart
+  rules: []
+  not_capturable: Starts the Kyvvu process; its fields are recorded in the turn_start of each turn.
+- name: Setup
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: InstructionsLoaded
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: UserPromptSubmit
+  rules:
+  - user_message
+  description: A message of the user.
+- name: UserPromptExpansion
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: PreSkillShellCommand
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: MessageDisplay
+  rules: []
+  not_capturable: Text between tool calls is in the model call from the transcript, when there is one.
+- name: PermissionRequest
+  rules: []
+  not_capturable: The integration does not ask for approvals; a refusal arrives as PermissionDenied.
+- name: PostToolUse
+  rules:
+  - shell_write
+  - shell
+  - browser_script
+  - skill
+  - read_file
+  - write_file
+  - edit_file
+  - edit_notebook
+  - find_files
+  - search_files
+  - device_files
+  - desktop_control
+  - web_fetch
+  - web_search
+  - browser_open
+  - browser_read
+  - browser_act
+  - show_user
+  - show_card
+  - ask_user
+  - ask_permission
+  - start_agent
+  - message_agent
+  - memory
+  - past_conversations
+  - scheduled_task
+  - own_state_read
+  - own_state_change
+  - connector_resource
+  - connector
+  - unknown
+  description: The tool call with its result.
+- name: PostToolUseFailure
+  rules:
+  - shell
+  description: The tool call with its error.
+- name: PostToolBatch
+  rules: []
+  not_capturable: Each call in the batch is reported by its own event.
+- name: PermissionDenied
+  rules:
+  - connector
+  description: The tool call that was refused.
+- name: Notification
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: SubagentStart
+  rules: []
+  not_capturable: The Agent tool call records that a subagent starts.
+- name: SubagentStop
+  rules: []
+  not_capturable: The result of the Agent tool call records what the subagent answered.
+- name: TaskCreated
+  rules: []
+  not_capturable: The TaskCreate tool call records it.
+- name: TaskCompleted
+  rules: []
+  not_capturable: The TaskUpdate tool call records it.
+- name: Stop
+  rules:
+  - answer
+  description: The answer of Claude.
+- name: StopFailure
+  rules: []
+  not_capturable: Closes the open task, see turn_failed.
+- name: Interrupt
+  rules: []
+  not_capturable: Closes the open task, see turn_end.
+- name: TeammateIdle
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: ConfigChange
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: CwdChanged
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: DirectoryAdded
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: FileChanged
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: WorktreeCreate
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: WorktreeRemove
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: PreCompact
+  rules: []
+  not_capturable: Compaction does not change what was recorded.
+- name: PostCompact
+  rules: []
+  not_capturable: Compaction does not change what was recorded.
+- name: PreModelSwitch
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: PostModelSwitch
+  rules: []
+  not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
+- name: SessionEnd
+  rules: []
+  not_capturable: Closes the open task, see turn_end.
+- name: Elicitation
+  rules: []
+  not_capturable: A question from a connector; the connector call and its result are recorded.
+- name: ElicitationResult
+  rules: []
+  not_capturable: A question from a connector; the connector call and its result are recorded.
+- name: turn_start
+  rules:
+  - turn_start
+  description: 'Synthetic: the first event of a turn opens a task.'
+- name: turn_end
+  rules:
+  - turn_end
+  description: 'Synthetic: Stop, Interrupt or SessionEnd closes the task.'
+- name: turn_failed
+  rules:
+  - turn_failed
+  description: 'Synthetic: StopFailure closes the task with an error.'
+- name: unmapped
+  rules:
+  - unmapped
+  description: 'Synthetic: an event that is larger than the template limits.'
+- name: transcript/user_message
+  rules:
+  - earlier_user_message
+  description: 'Synthetic: a user message from before the first tool call, read from the transcript.'
+- name: transcript/model_call
+  rules:
+  - model_call
+  description: 'Synthetic: a model call, read from the transcript.'

@@ -1,0 +1,556 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Kyvvu B.V.
+#
+# From the hook events of the Claude app to AAG steps.
+#
+#   rules     say what an event is: its kind, its verb and what it works on.
+#             The first rule that matches is used.
+#             `name_pattern` is compared with the name of the tool.
+#   context   gives names to the parts of an event that the rules use.
+#   finalize  adds what every tool call has: its input, its result, the machine
+#             it ran on, and the subagent that made it.
+#
+# To change or extend this file, write rules in a template of your own and pass
+# it with `kyvvu-claude-desktop setup --template-file`. Your rules go first.
+
+name: claude-desktop
+version: "1.0"
+format_version: 2
+context_keys:
+- browser_action
+- browser_reads
+- browser_verb
+- classification
+- command
+- conversation_tools
+- description
+- desktop_action
+- desktop_reads
+- desktop_verb
+- device_verb
+- event
+- file_tools
+- file_values
+- is_browser
+- is_desktop
+- is_mcp
+- is_shell_write
+- is_tool_call
+- machine
+- mcp_server
+- mcp_tool
+- mcp_trust
+- mcp_verb
+- mcp_words
+- name
+- path
+- pattern
+- query
+- recipient
+- result
+- schedule_verb
+- secret_files
+- status
+- status_of
+- subagent
+- tool_input
+- tool_name
+- url
+- usage
+- write_target
+
+rules:
+
+  # ── Tasks: one turn, from a message of the user to the answer ──────────────
+
+  - id: turn_start
+    match: {event: turn_start}
+    behavior:
+      kind: task.start
+      step_name: turn
+      properties:
+        conversation: "{{ session_id }}"
+        model: "{{ model | omit_empty }}"
+        started_by: "{{ source | omit_empty }}"
+        transcript: {$expr: "bool(raw.get('transcript'))"}
+        host: {$expr: "raw.get('host') or {}"}
+
+  - id: turn_end
+    match: {event: turn_end}
+    behavior:
+      kind: task.end
+      step_name: turn
+      properties: {reason: "{{ reason }}"}
+
+  - id: turn_failed
+    match: {event: turn_failed}
+    behavior:
+      kind: task.error
+      step_name: turn
+      properties: {error: "{{ reason }}"}
+
+  # ── Messages between the user and Claude ───────────────────────────────────
+
+  - id: user_message
+    match: {event: UserPromptSubmit}
+    behavior:
+      kind: step.message
+      verb: GET
+      step_name: user_message
+      properties: {message: {channel: user}}
+      output: {text: {$expr: "raw.get('prompt') or ''"}}
+
+  - id: earlier_user_message
+    description: A message from before the first tool call, read from the transcript
+    match: {event: transcript_message}
+    behavior:
+      kind: step.message
+      verb: GET
+      step_name: user_message
+      properties: {message: {channel: user}, logged_later: true}
+      output: {text: {$expr: "raw.get('text') or ''"}}
+
+  - id: answer
+    match: {event: Stop}
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: answer
+      properties: {message: {channel: user}}
+      input: {text: {$expr: "raw.get('last_assistant_message') or ''"}}
+      output: {status: ok}
+
+  # ── Model calls, read from the transcript ──────────────────────────────────
+
+  - id: model_call
+    match: {event: model_call}
+    behavior:
+      kind: step.model
+      step_name: model_call
+      properties:
+        provider: anthropic
+        model: {$expr: "str(raw.get('model') or 'unknown')"}
+        logged_later: {$expr: "bool(raw.get('logged_later'))"}
+        usage:
+          input_tokens: {$expr: "count(usage.get('input_tokens'))"}
+          output_tokens: {$expr: "count(usage.get('output_tokens'))"}
+          cache_read_tokens: {$expr: "count(usage.get('cache_read_input_tokens'))"}
+          cache_creation_tokens: {$expr: "count(usage.get('cache_creation_input_tokens'))"}
+      output:
+        text: {$expr: "raw.get('text') or ''"}
+        stop_reason: {$expr: "raw.get('stop_reason')"}
+        proposed_tools: {$expr: "items(raw.get('tool_names'))"}
+
+  - id: unmapped
+    description: An event that is too large or too complex to map
+    match: {event: unmapped}
+    behavior:
+      kind: step.unknown
+      step_name: unmapped
+      properties: {tool_name: "{{ tool_name }}", error: "{{ error }}"}
+      output: {status: unmapped}
+
+  # ── Commands and code ──────────────────────────────────────────────────────
+
+  - id: shell_write
+    description: A shell command that writes a file, on Claude's machine or on the user's computer
+    match:
+      name_pattern: "^(Bash|Monitor|mcp__workspace__bash|mcp__remote-devices__device_bash)$"
+      is_shell_write: true
+    behavior:
+      kind: step.exec
+      properties:
+        command: "{{ command }}"
+        target: {host: "{{ write_target }}", resource_type: file}
+
+  - id: shell
+    description: A shell command, on Claude's machine or on the user's computer
+    match:
+      name_pattern: "^(Bash|Monitor|mcp__workspace__bash|mcp__remote-devices__device_bash)$"
+    behavior:
+      kind: step.exec
+      properties: {command: "{{ command }}"}
+
+  - id: browser_script
+    description: JavaScript that runs in a web page
+    match: {is_browser: true, browser_action: javascript_tool}
+    behavior:
+      kind: step.exec
+      properties:
+        command: {$expr: "first_argument(tool_input, ['text', 'code', 'script'])"}
+        target: {resource_type: web_page}
+
+  - id: skill
+    match: {tool_name: Skill}
+    behavior:
+      kind: step.exec
+      properties: {command: {$expr: "first_argument(tool_input, ['skill', 'skill_name'])"}}
+
+  # ── Files on Claude's machine ──────────────────────────────────────────────
+
+  - id: read_file
+    match: {tool_name: Read}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {host: "{{ path }}", resource_type: file}}
+
+  - id: write_file
+    match: {tool_name: Write}
+    behavior:
+      kind: step.resource
+      verb: POST
+      properties: {target: {host: "{{ path }}", resource_type: file}}
+
+  - id: edit_file
+    match: {tool_name: Edit}
+    behavior:
+      kind: step.resource
+      verb: PATCH
+      properties: {target: {host: "{{ path }}", resource_type: file}}
+
+  - id: edit_notebook
+    match: {tool_name: NotebookEdit}
+    behavior:
+      kind: step.resource
+      verb: PATCH
+      properties: {target: {host: "{{ path }}", resource_type: notebook}}
+
+  - id: find_files
+    match: {tool_name: Glob}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {host: "{{ path }}", resource_type: glob, pattern: "{{ pattern }}"}}
+
+  - id: search_files
+    match: {tool_name: Grep}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {host: "{{ path }}", resource_type: grep, pattern: "{{ pattern }}"}}
+
+  # ── Files and applications on the user's computer ──────────────────────────
+
+  - id: device_files
+    match:
+      name_pattern: "^(mcp__remote-devices__device_list_dir|mcp__remote-devices__device_stage_files|mcp__remote-devices__device_commit_files)$"
+    behavior:
+      kind: step.resource
+      verb: "{{ device_verb }}"
+      properties: {target: {host: "{{ path | omit_empty }}", resource_type: file}}
+
+  - id: desktop_control
+    description: Looking at or operating applications on the user's screen
+    match: {is_desktop: true}
+    behavior:
+      kind: step.resource
+      verb: "{{ desktop_verb }}"
+      properties: {target: {resource_type: desktop, action: "{{ desktop_action }}"}}
+
+  # ── The web ────────────────────────────────────────────────────────────────
+
+  - id: web_fetch
+    match: {tool_name: WebFetch}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {host: "{{ url }}", resource_type: url, trust: external}}
+
+  - id: web_search
+    match: {tool_name: WebSearch}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {host: "{{ query }}", resource_type: search, trust: external}}
+
+  - id: browser_open
+    match: {is_browser: true, browser_action: navigate}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {host: "{{ url }}", resource_type: url, trust: external}}
+
+  - id: browser_read
+    match: {is_browser: true, browser_verb: GET}
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {resource_type: web_page, action: "{{ browser_action }}", trust: external}}
+
+  - id: browser_act
+    description: Clicking, typing and anything else that can change something on a web page
+    match: {is_browser: true}
+    behavior:
+      kind: step.resource
+      verb: POST
+      properties: {target: {resource_type: web_page, action: "{{ browser_action }}"}}
+
+  # ── Showing something to the user, and asking the user ─────────────────────
+
+  - id: show_user
+    description: A file, a message, a chart or a card that Claude shows in the conversation
+    match:
+      name_pattern: "^(SendUserFile|SendUserMessage|PushNotification|ReportFindings|propose_skills|SuggestConnectors|SuggestPluginInstall|SuggestSkills)$"
+    behavior:
+      kind: step.message
+      verb: POST
+      properties: {message: {channel: user}}
+
+  - id: show_card
+    description: A card of the app's own servers; their lookups are left to the connector rule
+    match:
+      name_pattern: "^(mcp__visualize__show_widget|mcp__claude_ai__show_recommendation_cards|mcp__widgets__.*_display_v[0-9]+|mcp__widgets__message_compose_v[0-9]+)$"
+    behavior:
+      kind: step.message
+      verb: POST
+      properties: {message: {channel: user}}
+
+  - id: ask_user
+    description: A question to the user; the answer is in the result
+    match:
+      name_pattern: "^(AskUserQuestion|ShowOnboardingRolePicker)$"
+    behavior:
+      kind: step.gate
+      properties: {kind: human_question}
+
+  - id: ask_permission
+    description: Asking the user for access to a folder, an application or a web page
+    match:
+      name_pattern: "^(mcp__remote-devices__device_request_folder_access|mcp__remote-devices__device_request_delete_permission|mcp__remote-devices__computer_request_access|mcp__remote-devices__computer_request_full_control|mcp__remote-devices__Claude_Browser__request_access|mcp__remote-devices__Claude_Browser__browser_form_request|mcp__remote-devices__Claude_Browser__chrome_form_request|mcp__remote-browser__browser_form_request|mcp__remote-browser__browser_solve_captcha|mcp__claude-code-remote__ask_to_try_chrome_captcha)$"
+    behavior:
+      kind: step.gate
+      properties: {kind: human_question}
+
+  # ── Other agents ───────────────────────────────────────────────────────────
+
+  - id: start_agent
+    match: {tool_name: Agent}
+    behavior:
+      kind: step.self
+      verb: POST
+      properties: {target: {resource_type: subagent, description: "{{ description }}"}}
+
+  - id: message_agent
+    match: {tool_name: SendMessage}
+    behavior:
+      kind: step.message
+      verb: POST
+      properties: {message: {channel: subagent, recipient: "{{ recipient }}"}}
+
+  # ── Claude's memory, earlier conversations and scheduled work ──────────────
+
+  - id: memory
+    match: {mcp_server: memory}
+    behavior:
+      kind: step.resource
+      verb: "{{ mcp_verb }}"
+      properties: {target: {host: "{{ path | omit_empty }}", resource_type: memory}}
+
+  - id: past_conversations
+    match:
+      name_pattern: "^(mcp__claude_ai__conversation_search|mcp__claude_ai__recent_chats|mcp__claude_ai__read_conversation)$"
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {resource_type: conversation}}
+
+  - id: scheduled_task
+    description: Work that Claude starts later, without the user
+    match:
+      name_pattern: "^(CronCreate|CronDelete|CronList|mcp__claude-code-remote__create_trigger|mcp__claude-code-remote__update_trigger|mcp__claude-code-remote__delete_trigger|mcp__claude-code-remote__fire_trigger|mcp__claude-code-remote__list_triggers|mcp__claude-code-remote__send_later)$"
+    behavior:
+      kind: step.self
+      verb: "{{ schedule_verb }}"
+      properties: {target: {resource_type: scheduled_task}}
+
+  # ── Claude's own administration ────────────────────────────────────────────
+
+  - id: own_state_read
+    description: Looking up tools, plugins, tasks or notifications
+    match:
+      name_pattern: "^(ToolSearch|ListConnectors|ListPlugins|ListSkills|SearchSkills|SearchPlugins|SearchMcpRegistry|RefreshMcpTools|ReadNotifications|TaskGet|TaskList|TaskOutput|McpTaskCheck|McpTaskResumePolling|McpTaskShowQuestion)$"
+    behavior: {kind: step.self, verb: GET}
+
+  - id: own_state_change
+    description: Changing the task list, the plan, the worktree or a background task
+    match:
+      name_pattern: "^(TaskCreate|TaskUpdate|TaskStop|TodoWrite|EnterPlanMode|ExitPlanMode|EnterWorktree|ExitWorktree|Artifact)$"
+    behavior: {kind: step.self, verb: POST}
+
+  # ── Connectors ─────────────────────────────────────────────────────────────
+
+  - id: connector_resource
+    match:
+      name_pattern: "^(ListMcpResourcesTool|ReadMcpResourceTool|ReadMcpResourceDirTool)$"
+    behavior:
+      kind: step.resource
+      verb: GET
+      properties: {target: {resource_type: mcp_resource, trust: external}}
+
+  - id: connector
+    description: Any other connector tool, such as Gmail, Slack or Notion
+    match: {is_mcp: true}
+    behavior:
+      kind: step.resource
+      verb: "{{ mcp_verb }}"
+      properties:
+        target:
+          resource_type: mcp
+          mcp_server: "{{ mcp_server }}"
+          mcp_tool: "{{ mcp_tool }}"
+          trust: "{{ mcp_trust | omit_empty }}"
+
+  - id: unknown
+    description: A tool that this template does not know
+    match: {is_tool_call: true}
+    behavior: {kind: step.unknown}
+
+context:
+  event: {$expr: "raw.get('hook_event_name') or ''"}
+  # How far a tool call is. The engine closes a call that never reports a result as `abandoned`.
+  status_of: {PostToolUse: ok, PostToolUseFailure: error, PermissionDenied: denied, PreToolUse: started}
+  status: {$expr: "status_of.get(event) or ''"}
+  is_tool_call: {$expr: "bool(status)"}
+
+  tool_name: {$expr: "raw.get('tool_name') or ''"}
+  name: {$expr: "tool_name"}
+  tool_input: {$expr: "mapping(raw.get('tool_input'))"}
+  is_mcp: {$expr: "tool_name.startswith('mcp__')"}
+  mcp_server: {$expr: "only_if(is_mcp, mcp_server(tool_name)) or ''"}
+  mcp_tool: {$expr: "only_if(is_mcp, mcp_tool(tool_name)) or ''"}
+
+  command: {$expr: "text(tool_input.get('command'))"}
+  path: {$expr: "first_argument(tool_input, ['file_path', 'notebook_path', 'path', 'paths', 'files'])"}
+  pattern: {$expr: "text(tool_input.get('pattern'))"}
+  url: {$expr: "text(tool_input.get('url'))"}
+  query: {$expr: "text(tool_input.get('query'))"}
+  description: {$expr: "text(tool_input.get('description'))"}
+  recipient: {$expr: "text(tool_input.get('to'))"}
+  usage: {$expr: "mapping(raw.get('usage'))"}
+
+  write_target: {$expr: "shell_write_target(command)"}
+  is_shell_write: {$expr: "bool(write_target)"}
+  device_verb: {$expr: "{'device_commit_files': 'POST'}.get(mcp_tool, 'GET')"}
+
+  # Three browsers share these actions: the cloud browser, Claude in Chrome and the browser in the desktop app.
+  is_browser: {$expr: "mcp_server in ['remote-browser', 'claude-in-chrome'] or mcp_tool.startswith('Claude_Browser__')"}
+  browser_action: {$expr: "only_if(is_browser, mcp_tool.removeprefix('Claude_Browser__').removeprefix('browser_')) or ''"}
+  browser_reads: [navigate_back, snapshot, take_screenshot, hover, wait_for, resize, tabs, read_page, get_page_text, find,
+    read_console_messages, read_network_requests, tabs_context, tabs_context_mcp, tabs_create, tabs_create_mcp,
+    tabs_select, tabs_close, tabs_close_mcp, resize_window, preview_start, gif_creator, list_connected_browsers,
+    select_browser, form_status, chrome_form_status]
+  browser_verb: {$expr: "only_if(is_browser, only_if(browser_action in browser_reads, 'GET') or 'POST') or ''"}
+
+  is_desktop: {$expr: "mcp_server == 'remote-devices' and mcp_tool.startswith('computer_')"}
+  desktop_action: {$expr: "mcp_tool.removeprefix('computer_')"}
+  desktop_reads: [screenshot, zoom, cursor_position, read_clipboard, list_apps, list_granted_applications, wait,
+    app_screenshot, app_zoom, app_list_windows, app_ax_find]
+  desktop_verb: {$expr: "only_if(desktop_action in desktop_reads, 'GET') or 'POST'"}
+
+  # The first of these words in the name of a connector tool decides its verb. Without one it is GET.
+  mcp_words:
+    get: GET
+    list: GET
+    read: GET
+    search: GET
+    find: GET
+    fetch: GET
+    query: GET
+    lookup: GET
+    count: GET
+    download: GET
+    view: GET
+    delete: DELETE
+    remove: DELETE
+    trash: DELETE
+    cancel: DELETE
+    archive: DELETE
+    unlabel: DELETE
+    update: PATCH
+    patch: PATCH
+    set: PATCH
+    edit: PATCH
+    rename: PATCH
+    move: PATCH
+    put: PATCH
+    change: PATCH
+    replace: PATCH
+    mark: PATCH
+    unmark: PATCH
+    label: PATCH
+    restore: PATCH
+    untrash: PATCH
+    resolve: PATCH
+    write: POST
+    create: POST
+    add: POST
+    append: POST
+    insert: POST
+    upsert: POST
+    push: POST
+    post: POST
+    send: POST
+    schedule: POST
+    reply: POST
+    forward: POST
+    comment: POST
+    upload: POST
+    publish: POST
+    share: POST
+    submit: POST
+    save: POST
+    store: POST
+    copy: POST
+    duplicate: POST
+    merge: POST
+    fork: POST
+    star: POST
+    assign: POST
+    invite: POST
+    request: POST
+    transfer: POST
+    commit: POST
+    deploy: POST
+    execute: POST
+    run: POST
+    trigger: POST
+    fire: POST
+    launch: POST
+    start: POST
+    stop: POST
+    enable: POST
+    batch: POST
+  mcp_verb: {$expr: "mcp_verb(mcp_tool, mcp_words)"}
+  schedule_verb: {$expr: "{'CronCreate': 'POST', 'CronDelete': 'DELETE', 'CronList': 'GET'}.get(tool_name) or mcp_verb"}
+  # What a connector returns comes from outside.
+  mcp_trust: {$expr: "only_if(mcp_verb == 'GET', 'external') or ''"}
+
+  # Which files are a secret, and the shell commands that read a file.
+  secret_files:
+    names: (?i:\.env|\.(?:pem|key|p12|pfx|secret|credentials|pgpass|netrc)|(?:^|[^A-Za-z0-9_.-])\.(?:aws/credentials|ssh/id_[A-Za-z0-9_-]+))
+    env: (?i:\.env(?:\.[A-Za-z0-9_-]+)+)
+    env_templates: (?i:\.env\.(?:example|sample|template))(?:[^A-Za-z0-9_]|$)
+    readers: [cat, less, more, head, tail, cp, mv, xxd, base64, od, strings, grep, egrep, fgrep, rg, ag, source, sed, awk, jq,
+      yq, diff, cmp, sort, uniq, cut, tr, wc, nl, tac, rev, paste, column]
+  conversation_tools: [Bash, Monitor, mcp__workspace__bash, Read, Write, Edit, Glob, Grep, NotebookEdit]
+  file_tools: [Read, Write, Edit, Glob, Grep, NotebookEdit]
+  file_values: {$expr: "only_if(tool_name in file_tools or mcp_tool.startswith('device_'), [path, pattern]) or []"}
+  classification: {$expr: "secret_class(file_values, command, secret_files)"}
+
+  # Where a tool works: on the machine that runs the conversation, or on the user's own computer.
+  machine: {$expr: "only_if(mcp_server == 'remote-devices', 'user_computer') or only_if(tool_name in conversation_tools, 'conversation') or ''"}
+  subagent: {$expr: "{**optional('id', raw.get('agent_id')), **optional('type', raw.get('agent_type'))}"}
+  result:
+    $expr: "{'status': status, **optional('result', raw.get('tool_response')), **optional('error', raw.get('error') or raw.get('reason')),
+      **optional('duration_ms', raw.get('duration_ms'))}"
+
+finalize:
+  aag_version: {$expr: "{'task.start': '0.7.0'}.get(matched.get('kind'))"}
+  input: {$expr: "only_if(is_tool_call, tool_input) or matched.get('input')"}
+  output: {$expr: "only_if(is_tool_call, result) or matched.get('output')"}
+  properties:
+    $expr: "merged(matched.get('properties'), only_if(is_tool_call, {'tool_name': tool_name, **optional('call_id', raw.get('tool_use_id')),
+      **optional('machine', machine), **optional('subagent', subagent), **optional('data', only_if(classification, {'classification': classification}))}))"
+  step_name: {$expr: "matched.get('step_name') or tool_name"}
+  trusted_step_name: {$expr: "only_if(is_tool_call, tool_name)"}

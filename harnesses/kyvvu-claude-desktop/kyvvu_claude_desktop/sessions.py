@@ -1,0 +1,216 @@
+"""From the hook events of a conversation to the tasks and steps of the engine.
+
+A task is one turn: it starts with a message of the user and ends when Claude
+has answered. The engine sends the steps of a task when the task ends, and the
+machine that runs a conversation can disappear without notice. A task per turn
+keeps everything up to the last answer. ``properties.conversation`` connects
+the turns.
+
+The engine holds the task: its steps, their order, and the tool calls that have
+started and not finished. This module only knows which task is open.
+"""
+from __future__ import annotations
+
+import logging
+import queue
+import threading
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import uuid4
+
+from kyvvu_engine import Behavior, EvalContext, KyvvuBlockedError, compliant_action_id, compliant_task_id
+from kyvvu_templates import limits
+from kyvvu_templates.limits import MappingError
+
+from kyvvu_claude_desktop.config import Config
+from kyvvu_claude_desktop.mapper import capture_event
+from kyvvu_claude_desktop.transcript import Transcript
+
+logger = logging.getLogger("kyvvu.claude_desktop")
+HANDLERS = {
+    "SessionStart": "", "UserPromptSubmit": "_message", "PreToolUse": "_tool_started",
+    "PostToolUse": "_tool_finished", "PostToolUseFailure": "_tool_finished", "PermissionDenied": "_tool_finished",
+    "Stop": "_answered", "StopFailure": "_failed", "Interrupt": "_interrupted", "SessionEnd": "_session_end",
+}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _time(event: dict[str, Any]) -> datetime:
+    """When it happened: the time in a transcript entry, or the start of a tool call that just ended."""
+    if event.get("timestamp"):
+        try:
+            parsed = datetime.fromisoformat(str(event["timestamp"]))
+        except ValueError:
+            return _now()
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    duration = event.get("duration_ms")
+    return _now() - timedelta(milliseconds=duration if isinstance(duration, (int, float)) else 0)
+
+
+@dataclass
+class Conversation:
+    """Where one conversation is."""
+
+    task_id: str = ""  # the open task
+    started: dict[str, Any] = field(default_factory=dict)  # the last SessionStart event
+    transcript: Transcript | None = None  # None: not read yet
+
+
+class Conversations:
+    """Records the hook events of every conversation on this machine."""
+
+    def __init__(self, runner: Any, config: Config) -> None:
+        self.runner = runner
+        self.config = config
+        self.agent_id = config.agent_id or runner.policy_status().agent_id or runner.settings.agent_key or "local-agent"
+        self.conversations: dict[str, Conversation] = {}
+        self.events: queue.Queue[dict[str, Any]] = queue.Queue()
+
+    def start(self) -> None:
+        """Handle submitted events one by one in the background, so that Claude never waits."""
+        threading.Thread(target=self._work, daemon=True, name="kyvvu-claude-desktop").start()
+
+    def submit(self, event: dict[str, Any]) -> None:
+        if event.get("hook_event_name") not in HANDLERS:
+            raise ValueError(f"unknown hook event {event.get('hook_event_name')!r}")
+        self.events.put(event)
+
+    def _work(self) -> None:
+        while True:
+            event = self.events.get()
+            try:
+                self.handle(event)
+            except Exception:  # noqa: BLE001 - one event must not stop the log of the next ones
+                logger.exception("%s was not recorded", event.get("hook_event_name"))
+            finally:
+                self.events.task_done()
+
+    def handle(self, event: dict[str, Any]) -> None:
+        """Record one hook event."""
+        conversation = self.conversations.setdefault(str(event.get("session_id") or "no-session"), Conversation())
+        if event["hook_event_name"] == "SessionStart":
+            conversation.started = event
+        self._read_transcript(conversation, event)
+        if handler := HANDLERS[event["hook_event_name"]]:
+            getattr(self, handler)(conversation, event)
+
+    # -- engine access ---------------------------------------------------------
+
+    def _map(self, conversation: Conversation, event: dict[str, Any], action: str = "") -> Behavior:
+        """Apply the behavior template to one event."""
+        limits.data_size(event.get("tool_input"))
+        return capture_event(
+            event, task_id=conversation.task_id, agent_id=self.agent_id, timestamp=_time(event),
+            action_id=compliant_action_id(action or f"{event['hook_event_name']}.{uuid4().hex[:12]}"),
+            template_path=self.config.template_file or None,
+        )
+
+    def _record(self, conversation: Conversation, event: dict[str, Any], action: str = "") -> None:
+        try:
+            step = self._map(conversation, event, action)
+        except MappingError as exc:
+            logger.warning("%s could not be mapped: %s", event.get("tool_name") or event["hook_event_name"], exc)
+            step = self._map(conversation, {
+                "hook_event_name": "unmapped", "tool_name": str(event.get("tool_name") or "")[:200],
+                "error": str(exc)[:500],
+            }, action)
+        try:
+            self.runner.record(step, self._context(step))
+        except ValueError:
+            # A policy refused this call, so the engine has recorded it as blocked. Nothing
+            # is blocked here: the call ran, and that is a step of its own.
+            step = step.model_copy(update={"action_id": compliant_action_id(f"{step.action_id}.executed")})
+            self.runner.record(step, self._context(step))
+
+    def _context(self, step: Behavior) -> EvalContext:
+        return EvalContext(agent_id=self.agent_id, task_id=step.task_id, environment=self.config.environment)
+
+    # -- tasks -----------------------------------------------------------------
+
+    def _open(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        """Start a task when none is open."""
+        if conversation.task_id and self.runner.is_task_open(conversation.task_id):
+            return
+        name = str(event.get("session_id") or "no-session")
+        conversation.task_id = compliant_task_id(f"{name}.{uuid4().hex[:8]}")
+        self._record(conversation, {
+            **conversation.started, "session_id": name, "hook_event_name": "turn_start", "host": event.get("host"),
+            "transcript": conversation.transcript is not None and conversation.transcript.found,
+        })
+
+    def _close(self, conversation: Conversation, reason: str, event_name: str = "turn_end") -> None:
+        """End the open task. The engine closes tool calls without a result, and sends the task."""
+        if not conversation.task_id or not self.runner.is_task_open(conversation.task_id):
+            return
+        self._finish_model_call(conversation)
+        self._record(conversation, {"hook_event_name": event_name, "reason": reason})
+        self.runner.end_task(conversation.task_id, agent_id=self.agent_id)
+        conversation.task_id = ""
+
+    def _read_transcript(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        """Record new model calls, and at the first event the messages from before it."""
+        first = conversation.transcript is None
+        if conversation.transcript is None:
+            conversation.transcript = Transcript()
+        entries = conversation.transcript.read(str(event.get("transcript_path") or ""))
+        if first:
+            # A tool result shows that hooks ran on an earlier machine: these steps are logged already.
+            if any(entry["hook_event_name"] == "transcript_tool_result" for entry in entries):
+                conversation.transcript.finish()
+                return
+            if entries and entries[-1].get("text") == event.get("prompt"):
+                entries.pop()  # the message that this UserPromptSubmit reports
+            entries = [{**entry, "logged_later": True} for entry in entries]
+        else:
+            entries = [entry for entry in entries if entry["hook_event_name"] == "model_call"]
+        for entry in entries:
+            self._open(conversation, event)
+            self._record(conversation, entry)
+
+    def _finish_model_call(self, conversation: Conversation) -> None:
+        """Record the model call that led to this event, so that it comes first."""
+        for entry in conversation.transcript.finish() if conversation.transcript else []:
+            self._record(conversation, entry)
+
+    # -- hook events -----------------------------------------------------------
+
+    def _message(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        self._open(conversation, event)
+        self._finish_model_call(conversation)
+        self._record(conversation, event)
+
+    def _tool_started(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        """Hand the call to the engine, which keeps it until its result is recorded."""
+        self._open(conversation, event)
+        try:
+            started = self._map(conversation, event, str(event.get("tool_use_id") or ""))
+        except MappingError:
+            return  # recorded with its result
+        intended = started.model_copy(update={"output": None})
+        try:
+            self.runner.evaluate(intended, self._context(intended))
+        except KyvvuBlockedError as exc:
+            logger.info("a policy refuses %s; it is not blocked: %s", intended.step_name, exc)
+
+    def _tool_finished(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        self._open(conversation, event)
+        self._finish_model_call(conversation)
+        self._record(conversation, event, str(event.get("tool_use_id") or ""))
+
+    def _answered(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        self._message(conversation, event)
+        self._close(conversation, "answered")
+
+    def _failed(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        self._close(conversation, str(event.get("error") or "api_error"), "turn_failed")
+
+    def _interrupted(self, conversation: Conversation, _event: dict[str, Any]) -> None:
+        self._close(conversation, "interrupted")
+
+    def _session_end(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        self._close(conversation, str(event.get("reason") or "session_end"))
+        self.conversations.pop(str(event.get("session_id") or "no-session"), None)

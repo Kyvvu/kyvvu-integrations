@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -12,6 +12,7 @@ members = [
     "kyvvu",
     "kyvvu-acs",
     "kyvvu-claude",
+    "kyvvu-claude-desktop",
     "kyvvu-crewai",
     "kyvvu-hermes",
     "kyvvu-integration-tests",
@@ -20,6 +21,7 @@ members = [
     "kyvvu-pydantic-ai",
     "kyvvu-templates",
 ]
+default-groups = ["test"]
 constraints = [{ name = "filelock", specifier = ">=4.2.1" }]
 
 [manifest.dependency-groups]
@@ -1422,6 +1424,39 @@ requires-dist = [
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
 ]
 provides-extras = ["test", "dev"]
+
+[[package]]
+name = "kyvvu-claude-desktop"
+source = { editable = "harnesses/kyvvu-claude-desktop" }
+dependencies = [
+    { name = "kyvvu-engine", extra = ["serve"] },
+    { name = "kyvvu-templates" },
+    { name = "typer" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "types-pyyaml" },
+]
+test = [
+    { name = "kyvvu-integration-tests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "kyvvu-engine", extras = ["serve"], git = "https://github.com/Kyvvu/kyvvu-engine?subdirectory=kyvvu-engine&rev=75b75e73c82801c27e23f72188b56d1adfc259a3" },
+    { name = "kyvvu-integration-tests", marker = "extra == 'test'", editable = "utilities/integration-tests" },
+    { name = "kyvvu-templates", editable = "shared/kyvvu-templates" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16" },
+    { name = "typer", specifier = ">=0.15.4" },
+    { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6" },
+]
+provides-extras = ["dev", "test"]
 
 [[package]]
 name = "kyvvu-crewai"

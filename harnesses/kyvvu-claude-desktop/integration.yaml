@@ -1,0 +1,13 @@
+name: claude-desktop
+kind: harness
+supported_versions:
+  claude-code: ">=2.1.328"
+certified: false
+harness: Claude app
+recognition:
+  files:
+  - .claude-plugin/plugin.json
+  commands:
+  - kyvvu-claude-desktop
+  patterns:
+  - remote_cowork

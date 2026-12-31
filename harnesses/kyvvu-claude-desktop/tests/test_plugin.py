@@ -1,0 +1,82 @@
+"""The plugin files, the key file and the packaged hook with a real Kyvvu process."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from kyvvu_claude_desktop import build, plugin_source_path
+from kyvvu_claude_desktop.__version__ import __version__
+from kyvvu_claude_desktop.cli import app
+from kyvvu_claude_desktop.config import Config, load
+from kyvvu_claude_desktop.sessions import HANDLERS
+
+HOOK = plugin_source_path() / "hooks" / "hook.py"
+
+
+def hook(directory: Path, event: dict[str, Any], script: Path = HOOK, **environment: str) -> dict[str, Any]:
+    env = {**os.environ, "KYVVU_CLAUDE_DESKTOP_DIR": str(directory), "CLAUDE_CODE_ENTRYPOINT": "remote_cowork"}
+    done = subprocess.run([sys.executable, str(script)], input=json.dumps(event), text=True, capture_output=True,
+                          env={**env, **environment}, check=True)
+    return dict(json.loads(done.stdout))
+
+
+def test_the_plugin_registers_exactly_the_handled_events() -> None:
+    hooks = json.loads((plugin_source_path() / "hooks" / "hooks.json").read_text())["hooks"]
+    assert set(hooks) == set(HANDLERS)
+
+
+def test_versions_agree() -> None:
+    assert json.loads((plugin_source_path() / ".claude-plugin" / "plugin.json").read_text())["version"] == __version__
+
+
+def test_the_plugin_holds_no_key_and_no_bin_folder(tmp_path: Path) -> None:
+    wheel = tmp_path / "a-1-py3-none-any.whl"
+    wheel.write_bytes(b"wheel")
+    output = build.build_plugin(tmp_path / "kyvvu.zip", [wheel])
+    names = zipfile.ZipFile(output).namelist()
+    assert sorted(names) == ["kyvvu/.claude-plugin/plugin.json", "kyvvu/hooks/hook.py", "kyvvu/hooks/hooks.json",
+                             "kyvvu/wheels/a-1-py3-none-any.whl"]
+
+
+def test_the_key_file_is_private_and_configures_a_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    output = build.build_key(tmp_path / "kyvvu-key.zip", Config(api_key="KvKey-example", api_url="https://example.test"))
+    assert output.stat().st_mode & 0o777 == 0o600
+    zipfile.ZipFile(output).extractall(tmp_path)
+    monkeypatch.setenv("KYVVU_CLAUDE_DESKTOP_DIR", str(tmp_path / "home"))
+    monkeypatch.setattr("kyvvu_claude_desktop.agent.register_agent", lambda config: "agent-1")
+    arguments = ["setup", "--key-file", str(tmp_path / "kyvvu-key" / "kyvvu-key.json")]
+    result = CliRunner().invoke(app, arguments)
+    assert result.exit_code == 0, result.output
+    assert "KvKey" not in result.output
+    config = load()
+    assert (config.api_key, config.api_url, config.agent_key, config.agent_id) == (
+        "KvKey-example", "https://example.test", "claude-desktop", "agent-1")
+    assert "nothing changed" in CliRunner().invoke(app, arguments).output
+
+
+def test_a_failed_start_is_shown_and_never_stops_claude(tmp_path: Path) -> None:
+    shown = hook(tmp_path, {"hook_event_name": "SessionStart", "session_id": "s"})
+    assert "this conversation is not logged: the plugin has no wheels" in shown["systemMessage"]
+    assert hook(tmp_path, {"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash"}) == {}
+    assert "PreToolUse: kyvvu-claude-desktop is not installed" in (tmp_path / "hook.log").read_text()
+
+
+def test_claude_code_in_a_terminal_is_left_alone(tmp_path: Path) -> None:
+    directory = tmp_path / "home"
+    assert hook(directory, {"hook_event_name": "SessionStart", "session_id": "s"}, CLAUDE_CODE_ENTRYPOINT="cli") == {}
+    assert not directory.exists()
+
+
+def test_the_example_logs_one_complete_turn() -> None:
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "examples/offline.py"], cwd=root, capture_output=True, text=True, check=True)
+    assert [line.split()[0] for line in done.stdout.splitlines()] == [
+        "task.start", "step.message", "step.exec", "step.message", "task.end"]

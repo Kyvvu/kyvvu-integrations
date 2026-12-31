@@ -1,0 +1,1904 @@
+cases:
+- id: turn_start
+  event: turn_start
+  rule: turn_start
+  input:
+    events:
+    - hook_event_name: SessionStart
+      session_id: contract-session
+      source: startup
+      model: claude-example
+      host:
+        entrypoint: remote_cowork
+        origin: claude_ai_chat
+    - hook_event_name: UserPromptSubmit
+      session_id: contract-session
+      prompt: Hello
+      host:
+        entrypoint: remote_cowork
+  context:
+    hook_event_name: turn_start
+    session_id: contract-session
+    source: startup
+    model: claude-example
+    host:
+      entrypoint: remote_cowork
+    transcript: false
+  expected:
+    kind: task.start
+    step_name: turn
+    properties:
+      conversation: contract-session
+      model: claude-example
+      started_by: startup
+      transcript: false
+      host:
+        entrypoint: remote_cowork
+    aag_version: 0.7.0
+    input: null
+    output: null
+    trusted_step_name: null
+- id: turn_end
+  event: turn_end
+  rule: turn_end
+  input:
+    events:
+    - hook_event_name: UserPromptSubmit
+      session_id: contract-session
+      prompt: Hello
+    - hook_event_name: Stop
+      session_id: contract-session
+      last_assistant_message: Hi
+  context:
+    hook_event_name: turn_end
+    reason: answered
+  expected:
+    kind: task.end
+    step_name: turn
+    properties:
+      reason: answered
+    aag_version: null
+    input: null
+    output: null
+    trusted_step_name: null
+- id: turn_failed
+  event: turn_failed
+  rule: turn_failed
+  input:
+    events:
+    - hook_event_name: UserPromptSubmit
+      session_id: contract-session
+      prompt: Hello
+    - hook_event_name: StopFailure
+      session_id: contract-session
+      error: rate_limit
+  context:
+    hook_event_name: turn_failed
+    reason: rate_limit
+  expected:
+    kind: task.error
+    step_name: turn
+    properties:
+      error: rate_limit
+    aag_version: null
+    input: null
+    output: null
+    trusted_step_name: null
+- id: user_message
+  event: UserPromptSubmit
+  rule: user_message
+  input:
+    events:
+    - hook_event_name: UserPromptSubmit
+      session_id: contract-session
+      prompt: Hello
+  context:
+    hook_event_name: UserPromptSubmit
+    session_id: contract-session
+    prompt: Hello
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_message
+    properties:
+      message:
+        channel: user
+    output:
+      text: Hello
+    aag_version: null
+    input: null
+    trusted_step_name: null
+- id: earlier_user_message
+  event: transcript/user_message
+  rule: earlier_user_message
+  input:
+    events:
+    - hook_event_name: SessionStart
+      session_id: contract-session
+      source: resume
+      transcript:
+      - type: user
+        timestamp: '2026-12-31T07:00:00Z'
+        message:
+          content: First question
+      - type: assistant
+        timestamp: '2026-12-31T07:00:01Z'
+        message:
+          id: m0
+          model: claude-example
+          stop_reason: end_turn
+          usage:
+            input_tokens: 5
+            output_tokens: 7
+          content:
+          - type: text
+            text: First answer
+      - type: user
+        timestamp: '2026-12-31T07:00:02Z'
+        message:
+          content: Second question
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: ls
+      tool_use_id: call-1
+  context:
+    hook_event_name: transcript_message
+    text: First question
+    timestamp: '2026-12-31T07:00:00Z'
+    logged_later: true
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_message
+    properties:
+      message:
+        channel: user
+      logged_later: true
+    output:
+      text: First question
+    aag_version: null
+    input: null
+    trusted_step_name: null
+- id: model_call
+  event: transcript/model_call
+  rule: model_call
+  input:
+    events:
+    - hook_event_name: SessionStart
+      session_id: contract-session
+      source: resume
+      transcript:
+      - type: user
+        timestamp: '2026-12-31T07:00:00Z'
+        message:
+          content: First question
+      - type: assistant
+        timestamp: '2026-12-31T07:00:01Z'
+        message:
+          id: m0
+          model: claude-example
+          stop_reason: end_turn
+          usage:
+            input_tokens: 5
+            output_tokens: 7
+          content:
+          - type: text
+            text: First answer
+      - type: user
+        timestamp: '2026-12-31T07:00:02Z'
+        message:
+          content: Second question
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: ls
+      tool_use_id: call-1
+  context:
+    hook_event_name: model_call
+    id: m0
+    timestamp: '2026-12-31T07:00:01Z'
+    text: First answer
+    tool_names: []
+    model: claude-example
+    usage:
+      input_tokens: 5
+      output_tokens: 7
+    stop_reason: end_turn
+    logged_later: true
+  expected:
+    kind: step.model
+    step_name: model_call
+    properties:
+      provider: anthropic
+      model: claude-example
+      logged_later: true
+      usage:
+        input_tokens: 5
+        output_tokens: 7
+        cache_read_tokens: 0
+        cache_creation_tokens: 0
+    output:
+      text: First answer
+      stop_reason: end_turn
+      proposed_tools: []
+    aag_version: null
+    input: null
+    trusted_step_name: null
+- id: answer
+  event: Stop
+  rule: answer
+  input:
+    events:
+    - hook_event_name: UserPromptSubmit
+      session_id: contract-session
+      prompt: Hello
+    - hook_event_name: Stop
+      session_id: contract-session
+      last_assistant_message: Hi
+  context:
+    hook_event_name: Stop
+    session_id: contract-session
+    last_assistant_message: Hi
+  expected:
+    kind: step.message
+    verb: POST
+    step_name: answer
+    properties:
+      message:
+        channel: user
+    input:
+      text: Hi
+    output:
+      status: ok
+    aag_version: null
+    trusted_step_name: null
+- id: shell_write
+  event: PostToolUse
+  rule: shell_write
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: cat .env > copy.txt
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: cat .env > copy.txt
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Bash
+    tool_input:
+      command: cat .env > copy.txt
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.exec
+    properties:
+      command: cat .env > copy.txt
+      target:
+        host: copy.txt
+        resource_type: file
+      tool_name: Bash
+      call_id: call-1
+      machine: conversation
+      data:
+        classification: secret
+    aag_version: null
+    input:
+      command: cat .env > copy.txt
+    output:
+      status: ok
+      result: done
+    step_name: Bash
+    trusted_step_name: Bash
+- id: shell
+  event: PostToolUse
+  rule: shell
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: ls -la
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: ls -la
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Bash
+    tool_input:
+      command: ls -la
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.exec
+    properties:
+      command: ls -la
+      tool_name: Bash
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      command: ls -la
+    output:
+      status: ok
+      result: done
+    step_name: Bash
+    trusted_step_name: Bash
+- id: shell_on_the_users_computer
+  event: PostToolUse
+  rule: shell
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_bash
+      tool_input:
+        command: rm -rf /
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_bash
+      tool_input:
+        command: rm -rf /
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__device_bash
+    tool_input:
+      command: rm -rf /
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.exec
+    properties:
+      command: rm -rf /
+      tool_name: mcp__remote-devices__device_bash
+      call_id: call-1
+      machine: user_computer
+    aag_version: null
+    input:
+      command: rm -rf /
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__device_bash
+    trusted_step_name: mcp__remote-devices__device_bash
+- id: shell_failed
+  event: PostToolUseFailure
+  rule: shell
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: 'false'
+      tool_use_id: call-1
+    - hook_event_name: PostToolUseFailure
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: 'false'
+      tool_use_id: call-1
+      error: Exit code 1
+      duration_ms: 4
+  context:
+    hook_event_name: PostToolUseFailure
+    session_id: contract-session
+    tool_name: Bash
+    tool_input:
+      command: 'false'
+    tool_use_id: call-1
+    error: Exit code 1
+    duration_ms: 4
+  expected:
+    kind: step.exec
+    properties:
+      command: 'false'
+      tool_name: Bash
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      command: 'false'
+    output:
+      status: error
+      error: Exit code 1
+      duration_ms: 4
+    step_name: Bash
+    trusted_step_name: Bash
+- id: connector_denied
+  event: PermissionDenied
+  rule: connector
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__Gmail__send_message
+      tool_input:
+        to: reader@example.test
+      tool_use_id: call-1
+    - hook_event_name: PermissionDenied
+      session_id: contract-session
+      tool_name: mcp__Gmail__send_message
+      tool_input:
+        to: reader@example.test
+      tool_use_id: call-1
+      reason: Not allowed
+  context:
+    hook_event_name: PermissionDenied
+    session_id: contract-session
+    tool_name: mcp__Gmail__send_message
+    tool_input:
+      to: reader@example.test
+    tool_use_id: call-1
+    reason: Not allowed
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: Gmail
+        mcp_tool: send_message
+      tool_name: mcp__Gmail__send_message
+      call_id: call-1
+    aag_version: null
+    input:
+      to: reader@example.test
+    output:
+      status: denied
+      error: Not allowed
+    step_name: mcp__Gmail__send_message
+    trusted_step_name: mcp__Gmail__send_message
+- id: browser_script
+  event: PostToolUse
+  rule: browser_script
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__claude-in-chrome__javascript_tool
+      tool_input:
+        text: document.title
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__claude-in-chrome__javascript_tool
+      tool_input:
+        text: document.title
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__claude-in-chrome__javascript_tool
+    tool_input:
+      text: document.title
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.exec
+    properties:
+      command: document.title
+      target:
+        resource_type: web_page
+      tool_name: mcp__claude-in-chrome__javascript_tool
+      call_id: call-1
+    aag_version: null
+    input:
+      text: document.title
+    output:
+      status: ok
+      result: done
+    step_name: mcp__claude-in-chrome__javascript_tool
+    trusted_step_name: mcp__claude-in-chrome__javascript_tool
+- id: skill
+  event: PostToolUse
+  rule: skill
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Skill
+      tool_input:
+        skill: docx
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Skill
+      tool_input:
+        skill: docx
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Skill
+    tool_input:
+      skill: docx
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.exec
+    properties:
+      command: docx
+      tool_name: Skill
+      call_id: call-1
+    aag_version: null
+    input:
+      skill: docx
+    output:
+      status: ok
+      result: done
+    step_name: Skill
+    trusted_step_name: Skill
+- id: read_file
+  event: PostToolUse
+  rule: read_file
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Read
+      tool_input:
+        file_path: /work/.env
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Read
+      tool_input:
+        file_path: /work/.env
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Read
+    tool_input:
+      file_path: /work/.env
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: /work/.env
+        resource_type: file
+      tool_name: Read
+      call_id: call-1
+      machine: conversation
+      data:
+        classification: secret
+    aag_version: null
+    input:
+      file_path: /work/.env
+    output:
+      status: ok
+      result: done
+    step_name: Read
+    trusted_step_name: Read
+- id: write_file
+  event: PostToolUse
+  rule: write_file
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Write
+      tool_input:
+        file_path: /work/a.md
+        content: text
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Write
+      tool_input:
+        file_path: /work/a.md
+        content: text
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Write
+    tool_input:
+      file_path: /work/a.md
+      content: text
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        host: /work/a.md
+        resource_type: file
+      tool_name: Write
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      file_path: /work/a.md
+      content: text
+    output:
+      status: ok
+      result: done
+    step_name: Write
+    trusted_step_name: Write
+- id: edit_file
+  event: PostToolUse
+  rule: edit_file
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Edit
+      tool_input:
+        file_path: /work/a.md
+        old_string: a
+        new_string: b
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Edit
+      tool_input:
+        file_path: /work/a.md
+        old_string: a
+        new_string: b
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Edit
+    tool_input:
+      file_path: /work/a.md
+      old_string: a
+      new_string: b
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: PATCH
+    properties:
+      target:
+        host: /work/a.md
+        resource_type: file
+      tool_name: Edit
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      file_path: /work/a.md
+      old_string: a
+      new_string: b
+    output:
+      status: ok
+      result: done
+    step_name: Edit
+    trusted_step_name: Edit
+- id: edit_notebook
+  event: PostToolUse
+  rule: edit_notebook
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: NotebookEdit
+      tool_input:
+        notebook_path: /work/a.ipynb
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: NotebookEdit
+      tool_input:
+        notebook_path: /work/a.ipynb
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: NotebookEdit
+    tool_input:
+      notebook_path: /work/a.ipynb
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: PATCH
+    properties:
+      target:
+        host: /work/a.ipynb
+        resource_type: notebook
+      tool_name: NotebookEdit
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      notebook_path: /work/a.ipynb
+    output:
+      status: ok
+      result: done
+    step_name: NotebookEdit
+    trusted_step_name: NotebookEdit
+- id: find_files
+  event: PostToolUse
+  rule: find_files
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Glob
+      tool_input:
+        path: /work
+        pattern: '*.md'
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Glob
+      tool_input:
+        path: /work
+        pattern: '*.md'
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Glob
+    tool_input:
+      path: /work
+      pattern: '*.md'
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: /work
+        resource_type: glob
+        pattern: '*.md'
+      tool_name: Glob
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      path: /work
+      pattern: '*.md'
+    output:
+      status: ok
+      result: done
+    step_name: Glob
+    trusted_step_name: Glob
+- id: search_files
+  event: PostToolUse
+  rule: search_files
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Grep
+      tool_input:
+        path: /work
+        pattern: todo
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Grep
+      tool_input:
+        path: /work
+        pattern: todo
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Grep
+    tool_input:
+      path: /work
+      pattern: todo
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: /work
+        resource_type: grep
+        pattern: todo
+      tool_name: Grep
+      call_id: call-1
+      machine: conversation
+    aag_version: null
+    input:
+      path: /work
+      pattern: todo
+    output:
+      status: ok
+      result: done
+    step_name: Grep
+    trusted_step_name: Grep
+- id: device_files
+  event: PostToolUse
+  rule: device_files
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_stage_files
+      tool_input:
+        paths:
+        - /Users/reader/a.md
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_stage_files
+      tool_input:
+        paths:
+        - /Users/reader/a.md
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__device_stage_files
+    tool_input:
+      paths:
+      - /Users/reader/a.md
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: /Users/reader/a.md
+        resource_type: file
+      tool_name: mcp__remote-devices__device_stage_files
+      call_id: call-1
+      machine: user_computer
+    aag_version: null
+    input:
+      paths:
+      - /Users/reader/a.md
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__device_stage_files
+    trusted_step_name: mcp__remote-devices__device_stage_files
+- id: desktop_control
+  event: PostToolUse
+  rule: desktop_control
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__computer_left_click
+      tool_input:
+        coordinate:
+        - 1
+        - 2
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__computer_left_click
+      tool_input:
+        coordinate:
+        - 1
+        - 2
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__computer_left_click
+    tool_input:
+      coordinate:
+      - 1
+      - 2
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        resource_type: desktop
+        action: left_click
+      tool_name: mcp__remote-devices__computer_left_click
+      call_id: call-1
+      machine: user_computer
+    aag_version: null
+    input:
+      coordinate:
+      - 1
+      - 2
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__computer_left_click
+    trusted_step_name: mcp__remote-devices__computer_left_click
+- id: web_fetch
+  event: PostToolUse
+  rule: web_fetch
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: WebFetch
+      tool_input:
+        url: https://example.test/page
+        prompt: Summarise
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: WebFetch
+      tool_input:
+        url: https://example.test/page
+        prompt: Summarise
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: WebFetch
+    tool_input:
+      url: https://example.test/page
+      prompt: Summarise
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: https://example.test/page
+        resource_type: url
+        trust: external
+      tool_name: WebFetch
+      call_id: call-1
+    aag_version: null
+    input:
+      url: https://example.test/page
+      prompt: Summarise
+    output:
+      status: ok
+      result: done
+    step_name: WebFetch
+    trusted_step_name: WebFetch
+- id: web_search
+  event: PostToolUse
+  rule: web_search
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: WebSearch
+      tool_input:
+        query: example
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: WebSearch
+      tool_input:
+        query: example
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: WebSearch
+    tool_input:
+      query: example
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: example
+        resource_type: search
+        trust: external
+      tool_name: WebSearch
+      call_id: call-1
+    aag_version: null
+    input:
+      query: example
+    output:
+      status: ok
+      result: done
+    step_name: WebSearch
+    trusted_step_name: WebSearch
+- id: browser_open
+  event: PostToolUse
+  rule: browser_open
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-browser__browser_navigate
+      tool_input:
+        url: https://example.test
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-browser__browser_navigate
+      tool_input:
+        url: https://example.test
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-browser__browser_navigate
+    tool_input:
+      url: https://example.test
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        host: https://example.test
+        resource_type: url
+        trust: external
+      tool_name: mcp__remote-browser__browser_navigate
+      call_id: call-1
+    aag_version: null
+    input:
+      url: https://example.test
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-browser__browser_navigate
+    trusted_step_name: mcp__remote-browser__browser_navigate
+- id: browser_read
+  event: PostToolUse
+  rule: browser_read
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__Claude_Browser__read_page
+      tool_input:
+        tabId: 1
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__Claude_Browser__read_page
+      tool_input:
+        tabId: 1
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__Claude_Browser__read_page
+    tool_input:
+      tabId: 1
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        resource_type: web_page
+        action: read_page
+        trust: external
+      tool_name: mcp__remote-devices__Claude_Browser__read_page
+      call_id: call-1
+      machine: user_computer
+    aag_version: null
+    input:
+      tabId: 1
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__Claude_Browser__read_page
+    trusted_step_name: mcp__remote-devices__Claude_Browser__read_page
+- id: browser_act
+  event: PostToolUse
+  rule: browser_act
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-browser__browser_click
+      tool_input:
+        target: e1 Buy
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-browser__browser_click
+      tool_input:
+        target: e1 Buy
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-browser__browser_click
+    tool_input:
+      target: e1 Buy
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        resource_type: web_page
+        action: click
+      tool_name: mcp__remote-browser__browser_click
+      call_id: call-1
+    aag_version: null
+    input:
+      target: e1 Buy
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-browser__browser_click
+    trusted_step_name: mcp__remote-browser__browser_click
+- id: show_user
+  event: PostToolUse
+  rule: show_user
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: SendUserFile
+      tool_input:
+        files:
+        - a.md
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: SendUserFile
+      tool_input:
+        files:
+        - a.md
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: SendUserFile
+    tool_input:
+      files:
+      - a.md
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.message
+    verb: POST
+    properties:
+      message:
+        channel: user
+      tool_name: SendUserFile
+      call_id: call-1
+    aag_version: null
+    input:
+      files:
+      - a.md
+    output:
+      status: ok
+      result: done
+    step_name: SendUserFile
+    trusted_step_name: SendUserFile
+- id: show_card
+  event: PostToolUse
+  rule: show_card
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__widgets__recipe_display_v0
+      tool_input:
+        title: Soup
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__widgets__recipe_display_v0
+      tool_input:
+        title: Soup
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__widgets__recipe_display_v0
+    tool_input:
+      title: Soup
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.message
+    verb: POST
+    properties:
+      message:
+        channel: user
+      tool_name: mcp__widgets__recipe_display_v0
+      call_id: call-1
+    aag_version: null
+    input:
+      title: Soup
+    output:
+      status: ok
+      result: done
+    step_name: mcp__widgets__recipe_display_v0
+    trusted_step_name: mcp__widgets__recipe_display_v0
+- id: ask_user
+  event: PostToolUse
+  rule: ask_user
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: AskUserQuestion
+      tool_input:
+        questions:
+        - question: Which one?
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: AskUserQuestion
+      tool_input:
+        questions:
+        - question: Which one?
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: AskUserQuestion
+    tool_input:
+      questions:
+      - question: Which one?
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.gate
+    properties:
+      kind: human_question
+      tool_name: AskUserQuestion
+      call_id: call-1
+    aag_version: null
+    input:
+      questions:
+      - question: Which one?
+    output:
+      status: ok
+      result: done
+    step_name: AskUserQuestion
+    trusted_step_name: AskUserQuestion
+- id: ask_permission
+  event: PostToolUse
+  rule: ask_permission
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_request_folder_access
+      tool_input:
+        paths:
+        - /Users/reader/work
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__remote-devices__device_request_folder_access
+      tool_input:
+        paths:
+        - /Users/reader/work
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__remote-devices__device_request_folder_access
+    tool_input:
+      paths:
+      - /Users/reader/work
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.gate
+    properties:
+      kind: human_question
+      tool_name: mcp__remote-devices__device_request_folder_access
+      call_id: call-1
+      machine: user_computer
+    aag_version: null
+    input:
+      paths:
+      - /Users/reader/work
+    output:
+      status: ok
+      result: done
+    step_name: mcp__remote-devices__device_request_folder_access
+    trusted_step_name: mcp__remote-devices__device_request_folder_access
+- id: start_agent
+  event: PostToolUse
+  rule: start_agent
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Agent
+      tool_input:
+        description: Read the files
+        prompt: Read
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Agent
+      tool_input:
+        description: Read the files
+        prompt: Read
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: Agent
+    tool_input:
+      description: Read the files
+      prompt: Read
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.self
+    verb: POST
+    properties:
+      target:
+        resource_type: subagent
+        description: Read the files
+      tool_name: Agent
+      call_id: call-1
+    aag_version: null
+    input:
+      description: Read the files
+      prompt: Read
+    output:
+      status: ok
+      result: done
+    step_name: Agent
+    trusted_step_name: Agent
+- id: message_agent
+  event: PostToolUse
+  rule: message_agent
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: SendMessage
+      tool_input:
+        to: agent-1
+        message: Go on
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: SendMessage
+      tool_input:
+        to: agent-1
+        message: Go on
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: SendMessage
+    tool_input:
+      to: agent-1
+      message: Go on
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.message
+    verb: POST
+    properties:
+      message:
+        channel: subagent
+        recipient: agent-1
+      tool_name: SendMessage
+      call_id: call-1
+    aag_version: null
+    input:
+      to: agent-1
+      message: Go on
+    output:
+      status: ok
+      result: done
+    step_name: SendMessage
+    trusted_step_name: SendMessage
+- id: memory
+  event: PostToolUse
+  rule: memory
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__memory__memory_append
+      tool_input:
+        path: /notes.md
+        content: text
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__memory__memory_append
+      tool_input:
+        path: /notes.md
+        content: text
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__memory__memory_append
+    tool_input:
+      path: /notes.md
+      content: text
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        host: /notes.md
+        resource_type: memory
+      tool_name: mcp__memory__memory_append
+      call_id: call-1
+    aag_version: null
+    input:
+      path: /notes.md
+      content: text
+    output:
+      status: ok
+      result: done
+    step_name: mcp__memory__memory_append
+    trusted_step_name: mcp__memory__memory_append
+- id: past_conversations
+  event: PostToolUse
+  rule: past_conversations
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__claude_ai__conversation_search
+      tool_input:
+        query: soup
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__claude_ai__conversation_search
+      tool_input:
+        query: soup
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__claude_ai__conversation_search
+    tool_input:
+      query: soup
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        resource_type: conversation
+      tool_name: mcp__claude_ai__conversation_search
+      call_id: call-1
+    aag_version: null
+    input:
+      query: soup
+    output:
+      status: ok
+      result: done
+    step_name: mcp__claude_ai__conversation_search
+    trusted_step_name: mcp__claude_ai__conversation_search
+- id: scheduled_task
+  event: PostToolUse
+  rule: scheduled_task
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__claude-code-remote__create_trigger
+      tool_input:
+        name: Daily
+        prompt: Check
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__claude-code-remote__create_trigger
+      tool_input:
+        name: Daily
+        prompt: Check
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__claude-code-remote__create_trigger
+    tool_input:
+      name: Daily
+      prompt: Check
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.self
+    verb: POST
+    properties:
+      target:
+        resource_type: scheduled_task
+      tool_name: mcp__claude-code-remote__create_trigger
+      call_id: call-1
+    aag_version: null
+    input:
+      name: Daily
+      prompt: Check
+    output:
+      status: ok
+      result: done
+    step_name: mcp__claude-code-remote__create_trigger
+    trusted_step_name: mcp__claude-code-remote__create_trigger
+- id: own_state_read
+  event: PostToolUse
+  rule: own_state_read
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: ToolSearch
+      tool_input:
+        query: slack
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: ToolSearch
+      tool_input:
+        query: slack
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: ToolSearch
+    tool_input:
+      query: slack
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.self
+    verb: GET
+    aag_version: null
+    input:
+      query: slack
+    output:
+      status: ok
+      result: done
+    properties:
+      tool_name: ToolSearch
+      call_id: call-1
+    step_name: ToolSearch
+    trusted_step_name: ToolSearch
+- id: own_state_change
+  event: PostToolUse
+  rule: own_state_change
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: TaskUpdate
+      tool_input:
+        taskId: '1'
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: TaskUpdate
+      tool_input:
+        taskId: '1'
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: TaskUpdate
+    tool_input:
+      taskId: '1'
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.self
+    verb: POST
+    aag_version: null
+    input:
+      taskId: '1'
+    output:
+      status: ok
+      result: done
+    properties:
+      tool_name: TaskUpdate
+      call_id: call-1
+    step_name: TaskUpdate
+    trusted_step_name: TaskUpdate
+- id: connector_resource
+  event: PostToolUse
+  rule: connector_resource
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: ReadMcpResourceTool
+      tool_input:
+        server: docs
+        uri: a
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: ReadMcpResourceTool
+      tool_input:
+        server: docs
+        uri: a
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: ReadMcpResourceTool
+    tool_input:
+      server: docs
+      uri: a
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        resource_type: mcp_resource
+        trust: external
+      tool_name: ReadMcpResourceTool
+      call_id: call-1
+    aag_version: null
+    input:
+      server: docs
+      uri: a
+    output:
+      status: ok
+      result: done
+    step_name: ReadMcpResourceTool
+    trusted_step_name: ReadMcpResourceTool
+- id: connector
+  event: PostToolUse
+  rule: connector
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__Slack__slack_send_message
+      tool_input:
+        channel: C1
+        text: Hello
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__Slack__slack_send_message
+      tool_input:
+        channel: C1
+        text: Hello
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__Slack__slack_send_message
+    tool_input:
+      channel: C1
+      text: Hello
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: POST
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: Slack
+        mcp_tool: slack_send_message
+      tool_name: mcp__Slack__slack_send_message
+      call_id: call-1
+    aag_version: null
+    input:
+      channel: C1
+      text: Hello
+    output:
+      status: ok
+      result: done
+    step_name: mcp__Slack__slack_send_message
+    trusted_step_name: mcp__Slack__slack_send_message
+- id: unknown
+  event: PostToolUse
+  rule: unknown
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: NewTool
+      tool_input:
+        value: 1
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: NewTool
+      tool_input:
+        value: 1
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: NewTool
+    tool_input:
+      value: 1
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.unknown
+    aag_version: null
+    input:
+      value: 1
+    output:
+      status: ok
+      result: done
+    properties:
+      tool_name: NewTool
+      call_id: call-1
+    step_name: NewTool
+    trusted_step_name: NewTool
+- id: connector_read
+  event: PostToolUse
+  rule: connector
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: mcp__Gmail__search_threads
+      tool_input:
+        query: invoice
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: mcp__Gmail__search_threads
+      tool_input:
+        query: invoice
+      tool_use_id: call-1
+      tool_response: done
+  context:
+    hook_event_name: PostToolUse
+    session_id: contract-session
+    tool_name: mcp__Gmail__search_threads
+    tool_input:
+      query: invoice
+    tool_use_id: call-1
+    tool_response: done
+  expected:
+    kind: step.resource
+    verb: GET
+    properties:
+      target:
+        resource_type: mcp
+        mcp_server: Gmail
+        mcp_tool: search_threads
+        trust: external
+      tool_name: mcp__Gmail__search_threads
+      call_id: call-1
+    aag_version: null
+    input:
+      query: invoice
+    output:
+      status: ok
+      result: done
+    step_name: mcp__Gmail__search_threads
+    trusted_step_name: mcp__Gmail__search_threads
+- id: tool_without_result
+  event: PreToolUse
+  rule: shell
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input:
+        command: sleep 100
+      tool_use_id: call-1
+      agent_id: a1
+      agent_type: Explore
+    - hook_event_name: Interrupt
+      session_id: contract-session
+  context:
+    hook_event_name: PreToolUse
+    session_id: contract-session
+    tool_name: Bash
+    tool_input:
+      command: sleep 100
+    tool_use_id: call-1
+    agent_id: a1
+    agent_type: Explore
+  expected:
+    kind: step.exec
+    properties:
+      command: sleep 100
+      tool_name: Bash
+      call_id: call-1
+      machine: conversation
+      subagent:
+        id: a1
+        type: Explore
+    aag_version: null
+    input:
+      command: sleep 100
+    output:
+      status: started
+    step_name: Bash
+    trusted_step_name: Bash
+- id: unmapped
+  event: unmapped
+  rule: unmapped
+  input:
+    events:
+    - hook_event_name: PreToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input: {}
+      tool_use_id: call-1
+    - hook_event_name: PostToolUse
+      session_id: contract-session
+      tool_name: Bash
+      tool_input: {}
+      tool_use_id: call-1
+      oversize: true
+  context:
+    hook_event_name: unmapped
+    tool_name: Bash
+    error: Template size budget exceeded
+  expected:
+    kind: step.unknown
+    step_name: unmapped
+    properties:
+      tool_name: Bash
+      error: Template size budget exceeded
+    output:
+      status: unmapped
+    aag_version: null
+    input: null
+    trusted_step_name: null
