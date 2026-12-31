@@ -16,7 +16,7 @@ recognition:
 
 The Claude app is a harness the user runs, not an agent you write. Kyvvu connects
 through a Claude plugin that the user adds to their account. It logs and does not
-block. You cannot add the plugin for the user: they upload two files in Claude.
+block. You cannot add the plugin for the user: they upload one file in Claude.
 
 ## 1. Install the build command
 
@@ -24,22 +24,21 @@ block. You cannot add the plugin for the user: they upload two files in Claude.
 uv pip install kyvvu-claude-desktop==0.1.0
 ```
 
-## 2. Build the two files
+## 2. Build the plugin
 
-Get an API key with `kyvvu connect` (install it with `pip install kyvvu-cli`), or
-create one on the platform and limit it to the agent `claude-desktop`. Never put an API key in source
+The user creates an API key on the platform, under Workspace, API keys. From a terminal,
+`kyvvu connect` (install it with `pip install kyvvu-cli`) also creates one. Never put an API key in source
 code, prompts, traces or committed files; use the environment variable `KV_API_KEY`.
 
 ```sh
-kyvvu-claude-desktop key --output kyvvu-key.zip
+kyvvu-claude-desktop plugin --wheel dist/kyvvu_claude_desktop-0.1.0-py3-none-any.whl
 ```
 
-The README of the package describes how to build `kyvvu.zip`, the plugin itself.
+The README of the package describes how to build the wheel. The command writes `kyvvu.zip`, which holds the key. It belongs to one user and must not be shared.
 
-## 3. Ask the user to upload them
+## 3. Ask the user to upload it
 
-In Claude: Customize, Plugins, Add, Upload plugin. First `kyvvu.zip`, then
-`kyvvu-key.zip`. The key file belongs to one user and must not be shared.
+In Claude: Customize, Plugins, Add, Upload plugin.
 
 ## 4. Check
 

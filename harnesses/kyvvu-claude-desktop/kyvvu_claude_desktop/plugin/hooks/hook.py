@@ -92,8 +92,8 @@ def install() -> None:
 
 
 def configure() -> str:
-    """Save the API key: the plugin setting, or the key plugin of the same account."""
-    key_file = PLUGIN.parent / "kyvvu-key" / "kyvvu-key.json"
+    """Save the API key: the plugin setting, or the key in this plugin."""
+    key_file = PLUGIN / "kyvvu-key.json"
     key = os.environ.get("CLAUDE_PLUGIN_OPTION_API_KEY")
     configured = (HOME / "config.json").exists()
     try:

@@ -12,8 +12,8 @@ version logs and does not block.
 
 ## Install
 
-Build the plugin and your own key file, and upload both in Claude under Customize,
-Plugins, Add, Upload plugin. The
+Create an API key on the Kyvvu platform, build the plugin with that key, and upload
+it in Claude under Customize, Plugins, Add, Upload plugin. The
 [README](https://github.com/Kyvvu/kyvvu-integrations/blob/main/harnesses/kyvvu-claude-desktop/README.md)
 has the commands.
 

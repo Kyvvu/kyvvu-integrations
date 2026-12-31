@@ -25,29 +25,23 @@ def _fail(message: str) -> typer.Exit:
 def plugin(
     wheel: Annotated[list[Path], typer.Option("--wheel", help="Wheel to put in the plugin; repeat for more.", exists=True)],
     output: Annotated[Path, typer.Option("--output", help="Where to write the plugin.")] = Path("kyvvu.zip"),
-) -> None:
-    """Build the plugin to upload to Claude. It holds no key."""
-    typer.echo(f"Wrote {build.build_plugin(output, wheel)}")
-
-
-@app.command()
-def key(
-    output: Annotated[Path, typer.Option("--output", help="Where to write the key plugin.")] = Path("kyvvu-key.zip"),
+    local: Annotated[bool, typer.Option("--local", help="Build without a key; the log stays on the machine.")] = False,
     agent_key: Annotated[str, typer.Option("--agent-key", help="Name of the agent on the platform.")] = config_mod.AGENT_KEY,
     api_url: Annotated[str, typer.Option("--api-url", help="Kyvvu platform URL.")] = config_mod.DEFAULT_API_URL,
     environment: Annotated[str, typer.Option("--environment", help="development, staging or production.")] = "production",
 ) -> None:
-    """Build your own key plugin. The key comes from KV_API_KEY or a prompt."""
-    value = os.environ.get("KV_API_KEY") or typer.prompt("Kyvvu API key", hide_input=True)
+    """Build the plugin to upload to Claude. Its API key comes from KV_API_KEY or a prompt."""
+    value = "" if local else os.environ.get("KV_API_KEY") or typer.prompt("Kyvvu API key", hide_input=True)
     config = config_mod.Config(
         api_key=value.strip(), agent_key=agent_key, api_url=api_url.rstrip("/"), environment=environment)
-    typer.echo(f"Wrote {build.build_key(output, config)}. Upload it to your own Claude account and do not share it.")
+    typer.echo(f"Wrote {build.build_plugin(output, wheel, config)}."
+               + ("" if config.local else " It holds your API key: upload it to your own Claude account and do not share it."))
 
 
 @app.command()
 def setup(
     api_key: Annotated[str, typer.Option("--api-key", help="Kyvvu API key; KV_API_KEY is read when omitted.")] = "",
-    key_file: Annotated[Path | None, typer.Option("--key-file", help="kyvvu-key.json of the key plugin.")] = None,
+    key_file: Annotated[Path | None, typer.Option("--key-file", help="kyvvu-key.json in the plugin.")] = None,
     local: Annotated[bool, typer.Option("--local", help="Log to a file on this machine, without an account.")] = False,
     template_file: Annotated[str, typer.Option("--template-file", help="Behavior template whose rules are tried first.")] = "",
 ) -> None:
@@ -63,7 +57,7 @@ def setup(
         raise _fail(str(exc)) from exc
     config.api_key = "" if local else api_key or (config.api_key if key_file else os.environ.get("KV_API_KEY") or config.api_key)
     if not local and not config.api_key:
-        raise _fail("no API key. Get one with `kyvvu connect` (pip install kyvvu-cli) and set KV_API_KEY, or use --local.")
+        raise _fail("no API key. Create one on the Kyvvu platform and set KV_API_KEY, or use --local.")
     if template_file:
         config.template_file = str(Path(template_file).expanduser().resolve())
     before = (directory / "config.json").read_text(encoding="utf-8") if (directory / "config.json").exists() else ""
@@ -119,7 +113,7 @@ def uninstall() -> None:
     if directory.exists():
         shutil.rmtree(directory)
         typer.echo(f"Deleted {directory}.")
-    typer.echo("Remove the plugins Kyvvu and Kyvvu key under Customize, Plugins in Claude.")
+    typer.echo("Remove the plugin Kyvvu under Customize, Plugins in Claude.")
 
 
 def main() -> None:

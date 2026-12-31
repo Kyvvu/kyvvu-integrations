@@ -18,35 +18,22 @@ For Claude Code in a terminal or editor, use
 
 ## Install
 
-You upload two files to your Claude account, once. They work in every new
+You upload one file to your Claude account, once. It works in every new
 conversation, on every device.
 
-| File | Content |
-|---|---|
-| `kyvvu.zip` | The plugin. It is the same for everybody. |
-| `kyvvu-key.zip` | Your API key. It is only for you, so do not share it. |
-
-The Claude app has no field for the settings of a plugin. That is why the key is
-a file of its own. When we update the plugin, your key stays where it is.
-
-1. Create an API key that works for the agent `claude-desktop` only. The command signs you in
-   to the [Kyvvu platform](https://platform.kyvvu.com) and writes the key to `.env` in the current folder.
+1. On the [Kyvvu platform](https://platform.kyvvu.com), create an API key under **Workspace**, **API keys**.
+2. Build the plugin in a clone of this repository. The second command asks for the key and puts it in `kyvvu.zip`.
 
    ```sh
-   uvx --from kyvvu-cli kyvvu connect --agent-key claude-desktop
-   ```
-
-2. Build both files in a clone of this repository. The first line reads the key from `.env`.
-
-   ```sh
-   set -a; . ./.env; set +a
    uv build --wheel --package kyvvu-claude-desktop --out-dir dist
-   uv run --package kyvvu-claude-desktop kyvvu-claude-desktop key
    uv run --package kyvvu-claude-desktop kyvvu-claude-desktop plugin --wheel dist/kyvvu_claude_desktop-0.1.0-py3-none-any.whl
    ```
 
-3. In Claude, open **Customize**, **Plugins**, **Add**, **Upload plugin**, and upload both files.
+3. In Claude, open **Customize**, **Plugins**, **Add**, **Upload plugin**, and upload `kyvvu.zip`.
 4. Start a new conversation and ask something that needs a tool, such as "list the files in your folder".
+
+`kyvvu.zip` holds your API key, so do not share it. The first conversation registers
+the agent `claude-desktop` with this key.
 
 The conversation appears on the platform under the agent `claude-desktop` when Claude has answered.
 
@@ -109,5 +96,5 @@ Kyvvu never stops Claude. When the start fails, the conversation shows
 `[kyvvu] this conversation is not logged` with the reason. You can also ask Claude to
 show `~/.kyvvu/integrations/claude-desktop/hook.log`.
 
-Without an API key, the log stays on the machine of the conversation, in
+When you build the plugin with `--local`, it holds no API key and the log stays on the machine of the conversation, in
 `~/.kyvvu/integrations/claude-desktop/trace.jsonl`.

@@ -1,4 +1,4 @@
-"""The plugin files, the key file and the packaged hook with a real Kyvvu process."""
+"""The plugin files, the API key and the packaged hook with a real Kyvvu process."""
 from __future__ import annotations
 
 import json
@@ -12,10 +12,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from kyvvu_claude_desktop import build, plugin_source_path
+from kyvvu_claude_desktop import plugin_source_path
 from kyvvu_claude_desktop.__version__ import __version__
 from kyvvu_claude_desktop.cli import app
-from kyvvu_claude_desktop.config import Config, load
+from kyvvu_claude_desktop.config import load
 from kyvvu_claude_desktop.sessions import HANDLERS
 
 HOOK = plugin_source_path() / "hooks" / "hook.py"
@@ -37,22 +37,30 @@ def test_versions_agree() -> None:
     assert json.loads((plugin_source_path() / ".claude-plugin" / "plugin.json").read_text())["version"] == __version__
 
 
-def test_the_plugin_holds_no_key_and_no_bin_folder(tmp_path: Path) -> None:
+def build_with(tmp_path: Path, *arguments: str, key: str = "") -> Path:
     wheel = tmp_path / "a-1-py3-none-any.whl"
     wheel.write_bytes(b"wheel")
-    output = build.build_plugin(tmp_path / "kyvvu.zip", [wheel])
-    names = zipfile.ZipFile(output).namelist()
+    output = tmp_path / "kyvvu.zip"
+    result = CliRunner().invoke(app, ["plugin", "--wheel", str(wheel), "--output", str(output), *arguments],
+                                env={"KV_API_KEY": key})
+    assert result.exit_code == 0, result.output
+    assert "KvKey" not in result.output
+    return output
+
+
+def test_a_local_plugin_holds_no_key_and_no_bin_folder(tmp_path: Path) -> None:
+    names = zipfile.ZipFile(build_with(tmp_path, "--local", key="KvKey-example")).namelist()
     assert sorted(names) == ["kyvvu/.claude-plugin/plugin.json", "kyvvu/hooks/hook.py", "kyvvu/hooks/hooks.json",
                              "kyvvu/wheels/a-1-py3-none-any.whl"]
 
 
-def test_the_key_file_is_private_and_configures_a_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    output = build.build_key(tmp_path / "kyvvu-key.zip", Config(api_key="KvKey-example", api_url="https://example.test"))
+def test_the_plugin_is_private_and_configures_a_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    output = build_with(tmp_path, "--api-url", "https://example.test", key="KvKey-example")
     assert output.stat().st_mode & 0o777 == 0o600
     zipfile.ZipFile(output).extractall(tmp_path)
     monkeypatch.setenv("KYVVU_CLAUDE_DESKTOP_DIR", str(tmp_path / "home"))
     monkeypatch.setattr("kyvvu_claude_desktop.agent.register_agent", lambda config: "agent-1")
-    arguments = ["setup", "--key-file", str(tmp_path / "kyvvu-key" / "kyvvu-key.json")]
+    arguments = ["setup", "--key-file", str(tmp_path / "kyvvu" / "kyvvu-key.json")]
     result = CliRunner().invoke(app, arguments)
     assert result.exit_code == 0, result.output
     assert "KvKey" not in result.output
