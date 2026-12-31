@@ -92,9 +92,6 @@ Claude app runs. The names of the app's own tools are from 31 December 2026.
 
 `task.idle` is only recorded by the engine, when the process stops during a turn.
 
-A subagent has its own memory, so the AAG describes it as a task of its own. Its tool
-calls are now in the task of the conversation, with `properties.subagent`.
-
 ### Captured but ignored events and reasons
 
 `SessionStart` records no step, because a task starts with a message or a tool call.
