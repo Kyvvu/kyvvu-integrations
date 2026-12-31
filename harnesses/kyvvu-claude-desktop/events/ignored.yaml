@@ -4,7 +4,6 @@ ignored:
   InstructionsLoaded: It says nothing about what Claude did in the conversation; the plugin does not register this event.
   UserPromptExpansion: It says nothing about what Claude did in the conversation; the plugin does not register this event.
   PreSkillShellCommand: It says nothing about what Claude did in the conversation; the plugin does not register this event.
-  MessageDisplay: Text between tool calls is in the model call from the transcript, when there is one.
   PermissionRequest: It says that the app asks the user. The gate is recorded from what happens next, see approval.
   PostToolBatch: Each call in the batch is reported by its own event.
   Notification: It says nothing about what Claude did in the conversation; the plugin does not register this event.

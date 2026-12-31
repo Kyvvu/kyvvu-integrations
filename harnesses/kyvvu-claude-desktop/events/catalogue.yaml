@@ -27,8 +27,8 @@ events:
   rules: []
   not_capturable: It says nothing about what Claude did in the conversation; the plugin does not register this event.
 - name: MessageDisplay
-  rules: []
-  not_capturable: Text between tool calls is in the model call from the transcript, when there is one.
+  rules:
+  - claude_message
 - name: PermissionRequest
   rules: []
   not_capturable: It says that the app asks the user. The gate is recorded from what happens next, see approval.

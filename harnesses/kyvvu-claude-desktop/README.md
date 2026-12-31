@@ -46,7 +46,8 @@ have the same `conversation` property.
 | Part of a conversation | Logged |
 |---|---|
 | Tool calls, with result, error or refusal | Yes |
-| Your messages and Claude's answers | Yes |
+| Your messages, without what the app adds to them; that is in `app_context` | Yes |
+| What Claude writes, between tool calls and as the answer | Yes |
 | Messages from before the first tool call | Afterwards, when Claude Code provides the transcript |
 | Model calls | When Claude Code provides the transcript |
 | A conversation in which Claude uses no tool | No, because Claude loads no plugin in it |

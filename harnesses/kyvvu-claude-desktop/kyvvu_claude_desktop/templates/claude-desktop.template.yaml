@@ -17,6 +17,7 @@ name: claude-desktop
 version: "1.0"
 format_version: 2
 context_keys:
+- added_by_app
 - browser_action
 - browser_reads
 - browser_verb
@@ -42,6 +43,7 @@ context_keys:
 - mcp_trust
 - mcp_verb
 - mcp_words
+- message_parts
 - name
 - path
 - pattern
@@ -55,6 +57,7 @@ context_keys:
 - subagent
 - tool_input
 - tool_name
+- typed
 - url
 - usage
 - write_target
@@ -98,7 +101,7 @@ rules:
       verb: GET
       step_name: user_message
       properties: {message: {channel: user}}
-      output: {text: {$expr: "raw.get('prompt') or ''"}}
+      output: {$expr: "{'text': typed, **optional('app_context', added_by_app)}"}
 
   - id: earlier_user_message
     description: A message from before the first tool call, read from the transcript
@@ -108,14 +111,26 @@ rules:
       verb: GET
       step_name: user_message
       properties: {message: {channel: user}, logged_later: true}
-      output: {text: {$expr: "raw.get('text') or ''"}}
+      output: {$expr: "{'text': typed, **optional('app_context', added_by_app)}"}
+
+  - id: claude_message
+    description: What Claude writes, between tool calls and at the end
+    match: {event: MessageDisplay}
+    behavior:
+      kind: step.message
+      verb: POST
+      step_name: claude_message
+      properties: {$expr: "{'message': {'channel': 'user'}, **optional('subagent', subagent)}"}
+      input: {text: {$expr: "raw.get('delta') or ''"}}
+      output: {status: ok}
 
   - id: answer
+    description: The last message of a turn, when MessageDisplay did not report it
     match: {event: Stop}
     behavior:
       kind: step.message
       verb: POST
-      step_name: answer
+      step_name: claude_message
       properties: {message: {channel: user}}
       input: {text: {$expr: "raw.get('last_assistant_message') or ''"}}
       output: {status: ok}
@@ -424,6 +439,11 @@ context:
   status_of: {PostToolUse: ok, PostToolUseFailure: error, PermissionDenied: denied, PreToolUse: started}
   status: {$expr: "status_of.get(event) or ''"}
   is_tool_call: {$expr: "bool(status)"}
+
+  # The app adds blocks of its own to a message of the user, such as the time and the memory of the account.
+  message_parts: {$expr: "split('(?s)(<system-reminder>.*?</system-reminder>)', text(raw.get('prompt') or raw.get('text')))"}
+  added_by_app: {$expr: "[part for part in message_parts if part.startswith('<system-reminder>')]"}
+  typed: {$expr: "''.join([part for part in message_parts if not part.startswith('<system-reminder>')]).strip()"}
 
   tool_name: {$expr: "raw.get('tool_name') or ''"}
   name: {$expr: "tool_name"}

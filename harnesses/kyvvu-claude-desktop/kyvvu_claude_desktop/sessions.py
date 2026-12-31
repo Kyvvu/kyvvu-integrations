@@ -40,7 +40,7 @@ from kyvvu_claude_desktop.transcript import Transcript
 
 logger = logging.getLogger("kyvvu.claude_desktop")
 HANDLERS = {
-    "SessionStart": "", "UserPromptSubmit": "_message", "PreToolUse": "_tool_started",
+    "SessionStart": "", "UserPromptSubmit": "_prompted", "MessageDisplay": "_displayed", "PreToolUse": "_tool_started",
     "PostToolUse": "_tool_finished", "PostToolUseFailure": "_tool_finished", "PermissionDenied": "_tool_finished",
     "Stop": "_answered", "StopFailure": "_failed", "Interrupt": "_interrupted", "SessionEnd": "_session_end",
 }
@@ -76,6 +76,7 @@ class Conversation:
     task_id: str = ""  # the open task
     started: dict[str, Any] = field(default_factory=dict)  # the last SessionStart event
     transcript: Transcript | None = None  # None: not read yet
+    said: str = ""  # the last text of Claude in this turn
     asked: dict[str, list[str]] = field(default_factory=dict)  # calls the user was asked about, and the policies
 
 
@@ -215,6 +216,17 @@ class Conversations:
         self._finish_model_call(conversation)
         self._record(conversation, event)
 
+    def _prompted(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        conversation.said = ""
+        self._message(conversation, event)
+
+    def _displayed(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        text = str(event.get("delta") or "").strip()
+        if not text or (not conversation.task_id and text == conversation.said):
+            return  # nothing to log, or the answer of a turn that Stop has closed already
+        conversation.said = text
+        self._message(conversation, event)
+
     def _tool_started(self, conversation: Conversation, event: dict[str, Any]) -> dict[str, Any]:
         """Let the engine check the call, and tell Claude to run it, to ask the user or to refuse it."""
         self._open(conversation, event)
@@ -265,7 +277,11 @@ class Conversations:
         # Claude has no event for a call that the user refused: Claude went on, and the call did not run.
         for call in list(conversation.asked):
             self._settle(conversation, call, "deny")
-        self._message(conversation, event)
+        # Stop repeats the last message that MessageDisplay reported.
+        text = str(event.get("last_assistant_message") or "").strip()
+        if not text or text != conversation.said:
+            self._message(conversation, event)
+        conversation.said = text
         self._close(conversation, "answered")
 
     def _failed(self, conversation: Conversation, event: dict[str, Any]) -> None:

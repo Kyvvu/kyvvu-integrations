@@ -49,6 +49,28 @@ def test_a_turn_is_one_task(recording: Recording) -> None:
         "contract-session"}
 
 
+def test_text_between_tool_calls_is_logged_and_the_answer_once(recording: Recording) -> None:
+    for _ in range(2):  # the same answer in two turns is two messages
+        recording.send("UserPromptSubmit", prompt="Hello")
+        recording.send("MessageDisplay", delta="First the files.", index=0, final=True)
+        recording.tool("Bash", call="c", command="ls")
+        recording.send("MessageDisplay", delta="Done.\n", index=0, final=True)
+        recording.send("Stop", last_assistant_message="Done.")
+        recording.send("MessageDisplay", delta="Done.", index=0, final=True)  # arrives after Stop
+    said = [step.input["text"].strip() for step in recording.recorded if step.step_name == "claude_message"]
+    assert said == ["First the files.", "Done."] * 2
+    turn = ["task.start", "step.message", "step.message", "step.exec", "step.message", "task.end"]
+    assert recording.tasks() == [turn, turn]
+
+
+def test_what_the_app_adds_is_apart_from_what_the_user_typed(recording: Recording) -> None:
+    clock, notes = (f"<system-reminder>{text}</system-reminder>" for text in ("It is\n10:52.", "Notes"))
+    recording.send("UserPromptSubmit", prompt=f"{clock}\nWhat is {{{{ name }}}}?\n{notes}")
+    assert recording.recorded[-1].output == {"text": "What is {{ name }}?", "app_context": [clock, notes]}
+    recording.send("UserPromptSubmit", prompt="An open <system-reminder> tag")
+    assert recording.recorded[-1].output == {"text": "An open <system-reminder> tag"}
+
+
 def test_a_session_start_alone_opens_no_task(recording: Recording) -> None:
     recording.send("SessionStart", source="startup")
     recording.send("SessionEnd", reason="other")

@@ -12,10 +12,12 @@ A failure is written to ``hook.log`` and shown at the start of a conversation.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import http.client
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -76,9 +78,10 @@ def install() -> None:
     if not wheels:
         raise KyvvuError("the plugin has no wheels; build it with `kyvvu-claude-desktop plugin`")
     marker = VENV / "installed.json"
-    wanted = json.dumps([Path(wheel).name for wheel in wheels])
+    wanted = json.dumps({Path(wheel).name: hashlib.sha256(Path(wheel).read_bytes()).hexdigest() for wheel in wheels})
     if COMMAND.exists() and marker.exists() and marker.read_text(encoding="utf-8") == wanted:
         return
+    stop()
     shutil.rmtree(VENV, ignore_errors=True)
     uv = shutil.which("uv")
     if uv:
@@ -120,6 +123,16 @@ def alive() -> bool:
     except OSError:
         return False
     return True
+
+
+def stop() -> None:
+    """Stop the Kyvvu process of an earlier version of this plugin; it sends its open tasks first."""
+    if not alive():
+        return
+    os.kill(int((HOME / "run" / "serve.pid").read_text(encoding="utf-8")), signal.SIGTERM)
+    deadline = time.monotonic() + 10
+    while alive() and time.monotonic() < deadline:
+        time.sleep(0.05)
 
 
 def start() -> None:
