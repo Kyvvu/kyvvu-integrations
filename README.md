@@ -57,7 +57,7 @@ without an API key:
 | CrewAI | [`example.yaml`](frameworks/kyvvu-crewai/kyvvu_crewai/manifests/example.yaml) | |
 | Pydantic AI | [`example.yaml`](frameworks/kyvvu-pydantic-ai/kyvvu_pydantic_ai/manifests/example.yaml) | |
 | Claude Code | [`claude-code-safety.yaml`](harnesses/kyvvu-claude/kyvvu_claude/manifests/claude-code-safety.yaml) | [`read-only.yaml`](harnesses/kyvvu-claude/kyvvu_claude/manifests/read-only.yaml), [`no-network.yaml`](harnesses/kyvvu-claude/kyvvu_claude/manifests/no-network.yaml), [`example.yaml`](harnesses/kyvvu-claude/kyvvu_claude/manifests/example.yaml) |
-| Claude app | [`claude-desktop.yaml`](harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/manifests/claude-desktop.yaml) | [`example.yaml`](harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/manifests/example.yaml) |
+| Claude app | None, it only logs | [`example.yaml`](harnesses/kyvvu-claude-desktop/kyvvu_claude_desktop/manifests/example.yaml) |
 | Hermes Agent | [`hermes-safety.yaml`](harnesses/kyvvu-hermes/kyvvu_hermes/manifests/hermes-safety.yaml) | [`read-only.yaml`](harnesses/kyvvu-hermes/kyvvu_hermes/manifests/read-only.yaml), [`no-network.yaml`](harnesses/kyvvu-hermes/kyvvu_hermes/manifests/no-network.yaml), [`example.yaml`](harnesses/kyvvu-hermes/kyvvu_hermes/manifests/example.yaml) |
 | OWASP Agent Control Standard | [`acs-guardian.yaml`](harnesses/kyvvu-acs/kyvvu_acs/manifests/acs-guardian.yaml) | [`acs-example-guardian.yaml`](harnesses/kyvvu-acs/kyvvu_acs/manifests/acs-example-guardian.yaml), [`example.yaml`](harnesses/kyvvu-acs/kyvvu_acs/manifests/example.yaml) |
 

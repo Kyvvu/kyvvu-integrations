@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -21,7 +21,6 @@ members = [
     "kyvvu-pydantic-ai",
     "kyvvu-templates",
 ]
-default-groups = ["test"]
 constraints = [{ name = "filelock", specifier = ">=4.2.1" }]
 
 [manifest.dependency-groups]
