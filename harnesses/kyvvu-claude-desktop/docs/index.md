@@ -104,6 +104,8 @@ The coverage table gives the reason for each other event.
 - Model calls and the messages from before the first tool call come from the
   transcript. Without a transcript they are missing.
 - A turn is sent when it ends. When the machine disappears during a turn, that turn is lost.
+- What Claude does after an answer has no event that ends it. The integration ends that task
+  when Claude has been quiet for 30 seconds.
 
 ### Decisions that cannot be enforced and fallback behavior
 

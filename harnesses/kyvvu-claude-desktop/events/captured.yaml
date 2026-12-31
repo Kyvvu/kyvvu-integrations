@@ -24,6 +24,7 @@ cases:
     host:
       entrypoint: remote_cowork
     transcript: false
+    background: false
   expected:
     kind: task.start
     step_name: turn
@@ -31,6 +32,7 @@ cases:
       conversation: contract-session
       model: claude-example
       started_by: startup
+      background: false
       transcript: false
       host:
         entrypoint: remote_cowork
@@ -103,6 +105,7 @@ cases:
     typed: Hello
     app_context:
     - <system-reminder>Sent at 10:52.</system-reminder>
+    first_message: false
   expected:
     kind: step.message
     verb: GET
@@ -116,6 +119,44 @@ cases:
       text: Hello
       app_context:
       - <system-reminder>Sent at 10:52.</system-reminder>
+    aag_version: null
+    input: null
+    trusted_step_name: null
+- id: scheduled_message
+  event: UserPromptSubmit
+  rule: user_message
+  input:
+    events:
+    - hook_event_name: SessionStart
+      session_id: contract-session
+      source: startup
+      host:
+        entrypoint: remote_cowork_trigger
+    - hook_event_name: UserPromptSubmit
+      session_id: contract-session
+      prompt: Look for news
+      host:
+        entrypoint: remote_cowork_trigger
+  context:
+    hook_event_name: UserPromptSubmit
+    session_id: contract-session
+    prompt: Look for news
+    host:
+      entrypoint: remote_cowork_trigger
+    typed: Look for news
+    app_context: []
+    first_message: true
+  expected:
+    kind: step.message
+    verb: GET
+    step_name: user_message
+    properties:
+      message:
+        channel: trigger
+      counterpart:
+        kind: trigger
+    output:
+      text: Look for news
     aag_version: null
     input: null
     trusted_step_name: null

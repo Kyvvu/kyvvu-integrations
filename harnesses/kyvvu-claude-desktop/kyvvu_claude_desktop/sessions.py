@@ -6,9 +6,13 @@ machine that runs a conversation can disappear without notice. A task per turn
 keeps everything up to the last answer. ``properties.conversation`` connects
 the turns.
 
+Claude can go on after an answer, for example to save its memory. No message and
+no ``Stop`` event belong to that, so it is a task of its own, which ends when
+Claude is quiet for ``BACKGROUND_SECONDS``.
+
 The engine holds the task: its steps, their order, and the tool calls that have
 started and not finished. It also decides about each tool call. This module only
-knows which task is open and which questions to the user are open.
+knows which task is open, which calls are running and which questions to the user are open.
 """
 from __future__ import annotations
 
@@ -16,10 +20,11 @@ import logging
 import queue
 import re
 import threading
+import time
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from kyvvu_engine import (
@@ -45,6 +50,7 @@ HANDLERS = {
     "PostToolUse": "_tool_finished", "PostToolUseFailure": "_tool_finished", "PermissionDenied": "_tool_finished",
     "Stop": "_answered", "StopFailure": "_failed", "Interrupt": "_interrupted", "SessionEnd": "_session_end",
 }
+BACKGROUND_SECONDS = 30.0
 
 
 def _now() -> datetime:
@@ -52,7 +58,7 @@ def _now() -> datetime:
 
 
 def _time(event: dict[str, Any]) -> datetime:
-    """When it happened: the time in a transcript entry, or the start of a tool call that just ended."""
+    """When it happened: the time in the event, or the start of a tool call that just ended."""
     if event.get("timestamp"):
         try:
             parsed = datetime.fromisoformat(str(event["timestamp"]))
@@ -92,9 +98,12 @@ class Conversation:
     """Where one conversation is."""
 
     task_id: str = ""  # the open task
+    phase: Literal["new", "turn", "answered"] = "new"  # no message yet, working on one, or done with it
+    last_event: float = 0.0  # on the monotonic clock
     started: dict[str, Any] = field(default_factory=dict)  # the last SessionStart event
     transcript: Transcript | None = None  # None: not read yet
     said: str = ""  # the last text of Claude in this turn
+    running: dict[str, datetime] = field(default_factory=dict)  # calls without a result, and when they started
     asked: dict[str, list[str]] = field(default_factory=dict)  # calls the user was asked about, and the policies
 
 
@@ -122,7 +131,11 @@ class Conversations:
 
     def _work(self) -> None:
         while True:
-            event, answer = self.events.get()
+            self._end_background()
+            try:
+                event, answer = self.events.get(timeout=1)
+            except queue.Empty:
+                continue
             try:
                 answer.set_result(self.handle(event))
             except Exception as exc:  # noqa: BLE001 - one event must not stop the log of the next ones
@@ -131,9 +144,20 @@ class Conversations:
             finally:
                 self.events.task_done()
 
+    def _end_background(self) -> None:
+        """End the tasks of what Claude did after an answer, when it is quiet."""
+        quiet_since = time.monotonic() - BACKGROUND_SECONDS
+        for conversation in self.conversations.values():
+            if conversation.phase == "answered" and not conversation.running and conversation.last_event <= quiet_since:
+                try:
+                    self._close(conversation, "background")
+                except Exception:  # noqa: BLE001 - one conversation must not stop the log of the others
+                    logger.exception("a background task was not ended")
+
     def handle(self, event: dict[str, Any]) -> dict[str, Any]:
         """Record one hook event and return the answer to Claude; an empty one changes nothing."""
         conversation = self.conversations.setdefault(str(event.get("session_id") or "no-session"), Conversation())
+        conversation.last_event = time.monotonic()
         logger.info("%s %s", event["hook_event_name"], event.get("tool_name") or event.get("reason") or "")
         if event["hook_event_name"] == "SessionStart":
             conversation.started = event
@@ -191,11 +215,13 @@ class Conversations:
         logger.info("task %s starts", conversation.task_id)
         self._record(conversation, {
             **conversation.started, "session_id": name, "hook_event_name": "turn_start", "host": event.get("host"),
+            "background": conversation.phase == "answered",
             "transcript": conversation.transcript is not None and conversation.transcript.found,
         })
 
     def _close(self, conversation: Conversation, reason: str, event_name: str = "turn_end") -> None:
         """End the open task. The engine closes tool calls without a result, and sends the task."""
+        conversation.phase = "answered"
         if not conversation.task_id or not self.runner.is_task_open(conversation.task_id):
             return
         self._finish_model_call(conversation)
@@ -203,6 +229,7 @@ class Conversations:
         self.runner.end_task(conversation.task_id, agent_id=self.agent_id)
         logger.info("task %s ends: %s", conversation.task_id, reason)
         conversation.task_id = ""
+        conversation.running.clear()
         conversation.asked.clear()
 
     def _read_transcript(self, conversation: Conversation, event: dict[str, Any]) -> None:
@@ -239,8 +266,12 @@ class Conversations:
         self._record(conversation, event)
 
     def _prompted(self, conversation: Conversation, event: dict[str, Any]) -> None:
+        first = conversation.phase == "new" and conversation.started.get("source") == "startup"
+        if conversation.phase == "answered":
+            self._close(conversation, "background")
+        conversation.phase = "turn"
         conversation.said = ""
-        self._message(conversation, _split_message(event))
+        self._message(conversation, {**_split_message(event), "first_message": first})
 
     def _displayed(self, conversation: Conversation, event: dict[str, Any]) -> None:
         text = str(event.get("delta") or "").strip()
@@ -253,10 +284,13 @@ class Conversations:
         """Let the engine check the call, and tell Claude to run it, to ask the user or to refuse it."""
         self._open(conversation, event)
         call = str(event.get("tool_use_id") or "")
-        result = self._evaluate(self._step(conversation, event, call))
+        step = self._step(conversation, event, call)
+        result = self._evaluate(step)
         # Claude cannot show a warning and go on, so a warning is a question to the user.
         decision = harness_decision(result.action, result.policies, can_show_warning=False)
         if decision == "allow":
+            if call:
+                conversation.running[call] = step.timestamp
             return {}
         policies = [policy.name for policy in result.policies if policy.violated]
         if decision == "ask" and call:
@@ -272,8 +306,10 @@ class Conversations:
         call = str(event.get("tool_use_id") or "")
         ran = event["hook_event_name"] != "PermissionDenied"
         approved = call in conversation.asked and ran
+        if started := conversation.running.pop(call, None):
+            event = {**event, "timestamp": started.isoformat()}  # the reported duration leaves out waiting for the user
         if call in conversation.asked:
-            self._settle(conversation, call, "pass" if ran else "deny")
+            self._settle(conversation, call, "pass" if ran else "deny", _time(event))
         step = self._step(conversation, event, call)
         try:
             self.runner.record(step, self._context(step))
@@ -284,15 +320,17 @@ class Conversations:
                 step = step.model_copy(update={"action_id": compliant_action_id(name)})
                 self.runner.record(step, self._context(step))
 
-    def _approval(self, conversation: Conversation, call: str, policies: list[str], decision: str = "") -> Behavior:
+    def _approval(self, conversation: Conversation, call: str, policies: list[str], decision: str = "",
+                  answered: datetime | None = None) -> Behavior:
         """The question to the user about one tool call, as a gate."""
         return self._map(conversation, {
             "hook_event_name": "approval", "approves": call, "policies": policies, "decision": decision,
+            "timestamp": (answered or _now()).isoformat(),
         }, f"{call}.approval")
 
-    def _settle(self, conversation: Conversation, call: str, decision: str) -> None:
-        """Record the answer of the user."""
-        gate = self._approval(conversation, call, conversation.asked.pop(call), decision)
+    def _settle(self, conversation: Conversation, call: str, decision: str, answered: datetime | None = None) -> None:
+        """Record the answer of the user. An approved call starts at the moment of the answer."""
+        gate = self._approval(conversation, call, conversation.asked.pop(call), decision, answered)
         self.runner.record(gate, self._context(gate))
 
     def _answered(self, conversation: Conversation, event: dict[str, Any]) -> None:

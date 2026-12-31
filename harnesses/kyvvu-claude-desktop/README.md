@@ -43,6 +43,12 @@ The conversation appears on the platform under the agent `claude-desktop` when C
 One message of yours and the answer to it are one task. All tasks of a conversation
 have the same `conversation` property.
 
+Claude can go on after an answer, for example to save its memory. That is a task of its
+own, with `background: true`. It ends when Claude has been quiet for 30 seconds.
+
+The first message of a scheduled task has `counterpart.kind: trigger`, because nobody typed it.
+Every other message has `counterpart.kind: user`.
+
 | Part of a conversation | Logged |
 |---|---|
 | Tool calls, with result, error or refusal | Yes |

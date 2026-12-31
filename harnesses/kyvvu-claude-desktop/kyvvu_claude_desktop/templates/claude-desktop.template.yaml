@@ -35,6 +35,7 @@ context_keys:
 - is_browser
 - is_desktop
 - is_mcp
+- is_scheduled
 - is_shell_write
 - is_tool_call
 - machine
@@ -53,6 +54,7 @@ context_keys:
 - schedule_verb
 - secret_files
 - secret_verb
+- sender
 - status
 - status_of
 - subagent
@@ -75,6 +77,7 @@ rules:
         conversation: "{{ session_id }}"
         model: "{{ model | omit_empty }}"
         started_by: "{{ source | omit_empty }}"
+        background: {$expr: "bool(raw.get('background'))"}
         transcript: {$expr: "bool(raw.get('transcript'))"}
         host: {$expr: "raw.get('host') or {}"}
 
@@ -95,12 +98,13 @@ rules:
   # ── Messages between the user and Claude ───────────────────────────────────
 
   - id: user_message
+    description: A message of the user, or the text of a scheduled task
     match: {event: UserPromptSubmit}
     behavior:
       kind: step.message
       verb: GET
       step_name: user_message
-      properties: {message: {channel: user}, counterpart: {kind: user}}
+      properties: {message: {channel: "{{ sender }}"}, counterpart: {kind: "{{ sender }}"}}
       output: {$expr: "{'text': raw.get('typed') or '', **optional('app_context', raw.get('app_context'))}"}
 
   - id: earlier_user_message
@@ -451,6 +455,9 @@ context:
   event: {$expr: "raw.get('hook_event_name') or ''"}
   # How far a tool call is. The engine closes a call that never reports a result as `abandoned`.
   status_of: {PostToolUse: ok, PostToolUseFailure: error, PermissionDenied: denied, PreToolUse: started}
+  # A scheduled task starts a conversation with a first message that nobody typed.
+  is_scheduled: {$expr: "bool(raw.get('first_message')) and mapping(raw.get('host')).get('entrypoint') == 'remote_cowork_trigger'"}
+  sender: {$expr: "only_if(is_scheduled, 'trigger') or 'user'"}
   status: {$expr: "status_of.get(event) or ''"}
   is_tool_call: {$expr: "bool(status)"}
 
