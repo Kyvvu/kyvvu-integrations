@@ -434,7 +434,7 @@ def setup(
         if callable(provider):
             api_key = provider(api_url=api_url, agent_key=resolved_agent_key)
         else:
-            console.print("Run kyvvu connect to get an API key, then paste it here or set KV_API_KEY.")
+            console.print("Run kyvvu connect, then set KV_API_KEY and KV_AGENT_KEY from its .env, or paste a key here.")
     api_key = _read_api_key(api_key)
 
     cfg = config_mod.Config(

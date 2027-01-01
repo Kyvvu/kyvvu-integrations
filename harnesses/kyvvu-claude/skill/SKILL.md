@@ -39,11 +39,7 @@ kyvvu-claude setup
 
 Setup asks only for an API key, or nothing with `KV_API_KEY` set or `--local`. With `--local` it enforces the bundled Claude Code Safety manifest; `--manifest` selects your own local manifest. Never put an API key in source code, prompts, traces or committed files; use environment variables and a private `.env`.
 
-`kyvvu connect` gets the API key and writes it to `.env`; see https://docs.kyvvu.com/getting-started/connect/.
-
-```sh
-kyvvu-claude setup --api-key "$KV_API_KEY"
-```
+`kyvvu connect` gets the API key and writes it to `.env`; see https://docs.kyvvu.com/getting-started/connect/. Setup does not read `.env`: run `uv run --no-project --env-file .env kyvvu-claude setup`.
 
 When another `PreToolUse` or `PermissionRequest` hook can match a tool, Kyvvu denies the call and names the hook; see [Enforcement](https://docs.kyvvu.com/integrations/claude-code/#enforcement).
 

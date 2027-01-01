@@ -32,13 +32,21 @@ kyvvu-claude setup
 ```
 <!-- /sample -->
 
-Run `kyvvu connect` to get an API key and paste it at the prompt, or set `KV_API_KEY`. Setup then registers this machine as an agent, installs the Claude Code hooks and shows what the policies would have flagged in your Claude Code sessions of the last 30 days. Every new Claude Code session is governed from then on.
+`kyvvu connect` makes an API key and writes it to `.env`, with the agent key that it works for. kyvvu-claude does not read `.env`, because that file belongs to the project Claude Code works on. Give it to setup yourself:
+
+```bash
+kyvvu connect
+uv run --no-project --env-file .env kyvvu-claude setup
+```
+
+Use the same command when you run setup again. If uv warns that it cannot parse `.env`, set `KV_API_KEY` and `KV_AGENT_KEY` in your shell instead. Without `KV_API_KEY`, setup uses the saved key or asks for one.
+
+Setup then registers this machine as an agent, installs the Claude Code hooks and shows what the policies would have flagged in your Claude Code sessions of the last 30 days. Every new Claude Code session is governed from then on.
 
 To use the CLI plugin, install both packages in the same environment with
 `pip install kyvvu-cli kyvvu-claude` (or `uv tool install kyvvu-cli --with kyvvu-claude`).
 With those packages installed together, `kyvvu claude setup` runs terminal email confirmation
-when no key is configured. Standalone `kyvvu-claude setup --api-key <key>` also
-works, as does `KV_API_KEY`; without a key it prompts and names `kyvvu connect`.
+when no key is configured.
 
 To use kyvvu-claude without an account, run `kyvvu-claude setup --local`. Local setup defaults to `development`, as does `kyvvu try`; `--environment` or `KV_ENVIRONMENT` can override it. It enforces the bundled Claude Code Safety manifest, writes the trace to `~/.kyvvu/integrations/claude-code/trace.jsonl` and uses no network.
 

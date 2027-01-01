@@ -40,7 +40,7 @@ uv tool install kyvvu-claude
 kyvvu-claude setup
 ```
 
-Run `kyvvu connect` to get an API key, then set `KV_API_KEY` or paste it at the prompt. To use the CLI plugin, install both packages in the same environment with
+Run `kyvvu connect` to get an API key. It writes the key to `.env`, which kyvvu-claude does not read: run `uv run --no-project --env-file .env kyvvu-claude setup`, or set `KV_API_KEY` and `KV_AGENT_KEY` in your shell. To use the CLI plugin, install both packages in the same environment with
 `pip install kyvvu-cli kyvvu-claude` (or `uv tool install kyvvu-cli --with kyvvu-claude`).
 With those packages installed together, `kyvvu claude setup` runs email confirmation when a key is needed. Setup then registers this machine as an agent, installs the Claude Code hooks and shows what the policies would have flagged in your Claude Code sessions of the last 30 days. Every new Claude Code session is governed from then on.
 
