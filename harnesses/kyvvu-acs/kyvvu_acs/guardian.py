@@ -153,10 +153,14 @@ class KyvvuGuardian:
         lifecycle = lifecycle_for(tail)
         session = _target_session(hook, lifecycle)
         if self._runner.is_task_closed(session):
-            # A finished task stays finished: the parent's subagentStop after the
-            # child's own sessionEnd, a duplicate end, or any later hook for it is
-            # acknowledged, never reopened (a task_id is never reused).
-            return self._allow()
+            # A task_id is never reused: a second end (the parent's subagentStop after
+            # the child's own sessionEnd) is acknowledged, any other hook is refused.
+            if lifecycle is Lifecycle.END:
+                return self._allow()
+            return AcsDecision(
+                "deny", "Kyvvu cannot check this session anymore: its task ended or expired. Start a new session.",
+                ["kyvvu_task_closed"], metadata=_metadata(0),
+            )
         if lifecycle is Lifecycle.START or self._activates(hook, session):
             return self._open(hook, session, agent_id)
         if lifecycle is Lifecycle.END:
