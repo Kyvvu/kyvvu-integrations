@@ -1,10 +1,14 @@
 """Kyvvu compliance integration for Claude Code."""
 
+import os
 from importlib import resources
 from pathlib import Path
 
 from kyvvu_claude.__version__ import __version__
 from kyvvu_claude._registration import register_client
+
+# Set before the engine is imported, so a project's .env cannot configure the hook or kyvvu-serve.
+os.environ.setdefault("KYVVU_ENGINE_SKIP_DOTENV", "1")
 
 _claude_code_template = resources.files(__package__) / "templates" / "claude-code.template.yaml"
 

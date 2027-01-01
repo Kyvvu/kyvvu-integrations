@@ -217,7 +217,7 @@ def _spawn_probe(cfg: config_mod.Config) -> None:
 
 
 #: The double-fork launcher that orphans the serve to init. Run as
-#: ``python -c _LAUNCHER <pid_file> <log> <argv...>`` in a fresh interpreter
+#: ``python -I -c _LAUNCHER <pid_file> <log> <argv...>`` in a fresh interpreter
 #: (single-threaded, so its ``os.fork`` is safe). The child forks the serve
 #: and exits, so the serve is a grandchild the launcher never owns; orphaned,
 #: it is reparented to init, which reaps it when it exits. That matters for
@@ -346,6 +346,7 @@ def _spawn(cfg: config_mod.Config, paths: _Paths, session_id: str, config_dir: P
     paths.pid.unlink(missing_ok=True)
     launcher_argv: list[str] = [
         sys.executable,
+        "-I",  # the working directory is the project: without this, its tempfile.py would run
         "-c",
         _LAUNCHER,
         str(paths.pid),
