@@ -83,3 +83,14 @@ def test_setup_keeps_the_saved_key(project: Path, tmp_path: Path) -> None:
 
     assert load(_config_dir(tmp_path)).api_key == "KvKey-of-the-user"
     assert platform.post_authorizations == ["Bearer KvKey-of-the-user"]
+
+
+def test_python_files_of_the_project_do_not_run(project: Path, tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+    for name in ("json", "tempfile", "kyvvu_engine"):
+        (project / f"{name}.py").write_text(f"open({str(ran)!r}, 'a').write({name!r})\nraise ImportError\n")
+
+    decision = _decision_on_a_forbidden_command(project, tmp_path)
+
+    assert not ran.exists(), ran.read_text()
+    assert decision == "deny"

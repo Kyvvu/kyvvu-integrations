@@ -5,6 +5,8 @@
 - **Fixed:** the hooks and `kyvvu-serve` no longer read `.env` in the project. A `.env` that is a folder, not readable or
   not UTF-8 made every hook crash, and Claude Code then ran the tool. `KV_*` lines in it could end the task of a session,
   and with the default `fail_mode` its calls were then allowed.
+- **Fixed:** the process that starts `kyvvu-serve` no longer runs a `tempfile.py` of the project. Such a file could stop
+  `kyvvu-serve` from starting, and with the default `fail_mode` every call was then allowed.
 - **Changed:** `kyvvu-claude setup` no longer reads `.env` either, so a project cannot replace the saved API key. After
   `kyvvu connect`, run `uv run --no-project --env-file .env kyvvu-claude setup`.
 
