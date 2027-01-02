@@ -19,7 +19,7 @@ capture change, missing gate or failed replay is a required failure.
   LangGraph approval runtime ([interrupt contract](https://docs.langchain.com/oss/python/langgraph/interrupts)).
   Only a token-echo approval answer with an explicit boolean decision supplies
   a pass or deny; use `approval_answer(interrupt_value, approved)`. A callback root may
-  finish its suspended invocation; its resumed invocation then owns a new task.
+  finish its suspended invocation; its task stays open, and its resumed invocation continues that task.
 - LangChain callback arguments have upstream-defined envelopes (`prompts`, tool
   `input_str`/`inputs`, chain `inputs`/`outputs`), and root chains emit their
   inbound and outbound messages. Cases requiring a different callback envelope,
@@ -28,6 +28,7 @@ capture change, missing gate or failed replay is a required failure.
 - CrewAI conformance uses a real Crew, Agent and Task, a local BaseLLM and real
   tools. The public governed kickoff must raise CrewAI's `HookAborted`, with
   the engine policy error as its cause; unrelated upstream errors fail the case.
+  After a block that only needs an approval, the driver raises it itself.
   Tool and provider bodies mark execution; inbound callback completion and
   the governed call's return establish message receipt and delivery. Extra upstream model
   and lifecycle events still reach the engine and may change sequence policies.
@@ -103,7 +104,10 @@ propagates `HookAborted`; the real governed kickoff must surface it with the
 engine block as its cause. Kickoff boundaries, inbound messages and model calls
 needed to select tools can therefore block before a fixture action. Such an
 unexpected block fails conformance even when governance is preserved. Only an
-expected block grants a passing prefix with an unreachable suffix. CrewAI's
+expected block grants a passing prefix with an unreachable suffix. A tool call
+that only needs an approval does not end the crew. The driver ends the replay
+there itself, because CrewAI's extra model calls would change the later
+decisions of the fixture. CrewAI's
 [execution flow](https://docs.crewai.com/en/learn/execution-hooks) and
 [event listener contract](https://docs.crewai.com/en/concepts/event-listener)
 describe these native surfaces. The explicit gate helper uses CrewAI's console
@@ -192,6 +196,9 @@ completion-listener exceptions and may return a blocked answer, but Kyvvu still
 records `task.error`; `listener.kickoff()` withholds that answer and raises
 `HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
 and raises the original denial.
+A block that only needs a passed human gate is not a hard block: the decorator, LangChain
+and LangGraph do not retain it. For a tool call, CrewAI does not retain it either, and
+Pydantic AI turns it into a native approval request.
 
 Named binding fixtures use the public split-phase gate API (`start_gate` with
 `properties.approves`, then `finish_gate`) around actual LangGraph interrupts
@@ -256,7 +263,7 @@ policy verdicts were changed.
 
 ## CrewAI (`crewai`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -315,7 +322,7 @@ Engine: 2.0.2.
 
 ## Decorator (`decorator`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -374,7 +381,7 @@ Engine: 2.0.2.
 
 ## LangChain (`langchain`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -433,7 +440,7 @@ Engine: 2.0.2.
 
 ## LangGraph (`langgraph`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -492,7 +499,7 @@ Engine: 2.0.2.
 
 ## Pydantic AI (`pydantic-ai`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -500,7 +507,7 @@ Engine: 2.0.2.
 
 ## OWASP Agent Control Standard (`acs`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -559,7 +566,7 @@ Engine: 2.0.2.
 
 ## Claude Code (`claude-code`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -618,7 +625,7 @@ Engine: 2.0.2.
 
 ## Hermes Agent (`hermes`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
