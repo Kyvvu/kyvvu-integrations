@@ -19,7 +19,7 @@ capture change, missing gate or failed replay is a required failure.
   LangGraph approval runtime ([interrupt contract](https://docs.langchain.com/oss/python/langgraph/interrupts)).
   Only a token-echo approval answer with an explicit boolean decision supplies
   a pass or deny; use `approval_answer(interrupt_value, approved)`. A callback root may
-  finish its suspended invocation; its resumed invocation then owns a new task.
+  finish its suspended invocation; its task stays open, and its resumed invocation continues that task.
 - LangChain callback arguments have upstream-defined envelopes (`prompts`, tool
   `input_str`/`inputs`, chain `inputs`/`outputs`), and root chains emit their
   inbound and outbound messages. Cases requiring a different callback envelope,
@@ -28,6 +28,7 @@ capture change, missing gate or failed replay is a required failure.
 - CrewAI conformance uses a real Crew, Agent and Task, a local BaseLLM and real
   tools. The public governed kickoff must raise CrewAI's `HookAborted`, with
   the engine policy error as its cause; unrelated upstream errors fail the case.
+  After a block that only needs an approval, the driver raises it itself.
   Tool and provider bodies mark execution; inbound callback completion and
   the governed call's return establish message receipt and delivery. Extra upstream model
   and lifecycle events still reach the engine and may change sequence policies.
@@ -103,7 +104,10 @@ propagates `HookAborted`; the real governed kickoff must surface it with the
 engine block as its cause. Kickoff boundaries, inbound messages and model calls
 needed to select tools can therefore block before a fixture action. Such an
 unexpected block fails conformance even when governance is preserved. Only an
-expected block grants a passing prefix with an unreachable suffix. CrewAI's
+expected block grants a passing prefix with an unreachable suffix. A tool call
+that only needs an approval does not end the crew. The driver ends the replay
+there itself, because CrewAI's extra model calls would change the later
+decisions of the fixture. CrewAI's
 [execution flow](https://docs.crewai.com/en/learn/execution-hooks) and
 [event listener contract](https://docs.crewai.com/en/concepts/event-listener)
 describe these native surfaces. The explicit gate helper uses CrewAI's console
@@ -192,6 +196,9 @@ completion-listener exceptions and may return a blocked answer, but Kyvvu still
 records `task.error`; `listener.kickoff()` withholds that answer and raises
 `HookAborted`. The decorator retains a caught hard block: successful closure emits `task.error`
 and raises the original denial.
+A block that only needs a passed human gate is not a hard block: the decorator, LangChain
+and LangGraph do not retain it. For a tool call, CrewAI does not retain it either, and
+Pydantic AI turns it into a native approval request.
 
 Named binding fixtures use the public split-phase gate API (`start_gate` with
 `properties.approves`, then `finish_gate`) around actual LangGraph interrupts
@@ -256,7 +263,7 @@ policy verdicts were changed.
 
 ## CrewAI (`crewai`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -315,7 +322,7 @@ Engine: 2.0.2.
 
 ## Decorator (`decorator`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -374,7 +381,7 @@ Engine: 2.0.2.
 
 ## LangChain (`langchain`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -433,7 +440,7 @@ Engine: 2.0.2.
 
 ## LangGraph (`langgraph`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -492,7 +499,7 @@ Engine: 2.0.2.
 
 ## Pydantic AI (`pydantic-ai`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -500,7 +507,7 @@ Engine: 2.0.2.
 
 ## OWASP Agent Control Standard (`acs`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -559,7 +566,7 @@ Engine: 2.0.2.
 
 ## Claude Code (`claude-code`)
 
-Engine: 2.0.2.
+Engine: 2.0.4.
 
 | Case | Result |
 | --- | --- |
@@ -615,3 +622,62 @@ Engine: 2.0.2.
 | usage_budget/decisions.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | usage_budget/refused-call-does-not-count.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
 | working_hours_only/scenario-06-recorded-hours.yaml | not applicable: Claude Code exposes model calls retrospectively in transcripts; no pre-inference hook. |
+
+## Hermes Agent (`hermes`)
+
+Engine: 2.0.4.
+
+| Case | Result |
+| --- | --- |
+| all_of/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| any_of/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| conditional_successor_required/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| current_is/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| current_is/source-unavailable-closed.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| current_is/source-unavailable-open.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| domain_allowlist/decisions.yaml | passed |
+| execution_max_steps/demo-crewai-research.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-finance.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-gmail.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-math.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-research.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-support-billing.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-support-general.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/demo-support-technical.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/parallel-pair.yaml | passed |
+| execution_max_steps/scenario-03-bulk-email.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| execution_max_steps/scenario-10-seven-step-budget.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_in_list/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_matches_regex/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_not_empty/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| field_not_empty/demo-support-registration.yaml | not applicable: Hermes hooks do not carry platform registrations. |
+| field_not_empty/support-registration-refusal.yaml | not applicable: Hermes hooks do not carry platform registrations. |
+| history_contains/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| max_consecutive_same_type/scenario-04-model-loop.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| not/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| not/scenario-08-compound-data-approval.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| path_within_root/decisions.yaml | passed |
+| property_unique/decisions.yaml | passed |
+| sequence_forbidden/scenario-05-forbidden-pipeline.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/scenario-07-lifecycle.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/scenario-07-task-isolation.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_directly_preceded_by/scenario-09-intervening-model.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_directly_preceded_by/scenario-10-seven-step-path.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_forbidden_for_classification/scenario-06-classification.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_name_in_allowlist/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_not_after/decisions.yaml | passed |
+| step_preceded_by_without_intervening/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_dedicated_predecessor/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_gate/bound-action.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_gate/bound-parallel.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_gate/bound-window.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_gate/demo-gmail-approval.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_gate/demo-support-billing-approval.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| step_requires_gate/scenario-01-gate-states.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| step_requires_predecessor/decisions.yaml | not applicable: Gates are recorded from Hermes' approval prompt, not from an independent AAG gate sequence. |
+| tainted_path_block/scenario-02-credential-exec.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| tainted_path_block/secret-then-outbound-network.yaml | passed |
+| usage_budget/decisions.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| usage_budget/refused-call-does-not-count.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
+| working_hours_only/scenario-06-recorded-hours.yaml | not applicable: Hermes reports model calls after the provider answered; no hook can stop one. |
