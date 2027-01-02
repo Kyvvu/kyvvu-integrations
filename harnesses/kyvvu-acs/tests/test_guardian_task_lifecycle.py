@@ -11,10 +11,16 @@ from typing import Any
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
+from kyvvu_engine import KyvvuRunner, load_manifest_policies
 
+from kyvvu_acs.acs.server import WireConfig, create_app
+from kyvvu_acs.guardian import KyvvuGuardian
 from tests._support import (
     TEST_MANIFEST,
     GuardianHooks,
+    make_request,
+    post,
     read_trace,
     tool_call_request,
     user_message,
@@ -144,20 +150,21 @@ def test_subagent_stop_after_child_session_end_allows_without_reopening_the_chil
     assert [step["kind"] for step in parent_steps] == ["task.start", "step.message", "task.end"], parent_steps
 
 
-@pytest.mark.parametrize("method,payload", [
-    pytest.param("steps/sessionEnd", {"reason": "completed"}, id="duplicate-session-end"),
-    pytest.param("steps/sessionStart", {}, id="late-session-start"),
-    pytest.param("steps/agentTrigger", {"trigger_type": "scheduled"}, id="late-scheduled-trigger"),
-    pytest.param("steps/userMessage", user_message("late message"), id="late-user-message"),
-    pytest.param("steps/toolCallRequest", tool_call_request("ls -la"), id="late-tool-request"),
-    pytest.param("steps/toolCallResult", {
-        "tool": {"name": "Bash"}, "exit_status": "success", "outputs": [{"value": "done"}],
-    }, id="late-tool-result"),
+TOOL_RESULT = {"tool": {"name": "Bash"}, "exit_status": "success", "outputs": [{"value": "done"}]}
+
+
+@pytest.mark.parametrize("method,payload,decision", [
+    pytest.param("steps/sessionEnd", {"reason": "completed"}, "allow", id="duplicate-session-end"),
+    pytest.param("steps/sessionStart", {}, "deny", id="late-session-start"),
+    pytest.param("steps/agentTrigger", {"trigger_type": "scheduled"}, "deny", id="late-scheduled-trigger"),
+    pytest.param("steps/userMessage", user_message("late message"), "deny", id="late-user-message"),
+    pytest.param("steps/toolCallRequest", tool_call_request("ls -la"), "deny", id="late-tool-request"),
+    pytest.param("steps/toolCallResult", TOOL_RESULT, "allow", id="late-tool-result"),
 ])
-def test_hooks_after_session_end_allow_without_changing_the_closed_trace(
-    tmp_path: Path, method: str, payload: dict[str, Any],
+def test_hooks_after_session_end_do_not_change_the_closed_trace(
+    tmp_path: Path, method: str, payload: dict[str, Any], decision: str,
 ) -> None:
-    """A finished task stays finished when another hook arrives with a fresh request id."""
+    """A finished task stays finished: a hook that can be denied is, a second end and a result are not."""
     trace_path = tmp_path / "trace.jsonl"
     hooks = GuardianHooks(TEST_MANIFEST, tmp_path / "logs", trace_path=trace_path)
     with hooks.client:
@@ -170,7 +177,32 @@ def test_hooks_after_session_end_allow_without_changing_the_closed_trace(
         ]
 
         result = hooks.post(method, payload)
-        assert result["decision"] == "allow", result
-        assert not result.get("reason_codes"), result
+        assert result["decision"] == decision, result
+        if method == "steps/sessionEnd":
+            assert not result.get("reason_codes"), result
+        else:
+            assert "kyvvu_task_closed" in result.get("reason_codes", []), result
 
     assert read_trace(trace_path) == closed_trace
+
+
+def test_hooks_after_the_idle_limit(tmp_path: Path) -> None:
+    """A session whose idle task the engine closed cannot be checked, so its next call is refused."""
+    runner = KyvvuRunner(
+        policies=load_manifest_policies(str(TEST_MANIFEST)), api_url="", api_key="", agent_key="",
+    )
+    client = TestClient(create_app(KyvvuGuardian(runner), WireConfig(allow_unsigned=True, log_root=tmp_path)))
+    session = str(uuid.uuid4())
+
+    def decide(method: str, payload: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = post(client, make_request(method, payload, session_id=session))["result"]
+        return result
+
+    assert decide("steps/toolCallRequest", tool_call_request("ls -la"))["decision"] == "allow"
+    assert runner.sweep_stale_tasks(-1) == 1  # What the sweeper does, for every open task.
+
+    denied = decide("steps/toolCallRequest", tool_call_request("ls -la"))
+    assert denied["decision"] == "deny", denied
+    assert denied["reason_codes"] == ["kyvvu_task_closed"], denied
+    assert decide("steps/toolCallResult", TOOL_RESULT)["decision"] == "allow"
+    assert decide("steps/sessionEnd", {"reason": "completed"})["decision"] == "allow"

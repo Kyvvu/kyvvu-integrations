@@ -378,10 +378,19 @@ The Guardian renders the engine's verdict into an ACS decision:
 | `warn` | `allow` | `reason_codes: ["kyvvu_warn"]`, reasoning, `policy_references` |
 | `block`, every violated policy a gate requirement, on a tool call, with `--ask` | `ask` | reasoning, `ask_details`, `reason_codes: ["kyvvu_gate_required"]`, `policy_references` |
 | `block`, otherwise | `deny` | reasoning, `reason_codes: ["kyvvu_block"]`, `policy_references` |
+| not asked: the session's task is closed | `deny` | reasoning, `reason_codes: ["kyvvu_task_closed"]` |
 
 A `warn` is always `allow`, whatever the severity of the policy that fired; the
 Guardian never turns a warning into an `ask` (see
 [Known limitations](#known-limitations)).
+
+**Closed sessions.** The engine closes the task of a session at `sessionEnd`, or
+after an hour without activity. A closed task is not restarted, so the Guardian
+can no longer check the session and denies its next message or tool call. The
+harness has to start a new session with a new `session_id`. A second end and a
+result hook are still answered `allow`, but not recorded in the trace. A session
+that waits longer than an hour for a tool or a subagent has no activity either.
+`KV_TASK_MAX_AGE_SECONDS` changes the limit (default `3600`).
 
 **`ask` → `step.gate`.** ACS answers "this action needs approval" with `ask`;
 AAG answers it with a `step.gate` on the path before the action
@@ -533,8 +542,9 @@ See the generated table above for individual events and reasons, and [LangChain 
   egress policy.
 
 - Task boundaries from the reference Claude Code shim. The reference shim
-  sends no `sessionStart` / `sessionEnd`, so the Guardian's tasks stay open; it
-  is wired as a `PreToolUse` / `PostToolUse` hook only.
+  sends no `sessionStart` / `sessionEnd`, so a task stays open until the
+  [idle limit](#decisions); it is wired as a `PreToolUse` / `PostToolUse` hook
+  only.
 
 An agent that bypasses ACS hooks is invisible. The Guardian cannot inspect model reasoning or direct work inside a tool unless the client sends another hook.
 

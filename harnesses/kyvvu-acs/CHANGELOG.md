@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **Fixed:** after `sessionEnd`, or after an hour without activity, the Guardian allowed every call of the session without
+  checking it. It now denies them with `reason_codes: ["kyvvu_task_closed"]`, and the harness has to start a new session.
+  A second end event is still allowed.
+
 ## [1.1.1] - 2026-12-30
 
 1.1.0 was not published to PyPI; its entries below apply to this release.
